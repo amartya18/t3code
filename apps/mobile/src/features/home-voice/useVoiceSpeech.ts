@@ -12,7 +12,12 @@ import { useVoiceThread } from "./useVoiceCall";
 import { playVoiceChime } from "./voiceChime";
 import { DEFAULT_VOICE_TUNING, voiceEngineConfig, voiceSpeechConfig } from "./voiceEngine";
 import { voiceDevLog } from "./voiceLogUpload";
-import { endVoiceSession, sendVoiceMessage, type VoiceSession } from "./voiceSession";
+import {
+  endVoiceSession,
+  markVoiceLive,
+  sendVoiceMessage,
+  type VoiceSession,
+} from "./voiceSession";
 import { useVoiceModeSettings } from "./voiceSettings";
 import {
   type OwnLine,
@@ -107,7 +112,10 @@ export function useVoiceSpeech(session: VoiceSession) {
       newMessageId: uuidv4,
       log: voiceDevLog,
       chime: (sound) => playVoiceChime(engine, sound),
-      onReady: () => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light),
+      onReady: () => {
+        markVoiceLive(Date.now());
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      },
       onHangUp: endVoiceSession,
       onChange: (state) => {
         remembered = { key, state };

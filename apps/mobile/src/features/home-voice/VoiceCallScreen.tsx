@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
 import * as Option from "effect/Option";
 import { useGT } from "gt-react-native";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Linking,
   Pressable,
@@ -22,6 +22,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 
+import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
@@ -86,10 +87,7 @@ function VoiceCall(props: { readonly session: VoiceSession }) {
             raised
             onPress={() => navigation.goBack()}
           />
-          <VoiceClockTitle
-            startedAtMs={props.session.startedAtMs}
-            className="font-t3-bold text-lg"
-          />
+          <VoiceClockTitle session={props.session} className="font-t3-bold text-lg" />
           <SessionSettingsButton size={44} raised />
         </View>
         <HiddenThreadNotice environmentId={thread.environmentId} />
@@ -331,12 +329,13 @@ function EngineNote(props: { readonly engine: VoiceSpeechView["engine"] }) {
   switch (engine.kind) {
     case "downloading":
       return (
-        <View className="gap-0.5">
-          {note(
-            gt("Downloading voice · {percent}%", { percent: Math.floor(engine.fraction * 100) }),
-          )}
+        <LoadingNote
+          title={gt("Downloading voice · {percent}%", {
+            percent: Math.floor(engine.fraction * 100),
+          })}
+        >
           {note(gt("About 700 MB, once. Use Wi-Fi if you can."))}
-        </View>
+        </LoadingNote>
       );
     case "downloadFailed":
       return note(gt("Voice download failed"), { label: gt("Retry"), onPress: retryVoiceEngine });
@@ -349,17 +348,28 @@ function EngineNote(props: { readonly engine: VoiceSpeechView["engine"] }) {
       return note(gt("Paused while another app uses audio"));
     case "failed":
       return note(gt("Voice stopped working"), { label: gt("Retry"), onPress: retryVoiceEngine });
+    case "checking":
     case "starting":
       return (
-        <View className="gap-0.5">
-          {note(gt("Loading voice models…"))}
+        <LoadingNote title={gt("Loading voice models…")}>
           <SlowLoadNote />
-        </View>
+        </LoadingNote>
       );
-    case "checking":
     case "listening":
       return null;
   }
+}
+
+function LoadingNote(props: { readonly title: string; readonly children: ReactNode }) {
+  return (
+    <View className="flex-row items-start gap-2">
+      <AppActivityIndicator size="small" colorClassName="accent-icon" />
+      <View className="min-w-0 flex-1 gap-0.5">
+        <Text className="text-xs text-foreground">{props.title}</Text>
+        {props.children}
+      </View>
+    </View>
+  );
 }
 
 const SLOW_LOAD_NOTE_MS = 3_000;

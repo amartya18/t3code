@@ -38,6 +38,8 @@ export interface VoiceSession extends HomeUpdateCursor {
   readonly home: ScopedThreadRef;
   readonly muted: boolean;
   readonly speaker: boolean;
+  /** When the mic first started listening; null while the voice model downloads or loads. */
+  readonly liveAtMs: number | null;
 }
 
 export const voiceSessionAtom = Atom.make<VoiceSession | null>(null).pipe(
@@ -61,6 +63,7 @@ export function startVoiceSession(input: {
     home: input.home,
     muted: false,
     speaker: false,
+    liveAtMs: null,
     ...startHomeUpdateCursor(input.view, input.nowMs),
   });
 }
@@ -73,6 +76,12 @@ export function toggleVoiceMuted() {
   const session = appAtomRegistry.get(voiceSessionAtom);
   if (session !== null)
     appAtomRegistry.set(voiceSessionAtom, { ...session, muted: !session.muted });
+}
+
+export function markVoiceLive(nowMs: number) {
+  const session = appAtomRegistry.get(voiceSessionAtom);
+  if (session !== null && session.liveAtMs === null)
+    appAtomRegistry.set(voiceSessionAtom, { ...session, liveAtMs: nowMs });
 }
 
 export function toggleVoiceSpeaker() {

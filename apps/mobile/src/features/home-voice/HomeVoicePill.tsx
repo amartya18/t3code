@@ -71,10 +71,7 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
           />
         </View>
         <View className="min-w-0 flex-1 gap-1">
-          <VoiceClockTitle
-            startedAtMs={props.session.startedAtMs}
-            className="font-t3-bold text-base"
-          />
+          <VoiceClockTitle session={props.session} className="font-t3-bold text-base" />
           <View className="h-[17px] justify-center">
             {status === null ? (
               <PillWave />
