@@ -72,7 +72,9 @@ export function createVoiceSpeechDriver(options: {
   const chime = (sound: "start" | "end") =>
     options
       .chime(sound)
-      .catch((error) => devLog(`[voice] ${sound} chime failed: ${String(error)}`));
+      .catch((error) =>
+        devLog(`[voice] ${sound} chime failed (${errorCode(error)}): ${String(error)}`),
+      );
 
   const duck = (level: number) => {
     if (ramp !== null) clearInterval(ramp);

@@ -51,7 +51,7 @@ function fakeEngine() {
 }
 
 function engineConfig(logStages: boolean): VoiceEngineConfig {
-  return { ...voiceEngineConfig("af_heart", DEFAULT_VOICE_TUNING, false), logStages };
+  return { ...voiceEngineConfig("af_heart", DEFAULT_VOICE_TUNING), logStages };
 }
 
 function inputs(
@@ -145,7 +145,7 @@ it("feeds new detector holds from the sliders to the live engine without restart
   const driver = open(engine);
   await settle();
   const tuning = { ...DEFAULT_VOICE_TUNING, minSpeechMs: 900, minSilenceMs: 1_200 };
-  driver.update(inputs(voiceEngineConfig("af_heart", tuning, false), async () => {}));
+  driver.update(inputs(voiceEngineConfig("af_heart", tuning), async () => {}));
   await settle();
 
   expect(configured.at(-1)).toMatchObject({ minSpeechMs: 900, minSilenceMs: 1_200 });
@@ -369,7 +369,7 @@ it("in development, logs how long Kokoro took for each sentence, and on which ro
   listeners.get("stage")!({ name: "synth.end:r1:0", atMs: 9_142.4 });
 
   expect(logs.filter((line) => line.includes("synth "))).toEqual([
-    "+0.000s [voice] synth 142ms, 12 chars, route cpu",
+    "+0.000s [voice] synth 142ms, 12 chars, route gpu",
   ]);
   driver.dispose();
 });

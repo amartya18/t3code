@@ -49,14 +49,11 @@ export function voiceTuning(stored: Partial<VoiceTuning>): VoiceTuning {
 }
 
 /** Tuning for the native engine; it holds no policy, so all of this ships over the air. */
-export function voiceEngineConfig(
-  voiceId: string,
-  tuning: VoiceTuning,
-  kokoroGpu: boolean,
-): VoiceEngineConfig {
+export function voiceEngineConfig(voiceId: string, tuning: VoiceTuning): VoiceEngineConfig {
   return {
     vad: { threshold: 0.5, minSpeechMs: tuning.minSpeechMs, minSilenceMs: tuning.minSilenceMs },
-    tts: { voiceId, speed: 1, vocoderFloat32: false, gpu: kokoroGpu },
+    // Kokoro's CPU route overflows Core ML's worker stack in libBNNS on iPhone, crashing the app.
+    tts: { voiceId, speed: 1, vocoderFloat32: false, gpu: true },
     aec: { enabled: ECHO_CANCELLATION },
     logStages: __DEV__,
   };

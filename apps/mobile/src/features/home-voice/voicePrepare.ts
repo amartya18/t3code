@@ -58,7 +58,7 @@ export function prepareVoiceOnce(settings: VoiceModeSettings | null) {
   asked = true;
   void prepareVoice(
     voiceEngine,
-    voiceEngineConfig(settings.voiceId, settings.tuning, settings.kokoroGpu),
+    voiceEngineConfig(settings.voiceId, settings.tuning),
     voiceDevLog,
     Date.now,
   );

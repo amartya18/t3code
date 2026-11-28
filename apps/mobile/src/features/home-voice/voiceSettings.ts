@@ -26,8 +26,6 @@ export interface VoiceModeSettings {
   readonly voiceId: KokoroVoiceId;
   /** Dev only: Claude turns run with extended thinking, to compare reply latency. */
   readonly thinking: boolean;
-  /** Dev only. */
-  readonly kokoroGpu: boolean;
   readonly tuning: VoiceTuning;
 }
 
@@ -45,7 +43,6 @@ const StoredVoiceSettings = Schema.Struct({
   modelSelection: Schema.optional(ModelSelection),
   voiceId: Schema.optional(Schema.Literals(KOKORO_VOICES)),
   thinking: Schema.optional(Schema.Boolean),
-  kokoroGpu: Schema.optional(Schema.Boolean),
   minSpeechMs: Schema.optional(Schema.Number),
   minSilenceMs: Schema.optional(Schema.Number),
   turnWaitMs: Schema.optional(Schema.Number),
@@ -118,7 +115,6 @@ export function voiceModeSettings(
     modelSelection: stored.modelSelection ?? DEFAULT_VOICE_MODEL,
     voiceId: stored.voiceId ?? "af_heart",
     thinking: stored.thinking ?? false,
-    kokoroGpu: stored.kokoroGpu ?? true,
     tuning: voiceTuning(stored),
   };
 }
