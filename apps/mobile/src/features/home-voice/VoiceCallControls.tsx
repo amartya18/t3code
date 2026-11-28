@@ -26,7 +26,13 @@ import { followMicLevel, micWaveEnergy, SWEEPS, waveBar } from "./callWave";
 import { useVoiceClock } from "./useVoiceCall";
 import { voiceSentAtom } from "./useVoiceSpeech";
 import { VoiceCallSymbol } from "./VoiceCallSymbol";
-import { endVoiceSession, toggleVoiceMuted, toggleVoiceSpeaker } from "./voiceSession";
+import { VOICE_ENGINE_SUPPORT } from "./voiceEngine";
+import {
+  endVoiceSession,
+  toggleVoiceMuted,
+  toggleVoiceSpeaker,
+  type VoiceSession,
+} from "./voiceSession";
 
 export function CircleButton(props: {
   readonly icon: AppSymbolName;
@@ -135,19 +141,30 @@ export function SpeakerButton(props: { readonly on: boolean; readonly size: numb
   );
 }
 
-/** "Voice · m:ss"; its own component so only this text redraws each second. */
 export function VoiceClockTitle(props: {
-  readonly startedAtMs: number;
+  readonly session: VoiceSession;
   readonly className: string;
 }) {
   const gt = useGT();
-  const clock = useVoiceClock(props.startedAtMs);
+  const liveAtMs =
+    props.session.liveAtMs ??
+    (VOICE_ENGINE_SUPPORT === "available" ? null : props.session.startedAtMs);
+  const className = cn("tabular-nums text-foreground", props.className);
+  if (liveAtMs === null) {
+    return (
+      <AppText accessibilityRole="header" numberOfLines={1} className={className}>
+        {gt("Voice · Getting ready")}
+      </AppText>
+    );
+  }
+  return <RunningClock liveAtMs={liveAtMs} className={className} />;
+}
+
+function RunningClock(props: { readonly liveAtMs: number; readonly className: string }) {
+  const gt = useGT();
+  const clock = useVoiceClock(props.liveAtMs);
   return (
-    <AppText
-      accessibilityRole="header"
-      numberOfLines={1}
-      className={cn("tabular-nums text-foreground", props.className)}
-    >
+    <AppText accessibilityRole="header" numberOfLines={1} className={props.className}>
       {gt("Voice · {clock}", { clock })}
     </AppText>
   );
