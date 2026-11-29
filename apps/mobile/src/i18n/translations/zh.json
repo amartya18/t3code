@@ -5717,5 +5717,14 @@
   "070e8d2523890f69": "{count, plural, one {{count} thread} other {{count} threads}}",
   "e582dfe7c7b22e94": "Collapses the threads.",
   "2806e8f9f589e169": "Expands the threads.",
-  "772462a327c7dbd1": "定时任务"
+  "772462a327c7dbd1": "定时任务",
+  "37e8aca9f358a91f": "最近",
+  "d25661576338fcf0": "需要你处理",
+  "5b179de458c6939b": "Home 还没有启动任何线程。",
+  "191733cdbbea0571": "更多",
+  "9d3c7afcb14315a0": "问题",
+  "313bb3a551f808da": "Home 的线程没有打开的 PR。",
+  "e25ab380c0ff1f9f": "审批",
+  "bacf8b3a501b3785": "PR",
+  "c191bf2d61e2961e": "Home 的线程"
 }

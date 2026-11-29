@@ -1,0 +1,161 @@
+import { isHomeLaunchedThreadId, type ScopedThreadRef } from "@t3tools/contracts";
+
+import { scopeThreadRef } from "../environment/scoped.ts";
+import type { EnvironmentThreadShell } from "./models.ts";
+import { isThreadWorking } from "./threadInbox.ts";
+
+export type HomeChildAttention = "approval" | "question" | "working";
+export type HomeChildState = "needs-you" | "running" | "done" | "failed";
+
+export type HomeChildShell = Pick<
+  EnvironmentThreadShell,
+  | "environmentId"
+  | "id"
+  | "title"
+  | "archivedAt"
+  | "hasActionableProposedPlan"
+  | "hasPendingApprovals"
+  | "hasPendingUserInput"
+  | "pendingSubagentRequest"
+  | "pendingUserInputAt"
+  | "interactionMode"
+  | "runtime"
+  | "latestRun"
+  | "updatedAt"
+  | "pullRequests"
+>;
+
+export interface HomeChild {
+  readonly ref: ScopedThreadRef;
+  readonly title: string;
+  readonly state: HomeChildState;
+  readonly need: "approval" | "question" | null;
+  readonly since: string;
+  readonly remote: boolean;
+}
+
+export interface HomePullRequest {
+  readonly number: number;
+  readonly title: string;
+  readonly url: string;
+}
+
+export interface HomeChildren {
+  readonly needsYou: ReadonlyArray<HomeChild>;
+  readonly running: ReadonlyArray<HomeChild>;
+  readonly recent: ReadonlyArray<HomeChild>;
+  readonly total: number;
+  readonly openPullRequests: ReadonlyArray<HomePullRequest>;
+}
+
+export const EMPTY_HOME_CHILDREN: HomeChildren = {
+  needsYou: [],
+  running: [],
+  recent: [],
+  total: 0,
+  openPullRequests: [],
+};
+
+const ATTENTION: ReadonlyArray<readonly [HomeChildAttention, (shell: HomeChildShell) => boolean]> =
+  [
+    [
+      "approval",
+      (shell) => shell.hasPendingApprovals || shell.pendingSubagentRequest === "approval",
+    ],
+    [
+      "question",
+      (shell) => shell.hasPendingUserInput || shell.pendingSubagentRequest === "user_input",
+    ],
+    ["working", isThreadWorking],
+  ];
+
+export const isHomeChild = (shell: HomeChildShell) =>
+  isHomeLaunchedThreadId(shell.id) && shell.archivedAt === null;
+
+export const homeChildAttention = (shell: HomeChildShell): HomeChildAttention | null =>
+  ATTENTION.find(([, applies]) => applies(shell))?.[0] ?? null;
+
+export const rollUpHomeAttention = (
+  attentions: ReadonlyArray<HomeChildAttention | null>,
+): HomeChildAttention | null =>
+  ATTENTION.find(([attention]) => attentions.includes(attention))?.[0] ?? null;
+
+function presentHomeChild(shell: HomeChildShell, homeRef: ScopedThreadRef): HomeChild {
+  const attention = homeChildAttention(shell);
+  const need = attention === "working" ? null : attention;
+  const failed = shell.runtime?.status === "failed" || shell.latestRun?.status === "failed";
+  const state: HomeChildState =
+    need !== null ? "needs-you" : attention === "working" ? "running" : failed ? "failed" : "done";
+  const since =
+    state === "needs-you"
+      ? shell.pendingUserInputAt
+      : state === "running"
+        ? shell.latestRun?.startedAt
+        : shell.latestRun?.completedAt;
+  return {
+    ref: scopeThreadRef(shell.environmentId, shell.id),
+    title: shell.title,
+    state,
+    need,
+    since: since ?? shell.updatedAt,
+    remote: shell.environmentId !== homeRef.environmentId,
+  };
+}
+
+const oldestFirst = (left: HomeChild, right: HomeChild) => left.since.localeCompare(right.since);
+
+export function selectHomeChildren(
+  shells: ReadonlyArray<HomeChildShell>,
+  homeRef: ScopedThreadRef,
+): HomeChildren {
+  const launched = shells.filter(isHomeChild);
+  if (launched.length === 0) return EMPTY_HOME_CHILDREN;
+  const children = launched.map((shell) => presentHomeChild(shell, homeRef));
+  const openPullRequests = new Map<string, HomePullRequest>();
+  for (const shell of launched) {
+    for (const link of shell.pullRequests) {
+      if (link.snapshot?.state !== "open" || openPullRequests.has(link.url)) continue;
+      openPullRequests.set(link.url, {
+        number: link.number,
+        title: link.snapshot.title,
+        url: link.url,
+      });
+    }
+  }
+  return {
+    needsYou: children.filter((child) => child.state === "needs-you").sort(oldestFirst),
+    running: children.filter((child) => child.state === "running").sort(oldestFirst),
+    recent: children
+      .filter((child) => child.state === "done" || child.state === "failed")
+      .sort((left, right) => oldestFirst(right, left)),
+    total: children.length,
+    openPullRequests: [...openPullRequests.values()],
+  };
+}
+
+const sameChild = (left: HomeChild, right: HomeChild) =>
+  left.ref.environmentId === right.ref.environmentId &&
+  left.ref.threadId === right.ref.threadId &&
+  left.title === right.title &&
+  left.state === right.state &&
+  left.need === right.need &&
+  left.since === right.since &&
+  left.remote === right.remote;
+
+const samePullRequest = (left: HomePullRequest, right: HomePullRequest) =>
+  left.number === right.number && left.title === right.title && left.url === right.url;
+
+function sameList<A>(
+  left: ReadonlyArray<A>,
+  right: ReadonlyArray<A>,
+  same: (left: A, right: A) => boolean,
+) {
+  return left.length === right.length && left.every((value, index) => same(value, right[index]!));
+}
+
+export const sameHomeChildren = (left: HomeChildren, right: HomeChildren) =>
+  left.total === right.total &&
+  sameList(left.needsYou, right.needsYou, sameChild) &&
+  sameList(left.running, right.running, sameChild) &&
+  sameList(left.recent, right.recent, sameChild) &&
+  sameList(left.openPullRequests, right.openPullRequests, samePullRequest);

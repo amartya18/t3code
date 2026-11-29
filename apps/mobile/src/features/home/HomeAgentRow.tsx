@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { userHomeThreadRef } from "@t3tools/client-runtime/state/home";
+import type { HomeChildAttention } from "@t3tools/client-runtime/state/home-children";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { msg, useGT, useMessages } from "gt-react-native";
 import { Pressable, View } from "react-native";
@@ -10,12 +11,13 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
 import type { MessageResolver } from "../../i18n/messages";
-import { userHomeAtom } from "../../state/home";
+import { homeChildAttentionAtom, userHomeAtom } from "../../state/home";
 import type { WorkspaceEnvironment } from "../../state/workspaceModel";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
 import { DONE_STATUS_LABEL, STATUS_LABEL_BY_STATUS } from "../threads/thread-list-v2-items";
 import { resolveThreadListV2RowStatus, threadHasUnseenCompletion } from "../threads/threadListV2";
 import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
+import { resolveHomeRowStatus } from "./homeRowStatus";
 
 const UNREACHABLE_PHASES: ReadonlySet<EnvironmentConnectionPhase> = new Set([
   "offline",
@@ -24,9 +26,13 @@ const UNREACHABLE_PHASES: ReadonlySet<EnvironmentConnectionPhase> = new Set([
   "unsupported",
 ]);
 
-function homeStatus(thread: EnvironmentThreadShell | undefined, resolve: MessageResolver) {
+function homeStatus(
+  thread: EnvironmentThreadShell | undefined,
+  childAttention: HomeChildAttention | null,
+  resolve: MessageResolver,
+) {
   if (thread === undefined) return undefined;
-  const status = resolveThreadListV2RowStatus(thread);
+  const status = resolveHomeRowStatus(resolveThreadListV2RowStatus(thread), childAttention);
   const presentation =
     STATUS_LABEL_BY_STATUS[status] ??
     (status === "ready" && threadHasUnseenCompletion(thread) ? DONE_STATUS_LABEL : undefined);
@@ -54,6 +60,7 @@ export function HomeAgentRow(props: {
   const messages = useMessages();
   const userHome = useAtomValue(userHomeAtom);
   const { machineByEnvironmentId } = useAtomValue(threadListEnvironmentsAtom);
+  const childAttention = useAtomValue(homeChildAttentionAtom);
   const ref = userHomeThreadRef(userHome);
   if (ref === null) return null;
   const environment = props.environments.find(
@@ -72,7 +79,7 @@ export function HomeAgentRow(props: {
         className: "text-thread-selected-foreground-muted",
         iconTintClassName: "accent-thread-selected-foreground-muted",
       }
-    : homeStatus(props.thread, messages);
+    : homeStatus(props.thread, childAttention, messages);
   const machine = machineByEnvironmentId.get(ref.environmentId);
   return (
     <Pressable
