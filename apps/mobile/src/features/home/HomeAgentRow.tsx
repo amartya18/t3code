@@ -16,6 +16,8 @@ import { threadListEnvironmentsAtom } from "../../state/presentation";
 import { DONE_STATUS_LABEL, STATUS_LABEL_BY_STATUS } from "../threads/thread-list-v2-items";
 import { resolveThreadListV2RowStatus, threadHasUnseenCompletion } from "../threads/threadListV2";
 import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
+import { resolveHomeRowStatus, type HomeChildren } from "./homeChildren";
+import { useHomeChildren } from "./HomeChildrenPills";
 
 const UNREACHABLE_PHASES: ReadonlySet<EnvironmentConnectionPhase> = new Set([
   "offline",
@@ -24,9 +26,13 @@ const UNREACHABLE_PHASES: ReadonlySet<EnvironmentConnectionPhase> = new Set([
   "unsupported",
 ]);
 
-function homeStatus(thread: EnvironmentThreadShell | undefined, resolve: MessageResolver) {
+function homeStatus(
+  thread: EnvironmentThreadShell | undefined,
+  children: HomeChildren,
+  resolve: MessageResolver,
+) {
   if (thread === undefined) return undefined;
-  const status = resolveThreadListV2RowStatus(thread);
+  const status = resolveHomeRowStatus(resolveThreadListV2RowStatus(thread), children);
   const presentation =
     STATUS_LABEL_BY_STATUS[status] ??
     (status === "ready" && threadHasUnseenCompletion(thread) ? DONE_STATUS_LABEL : undefined);
@@ -54,6 +60,7 @@ export function HomeAgentRow(props: {
   const messages = useMessages();
   const userHome = useAtomValue(userHomeAtom);
   const { machineByEnvironmentId } = useAtomValue(threadListEnvironmentsAtom);
+  const homeChildren = useHomeChildren();
   const ref = userHomeThreadRef(userHome);
   if (ref === null) return null;
   const environment = props.environments.find(
@@ -72,7 +79,7 @@ export function HomeAgentRow(props: {
         className: "text-thread-selected-foreground-muted",
         iconTintClassName: "accent-thread-selected-foreground-muted",
       }
-    : homeStatus(props.thread, messages);
+    : homeStatus(props.thread, homeChildren, messages);
   const machine = machineByEnvironmentId.get(ref.environmentId);
   return (
     <Pressable
