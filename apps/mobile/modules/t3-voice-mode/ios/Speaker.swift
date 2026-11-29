@@ -74,15 +74,15 @@ actor Speaker {
   func paradeeThreads() async throws -> [String: String] {
     guard let tts else { throw VoiceModeError.modelsMissing }
     let unpreferred = await Task.detached { await tts.threadName() }.value
-    return ["preferred": await onParadeeThread { await tts.threadName() }, "default": unpreferred]
+    let preferred = try await onParadeeThread { await tts.threadName() }
+    return ["preferred": preferred, "default": unpreferred]
   }
 
-  /// An idle default actor runs on its caller's thread, even under a task executor preference,
-  /// so `work` must be nonisolated: it hops onto Paradee's thread before calling the actor.
-  private nonisolated func onParadeeThread<T: Sendable, Failure>(
-    _ work: @Sendable () async throws(Failure) -> T
-  ) async throws(Failure) -> T {
-    try await withTaskExecutorPreference(ParadeeExecutor.shared, isolation: nil, operation: work)
+  /// An idle default actor runs on its caller's thread unless that thread is already a task executor's,
+  /// so a preference set mid-task isn't enough: `work` starts on Paradee's thread in a task of its own.
+  private nonisolated func onParadeeThread<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
+    let task = Task(executorPreference: ParadeeExecutor.shared, operation: work)
+    return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
   }
 
   /// A new graph after a route change or interruption: what played on the old one is gone, queued items carry over.
