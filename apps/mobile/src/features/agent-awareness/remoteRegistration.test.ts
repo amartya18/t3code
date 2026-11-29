@@ -1394,6 +1394,7 @@ describe("makeRelayDeviceRegistrationRequest", () => {
       function connectServer(input: {
         readonly agentActivityPublishing: boolean;
         readonly shellStatus?: string;
+        readonly homeOn?: boolean;
       }) {
         environmentConfigsMock.configs.set("env-direct", {
           environment: {
@@ -1417,6 +1418,17 @@ describe("makeRelayDeviceRegistrationRequest", () => {
                 // it.effect's TestClock starts at the epoch.
                 updatedAt: DateTime.makeUnsafe(0),
               }),
+              ...(input.homeOn
+                ? [
+                    makeRawThreadShell({
+                      id: ThreadId.make("home:h1"),
+                      projectId: project.id,
+                      title: "Home",
+                      status: "idle",
+                      updatedAt: DateTime.makeUnsafe(0),
+                    }),
+                  ]
+                : []),
             ],
           }),
         });
@@ -1440,6 +1452,21 @@ describe("makeRelayDeviceRegistrationRequest", () => {
           yield* refreshActiveLiveActivityRemoteRegistration();
 
           expect(startedRows()).toEqual([[["Ship direct pushes", "fork"]]]);
+        }).pipe(Effect.provide(relay));
+      });
+
+      it.effect("starts the card with a link to Home", () => {
+        connectServer({ agentActivityPublishing: true, homeOn: true });
+        const relay = fakeRelay(() => Effect.succeed({ aggregate: idle }));
+        setAgentAwarenessRelayTokenProvider(() => Promise.resolve("clerk-token"), "user-a");
+
+        return Effect.gen(function* () {
+          yield* refreshActiveLiveActivityRemoteRegistration();
+
+          expect(widgetMocks.start).toHaveBeenCalledWith(
+            expect.objectContaining({ homeDeepLink: "/threads/env-direct/home%3Ah1" }),
+            expect.anything(),
+          );
         }).pipe(Effect.provide(relay));
       });
 

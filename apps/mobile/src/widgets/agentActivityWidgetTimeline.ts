@@ -27,22 +27,12 @@ export function agentActivityText(
   resolve: MessageResolver = m,
 ): AgentActivityText {
   return {
+    home: resolve(msg("Home")),
+    homeWorking: resolve(msg("Home is working")),
     outOfDate: resolve(msg("Out of date")),
     failed: resolve(msg("Failed", { $context: "agent work status" })),
     done: resolve(msg("Done", { $context: "agent work status" })),
-    workFailed: resolve(msg("Agent work failed")),
-    workCompleted: resolve(msg("Agent work completed")),
-    statusOutOfDate: resolve(msg("Agent status out of date")),
-    approval: resolve(msg("Approval", { $context: "agent waits for an approval" })),
-    input: resolve(msg("Input", { $context: "agent waits for user input" })),
     noActiveAgents: resolve(msg("No active agents")),
-    activeAgents: countTable(maxCount, (count) =>
-      resolve(
-        msg("{count, plural, one {{count} active agent} other {{count} active agents}}", {
-          count,
-        }),
-      ),
-    ),
     active: countTable(maxCount, (count) =>
       resolve(
         msg("{count, plural, one {{count} active} other {{count} active}}", {
@@ -60,6 +50,21 @@ export function agentActivityText(
     ),
     needYou: countTable(maxCount, (count) =>
       resolve(msg("{count, plural, one {{count} needs you} other {{count} need you}}", { count })),
+    ),
+    working: countTable(maxCount, (count) =>
+      resolve(
+        msg("{count, plural, one {{count} working} other {{count} working}}", {
+          count,
+          $context: "number of threads an agent is working on",
+        }),
+      ),
+    ),
+    openPullRequests: countTable(maxCount, (count) =>
+      resolve(
+        msg("{count, plural, one {{count} open PR} other {{count} open PRs}}", {
+          count,
+        }),
+      ),
     ),
   };
 }

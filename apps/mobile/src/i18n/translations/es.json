@@ -1756,13 +1756,7 @@
   "5e66c9e2849a8514": "Desactualizado",
   "4f794e3eed73f206": "Con errores",
   "cf663207950d6d7a": "Terminado",
-  "b2b8de3335898261": "El trabajo del agente falló",
-  "a5a27ac7ee38835d": "El trabajo del agente terminó",
-  "0525ec40ee1fd912": "Estado del agente desactualizado",
-  "eff480e9dd447321": "Aprobación",
-  "feab0c78ed0c16d7": "Respuesta",
   "7f132e27aa22eaee": "No hay agentes activos",
-  "3906680ee35596aa": "{count, plural, one {{count} agente activo} other {{count} agentes activos}}",
   "7219cf25e7c97171": "{count, plural, one {{count} activo} other {{count} activos}}",
   "94f538ed9fec5a25": "{count, plural, one {{count} requiere atención} other {{count} requieren atención}}",
   "97884c869683f97f": "{count, plural, one {{count} te necesita} other {{count} te necesitan}}",
@@ -5739,5 +5733,8 @@
   "313bb3a551f808da": "No hay PRs abiertos de los hilos de Home.",
   "e25ab380c0ff1f9f": "Aprobación",
   "bacf8b3a501b3785": "PRs",
-  "c191bf2d61e2961e": "Hilos de Home"
+  "c191bf2d61e2961e": "Hilos de Home",
+  "5ebf7aa541175f72": "Home está trabajando",
+  "3f4a51537a442770": "{count, plural, one {{count} en curso} other {{count} en curso}}",
+  "5c412fd3159e13f3": "{count, plural, one {{count} PR abierta} other {{count} PR abiertas}}"
 }

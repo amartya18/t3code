@@ -1756,13 +1756,7 @@
   "5e66c9e2849a8514": "古い情報",
   "4f794e3eed73f206": "失敗",
   "cf663207950d6d7a": "完了",
-  "b2b8de3335898261": "エージェントの作業に失敗しました",
-  "a5a27ac7ee38835d": "エージェントの作業が完了しました",
-  "0525ec40ee1fd912": "エージェントのステータスが古くなっています",
-  "eff480e9dd447321": "承認",
-  "feab0c78ed0c16d7": "入力",
   "7f132e27aa22eaee": "アクティブなエージェントはありません",
-  "3906680ee35596aa": "{count, plural, other {アクティブなエージェント {count} 個}}",
   "7219cf25e7c97171": "{count, plural, other {{count} 個がアクティブ}}",
   "94f538ed9fec5a25": "{count, plural, other {{count} 件の確認が必要}}",
   "97884c869683f97f": "{count, plural, other {{count} 件が対応を求めています}}",
@@ -5716,5 +5710,8 @@
   "313bb3a551f808da": "Home のスレッドにオープンな PR はありません。",
   "e25ab380c0ff1f9f": "承認",
   "bacf8b3a501b3785": "PR",
-  "c191bf2d61e2961e": "Home のスレッド"
+  "c191bf2d61e2961e": "Home のスレッド",
+  "5ebf7aa541175f72": "Home が作業中",
+  "3f4a51537a442770": "{count, plural, other {{count} 件が作業中}}",
+  "5c412fd3159e13f3": "{count, plural, other {オープンな PR {count} 件}}"
 }

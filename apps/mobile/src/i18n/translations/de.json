@@ -1756,13 +1756,7 @@
   "5e66c9e2849a8514": "Veraltet",
   "4f794e3eed73f206": "Fehlgeschlagen",
   "cf663207950d6d7a": "Fertig",
-  "b2b8de3335898261": "Agentenarbeit fehlgeschlagen",
-  "a5a27ac7ee38835d": "Agentenarbeit abgeschlossen",
-  "0525ec40ee1fd912": "Agentenstatus veraltet",
-  "eff480e9dd447321": "Genehmigung",
-  "feab0c78ed0c16d7": "Eingabe",
   "7f132e27aa22eaee": "Keine aktiven Agenten",
-  "3906680ee35596aa": "{count, plural, one {{count} aktiver Agent} other {{count} aktive Agenten}}",
   "7219cf25e7c97171": "{count, plural, one {{count} aktiv} other {{count} aktiv}}",
   "94f538ed9fec5a25": "{count, plural, one {{count} braucht Aufmerksamkeit} other {{count} brauchen Aufmerksamkeit}}",
   "97884c869683f97f": "{count, plural, one {{count} braucht dich} other {{count} brauchen dich}}",
@@ -5745,5 +5739,8 @@
   "313bb3a551f808da": "Keine offenen PRs aus den Threads von Home.",
   "e25ab380c0ff1f9f": "Freigabe",
   "bacf8b3a501b3785": "PRs",
-  "c191bf2d61e2961e": "Threads von Home"
+  "c191bf2d61e2961e": "Threads von Home",
+  "5ebf7aa541175f72": "Home arbeitet",
+  "3f4a51537a442770": "{count, plural, one {{count} in Arbeit} other {{count} in Arbeit}}",
+  "5c412fd3159e13f3": "{count, plural, one {{count} offener PR} other {{count} offene PRs}}"
 }
