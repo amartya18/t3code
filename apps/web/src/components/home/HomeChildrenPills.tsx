@@ -17,7 +17,7 @@ import {
   ShieldQuestionIcon,
   type LucideIcon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useOpenPrLink } from "~/lib/openPullRequestLink";
@@ -29,6 +29,7 @@ import { formatElapsedDurationLabel } from "~/timestampFormat";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { PULL_REQUEST_STATE_PRESENTATION, PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { Button } from "../ui/button";
+import { Popover, PopoverClose, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 type Panel = "threads" | "pull-requests";
@@ -75,85 +76,85 @@ const STATUS_LOOK: Record<
 export function HomeChildrenPills() {
   const home = useAtomValue(homeChildrenAtom);
   const gt = useGT();
-  const [panel, setPanel] = useState<Panel | null>(null);
+  const anchorRef = useRef<HTMLDivElement>(null);
   if (home.total === 0) return null;
   const needsYou = home.needsYou.length;
   const running = home.running.length;
   const pullRequests = home.openPullRequests.length;
-  const toggle = (next: Panel) => setPanel((open) => (open === next ? null : next));
-  const close = () => setPanel(null);
   return (
-    <div className="mb-2 flex flex-col gap-2">
-      {panel === "threads" ? <ThreadsPanel home={home} onClose={close} /> : null}
-      {panel === "pull-requests" && pullRequests > 0 ? (
-        <PullRequestsPanel home={home} onClose={close} />
-      ) : null}
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5 px-1">
-        {needsYou > 0 ? (
-          <Button
-            variant="warning-outline"
-            size="sm-pill"
-            aria-expanded={panel === "threads"}
-            onClick={() => toggle("threads")}
+    <Popover<Panel>>
+      {({ payload }) => (
+        <>
+          <div ref={anchorRef} className="mb-2 flex min-w-0 flex-wrap items-center gap-1.5 px-1">
+            {needsYou > 0 ? (
+              <PopoverTrigger
+                payload="threads"
+                render={<Button variant="warning-outline" size="sm-pill" />}
+              >
+                <MessageCircleQuestionIcon aria-hidden />
+                {gt("Needs you")}
+                <span className="tabular-nums">{needsYou}</span>
+              </PopoverTrigger>
+            ) : null}
+            <PopoverTrigger payload="threads" render={<Button variant="outline" size="sm-pill" />}>
+              {running > 0 ? (
+                <>
+                  <CircleDashedIcon aria-hidden className="text-info-foreground" />
+                  {gt("Working", { $context: "thread status" })}
+                  <span className="tabular-nums">{running}</span>
+                </>
+              ) : (
+                gt("Threads")
+              )}
+            </PopoverTrigger>
+            {pullRequests > 0 ? (
+              <PopoverTrigger
+                payload="pull-requests"
+                render={<Button variant="outline" size="sm-pill" />}
+              >
+                <PullRequestGlyph.pullRequest aria-hidden />
+                {gt("PRs", { $context: "pull requests" })}
+                <span className="tabular-nums">{pullRequests}</span>
+              </PopoverTrigger>
+            ) : null}
+          </div>
+          <PopoverPopup
+            anchor={anchorRef}
+            side="top"
+            align="start"
+            sideOffset={8}
+            collisionAvoidance={{ side: "none" }}
+            padding="none"
+            className="w-(--anchor-width)"
           >
-            <MessageCircleQuestionIcon aria-hidden />
-            {gt("Needs you")}
-            <span className="tabular-nums">{needsYou}</span>
-          </Button>
-        ) : null}
-        <Button
-          variant="outline"
-          size="sm-pill"
-          aria-expanded={panel === "threads"}
-          data-pressed={panel === "threads" ? "" : undefined}
-          onClick={() => toggle("threads")}
-        >
-          {running > 0 ? (
-            <>
-              <CircleDashedIcon aria-hidden className="text-info-foreground" />
-              {gt("Working", { $context: "thread status" })}
-              <span className="tabular-nums">{running}</span>
-            </>
-          ) : (
-            gt("Threads")
-          )}
-        </Button>
-        {pullRequests > 0 ? (
-          <Button
-            variant="outline"
-            size="sm-pill"
-            aria-expanded={panel === "pull-requests"}
-            data-pressed={panel === "pull-requests" ? "" : undefined}
-            onClick={() => toggle("pull-requests")}
-          >
-            <PullRequestGlyph.pullRequest aria-hidden />
-            {gt("PRs", { $context: "pull requests" })}
-            <span className="tabular-nums">{pullRequests}</span>
-          </Button>
-        ) : null}
-      </div>
-    </div>
+            {payload === "pull-requests" ? (
+              <PullRequestsPanel home={home} />
+            ) : (
+              <ThreadsPanel home={home} />
+            )}
+          </PopoverPopup>
+        </>
+      )}
+    </Popover>
   );
 }
 
-function PanelShell(props: { heading: string; onClose: () => void; children: ReactNode }) {
+function PanelShell(props: { heading: string; children: ReactNode }) {
   const gt = useGT();
   return (
     <section
       aria-label={props.heading}
-      className="flex max-h-80 flex-col rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg/5"
+      className="flex max-h-[min(20rem,var(--available-height))] flex-col p-1.5"
     >
       <div className="flex h-8 shrink-0 items-center px-2">
         <span className="text-sm text-muted-foreground">{props.heading}</span>
         <div className="ml-auto">
-          <Button
-            variant="ghost-muted"
-            size="icon-xs"
+          <PopoverClose
             aria-label={gt("Minimize")}
-            onClick={props.onClose}
+            render={<Button variant="ghost-muted" size="icon-xs" />}
           >
             <MinusIcon aria-hidden />
-          </Button>
+          </PopoverClose>
         </div>
       </div>
       <div className="min-h-0 overflow-y-auto">{props.children}</div>
@@ -161,7 +162,7 @@ function PanelShell(props: { heading: string; onClose: () => void; children: Rea
   );
 }
 
-function ThreadsPanel(props: { home: HomeChildren; onClose: () => void }) {
+function ThreadsPanel(props: { home: HomeChildren }) {
   const { home } = props;
   const gt = useGT();
   const nowMinute = useNowMinute();
@@ -174,7 +175,6 @@ function ThreadsPanel(props: { home: HomeChildren; onClose: () => void }) {
       heading={gt("{count, plural, one {{count} thread} other {{count} threads}}", {
         count: home.total,
       })}
-      onClose={props.onClose}
     >
       {active.map((child) => (
         <ChildRow key={scopedThreadKey(child.ref)} child={child} now={now} />
@@ -259,7 +259,7 @@ function RemoteMachine(props: { environmentId: HomeChild["ref"]["environmentId"]
 const openPresentation = PULL_REQUEST_STATE_PRESENTATION.open;
 const OpenIcon = openPresentation.Icon;
 
-function PullRequestsPanel(props: { home: HomeChildren; onClose: () => void }) {
+function PullRequestsPanel(props: { home: HomeChildren }) {
   const gt = useGT();
   const openPrLink = useOpenPrLink();
   const pullRequests = props.home.openPullRequests;
@@ -268,7 +268,6 @@ function PullRequestsPanel(props: { home: HomeChildren; onClose: () => void }) {
       heading={gt("{count, plural, one {{count} open PR} other {{count} open PRs}}", {
         count: pullRequests.length,
       })}
-      onClose={props.onClose}
     >
       {pullRequests.map((pullRequest) => (
         <a
