@@ -53,8 +53,15 @@ Home is woken by watched thread changes on its host, not by polling.
 touch, diffs their shells with the desktop-notification transitions, and calls
 `HomeService.report`, which queues one notification message in Home's thread
 behind its current turn. Clients show it as a status row, and the provider gets
-the full report as its turn. Threads in linked environments are not watched;
-Home waits on them over the link.
+the full report as its turn.
+
+Linked environments send no events here, so the watcher polls the
+`home-launched:` threads Home started there with `t3_thread_list` and feeds
+them to the same diff. An environment is polled only while armed: all are armed
+at start-up and whenever Home's thread changes, since Home may have just
+launched something, and a poll that finds none of Home's threads open there
+disarms it. A secret card leaves a thread's status at `running`, so list items
+carry `pendingRequest`. A thread missing from a listing is not treated as ended.
 
 Watches live in `ServerSettings.home`. Threads Home launches are watched with
 reason `launched`. A thread the watcher first sees was either created after the

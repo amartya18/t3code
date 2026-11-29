@@ -203,6 +203,15 @@ it.effect("refuses Home itself, read-only clients, other links' work, and an off
         code: "thread_not_found",
         message: offNote,
       });
+      // A thread Home launched here from a linked environment ends its turn instead.
+      const launched = {
+        ...homeScope,
+        thread: { ...homeScope.thread!, threadId: ThreadId.make("home-launched:a") },
+      };
+      expect(declaredFailure(yield* send({ message: "Hi." }, launched))).toMatchObject({
+        code: "thread_not_found",
+        message: expect.stringContaining("put the blocker in your reply and end your turn"),
+      });
       expect(off.sent.size).toBe(0);
     }).pipe(Effect.provide(off.layer));
   }),

@@ -8,6 +8,8 @@ import {
   type HomeWatchEvent,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadShell,
+  type OrchestratorMcpThreadListItem,
+  type RunId,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -22,21 +24,32 @@ const FULL_REPLY_LENGTH = 20_000;
 const RECENT_LIMIT = 5;
 
 type AttentionKind = Extract<HomeWatchEvent["kind"], "approval" | "question" | "failed">;
+type PendingRequest = NonNullable<OrchestratorMcpThreadListItem["pendingRequest"]>;
 
-export function attentionOf(
-  shell: OrchestrationV2ThreadShell,
-): { readonly kind: AttentionKind; readonly key: string } | null {
+/** The request waiting on an answer, if any. A sign-in refresh waits on no one. */
+export function pendingRequestOf(shell: OrchestrationV2ThreadShell): PendingRequest | null {
   const request = shell.pendingRuntimeRequest;
-  if (request?.kind === "user_input") return { kind: "question", key: `request:${request.id}` };
-  if (request !== null && request.kind !== "auth_refresh") {
-    return { kind: "approval", key: `request:${request.id}` };
-  }
-  if (shell.status === "failed") return { kind: "failed", key: `failed:${shell.latestRunId}` };
+  if (request === null || request.kind === "auth_refresh") return null;
+  return { requestId: request.id, kind: request.kind === "user_input" ? "question" : "approval" };
+}
+
+/** What a thread needs from Home, keyed so the same request or failed run is reported once. */
+export function attentionFrom(thread: {
+  readonly pendingRequest?: PendingRequest | null | undefined;
+  readonly status: string;
+  readonly latestRunId: RunId | null;
+}): { readonly kind: AttentionKind; readonly key: string } | null {
+  const request = thread.pendingRequest;
+  if (request != null) return { kind: request.kind, key: `request:${request.requestId}` };
+  if (thread.status === "failed") return { kind: "failed", key: `failed:${thread.latestRunId}` };
   return null;
 }
 
+export const attentionOf = (shell: OrchestrationV2ThreadShell) =>
+  attentionFrom({ ...shell, pendingRequest: pendingRequestOf(shell) });
+
 /** One line of at most 300 characters, or with `full` the reply as written. */
-function replyPreview(text: string, full = false): string {
+export function replyPreview(text: string, full = false): string {
   const line = full ? text.trim() : text.replace(/\s+/g, " ").trim();
   const max = full ? FULL_REPLY_LENGTH : REPLY_PREVIEW_LENGTH;
   return line.length <= max ? line : `${line.slice(0, max - 1).trimEnd()}…`;
