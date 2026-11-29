@@ -66,6 +66,11 @@ extension VoiceEngine {
       errors["prepare"] = String(describing: error)
     }
     report["footprintMB"] = ["before": footprintBefore, "prepared": footprintMB()]
+    do {
+      report["paradeeThreads"] = try await speaker.paradeeThreads()
+    } catch {
+      errors["paradeeThreads"] = String(describing: error)
+    }
 
     var sentences: [[String: Any]] = []
     for (index, line) in Self.timingSentences.enumerated() {
@@ -209,7 +214,9 @@ extension VoiceEngine {
     let transcript = report["transcript"] as? String ?? ""
     let started = (report["vadChanges"] as? [[String: Any]])?.contains { $0["speaking"] as? Bool == true } ?? false
     let prepared = (report["prepareMs"] as? [String: Int])?.count == 4
-    report["ok"] = errors.isEmpty && prepared && !transcript.isEmpty && started && report["meterReactMs"] != nil
+    let onThread = (report["paradeeThreads"] as? [String: String])?["preferred"] == ParadeeExecutor.threadName
+    report["ok"] =
+      errors.isEmpty && prepared && onThread && !transcript.isEmpty && started && report["meterReactMs"] != nil
     return try selfTestJSON(report)
   }
 

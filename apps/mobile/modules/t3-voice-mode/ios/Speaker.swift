@@ -44,9 +44,11 @@ actor Speaker {
     apply(config)
     guard tts == nil else { return }
     let manager = ParadeeManager(version: .v13, variant: .int8, directory: ModelStore.root, computeUnits: .cpuOnly)
-    try await manager.initialize(voices: [voice])
-    // The first sentence would otherwise pay for parsing the lexicon and Core ML's first prediction.
-    _ = try await manager.synthesize(text: "Hi.", voice: voice, speed: speed)
+    try await onParadeeThread {
+      try await manager.initialize(voices: [voice])
+      // The first sentence would otherwise pay for parsing the lexicon and Core ML's first prediction.
+      _ = try await manager.synthesize(text: "Hi.", voice: voice, speed: speed)
+    }
     tts = manager
   }
 
@@ -57,12 +59,24 @@ actor Speaker {
 
   func synthesize(_ text: String) async throws -> [Float] {
     guard let tts else { throw VoiceModeError.modelsMissing }
-    return try await tts.synthesize(text: text, voice: voice, speed: speed)
+    return try await onParadeeThread { try await tts.synthesize(text: text, voice: voice, speed: speed) }
   }
 
   func phonemes(_ text: String) async throws -> String {
     guard let tts else { throw VoiceModeError.modelsMissing }
-    return try await tts.phonemes(for: text, voice: voice)
+    return try await onParadeeThread { try await tts.phonemes(for: text, voice: voice) }
+  }
+
+  /// The threads Paradee's actor runs on with and without `onParadeeThread`, for the self-test.
+  func paradeeThreads() async throws -> [String: String] {
+    guard let tts else { throw VoiceModeError.modelsMissing }
+    let preferred = await onParadeeThread { await tts.threadName() }
+    return ["preferred": preferred, "default": await tts.threadName()]
+  }
+
+  /// A default actor runs on its caller's preferred executor, so this puts Paradee on its own thread.
+  private func onParadeeThread<T, Failure>(_ work: () async throws(Failure) -> T) async throws(Failure) -> T {
+    try await withTaskExecutorPreference(ParadeeExecutor.shared, operation: work)
   }
 
   /// A new graph after a route change or interruption: what played on the old one is gone, queued items carry over.
@@ -146,13 +160,13 @@ actor Speaker {
 
   private func render(id: String, text: String) async -> Error? {
     guard isLive(id) else { return nil }
-    guard let tts else {
+    guard tts != nil else {
       finish(id, "stopped")
       return VoiceModeError.modelsMissing
     }
     events.stage("synth.start:\(id)")
     do {
-      let samples = try await Silence.trimmed(tts.synthesize(text: text, voice: voice, speed: speed))
+      let samples = try await Silence.trimmed(synthesize(text))
       events.stage("synth.end:\(id) \(samples.count / 24)ms")
       guard isLive(id) else { return nil }
       schedule(id, samples)
@@ -214,5 +228,11 @@ actor Speaker {
     }
     node.stop()
     engine.detach(node)
+  }
+}
+
+extension ParadeeManager {
+  fileprivate func threadName() -> String {
+    Thread.current.name.flatMap { $0.isEmpty ? nil : $0 } ?? (Thread.isMainThread ? "main" : "unnamed")
   }
 }
