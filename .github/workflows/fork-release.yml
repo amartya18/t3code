@@ -1,6 +1,6 @@
 name: Fork release
 
-# macOS arm64 and x64 desktop, Linux x64 desktop and Linux x64 CLI release for forks,
+# Desktop app and CLI release for forks on macOS arm64 and x64 and Linux x64,
 # then the same commit to the fork's iOS preview app (fork-ios-preview.sh).
 # The macOS app must be Developer ID signed and notarized, or Squirrel.Mac
 # refuses to install updates; the release fails rather than ship it unsigned.
@@ -280,7 +280,7 @@ jobs:
       arch: arm64
       rust_target: aarch64-apple-darwin
       resource_key: darwin-arm64
-      cli_archive: false
+      cli_archive: true
       launch_check: true
     secrets:
       CSC_LINK: ${{ secrets.CSC_LINK }}
@@ -313,8 +313,7 @@ jobs:
       arch: x64
       rust_target: x86_64-apple-darwin
       resource_key: darwin-x64
-      # Node single-executables don't run on x64 macOS.
-      cli_archive: false
+      cli_archive: true
       # Restoring the pnpm store here is slower than a cold install (run 46250181416).
       save_pnpm_store: false
     secrets:
