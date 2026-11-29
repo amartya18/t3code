@@ -10,8 +10,6 @@ struct VadConfigRecord: Record {
 struct TtsConfigRecord: Record {
   @Field(.required) var voiceId: String = ""
   @Field(.required) var speed: Double = 0
-  @Field(.required) var vocoderFloat32: Bool = false
-  @Field var gpu: Bool = false
 }
 
 struct VocabularyTermRecord: Record {
@@ -35,8 +33,6 @@ struct VoiceConfig: Equatable {
   let vad: SpeechGate.Settings
   let voiceId: String
   let speed: Float
-  let vocoderFloat32: Bool
-  let kokoroGpu: Bool
   let aec: Bool
   let logStages: Bool
 }
@@ -58,8 +54,7 @@ extension VoiceConfig {
       vad: SpeechGate.Settings(
         threshold: Float(record.vad.threshold), minSpeechMs: Double(record.vad.minSpeechMs),
         minSilenceMs: Double(record.vad.minSilenceMs)),
-      voiceId: voice, speed: Float(record.tts.speed), vocoderFloat32: record.tts.vocoderFloat32,
-      kokoroGpu: record.tts.gpu, aec: record.aec.enabled, logStages: record.logStages)
+      voiceId: voice, speed: Float(record.tts.speed), aec: record.aec.enabled, logStages: record.logStages)
   }
 }
 

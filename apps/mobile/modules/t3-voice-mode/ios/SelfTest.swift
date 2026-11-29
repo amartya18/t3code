@@ -3,16 +3,40 @@ import AVFoundation
 import Foundation
 
 extension VoiceEngine {
-  private static let routeSentences = [
+  private static let timingSentences = [
     "Sure, I can do that.", "The build finished without any errors.", "Want me to open the pull request now?",
+    "Okay. I opened the pull request, and the checks are running now.",
+  ]
+
+  /// Short acknowledgements to run-on sentences near Paradee's 510-phoneme limit, as a voice agent replies.
+  private static let soakTexts = [
+    "Done.", "Sure.", "On it.", "Yes, that worked.", "Okay, give me a second.",
+    "The build finished without any errors.", "Want me to open the pull request now?",
+    "I found the bug: the timer never resets after a failed request, so the retry fires twice.",
+    "Three tests failed on CI, all in the voice settings file, and they look like snapshot drift rather than a real regression.",
+    "Okay. I pushed the branch, opened pull request forty two, and asked for a review from the mobile team.",
+    "The server is back up on laptop13, and T3 Code reconnected on its own after about twelve seconds.",
+    "Run P stack on the voice branch, then check the stack on my laptop before you merge anything.",
+    "It's 4:35 PM, the deploy took 7 minutes and 12 seconds, and memory peaked at 1.8 gigabytes, which is about 20% higher than last week.",
+    "Here's the short version: the download used to fetch the old voice model, its vocoder in two "
+      + "precisions and a voice pack, which added up to almost ninety megabytes, but now it only pulls the eight million "
+      + "parameter Paradee models, the grapheme to phoneme model, and the American English lexicon, so the whole speech side "
+      + "is under thirty megabytes and the first call can start much sooner on a slow connection.",
+    "I looked through the crash logs from the last three days, and every one of them has the same shape, a stack overflow "
+      + "inside the neural network library on the Core ML worker thread, which only happens when the vocoder runs on the "
+      + "processor instead of the graphics chip, and that is exactly the path the phone takes when the app is in the background "
+      + "or the screen is locked, so the fix is to switch to a model that is small enough to run on the processor safely.",
+    "Before you head out, a quick summary of today: the earpiece routing is fixed, the call controls now show the right "
+      + "state after an interruption, the pill keeps its timer when you minimize the call, the session settings remember your "
+      + "voice and model, and the only thing left open is the background speech test, which needs a real phone and about an hour.",
   ]
 
   /// `dumpTo` keeps the 16 kHz audio for off-device comparison.
   func selfTest(dumpTo folder: URL? = nil) async throws -> String {
     let config = try requireConfig()
-    let sentence = "Ask Kokoro to check the Tailscale link before FluidAudio downloads Parakeet."
-    let words = ["Kokoro", "Tailscale", "FluidAudio", "Parakeet", "T3 Code"]
-    let termsSentence = "Run P stack on laptop thirteen for T three, then check the stack on my laptop."
+    let sentence = "Ask Paradee to check the Tailscale link before FluidAudio downloads Parakeet."
+    let words = ["Paradee", "Tailscale", "FluidAudio", "Parakeet", "T3 Code"]
+    let termsSentence = "Run P stack on laptop13 for T3, then check the stack on my laptop."
     let terms = [
       VocabularyTerm(text: "T3", aliases: ["T three", "tee three"], minSimilarity: 0.85),
       VocabularyTerm(text: "laptop13", aliases: ["laptop thirteen"], minSimilarity: 0.85),
@@ -42,38 +66,48 @@ extension VoiceEngine {
       errors["prepare"] = String(describing: error)
     }
     report["footprintMB"] = ["before": footprintBefore, "prepared": footprintMB()]
+    do {
+      report["paradeeThreads"] = try await speaker.paradeeThreads()
+    } catch {
+      errors["paradeeThreads"] = String(describing: error)
+    }
 
-    var routes: [String: Any] = [:]
-    for gpu in [false, true] {
-      let route = gpu ? "gpu" : "cpu"
-      let routeConfig = VoiceConfig(
-        vad: config.vad, voiceId: config.voiceId, speed: config.speed, vocoderFloat32: config.vocoderFloat32,
-        kokoroGpu: gpu, aec: config.aec, logStages: config.logStages)
+    var sentences: [[String: Any]] = []
+    for (index, line) in Self.timingSentences.enumerated() {
       do {
         _ = lap()
-        try await speaker.load(routeConfig)
-        let loadMs = lap()
-        var sentenceMs: [Int] = []
-        for line in Self.routeSentences {
-          let result = try await speaker.synthesize(line)
-          guard !result.samples.isEmpty else { throw VoiceModeError.make("bad_audio", "Kokoro returned no audio.") }
-          sentenceMs.append(lap())
+        let raw = try await speaker.synthesize(line)
+        let synthMs = lap()
+        let played = Silence.trimmed(raw)
+        guard !played.isEmpty else { throw VoiceModeError.make("bad_audio", "Paradee returned no audio.") }
+        sentences.append([
+          "synthMs": synthMs, "rawMs": raw.count / 24, "playedMs": played.count / 24,
+          "msPerAudioSecond": synthMs * 24_000 / played.count,
+        ])
+        if let folder {
+          try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+          try raw.withUnsafeBufferPointer { Data(buffer: $0) }
+            .write(to: folder.appendingPathComponent("paradee-\(index)-24k-f32le.raw"))
         }
-        routes[route] = ["loadMs": loadMs, "firstMs": sentenceMs[0], "sentenceMs": sentenceMs] as [String: Any]
       } catch {
-        errors["tts.\(route)"] = String(describing: error)
+        errors["tts.sentence\(index)"] = String(describing: error)
       }
     }
-    report["kokoroRoutes"] = routes
+    report["paradeeSentences"] = sentences
+    do {
+      var phonemes: [String: String] = [:]
+      for word in ["pstack", "P stack", "T3", "laptop13"] { phonemes[word] = try await speaker.phonemes(word) }
+      report["phonemes"] = phonemes
+    } catch {
+      errors["phonemes"] = String(describing: error)
+    }
     _ = lap()
 
     var speech: [Float] = []
     do {
-      try await speaker.load(config)
-      report["ttsLoadMs"] = lap()
       let spoken = try await speaker.synthesize(sentence)
       report["synthMs"] = lap()
-      speech = try resampled(spoken.samples, rate: spoken.sampleRate)
+      speech = try resampled(Silence.trimmed(spoken))
       report["audioMs"] = speech.count / 16
     } catch {
       errors["tts"] = String(describing: error)
@@ -152,8 +186,7 @@ extension VoiceEngine {
         report["vocabTranscript"] = try await transcriber.transcribe(speech).text
         report["vocabTranscribeMs"] = lap()
 
-        let spoken = try await speaker.synthesize(termsSentence)
-        let termsSpeech = try resampled(spoken.samples, rate: spoken.sampleRate)
+        let termsSpeech = try await resampled(Silence.trimmed(speaker.synthesize(termsSentence)))
         try await transcriber.setVocabulary([])
         let plain = try await transcriber.transcribe(termsSpeech)
         try await transcriber.setVocabulary(terms)
@@ -181,8 +214,77 @@ extension VoiceEngine {
     let transcript = report["transcript"] as? String ?? ""
     let started = (report["vadChanges"] as? [[String: Any]])?.contains { $0["speaking"] as? Bool == true } ?? false
     let prepared = (report["prepareMs"] as? [String: Int])?.count == 4
-    report["ok"] = errors.isEmpty && prepared && !transcript.isEmpty && started && report["meterReactMs"] != nil
+    let onThread = (report["paradeeThreads"] as? [String: String])?["preferred"] == ParadeeExecutor.threadName
+    report["ok"] =
+      errors.isEmpty && prepared && onThread && !transcript.isEmpty && started && report["meterReactMs"] != nil
     return try selfTestJSON(report)
+  }
+
+  /// Logs every minute so a crash leaves a trail.
+  func soak(minutes: Double) async throws -> String {
+    let config = try requireConfig()
+    guard ModelStore.isReady(config) else { throw VoiceModeError.modelsMissing }
+    let footprintBefore = footprintMB()
+    _ = try await prepare()
+    let footprintPrepared = footprintMB()
+    var phonemeCounts: [Int] = []
+    for text in Self.soakTexts {
+      let phonemes = try await speaker.phonemes(text)
+      phonemeCounts.append(phonemes.unicodeScalars.count)
+    }
+    var synthMs: [Double] = []
+    var msPerSecond: [Double] = []
+    var failures: [String] = []
+    var rawSeconds = 0.0
+    var playedSeconds = 0.0
+    let began = Date()
+    var printed = began
+    var sentence = 0
+    var curve: [[String: Int]] = []
+    while Date().timeIntervalSince(began) < minutes * 60 {
+      let text = Self.soakTexts[sentence % Self.soakTexts.count]
+      sentence += 1
+      let started = Date()
+      do {
+        let raw = try await speaker.synthesize(text)
+        let ms = Date().timeIntervalSince(started) * 1000
+        let played = Silence.trimmed(raw)
+        synthMs.append(ms)
+        rawSeconds += Double(raw.count) / 24_000
+        playedSeconds += Double(played.count) / 24_000
+        if !played.isEmpty { msPerSecond.append(ms * 24_000 / Double(played.count)) }
+      } catch {
+        failures.append("\(sentence): \(error)")
+      }
+      if Date().timeIntervalSince(printed) >= 60 {
+        printed = Date()
+        let elapsed = Int(printed.timeIntervalSince(began) / 60)
+        let footprint = footprintMB()
+        print("T3_VOICE_SOAK_PROGRESS \(elapsed) min, \(sentence) sentences, \(failures.count) failures, \(footprint) MB")
+        fflush(stdout)
+        if elapsed % 5 == 0 { curve.append(["minute": elapsed, "sentences": sentence, "mb": footprint]) }
+      }
+    }
+    func stats(_ values: [Double]) -> [String: Double] {
+      let sorted = values.sorted()
+      guard !sorted.isEmpty else { return [:] }
+      let at = { (q: Double) in (sorted[min(sorted.count - 1, Int(Double(sorted.count) * q))] * 10).rounded() / 10 }
+      return ["median": at(0.5), "p90": at(0.9), "max": sorted[sorted.count - 1].rounded()]
+    }
+    return try selfTestJSON([
+      "minutes": Date().timeIntervalSince(began) / 60,
+      "sentences": sentence,
+      "failures": failures.count,
+      "failureSamples": Array(failures.prefix(5)),
+      "synthMs": stats(synthMs),
+      "msPerAudioSecond": stats(msPerSecond),
+      "rawAudioSeconds": rawSeconds.rounded(),
+      "playedAudioSeconds": playedSeconds.rounded(),
+      "phonemes": ["min": phonemeCounts.min() ?? 0, "max": phonemeCounts.max() ?? 0],
+      "footprintMB": ["before": footprintBefore, "prepared": footprintPrepared, "after": footprintMB()],
+      "footprintEvery5Min": curve,
+      "os": ProcessInfo.processInfo.operatingSystemVersionString,
+    ])
   }
 
   /// The simulator may have a single route; the output after each toggle is reported, not asserted.
@@ -204,18 +306,16 @@ extension VoiceEngine {
   }
 }
 
-private func resampled(_ samples: [Float], rate: Int) throws -> [Float] {
+private func resampled(_ samples: [Float]) throws -> [Float] {
   guard
-    let format = AVAudioFormat(
-      commonFormat: .pcmFormatFloat32, sampleRate: Double(rate), channels: 1, interleaved: false),
-    let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)),
+    let buffer = AVAudioPCMBuffer(pcmFormat: Speaker.format, frameCapacity: AVAudioFrameCount(samples.count)),
     let channel = buffer.floatChannelData?[0],
-    let converter = MicConverter(from: format)
-  else { throw VoiceModeError.make("bad_audio", "Kokoro returned no audio.") }
+    let converter = MicConverter(from: Speaker.format)
+  else { throw VoiceModeError.make("bad_audio", "Paradee returned no audio.") }
   buffer.frameLength = AVAudioFrameCount(samples.count)
   samples.withUnsafeBufferPointer { channel.update(from: $0.baseAddress!, count: samples.count) }
   guard let converted = converter.convert(buffer, silence: false) else {
-    throw VoiceModeError.make("bad_audio", "Kokoro's audio didn't convert to 16 kHz.")
+    throw VoiceModeError.make("bad_audio", "Paradee's audio didn't convert to 16 kHz.")
   }
   return converted
 }

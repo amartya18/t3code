@@ -19,6 +19,8 @@ const HEX_RUN = /\b(?=[0-9a-f]*\d)[0-9a-f]{7,}\b/gi;
 const FILE_PATH =
   /(?<![\w.:/@-])(?:(?:~|\.{1,2})?\/[\w.@-]+(?:\/[\w.@-]*)*|[\w.@-]+\/[\w.@-]+\/[\w.@/-]*|[\w.@-]+\/[\w@-]*\.[a-z]\w{0,4})(?::\d+)*/gi;
 const MARKDOWN_MARKS = /[`*_#>|~]+/g;
+// misaki reads it "pee-stack".
+const PSTACK = /\bpstack\b/gi;
 const SENTENCE_END = /[.!?…]+["'’”)\]]*(?=\s)/g;
 const ABBREVIATION = /\b(?:e\.g|i\.e|vs)\.$/i;
 const TERMINAL = /[.!?…]["'’”)\]]*$/;
@@ -31,7 +33,7 @@ interface Unit {
 /**
  * A finished reply as speech. The first chunk is the first sentence, with a short opener like
  * "Sure." joined to what follows until it has four words, so the voice starts soon; later chunks
- * group sentences until they reach 100 characters, so Kokoro voices each while the last plays.
+ * group sentences until they reach 100 characters, so Paradee voices each while the last plays.
  */
 export function speechChunks(reply: string): ReadonlyArray<string> {
   return chunk(sentences(reply, true), true);
@@ -122,6 +124,7 @@ function speakable(text: string): string {
     .replace(HEX_RUN, "")
     .replace(FILE_PATH, (path) => (/[a-z]/i.test(path) ? "" : path))
     .replace(MARKDOWN_MARKS, "")
+    .replace(PSTACK, "P stack")
     .replace(/\(\s*\)/g, "")
     .replace(/\s+/g, " ")
     .replace(/\s+([.,;:!?])/g, "$1")

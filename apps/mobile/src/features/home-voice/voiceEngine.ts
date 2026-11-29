@@ -17,6 +17,13 @@ export function isVoiceEngineAvailable(): boolean {
 
 export const ECHO_CANCELLATION = true;
 
+export const PARADEE_VOICES = ["af_heart", "bf_isabella", "am_puck", "bm_fable"] as const;
+export type ParadeeVoiceId = (typeof PARADEE_VOICES)[number];
+
+export function paradeeVoice(stored: string | undefined): ParadeeVoiceId {
+  return PARADEE_VOICES.find((voice) => voice === stored) ?? "af_heart";
+}
+
 /** Dev tuning of when the user's turn starts and ends. */
 export interface VoiceTuning {
   readonly minSpeechMs: number;
@@ -52,8 +59,7 @@ export function voiceTuning(stored: Partial<VoiceTuning>): VoiceTuning {
 export function voiceEngineConfig(voiceId: string, tuning: VoiceTuning): VoiceEngineConfig {
   return {
     vad: { threshold: 0.5, minSpeechMs: tuning.minSpeechMs, minSilenceMs: tuning.minSilenceMs },
-    // Kokoro's CPU route overflows Core ML's worker stack in libBNNS on iPhone, crashing the app.
-    tts: { voiceId, speed: 1, vocoderFloat32: false, gpu: true },
+    tts: { voiceId, speed: 1 },
     aec: { enabled: ECHO_CANCELLATION },
     logStages: __DEV__,
   };

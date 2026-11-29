@@ -14,20 +14,21 @@ import { ListToggleRow } from "../../components/ui/ListToggleRow";
 import { SheetHeader } from "../../components/ui/SheetHeader";
 import { SliderRow, type SliderRowProps } from "../../components/ui/SliderRow";
 import { groupByProvider } from "../../lib/modelOptions";
-import { VOICE_TUNING_RANGE, type VoiceTuning } from "./voiceEngine";
+import {
+  PARADEE_VOICES,
+  VOICE_TUNING_RANGE,
+  type ParadeeVoiceId,
+  type VoiceTuning,
+} from "./voiceEngine";
 import { splitOlderModels, useVoiceModelOptions, withLowEffort } from "./voiceModels";
 import { VoiceReasoningRow } from "./VoiceMenuRow";
-import {
-  KOKORO_VOICES,
-  saveVoiceSettings,
-  useVoiceModeSettings,
-  type KokoroVoiceId,
-} from "./voiceSettings";
+import { saveVoiceSettings, useVoiceModeSettings } from "./voiceSettings";
 
-const VOICE_NAMES: Record<KokoroVoiceId, string> = {
+const VOICE_NAMES: Record<ParadeeVoiceId, string> = {
   af_heart: "Heart",
-  am_michael: "Michael",
-  bf_emma: "Emma",
+  bf_isabella: "Isabella",
+  am_puck: "Puck",
+  bm_fable: "Fable",
 };
 
 function TuningRow(props: {
@@ -89,10 +90,10 @@ export function VoiceSessionSheet() {
       >
         <View className="gap-2">
           <Text textRole="footnote" className="px-2 font-t3-medium text-foreground-muted">
-            {gt("Voice · {engine}", { engine: "Kokoro" })}
+            {gt("Voice · {engine}", { engine: "Paradee" })}
           </Text>
           <View className="flex-row flex-wrap gap-2">
-            {KOKORO_VOICES.map((voiceId) => (
+            {PARADEE_VOICES.map((voiceId) => (
               <Chip
                 key={voiceId}
                 icon="play"

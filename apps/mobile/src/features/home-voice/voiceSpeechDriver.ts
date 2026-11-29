@@ -66,7 +66,6 @@ export function createVoiceSpeechDriver(options: {
   let disposed = false;
   let wentLive = false;
   let speechLevels: Array<number> | null = null;
-  let kokoroRoute = "cpu";
   const synthText = new Map<string, string>();
   const synthStart = new Map<string, number>();
   const chime = (sound: "start" | "end") =>
@@ -141,8 +140,7 @@ export function createVoiceSpeechDriver(options: {
           .then(() => engine.stop())
           .then(() => {
             if (disposed) return;
-            const { vad, tts } = inputs.engineConfig;
-            kokoroRoute = tts.gpu ? "gpu" : "cpu";
+            const { vad } = inputs.engineConfig;
             devLog(
               `[voice] tuning: threshold ${vad.threshold}, min speech ${vad.minSpeechMs}ms, ` +
                 `silence before scoring ${vad.minSilenceMs}ms, wait when not done ${inputs.config.unfinishedWaitMs}ms`,
@@ -275,7 +273,8 @@ export function createVoiceSpeechDriver(options: {
   ];
 
   function synthLine(stage: { readonly name: string; readonly atMs: number }): string | null {
-    const [name, id] = splitStage(stage.name);
+    const [name, rest] = splitStage(stage.name);
+    const [id = "", audio] = rest.split(" ");
     if (name === "synth.start") synthStart.set(id, stage.atMs);
     if (name !== "synth.end") return null;
     const startedAt = synthStart.get(id);
@@ -283,7 +282,13 @@ export function createVoiceSpeechDriver(options: {
     synthStart.delete(id);
     synthText.delete(id);
     if (startedAt === undefined || text === undefined) return null;
-    return `[voice] synth ${Math.round(stage.atMs - startedAt)}ms, ${text.length} chars, route ${kokoroRoute}`;
+    const ms = Math.round(stage.atMs - startedAt);
+    const audioMs = Number.parseInt(audio ?? "", 10);
+    const perSecond =
+      audioMs > 0
+        ? `, ${(audioMs / 1000).toFixed(1)}s audio, ${Math.round((ms * 1000) / audioMs)}ms/s`
+        : "";
+    return `[voice] synth ${ms}ms, ${text.length} chars${perSecond}, paradee`;
   }
 
   let due = now() + STALL_CHECK_MS;

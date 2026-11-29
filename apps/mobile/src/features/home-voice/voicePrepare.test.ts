@@ -21,7 +21,7 @@ function fakeEngine(state: VoiceModelStatus["state"]) {
   const calls: string[] = [];
   const engine = {
     configure: async (config) => {
-      calls.push(`configure gpu ${config.tts.gpu}`);
+      calls.push(`configure ${config.tts.voiceId}`);
     },
     modelStatus: async () => ({ state, bytesOnDisk: 1 }),
     prepare: async () => {
@@ -32,7 +32,7 @@ function fakeEngine(state: VoiceModelStatus["state"]) {
   return { engine, calls };
 }
 
-it("loads downloaded models with Kokoro on the GPU and logs each model's time", async () => {
+it("loads downloaded models and logs each model's time", async () => {
   const { engine, calls } = fakeEngine("ready");
   const logs: string[] = [];
   let clock = 0;
@@ -43,7 +43,7 @@ it("loads downloaded models with Kokoro on the GPU and logs each model's time", 
     () => (clock += 3_200),
   );
 
-  expect(calls).toEqual(["configure gpu true", "prepare"]);
+  expect(calls).toEqual(["configure af_heart", "prepare"]);
   expect(logs).toEqual([
     "[voice] prepare start",
     "[voice] prepare: vad 80ms, asr 3100ms, turn 150ms, tts 2400ms, total 3200ms",
@@ -60,6 +60,6 @@ it("loads nothing while the models aren't downloaded", async () => {
     () => 0,
   );
 
-  expect(calls).toEqual(["configure gpu true"]);
+  expect(calls).toEqual(["configure af_heart"]);
   expect(logs).toEqual(["[voice] prepare skipped: models partial"]);
 });
