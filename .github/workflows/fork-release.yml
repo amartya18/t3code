@@ -305,7 +305,9 @@ jobs:
       clerk_cli_oauth_client_id: ${{ needs.resolve.outputs.clerk_cli_oauth_client_id }}
       relay_url: ${{ needs.resolve.outputs.relay_url }}
       label: macOS x64
-      runner: macos-latest
+      # Native Intel, unlike upstream's Rosetta build: under Rosetta on macos-latest,
+      # prepare-server-compile-cache.cjs hits its 120 s timeout (run 46247702662).
+      runner: macos-15-intel
       platform: mac
       target: dmg
       arch: x64
@@ -313,7 +315,6 @@ jobs:
       resource_key: darwin-x64
       # Node single-executables don't run on x64 macOS.
       cli_archive: false
-      save_pnpm_store: false
     secrets:
       CSC_LINK: ${{ secrets.CSC_LINK }}
       CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
