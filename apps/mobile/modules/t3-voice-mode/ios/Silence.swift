@@ -14,12 +14,12 @@ enum Silence {
     }
     guard let last = loud.lastIndex(of: true) else { return [] }
     var keep = [Bool](repeating: false, count: loud.count)
-    var since = loud.count
+    var since = maxGap
     for index in loud.indices {
       since = loud[index] ? 0 : since + 1
       keep[index] = since <= (index > last ? trail : maxGap - lead)
     }
-    var until = loud.count
+    var until = lead
     for index in loud.indices.reversed() {
       until = loud[index] ? 0 : until + 1
       if until <= lead { keep[index] = true }
