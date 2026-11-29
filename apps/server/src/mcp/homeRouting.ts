@@ -42,6 +42,8 @@ export const HOME_ROUTED_TOOLS: ReadonlySet<string> = new Set([
   "t3_project_list",
   "t3_thread_list",
   "t3_thread_read",
+  "t3_thread_wait",
+  "t3_environment_read",
   "t3_thread_launch",
   "t3_thread_send",
   "t3_thread_interrupt",

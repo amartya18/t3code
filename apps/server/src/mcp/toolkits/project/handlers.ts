@@ -2,6 +2,7 @@ import {
   activeCustomModeSkill,
   CommandId,
   HOME_LAUNCHED_THREAD_ID_PREFIX,
+  isHomeThreadId,
   MessageId,
   type ModelSelection,
   ThreadId,
@@ -234,8 +235,9 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
         const context = yield* readCaller();
         const { caller } = context;
         const isHome = yield* callerIsHome();
-        const targetEnvironmentId = input.environmentId ?? scope.environmentId;
-        const remote = targetEnvironmentId !== scope.environmentId;
+        const linkedSender = scope.client?.senderThread;
+        const launchedForHome =
+          isHome || (linkedSender !== undefined && isHomeThreadId(linkedSender.threadId));
         // Home's folder carries Home's own instructions, so nothing launches there.
         if (isHome && input.projectId === undefined && input.scratch !== true)
           return yield* new OrchestratorMcpFailure({
@@ -251,15 +253,10 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
             ? yield* newCommandId()
             : yield* launchCommandId(scope.requestNamespace, input.clientRequestId);
         const threadId = ThreadId.make(
-          isHome ? `${HOME_LAUNCHED_THREAD_ID_PREFIX}${commandId}` : commandId,
+          launchedForHome ? `${HOME_LAUNCHED_THREAD_ID_PREFIX}${commandId}` : commandId,
         );
         const messageId = MessageId.make(commandId);
         const attachments = input.attachments ?? [];
-        if (remote && attachments.length > 0)
-          return yield* new OrchestratorMcpFailure({
-            code: "invalid_request",
-            message: "Attachments cannot be sent to another environment.",
-          });
         if (input.generateTitle === true && !input.message?.trim() && attachments.length === 0)
           return yield* new OrchestratorMcpFailure({
             code: "invalid_request",
@@ -291,8 +288,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
             message:
               "scratch:true picks its own project and folder; omit projectId and workspaceStrategy.",
           });
-        // Another environment checks its own Home folder in FleetService.
-        if (isHome && !remote && input.projectId !== undefined)
+        if (isHome && input.projectId !== undefined)
           yield* refuseHomeFolder(
             {
               projects: yield* Project.ProjectService,
@@ -309,9 +305,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
               )
             : (input.customMode ?? null);
         if (isHome && attachments.length === 0) {
-          // Provider instances differ per machine, so another machine uses its own default.
-          const modelSelection =
-            input.modelSelection ?? (remote ? undefined : caller?.modelSelection);
+          const modelSelection = input.modelSelection ?? caller?.modelSelection;
           return yield* runAsHome("threads.launch", {
             threadId,
             ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
