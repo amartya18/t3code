@@ -72,7 +72,6 @@ export function makeAggregateState(input: {
   const activeStates = input.activeStates.filter(
     (state) => !isTerminalPhase(state) && !isExpiredAgentActivityState(state, input.nowMs),
   );
-  // Alerts compare with the delivered aggregate; replays must repaint without buzzing.
   const recentTerminalStates = input.activeStates
     .filter((state) => isRecentTerminalState(state, input.nowMs))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
