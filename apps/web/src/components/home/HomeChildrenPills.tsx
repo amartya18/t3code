@@ -5,7 +5,7 @@ import type {
   HomeChildren,
   HomeChildState,
 } from "@t3tools/client-runtime/state/home-children";
-import { resolveEnvironmentMachineKind } from "@t3tools/contracts";
+import { resolveEnvironmentMachineKind, type ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages } from "gt-react";
 import {
@@ -73,7 +73,7 @@ const STATUS_LOOK: Record<
   },
 };
 
-export function HomeChildrenPills() {
+export function HomeChildrenPills(props: { threadRef: ScopedThreadRef }) {
   const home = useAtomValue(homeChildrenAtom);
   const gt = useGT();
   const anchorRef = useRef<HTMLDivElement>(null);
@@ -128,7 +128,7 @@ export function HomeChildrenPills() {
             className="w-(--anchor-width)"
           >
             {payload === "pull-requests" ? (
-              <PullRequestsPanel home={home} />
+              <PullRequestsPanel home={home} threadRef={props.threadRef} />
             ) : (
               <ThreadsPanel home={home} />
             )}
@@ -259,9 +259,9 @@ function RemoteMachine(props: { environmentId: HomeChild["ref"]["environmentId"]
 const openPresentation = PULL_REQUEST_STATE_PRESENTATION.open;
 const OpenIcon = openPresentation.Icon;
 
-function PullRequestsPanel(props: { home: HomeChildren }) {
+function PullRequestsPanel(props: { home: HomeChildren; threadRef: ScopedThreadRef }) {
   const gt = useGT();
-  const openPrLink = useOpenPrLink();
+  const openPrLink = useOpenPrLink(props.threadRef);
   const pullRequests = props.home.openPullRequests;
   return (
     <PanelShell
@@ -270,13 +270,18 @@ function PullRequestsPanel(props: { home: HomeChildren }) {
       })}
     >
       {pullRequests.map((pullRequest) => (
-        <a
+        <PopoverClose
           key={pullRequest.url}
-          href={pullRequest.url}
-          target="_blank"
-          rel="noopener noreferrer"
+          nativeButton={false}
           onClick={(event) => openPrLink(event, pullRequest.url)}
-          className="flex h-8 min-w-0 items-center gap-2.5 rounded-md px-2 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          render={
+            <a
+              href={pullRequest.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex h-8 min-w-0 items-center gap-2.5 rounded-md px-2 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            />
+          }
         >
           <OpenIcon
             aria-hidden
@@ -284,7 +289,7 @@ function PullRequestsPanel(props: { home: HomeChildren }) {
           />
           <span className="shrink-0 tabular-nums text-muted-foreground">#{pullRequest.number}</span>
           <span className="min-w-0 truncate">{pullRequest.title}</span>
-        </a>
+        </PopoverClose>
       ))}
     </PanelShell>
   );
