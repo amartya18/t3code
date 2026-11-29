@@ -246,16 +246,6 @@ jobs:
             sudo /usr/sbin/softwareupdate --install-rosetta --agree-to-license
           fi
 
-      # macos-15-intel defaults to Xcode 16; the Apple Speech helper needs Xcode 26.
-      - name: Select Xcode 26 on Intel macOS
-        if: inputs.platform == 'mac' && runner.arch == 'X64'
-        shell: bash
-        run: |
-          set -euo pipefail
-          xcode=$(ls -d /Applications/Xcode_26*.app | tail -1)
-          DEVELOPER_DIR="$xcode/Contents/Developer" xcodebuild -version
-          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
-
       - name: Setup Rust
         if: steps.resource_monitor_cache.outputs.cache-hit != 'true' || (inputs.platform == 'linux' && steps.capture_helper_cache.outputs.cache-hit != 'true')
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
