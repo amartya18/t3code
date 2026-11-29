@@ -99,8 +99,12 @@ do {
   check(Silence.trimmed(padded).count == (2 + 100 + 6) * window, "the ends keep 20 ms before and 60 ms after")
   check(Silence.trimmed(padded).first == 0, "the margin before speech is the padding itself")
 
-  let sentences = tone(100) + quiet(80) + tone(100)
-  check(Silence.trimmed(sentences) == sentences, "pauses inside are kept")
+  let sentences = Silence.trimmed(tone(100) + quiet(80) + tone(100))
+  check(sentences.count == (100 + 30 + 100) * window, "a pause between sentences shrinks to 300 ms: \(sentences.count / window)")
+  check(Array(sentences.suffix(100 * window)) == tone(100), "the next sentence starts intact")
+
+  let comma = tone(50) + quiet(20) + tone(50)
+  check(Silence.trimmed(comma) == comma, "a short pause stays as it is")
   check(Silence.trimmed(quiet(5, level: 0.005) + tone(10)).count == (2 + 10) * window, "a faint floor counts as silence")
   check(Silence.trimmed(quiet(50)).isEmpty, "silence alone trims to nothing")
   check(Silence.trimmed(tone(3) + [0.5]).count == 3 * window + 1, "a partial last window is kept whole")
