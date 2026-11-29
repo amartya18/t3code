@@ -54,12 +54,11 @@ export class HomeService extends Context.Service<
     readonly enable: (
       input: HomeEnableInput,
     ) => Effect.Effect<HomeThreadResult, HomeUnavailableError>;
-    /** Turns Home off. Its thread is archived, and it and its watches return when Home does. */
+    /** Turns Home off and archives its thread. Turning Home on here again resumes it with its watches. */
     readonly disable: Effect.Effect<void, HomeUnavailableError>;
     /** Stops Home's run and starts a new provider session in the same thread. */
     readonly startFresh: Effect.Effect<HomeThreadResult, HomeUnavailableError>;
     readonly isHome: (threadId: ThreadId) => Effect.Effect<boolean>;
-    /** Archives every Home thread here but the live one, or only the parked one while Home is off. */
     readonly archiveFormerHomes: Effect.Effect<void, HomeUnavailableError>;
     /** Home's live thread here. Fails while Home is off. */
     readonly liveThreadId: Effect.Effect<ThreadId, HomeUnavailableError>;

@@ -38,7 +38,6 @@ const makeHome = () => {
   const running = new Set<string>();
   const homeThreads = new Map<string, "active" | "archived" | "deleted">();
   const homeFolder = { refreshes: 0 };
-  // Threads the orchestrator refuses to archive, as it does while delegated tasks run.
   const unarchivable = new Set<string>();
   // Active threads here, newest first, as listProjectThreads returns them.
   const listed: Array<Pick<OrchestrationV2ThreadShell, "id" | "settledOverride" | "settledAt">> =
