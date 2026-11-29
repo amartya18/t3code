@@ -44,6 +44,7 @@ actor Speaker {
     apply(config)
     guard tts == nil else { return }
     let manager = ParadeeManager(version: .v13, variant: .int8, directory: ModelStore.root, computeUnits: .cpuOnly)
+    let (voice, speed) = (self.voice, self.speed)
     try await onParadeeThread {
       try await manager.initialize(voices: [voice])
       // The first sentence would otherwise pay for parsing the lexicon and Core ML's first prediction.
@@ -59,24 +60,29 @@ actor Speaker {
 
   func synthesize(_ text: String) async throws -> [Float] {
     guard let tts else { throw VoiceModeError.modelsMissing }
+    let (voice, speed) = (self.voice, self.speed)
     return try await onParadeeThread { try await tts.synthesize(text: text, voice: voice, speed: speed) }
   }
 
   func phonemes(_ text: String) async throws -> String {
     guard let tts else { throw VoiceModeError.modelsMissing }
+    let voice = self.voice
     return try await onParadeeThread { try await tts.phonemes(for: text, voice: voice) }
   }
 
   /// The threads Paradee's actor runs on with and without `onParadeeThread`, for the self-test.
   func paradeeThreads() async throws -> [String: String] {
     guard let tts else { throw VoiceModeError.modelsMissing }
-    let preferred = await onParadeeThread { await tts.threadName() }
-    return ["preferred": preferred, "default": await tts.threadName()]
+    let unpreferred = await Task.detached { await tts.threadName() }.value
+    return ["preferred": await onParadeeThread { await tts.threadName() }, "default": unpreferred]
   }
 
-  /// A default actor runs on its caller's preferred executor, so this puts Paradee on its own thread.
-  private func onParadeeThread<T, Failure>(_ work: () async throws(Failure) -> T) async throws(Failure) -> T {
-    try await withTaskExecutorPreference(ParadeeExecutor.shared, operation: work)
+  /// An idle default actor runs on its caller's thread, even under a task executor preference,
+  /// so `work` must be nonisolated: it hops onto Paradee's thread before calling the actor.
+  private nonisolated func onParadeeThread<T: Sendable, Failure>(
+    _ work: @Sendable () async throws(Failure) -> T
+  ) async throws(Failure) -> T {
+    try await withTaskExecutorPreference(ParadeeExecutor.shared, isolation: nil, operation: work)
   }
 
   /// A new graph after a route change or interruption: what played on the old one is gone, queued items carry over.
