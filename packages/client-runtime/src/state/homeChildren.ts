@@ -1,7 +1,8 @@
 import { isHomeLaunchedThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 
 import { scopeThreadRef } from "../environment/scoped.ts";
-import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts";
+import type { EnvironmentThreadShell } from "./models.ts";
+import { isThreadWorking } from "./threadInbox.ts";
 
 export type HomeChildAttention = "approval" | "question" | "working";
 export type HomeChildState = "needs-you" | "running" | "done" | "failed";
@@ -12,10 +13,12 @@ export type HomeChildShell = Pick<
   | "id"
   | "title"
   | "archivedAt"
+  | "hasActionableProposedPlan"
   | "hasPendingApprovals"
   | "hasPendingUserInput"
   | "pendingSubagentRequest"
   | "pendingUserInputAt"
+  | "interactionMode"
   | "runtime"
   | "latestRun"
   | "updatedAt"
@@ -63,7 +66,7 @@ const ATTENTION: ReadonlyArray<readonly [HomeChildAttention, (shell: HomeChildSh
       "question",
       (shell) => shell.hasPendingUserInput || shell.pendingSubagentRequest === "user_input",
     ],
-    ["working", (shell) => threadRuntimeIsActive(shell.runtime)],
+    ["working", isThreadWorking],
   ];
 
 export const isHomeChild = (shell: HomeChildShell) =>
