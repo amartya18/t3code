@@ -28,10 +28,12 @@ function repo() {
     stage(files);
     git("commit", "-q", "--allow-empty", "-m", "change");
   };
-  const check = (...args: Array<string>) => {
+  const check = (...args: Array<string>) => checkWithEnv({}, ...args);
+  const checkWithEnv = (env: Record<string, string>, ...args: Array<string>) => {
     const result = NodeChildProcess.spawnSync(process.execPath, [SCRIPT, ...args], {
       cwd: root,
       encoding: "utf8",
+      env: { ...process.env, GITHUB_ACTIONS: "", ...env },
     });
     return { status: result.status, output: result.stdout + result.stderr };
   };
@@ -40,7 +42,7 @@ function repo() {
   git("config", "user.name", "Test");
   git("config", "commit.gpgsign", "false");
   commit({ "src/app.ts": ["export const a = 1;"] });
-  return { git, write, stage, commit, check };
+  return { git, write, stage, commit, check, checkWithEnv };
 }
 
 it("flags each new comment in the staged diff with its file and line", () => {
@@ -68,11 +70,12 @@ it("flags each new comment in the staged diff with its file and line", () => {
   expect(output).toContain("deploy.yml:1  # set up");
   expect(output).toContain("query.sql:1  -- pick rows");
   expect(output).toContain("This fork takes no new code comments.");
-  expect(output).toContain("start the comment\nwith `keep:`");
+  expect(output).toContain("Put the reason in the commit message or PR description instead.");
+  expect(output).not.toContain("keep");
 });
 
-it("allows suppressions with a reason, licences, shebangs, markers, keeps, and contracts export docs", () => {
-  const { commit, stage, check } = repo();
+it("allows suppressions with a reason, licences, shebangs, markers, source links, and contracts export docs", () => {
+  const { commit, stage, check, checkWithEnv } = repo();
   commit({ "packages/contracts/src/thing.ts": ["export const thing = 1;"] });
   stage({
     "src/allowed.ts": [
@@ -81,8 +84,8 @@ it("allows suppressions with a reason, licences, shebangs, markers, keeps, and c
       "// oxlint-disable-next-line no-console -- prints the report",
       "// @ts-expect-error the upstream types miss this overload",
       "// regression: #123",
-      "// keep: Chromium drops the first frame after a resize,",
-      "// so the first paint waits one frame.",
+      "// Chromium drops the first frame after a resize:",
+      "// https://issues.chromium.org/issues/40000001",
       "export const a = 1;",
     ],
     "packages/contracts/src/thing.ts": [
@@ -94,6 +97,9 @@ it("allows suppressions with a reason, licences, shebangs, markers, keeps, and c
   });
 
   expect(check()).toEqual({ status: 0, output: "" });
+  expect(checkWithEnv({ GITHUB_ACTIONS: "true" }).output).toBe(
+    "::notice file=src/allowed.ts,line=6::// Chromium drops the first frame after a resize:\n",
+  );
 });
 
 it("flags near-misses of the allowlist", () => {
@@ -106,6 +112,8 @@ it("flags near-misses of the allowlist", () => {
       "export const b = 2;",
       "// regression: fixed it",
       "export const c = 3;",
+      "// Chromium drops the first frame, see crbug.com/40000001",
+      "export const d = 4;",
     ],
     "packages/contracts/src/internal.ts": [
       "/** Not exported. */",
@@ -117,10 +125,11 @@ it("flags near-misses of the allowlist", () => {
   const { status, output } = check();
 
   expect(status).toBe(1);
-  expect(output).toContain("New code comments (4)");
+  expect(output).toContain("New code comments (5)");
   expect(output).toContain("src/near.ts:1");
   expect(output).toContain("src/near.ts:3");
   expect(output).toContain("src/near.ts:5");
+  expect(output).toContain("src/near.ts:7");
   expect(output).toContain("packages/contracts/src/internal.ts:1");
 });
 
@@ -131,7 +140,7 @@ it("allows only suppressions and issue markers in test files", () => {
       "// oxlint-disable-next-line no-console -- prints the report",
       "// regression: #123",
       "it('works', () => {});",
-      "// keep: the timer needs a real clock",
+      "// https://vitest.dev/guide/mocking explains the real clock",
       "it('waits', () => {});",
       "// SPDX-License-Identifier: MIT",
     ],

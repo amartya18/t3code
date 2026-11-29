@@ -24,19 +24,15 @@ const DIRECTIVE =
   /^#!|(?:oxlint|eslint)-disable(?:-next-line|-line)?\s+\S.*\s--\s+\S|@ts-expect-error\s+\S|@effect-diagnostics\s+\S.*\s--?\s+\S|^\/\/\/\s*<reference\s|shellcheck\s+disable=|swiftlint:disable/;
 const ISSUE_MARKER = /^(?:regression|quarantine):\s*(?:(?:[\w.-]+\/[\w.-]+)?#\d|https?:\/\/)/;
 const LICENCE = /SPDX-License-Identifier|@license|\bcopyright\b/i;
-const KEEP = /^keep:\s*\S/;
+const SOURCE_LINK = /https?:\/\/\S/;
 
 const RULE = [
-  "This fork takes no new code comments. Say it in code instead: a clearer name, a type,",
-  "a test, or a smaller function. Then delete the comment.",
+  "This fork takes no new code comments. Say it in code: a clearer name, a type, a test,",
+  "or a smaller function. Put the reason in the commit message or PR description instead.",
   "",
-  "Allowed: lint and TypeScript suppressions with a reason (`-- why`), licence headers,",
-  "shebangs, `regression:` or `quarantine:` followed by an issue, and doc blocks on exports",
-  "in packages/contracts/src. Test files take only the suppressions and markers.",
-  "",
-  "For a real exception, such as a quirk of a system we don't control, start the comment",
-  "with `keep:`, for example `// keep: Chromium drops the first frame after a resize`.",
-  "Reviewers see every keep.",
+  "Only a quirk of a system we don't control may stay as a comment, and only with a link",
+  "to its source, such as an upstream issue, a vendor doc, or an RFC. Test files take none.",
+  "Lint and TypeScript suppressions need a reason after `--`.",
 ].join("\n");
 
 const git = (args: ReadonlyArray<string>) =>
@@ -141,12 +137,12 @@ function documentsContractsExport(block: CommentBlock): boolean {
   return after?.startsWith("export ") ?? false;
 }
 
-const isKept = (block: CommentBlock) => KEEP.test(textOf(block.lines[0]!));
+const linksSource = (block: CommentBlock) => block.lines.some((line) => SOURCE_LINK.test(line));
 
 function isAllowed(block: CommentBlock): boolean {
   if (TEST_FILE.test(block.file)) return false;
   return (
-    isKept(block) ||
+    linksSource(block) ||
     block.lines.some((line) => LICENCE.test(line)) ||
     documentsContractsExport(block)
   );
@@ -180,7 +176,7 @@ const flagged = blocks.filter((block) => !isAllowed(block));
 
 if (process.env.GITHUB_ACTIONS === "true") {
   for (const block of blocks) {
-    const level = flagged.includes(block) ? "error" : isKept(block) ? "notice" : undefined;
+    const level = flagged.includes(block) ? "error" : linksSource(block) ? "notice" : undefined;
     if (level)
       process.stdout.write(`::${level} file=${block.file},line=${block.line}::${block.lines[0]}\n`);
   }
