@@ -9,7 +9,6 @@ vi.mock("@expo/ui/swift-ui", () => ({
   Spacer: "Spacer",
   Text: "Text",
   VStack: "VStack",
-  ZStack: "ZStack",
 }));
 
 vi.mock("@expo/ui/swift-ui/modifiers", () => {
@@ -19,14 +18,11 @@ vi.mock("@expo/ui/swift-ui/modifiers", () => {
     accessibilityHidden: modifier,
     accessibilityLabel: modifier,
     activityBackgroundTint: modifier,
-    background: modifier,
-    clipShape: modifier,
     font: modifier,
     foregroundStyle: modifier,
     frame: modifier,
     layoutPriority: modifier,
     lineLimit: modifier,
-    minimumScaleFactor: modifier,
     monospacedDigit: modifier,
     padding: modifier,
     resizable: modifier,
