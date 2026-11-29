@@ -146,8 +146,8 @@ jobs:
             cp -R "$RUNNER_TEMP/voice-models" "$data/Library/Application Support/T3VoiceMode"
           fi
           SIMCTL_CHILD_T3_VOICE_SELF_TEST=1 xcrun simctl launch --console-pty "$udid" "$bundle" 2>&1 \
-            | tr -d '\r' | tee "$RUNNER_TEMP/self-test.log" | grep '^T3_VOICE_SELF_TEST' || true
-          line="$(grep -m 1 '^T3_VOICE_SELF_TEST {' "$RUNNER_TEMP/self-test.log" | sed 's/^T3_VOICE_SELF_TEST //')"
+            | tr -d '\r' | tee "$RUNNER_TEMP/self-test.log" | grep 'T3_VOICE_SELF_TEST' || true
+          line="$(grep -m 1 -o 'T3_VOICE_SELF_TEST {.*' "$RUNNER_TEMP/self-test.log" | sed 's/^T3_VOICE_SELF_TEST //')"
           if [ -z "$line" ]; then
             tail -n 80 "$RUNNER_TEMP/self-test.log"
             echo "::error::The self-test printed no result"
@@ -158,6 +158,7 @@ jobs:
           jq -e '.ok == true' "$RUNNER_TEMP/self-test.json" > /dev/null || { echo "::error::The self-test failed"; exit 1; }
 
       # A crash ends the app without the final line; the simulator keeps its report.
+      # Core ML's stderr can precede a result on the same line, so the greps aren't anchored.
       - name: Soak Paradee
         if: inputs.soak_minutes != '' && inputs.soak_minutes != '0' && env.data != ''
         timeout-minutes: 100
@@ -168,8 +169,8 @@ jobs:
           bundle="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"
           udid="$(xcrun simctl list devices booted -j | jq -r '[.devices[][]] | first | .udid')"
           SIMCTL_CHILD_T3_VOICE_SOAK_MINUTES="$SOAK_MINUTES" xcrun simctl launch --console-pty "$udid" "$bundle" 2>&1 \
-            | tr -d '\r' | tee "$RUNNER_TEMP/soak.log" | grep '^T3_VOICE_SOAK' || true
-          line="$(grep -m 1 '^T3_VOICE_SOAK {' "$RUNNER_TEMP/soak.log" | sed 's/^T3_VOICE_SOAK //')"
+            | tr -d '\r' | tee "$RUNNER_TEMP/soak.log" | grep 'T3_VOICE_SOAK' || true
+          line="$(grep -m 1 -o 'T3_VOICE_SOAK {.*' "$RUNNER_TEMP/soak.log" | sed 's/^T3_VOICE_SOAK //')"
           if [ -z "$line" ]; then
             tail -n 80 "$RUNNER_TEMP/soak.log"
             mkdir -p "$RUNNER_TEMP/crashes"
