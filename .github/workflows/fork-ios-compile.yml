@@ -56,12 +56,14 @@ jobs:
 
       # EAS builds with Xcode 27.1; use 27.x when the image has it, else its newest Xcode.
       - name: Select Xcode
+        id: xcode
         run: |
           ls -d /Applications/Xcode*.app
           xcode="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1)"
           if [ -z "$xcode" ]; then xcode="$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)"; fi
           sudo xcode-select -s "$xcode"
           xcodebuild -version
+          echo "build=$(xcodebuild -version | awk '/Build version/ {print $3}')" >> "$GITHUB_OUTPUT"
           xcrun simctl list runtimes
 
       - name: Voice logic checks
@@ -75,6 +77,14 @@ jobs:
         with:
           install-args: --filter=@t3tools/mobile...
 
+      - name: Restore the compilation cache
+        id: compilation-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/t3-xcode-cas
+          key: ios-xcode-cas-v1-${{ steps.xcode.outputs.build }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ios-xcode-cas-v1-${{ steps.xcode.outputs.build }}-
+
       - name: Prebuild
         working-directory: apps/mobile
         run: vp exec expo prebuild --clean --platform ios --no-install
@@ -86,14 +96,30 @@ jobs:
       - name: Build
         working-directory: apps/mobile
         run: |
-          xcodebuild \
+          log="$RUNNER_TEMP/xcodebuild.log"
+          if ! xcodebuild \
             -workspace ios/T3CodeDev.xcworkspace \
             -scheme T3CodeDev \
             -configuration Debug \
             -destination "generic/platform=iOS Simulator" \
             -derivedDataPath "$RUNNER_TEMP/derived" \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
-            -quiet build
+            COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$HOME/Library/Caches/t3-xcode-cas" \
+            -showBuildTimingSummary build > "$log" 2>&1; then
+            grep -E ' error: ' "$log" | sort -u || true
+            tail -n 100 "$log"
+            exit 1
+          fi
+          echo "Compilation cache: $(grep -c '^Cache hit' "$log") hits, $(grep -c '^Cache miss' "$log") misses"
+          sed -n '/^Build Timing Summary/,/^\*\* BUILD/p' "$log" | grep -v '^$'
+          du -sh ~/Library/Caches/t3-xcode-cas
+
+      - name: Save the compilation cache
+        if: steps.compilation-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/t3-xcode-cas
+          key: ${{ steps.compilation-cache.outputs.cache-primary-key }}
 
       # A module autolinking skipped would still build green, so look for it in the binary.
       - name: Check the module is linked
