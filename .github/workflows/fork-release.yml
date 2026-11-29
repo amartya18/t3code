@@ -225,6 +225,20 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      - name: Bundle CLI smoke test
+        run: |
+          scripts/node_modules/.bin/esbuild scripts/smoke-cli-archive.ts --bundle --platform=node --format=esm \
+            --target=node24 --banner:js="import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);" \
+            --outfile=smoke/smoke-cli-archive.mjs
+
+      - name: Upload CLI smoke test
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-cli-archive
+          path: smoke/smoke-cli-archive.mjs
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Upload JS bundle
         uses: actions/upload-artifact@v7
         with:
@@ -324,6 +338,34 @@ jobs:
       APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
       MACOS_PROVISIONING_PROFILE: ${{ secrets.MACOS_PROVISIONING_PROFILE }}
 
+  # Intel Macs top out at macOS 15, where Node single-executables have crashed in dyld
+  # (https://github.com/nodejs/node/issues/59553); the build job tests only on macOS 26.
+  smoke_mac_x64_cli:
+    name: Smoke-test macOS x64 CLI on macOS 15
+    needs: [resolve, desktop_mac_x64]
+    if: github.repository != 'pingdotgg/t3code'
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Download CLI smoke test
+        uses: actions/download-artifact@v8
+        with:
+          name: smoke-cli-archive
+          path: smoke
+
+      - name: Download macOS x64 CLI archive
+        uses: actions/download-artifact@v8
+        with:
+          name: cli-mac-x64
+          path: release-cli
+
+      - name: Smoke-test CLI archive
+        run: node smoke/smoke-cli-archive.mjs --archive release-cli/* --expect-version "${{ needs.resolve.outputs.version }}"
+
   # Checks the zip the updater downloads, the way Squirrel.Mac and Gatekeeper will.
   verify_mac_signature:
     name: Verify macOS ${{ matrix.arch }} signature
@@ -355,7 +397,15 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    needs: [resolve, desktop_linux_x64, desktop_mac_arm64, desktop_mac_x64, verify_mac_signature]
+    needs:
+      [
+        resolve,
+        desktop_linux_x64,
+        desktop_mac_arm64,
+        desktop_mac_x64,
+        verify_mac_signature,
+        smoke_mac_x64_cli,
+      ]
     if: github.repository != 'pingdotgg/t3code'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
