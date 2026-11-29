@@ -1,9 +1,16 @@
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
-import { createHomeEnvironmentAtoms, createUserHomeAtom } from "@t3tools/client-runtime/state/home";
 import {
+  createHomeEnvironmentAtoms,
+  createUserHomeAtom,
+  userHomeThreadRef,
+} from "@t3tools/client-runtime/state/home";
+import {
+  EMPTY_HOME_CHILDREN,
   homeChildAttention,
   isHomeChild,
   rollUpHomeAttention,
+  sameHomeChildren,
+  selectHomeChildren,
 } from "@t3tools/client-runtime/state/home-children";
 import { isHomeProject } from "@t3tools/client-runtime/state/projects";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -26,6 +33,17 @@ export const homeChildAttentionAtom = Atom.make((get) =>
     get(environmentThreadShells.threadShellsAtom).filter(isHomeChild).map(homeChildAttention),
   ),
 ).pipe(Atom.withLabel("web-home-child-attention"));
+
+let previousChildren = EMPTY_HOME_CHILDREN;
+export const homeChildrenAtom = Atom.make((get) => {
+  const homeRef = userHomeThreadRef(get(userHomeAtom));
+  const next =
+    homeRef === null
+      ? EMPTY_HOME_CHILDREN
+      : selectHomeChildren(get(environmentThreadShells.threadShellsAtom), homeRef);
+  if (!sameHomeChildren(previousChildren, next)) previousChildren = next;
+  return previousChildren;
+}).pipe(Atom.withLabel("web-home-children"));
 
 let previousRoots: ReadonlyMap<EnvironmentId, string> = new Map();
 /** Each environment's Home folder. It belongs to Home alone, so pickers skip it. */

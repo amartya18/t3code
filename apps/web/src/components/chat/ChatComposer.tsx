@@ -47,6 +47,7 @@ import {
   EnvironmentRequestInvalidError,
   AuthOrchestrationOperateScope,
   isCustomModeSkillName,
+  isHomeThreadId,
   clampManagedRuntimeMode,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -1291,6 +1292,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   )
     ? "steer"
     : settings.followUpBehavior;
+  const steersHomeTurn =
+    activeThreadId !== null &&
+    isHomeThreadId(activeThreadId) &&
+    (phase === "running" || phase === "connecting") &&
+    followUpBehavior === "steer";
   const composerSuggestionsVisible = composerMenuOpen;
   const composerSuggestionListVisible = composerSuggestionsVisible && composerMenuItems.length > 0;
   const activePendingUserInput = pendingUserInputs[0] ?? null;
@@ -4014,7 +4020,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                             ? gt("Choose a project above to start a thread")
                             : showProviderUnavailable
                               ? gt("Enable a provider in Settings to send a message")
-                              : (offeredPromptSuggestion ?? m(DEFAULT_COMPOSER_PLACEHOLDER))
+                              : steersHomeTurn
+                                ? gt("Steer without interrupting")
+                                : (offeredPromptSuggestion ?? m(DEFAULT_COMPOSER_PLACEHOLDER))
                     }
                     placeholderSuffix={
                       offeredPromptSuggestion !== null ? (

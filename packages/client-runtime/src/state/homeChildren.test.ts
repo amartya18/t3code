@@ -10,6 +10,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   homeChildAttention,
   rollUpHomeAttention,
+  sameHomeChildren,
   selectHomeChildren,
   type HomeChildAttention,
   type HomeChildShell,
@@ -166,6 +167,26 @@ describe("selectHomeChildren", () => {
     expect(children.openPullRequests).toEqual([
       { number: 7, title: "PR 7", url: "https://github.com/acme/app/pull/7" },
     ]);
+  });
+});
+
+describe("sameHomeChildren", () => {
+  it("ignores a working child's streaming ticks but not a change of state", () => {
+    const working = shell("home-launched:a", {
+      runtime: runtime("running"),
+      latestRun: run("running"),
+    });
+    const selected = selectHomeChildren([working], homeRef);
+    const ticked = selectHomeChildren(
+      [{ ...working, updatedAt: "2026-06-01T00:11:00.000Z" }],
+      homeRef,
+    );
+    const finished = selectHomeChildren(
+      [{ ...working, runtime: null, latestRun: run("completed") }],
+      homeRef,
+    );
+    expect(sameHomeChildren(selected, ticked)).toBe(true);
+    expect(sameHomeChildren(selected, finished)).toBe(false);
   });
 });
 

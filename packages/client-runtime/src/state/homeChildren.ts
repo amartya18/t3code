@@ -45,7 +45,7 @@ export interface HomeChildren {
   readonly openPullRequests: ReadonlyArray<HomePullRequest>;
 }
 
-const EMPTY_HOME_CHILDREN: HomeChildren = {
+export const EMPTY_HOME_CHILDREN: HomeChildren = {
   needsYou: [],
   running: [],
   recent: [],
@@ -129,3 +129,30 @@ export function selectHomeChildren(
     openPullRequests: [...openPullRequests.values()],
   };
 }
+
+const sameChild = (left: HomeChild, right: HomeChild) =>
+  left.ref.environmentId === right.ref.environmentId &&
+  left.ref.threadId === right.ref.threadId &&
+  left.title === right.title &&
+  left.state === right.state &&
+  left.need === right.need &&
+  left.since === right.since &&
+  left.remote === right.remote;
+
+const samePullRequest = (left: HomePullRequest, right: HomePullRequest) =>
+  left.number === right.number && left.title === right.title && left.url === right.url;
+
+function sameList<A>(
+  left: ReadonlyArray<A>,
+  right: ReadonlyArray<A>,
+  same: (left: A, right: A) => boolean,
+) {
+  return left.length === right.length && left.every((value, index) => same(value, right[index]!));
+}
+
+export const sameHomeChildren = (left: HomeChildren, right: HomeChildren) =>
+  left.total === right.total &&
+  sameList(left.needsYou, right.needsYou, sameChild) &&
+  sameList(left.running, right.running, sameChild) &&
+  sameList(left.recent, right.recent, sameChild) &&
+  sameList(left.openPullRequests, right.openPullRequests, samePullRequest);
