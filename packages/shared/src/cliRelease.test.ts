@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { cliArchiveTarCommand, newestCliReleaseVersion, parseChecksums } from "./cliRelease.ts";
+import {
+  cliArchiveFileName,
+  cliArchivePlatformKey,
+  cliArchiveTarCommand,
+  newestCliReleaseVersion,
+  parseChecksums,
+} from "./cliRelease.ts";
 
 describe("cliRelease", () => {
   it("parses sha256sum output including binary-mode markers", () => {
@@ -15,6 +21,15 @@ describe("cliRelease", () => {
     expect(checksums.get("t3-1.2.3-linux-x64.tar.gz")).toBe("a".repeat(64));
     expect(checksums.get("t3-1.2.3-win32-x64.zip")).toBe("b".repeat(64));
     expect(checksums.size).toBe(2);
+  });
+
+  it("selects a release archive for both Mac architectures", () => {
+    const fileName = (arch: string) => {
+      const key = cliArchivePlatformKey("darwin", arch);
+      return key && cliArchiveFileName("0.1.14-fork.3", key);
+    };
+    expect(fileName("arm64")).toBe("t3-0.1.14-fork.3-darwin-arm64.tar.gz");
+    expect(fileName("x64")).toBe("t3-0.1.14-fork.3-darwin-x64.tar.gz");
   });
 
   it("extracts with the System32 bsdtar on Windows and plain tar elsewhere", () => {
