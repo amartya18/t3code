@@ -1751,7 +1751,12 @@ function ThreadDetailBody(
                       threadRef={props.selectedThreadDetailRef}
                       canOperateThread={props.canOperateThread}
                     />
-                    {isHomeThreadId(props.selectedThread.id) ? <HomeChildrenPills /> : null}
+                    {isHomeThreadId(props.selectedThread.id) ? (
+                      <HomeChildrenPills
+                        environmentId={props.environmentId}
+                        threadId={props.selectedThread.id}
+                      />
+                    ) : null}
                     {props.draftMode ? null : (
                       <ThreadSideChatsRow
                         environmentId={props.environmentId}

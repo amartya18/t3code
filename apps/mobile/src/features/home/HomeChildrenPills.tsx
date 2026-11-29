@@ -15,7 +15,7 @@ import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SheetHeader } from "../../components/ui/SheetHeader";
 import { cn } from "../../lib/cn";
 import { relativeTime } from "../../lib/time";
-import { useNavigateToPullRequest } from "../../native/useOpenPullRequest";
+import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { homeChildrenAtom } from "../../state/home";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
@@ -71,7 +71,10 @@ function Pill(props: {
   );
 }
 
-export function HomeChildrenPills() {
+export function HomeChildrenPills(props: {
+  readonly environmentId: string;
+  readonly threadId: string;
+}) {
   const gt = useGT();
   const navigation = useNavigation();
   const home = useAtomValue(homeChildrenAtom);
@@ -81,7 +84,11 @@ export function HomeChildrenPills() {
   const open = (tab: Tab) => {
     void Haptics.selectionAsync();
     Keyboard.dismiss();
-    navigation.navigate("HomeChildren", { tab });
+    navigation.navigate("HomeChildren", {
+      tab,
+      environmentId: props.environmentId,
+      threadId: props.threadId,
+    });
   };
   return (
     <ScrollView
@@ -120,7 +127,13 @@ export function HomeChildrenPills() {
   );
 }
 
-export function HomeChildrenSheet({ route }: StaticScreenProps<{ readonly tab: Tab }>) {
+export function HomeChildrenSheet({
+  route,
+}: StaticScreenProps<{
+  readonly tab: Tab;
+  readonly environmentId: string;
+  readonly threadId: string;
+}>) {
   const gt = useGT();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -308,7 +321,7 @@ function ChildRow(props: {
 }
 
 function PullRequestsList(props: { readonly home: HomeChildren }) {
-  const navigateToPullRequest = useNavigateToPullRequest({ replace: true });
+  const openPullRequest = useOpenPullRequest({ replace: true });
   const pullRequests = props.home.openPullRequests;
   if (pullRequests.length === 0) {
     return (
@@ -323,7 +336,7 @@ function PullRequestsList(props: { readonly home: HomeChildren }) {
         <Pressable
           key={pullRequest.url}
           accessibilityRole="link"
-          onPress={() => void navigateToPullRequest(pullRequest.url, null)}
+          onPress={() => void openPullRequest(pullRequest.url)}
           className="min-h-11 flex-row items-center gap-2.5 rounded-xl px-2 py-2.5 active:bg-subtle"
         >
           <SymbolView
