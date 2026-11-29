@@ -226,6 +226,7 @@ extension VoiceEngine {
     guard ModelStore.isReady(config) else { throw VoiceModeError.modelsMissing }
     let footprintBefore = footprintMB()
     _ = try await prepare()
+    let footprintPrepared = footprintMB()
     var phonemeCounts: [Int] = []
     for text in Self.soakTexts {
       let phonemes = try await speaker.phonemes(text)
@@ -239,6 +240,7 @@ extension VoiceEngine {
     let began = Date()
     var printed = began
     var sentence = 0
+    var curve: [[String: Int]] = []
     while Date().timeIntervalSince(began) < minutes * 60 {
       let text = Self.soakTexts[sentence % Self.soakTexts.count]
       sentence += 1
@@ -257,8 +259,10 @@ extension VoiceEngine {
       if Date().timeIntervalSince(printed) >= 60 {
         printed = Date()
         let elapsed = Int(printed.timeIntervalSince(began) / 60)
-        print("T3_VOICE_SOAK_PROGRESS \(elapsed) min, \(sentence) sentences, \(failures.count) failures, \(footprintMB()) MB")
+        let footprint = footprintMB()
+        print("T3_VOICE_SOAK_PROGRESS \(elapsed) min, \(sentence) sentences, \(failures.count) failures, \(footprint) MB")
         fflush(stdout)
+        if elapsed % 5 == 0 { curve.append(["minute": elapsed, "sentences": sentence, "mb": footprint]) }
       }
     }
     func stats(_ values: [Double]) -> [String: Double] {
@@ -277,7 +281,8 @@ extension VoiceEngine {
       "rawAudioSeconds": rawSeconds.rounded(),
       "playedAudioSeconds": playedSeconds.rounded(),
       "phonemes": ["min": phonemeCounts.min() ?? 0, "max": phonemeCounts.max() ?? 0],
-      "footprintMB": ["before": footprintBefore, "after": footprintMB()],
+      "footprintMB": ["before": footprintBefore, "prepared": footprintPrepared, "after": footprintMB()],
+      "footprintEvery5Min": curve,
       "os": ProcessInfo.processInfo.operatingSystemVersionString,
     ])
   }
