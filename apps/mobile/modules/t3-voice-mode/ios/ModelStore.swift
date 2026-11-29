@@ -69,7 +69,7 @@ enum ModelStore {
       ("paradee_g2p.json", "86694d99fb88dbd915d9ffd28b34f3d1d1945f50ee54f4ba87ef9b41d7a2a18b"),
     ])
 
-  /// The BART G2P (words with digits) and misaki's American lexicon.
+  /// BART G2P, which Paradee uses for words with digits.
   private static let english = Pinned(
     remote: kokoroRepo,
     folder: root.appendingPathComponent(Repo.kokoro.folderName, isDirectory: true),
@@ -88,7 +88,6 @@ enum ModelStore {
       ("us_lexicon_cache.json", "6b36ba313202227d6914ad32cd684a0304bd2757e9ec4158ea7bc36ec40e224e"),
     ])
 
-  /// misaki's British lexicon, for the `bf_` and `bm_` voices only.
   private static let british = Pinned(
     remote: kokoroRepo, folder: english.folder,
     files: [("gb_lexicon_cache.json", "022bd262f04a7848fcba4b191e9bb9af366cb30ac3af5d565e8260dab2330cb6")])
@@ -147,7 +146,6 @@ enum ModelStore {
     try await fetch(tts(config)) { progress("tts", $0) }
   }
 
-  /// Files from pinned Hugging Face commits; each lands at its path only after its SHA-256 matches.
   private static func fetch(_ sets: [Pinned], progress: @escaping @Sendable (Double) -> Void) async throws {
     let files: [(url: URL, to: URL, sha256: String)] = sets.flatMap { set in
       set.files.map { (url: URL(string: set.remote + $0.path)!, to: set.folder.appendingPathComponent($0.path), sha256: $0.sha256) }

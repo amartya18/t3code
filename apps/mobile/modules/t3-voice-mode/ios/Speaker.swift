@@ -29,7 +29,6 @@ actor Speaker {
     self.controls = controls
   }
 
-  /// An English Paradee voice; anything else reads as `af_heart`.
   static func paradeeVoice(_ id: String) -> ParadeeVoice {
     ParadeeVoice(rawValue: id).flatMap { $0.language.isEnglish ? $0 : nil } ?? .afHeart
   }
@@ -70,7 +69,6 @@ actor Speaker {
     return try await onParadeeThread { try await tts.phonemes(for: text, voice: voice) }
   }
 
-  /// The threads Paradee's actor runs on with and without `onParadeeThread`, for the self-test.
   func paradeeThreads() async throws -> [String: String] {
     guard let tts else { throw VoiceModeError.modelsMissing }
     let unpreferred = await Task.detached { await tts.threadName() }.value

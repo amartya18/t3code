@@ -220,7 +220,7 @@ extension VoiceEngine {
     return try selfTestJSON(report)
   }
 
-  /// Synthesizes `soakTexts` back to back for `minutes`, printing progress each minute so a crash leaves a trail.
+  /// Logs every minute so a crash leaves a trail.
   func soak(minutes: Double) async throws -> String {
     let config = try requireConfig()
     guard ModelStore.isReady(config) else { throw VoiceModeError.modelsMissing }

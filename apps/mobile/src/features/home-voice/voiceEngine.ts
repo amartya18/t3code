@@ -20,7 +20,6 @@ export const ECHO_CANCELLATION = true;
 export const PARADEE_VOICES = ["af_heart", "bf_isabella", "am_puck", "bm_fable"] as const;
 export type ParadeeVoiceId = (typeof PARADEE_VOICES)[number];
 
-/** A stored voice that no longer exists reads as Heart. */
 export function paradeeVoice(stored: string | undefined): ParadeeVoiceId {
   return PARADEE_VOICES.find((voice) => voice === stored) ?? "af_heart";
 }
