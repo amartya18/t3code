@@ -5736,5 +5736,14 @@
   "070e8d2523890f69": "{count, plural, one {{count} thread} other {{count} threads}}",
   "e582dfe7c7b22e94": "Collapses the threads.",
   "2806e8f9f589e169": "Expands the threads.",
-  "772462a327c7dbd1": "Schemalagda"
+  "772462a327c7dbd1": "Schemalagda",
+  "37e8aca9f358a91f": "Senaste",
+  "d25661576338fcf0": "Behöver dig",
+  "5b179de458c6939b": "Home har inte startat några trådar än.",
+  "191733cdbbea0571": "Mer",
+  "9d3c7afcb14315a0": "Fråga",
+  "313bb3a551f808da": "Inga öppna PR:er från Homes trådar.",
+  "e25ab380c0ff1f9f": "Godkännande",
+  "bacf8b3a501b3785": "PR",
+  "c191bf2d61e2961e": "Homes trådar"
 }

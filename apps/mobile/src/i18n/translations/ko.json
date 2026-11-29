@@ -5714,5 +5714,14 @@
   "070e8d2523890f69": "{count, plural, one {{count} thread} other {{count} threads}}",
   "e582dfe7c7b22e94": "Collapses the threads.",
   "2806e8f9f589e169": "Expands the threads.",
-  "772462a327c7dbd1": "예약 작업"
+  "772462a327c7dbd1": "예약 작업",
+  "37e8aca9f358a91f": "최근",
+  "d25661576338fcf0": "확인 필요",
+  "5b179de458c6939b": "Home이 아직 스레드를 시작하지 않았습니다.",
+  "191733cdbbea0571": "더 보기",
+  "9d3c7afcb14315a0": "질문",
+  "313bb3a551f808da": "Home 스레드에 열린 PR이 없습니다.",
+  "e25ab380c0ff1f9f": "승인",
+  "bacf8b3a501b3785": "PR",
+  "c191bf2d61e2961e": "Home의 스레드"
 }

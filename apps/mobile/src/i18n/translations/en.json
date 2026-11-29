@@ -5738,5 +5738,14 @@
   "070e8d2523890f69": "{count, plural, one {{count} thread} other {{count} threads}}",
   "e582dfe7c7b22e94": "Collapses the threads.",
   "2806e8f9f589e169": "Expands the threads.",
-  "772462a327c7dbd1": "Scheduled"
+  "772462a327c7dbd1": "Scheduled",
+  "37e8aca9f358a91f": "Recent",
+  "d25661576338fcf0": "Needs you",
+  "5b179de458c6939b": "Home hasn't started any threads yet.",
+  "191733cdbbea0571": "More",
+  "9d3c7afcb14315a0": "Question",
+  "313bb3a551f808da": "No open PRs from Home's threads.",
+  "e25ab380c0ff1f9f": "Approval",
+  "bacf8b3a501b3785": "PRs",
+  "c191bf2d61e2961e": "Home's threads"
 }

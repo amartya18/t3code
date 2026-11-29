@@ -5730,5 +5730,14 @@
   "070e8d2523890f69": "{count, plural, one {{count} thread} other {{count} threads}}",
   "e582dfe7c7b22e94": "Collapses the threads.",
   "2806e8f9f589e169": "Expands the threads.",
-  "772462a327c7dbd1": "Programadas"
+  "772462a327c7dbd1": "Programadas",
+  "37e8aca9f358a91f": "Recientes",
+  "d25661576338fcf0": "Te necesita",
+  "5b179de458c6939b": "Home aún no ha iniciado ningún hilo.",
+  "191733cdbbea0571": "Más",
+  "9d3c7afcb14315a0": "Pregunta",
+  "313bb3a551f808da": "No hay PRs abiertos de los hilos de Home.",
+  "e25ab380c0ff1f9f": "Aprobación",
+  "bacf8b3a501b3785": "PRs",
+  "c191bf2d61e2961e": "Hilos de Home"
 }
