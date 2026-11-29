@@ -2,7 +2,7 @@ import AVFoundation
 @_implementationOnly import FluidAudio
 import Foundation
 
-/// Kokoro synthesis in call order onto a player node in the voice engine's graph, so the echo
+/// Paradee synthesis in call order onto a player node in the voice engine's graph, so the echo
 /// canceller hears what we play. Every accepted item ends with one `finished` or `stopped` event.
 actor Speaker {
   private struct Item {
@@ -14,14 +14,8 @@ actor Speaker {
 
   private let events: EventSink
   private let controls: Controls
-  private struct Build: Equatable {
-    let float32: Bool
-    let gpu: Bool
-  }
-
-  private var tts: KokoroAneManager?
-  private var build: Build?
-  private var voice = ""
+  private var tts: ParadeeManager?
+  private var voice = ParadeeVoice.afHeart
   private var speed: Float = 1
   private var engine: AVAudioEngine?
   private var player: AVAudioPlayerNode?
@@ -35,34 +29,40 @@ actor Speaker {
     self.controls = controls
   }
 
+  /// An English Paradee voice; anything else reads as `af_heart`.
+  static func paradeeVoice(_ id: String) -> ParadeeVoice {
+    ParadeeVoice(rawValue: id).flatMap { $0.language.isEnglish ? $0 : nil } ?? .afHeart
+  }
+
   func apply(_ config: VoiceConfig) {
-    voice = config.voiceId
+    voice = Self.paradeeVoice(config.voiceId)
     speed = config.speed
   }
 
+  /// CPU only: iOS refuses the GPU in the background, and Paradee's LSTMs abort there anyway.
   func load(_ config: VoiceConfig) async throws {
     apply(config)
-    let wanted = Build(float32: config.vocoderFloat32, gpu: config.kokoroGpu)
-    guard tts == nil || build != wanted else { return }
-    let manager = KokoroAneManager(
-      variant: .english, directory: ModelStore.root,
-      computeUnits: config.kokoroGpu ? .aneTailGpu : .aneTailCpu,
-      vocoderPrecision: config.vocoderFloat32 ? .float32 : .float16)
-    try await manager.initialize(preloadVoices: [config.voiceId])
-    await tts?.cleanup()
+    guard tts == nil else { return }
+    let manager = ParadeeManager(version: .v13, variant: .int8, directory: ModelStore.root, computeUnits: .cpuOnly)
+    try await manager.initialize(voices: [voice])
+    // The first sentence would otherwise pay for parsing the lexicon and Core ML's first prediction.
+    _ = try await manager.synthesize(text: "Hi.", voice: voice, speed: speed)
     tts = manager
-    build = wanted
   }
 
   func unload() async {
     await tts?.cleanup()
     tts = nil
-    build = nil
   }
 
-  func synthesize(_ text: String) async throws -> KokoroAneSynthesisResult {
+  func synthesize(_ text: String) async throws -> [Float] {
     guard let tts else { throw VoiceModeError.modelsMissing }
-    return try await tts.synthesizeDetailed(text: text, voice: voice, speed: speed)
+    return try await tts.synthesize(text: text, voice: voice, speed: speed)
+  }
+
+  func phonemes(_ text: String) async throws -> String {
+    guard let tts else { throw VoiceModeError.modelsMissing }
+    return try await tts.phonemes(for: text, voice: voice)
   }
 
   /// A new graph after a route change or interruption: what played on the old one is gone, queued items carry over.
@@ -152,10 +152,10 @@ actor Speaker {
     }
     events.stage("synth.start:\(id)")
     do {
-      let result = try await tts.synthesizeDetailed(text: text, voice: voice, speed: speed)
-      events.stage("synth.end:\(id)")
+      let samples = try await Silence.trimmed(tts.synthesize(text: text, voice: voice, speed: speed))
+      events.stage("synth.end:\(id) \(samples.count / 24)ms")
       guard isLive(id) else { return nil }
-      try schedule(id, result)
+      schedule(id, samples)
       return nil
     } catch {
       guard isLive(id) else { return nil }
@@ -165,12 +165,8 @@ actor Speaker {
     }
   }
 
-  private func schedule(_ id: String, _ result: KokoroAneSynthesisResult) throws {
+  private func schedule(_ id: String, _ samples: [Float]) {
     guard let player, let engine else { return finish(id, "stopped") }
-    guard result.sampleRate == Int(Self.format.sampleRate) else {
-      throw VoiceModeError.make("bad_audio", "Kokoro returned \(result.sampleRate) Hz audio.")
-    }
-    let samples = result.samples
     guard !samples.isEmpty,
       let buffer = AVAudioPCMBuffer(pcmFormat: Self.format, frameCapacity: AVAudioFrameCount(samples.count)),
       let channel = buffer.floatChannelData?[0]

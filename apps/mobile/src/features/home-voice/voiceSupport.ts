@@ -1,6 +1,6 @@
 export type VoiceSupport = "available" | "unsafeIos" | "unavailable";
 
-/** FluidAudio's Kokoro still crashes on iOS 26.4 and later, 26.6 and 27 included. */
+/** Core ML's CPU library (libBNNS) crashes FluidAudio's speech on iOS 26.4 and later, 26.6 and 27 included. */
 export function voiceSupport(
   hasEngine: boolean,
   os: string,

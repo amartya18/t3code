@@ -29,7 +29,7 @@ export type PlaybackEvent = {
 
 export const EMPTY_SPEECH_QUEUE: SpeechQueue = { revision: 0, sent: [], waiting: [] };
 
-/** Kokoro voices one clip per call, so the engine synthesizes this many ahead to avoid gaps. */
+/** Paradee voices one clip per call, so the engine synthesizes this many ahead to avoid gaps. */
 const LOOKAHEAD = 3;
 
 export function enqueue(queue: SpeechQueue, item: SpeechItem): SpeechQueueStep {

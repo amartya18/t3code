@@ -90,6 +90,26 @@ do {
   check(MicLevel.windows([Float](repeating: 0, count: 512), atMs: 0).first?.level == 0, "silence reads 0")
 }
 
+do {
+  let window = 240
+  func quiet(_ windows: Int, level: Float = 0) -> [Float] { [Float](repeating: level, count: windows * window) }
+  func tone(_ windows: Int) -> [Float] { (0..<windows * window).map { 0.5 * sin(Float($0) * 0.3) } }
+
+  let padded = quiet(30) + tone(100) + quiet(50)
+  check(Silence.trimmed(padded).count == (2 + 100 + 6) * window, "the ends keep 20 ms before and 60 ms after")
+  check(Silence.trimmed(padded).first == 0, "the margin before speech is the padding itself")
+
+  let sentences = Silence.trimmed(tone(100) + quiet(80) + tone(100))
+  check(sentences.count == (100 + 30 + 100) * window, "a pause between sentences shrinks to 300 ms: \(sentences.count / window)")
+  check(Array(sentences.suffix(100 * window)) == tone(100), "the next sentence starts intact")
+
+  let comma = tone(50) + quiet(20) + tone(50)
+  check(Silence.trimmed(comma) == comma, "a short pause stays as it is")
+  check(Silence.trimmed(quiet(5, level: 0.005) + tone(10)).count == (2 + 10) * window, "a faint floor counts as silence")
+  check(Silence.trimmed(quiet(50)).isEmpty, "silence alone trims to nothing")
+  check(Silence.trimmed(tone(3) + [0.5]).count == 3 * window + 1, "a partial last window is kept whole")
+}
+
 if failures > 0 {
   print("\(failures) check(s) failed")
   exit(1)

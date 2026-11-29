@@ -14,16 +14,13 @@ import { writeFileAtomically } from "../../lib/atomic-file";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentProjects } from "../../state/projects";
 import { userHomeAtom } from "../../state/home";
-import { voiceTuning, type VoiceTuning } from "./voiceEngine";
-
-export const KOKORO_VOICES = ["af_heart", "am_michael", "bf_emma"] as const;
-export type KokoroVoiceId = (typeof KOKORO_VOICES)[number];
+import { paradeeVoice, voiceTuning, type ParadeeVoiceId, type VoiceTuning } from "./voiceEngine";
 
 export interface VoiceModeSettings {
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId;
   readonly modelSelection: ModelSelectionType;
-  readonly voiceId: KokoroVoiceId;
+  readonly voiceId: ParadeeVoiceId;
   /** Dev only: Claude turns run with extended thinking, to compare reply latency. */
   readonly thinking: boolean;
   readonly tuning: VoiceTuning;
@@ -41,7 +38,7 @@ const StoredVoiceSettings = Schema.Struct({
   environmentId: Schema.optional(EnvironmentId),
   projectId: Schema.optional(ProjectId),
   modelSelection: Schema.optional(ModelSelection),
-  voiceId: Schema.optional(Schema.Literals(KOKORO_VOICES)),
+  voiceId: Schema.optional(Schema.String),
   thinking: Schema.optional(Schema.Boolean),
   minSpeechMs: Schema.optional(Schema.Number),
   minSilenceMs: Schema.optional(Schema.Number),
@@ -113,7 +110,7 @@ export function voiceModeSettings(
     environmentId: project.environmentId,
     projectId: project.id,
     modelSelection: stored.modelSelection ?? DEFAULT_VOICE_MODEL,
-    voiceId: stored.voiceId ?? "af_heart",
+    voiceId: paradeeVoice(stored.voiceId),
     thinking: stored.thinking ?? false,
     tuning: voiceTuning(stored),
   };

@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vite-plus/test";
 
-import { DEFAULT_VOICE_TUNING, voiceTuning } from "./voiceEngine";
+import { DEFAULT_VOICE_TUNING, paradeeVoice, voiceTuning } from "./voiceEngine";
 
 vi.mock("react-native", () => ({ Platform: { OS: "ios", Version: "26.0" } }));
 vi.mock("../../../modules/t3-voice-mode", () => ({ voiceEngine: null }));
@@ -21,4 +21,10 @@ it("lifts stored tuning below the sliders' range to their minimum and fills miss
     minSilenceMs: 200,
     turnWaitMs: 4_000,
   });
+});
+
+it("keeps a stored Paradee voice and reads one that no longer exists as Heart", () => {
+  expect(paradeeVoice("bm_fable")).toBe("bm_fable");
+  expect(paradeeVoice("am_michael")).toBe("af_heart");
+  expect(paradeeVoice(undefined)).toBe("af_heart");
 });

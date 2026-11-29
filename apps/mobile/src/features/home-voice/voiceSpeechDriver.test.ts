@@ -339,7 +339,7 @@ it("in development, stamps each line with the time since the session opened, on 
   vi.useRealTimers();
 });
 
-it("in development, logs how long Kokoro took for each sentence, and on which route", async () => {
+it("in development, logs how long Paradee took for each sentence, per second of audio", async () => {
   const logs: string[] = [];
   const listeners = new Map<string, (event: unknown) => void>();
   const engine: VoiceEngine = {
@@ -366,10 +366,10 @@ it("in development, logs how long Kokoro took for each sentence, and on which ro
     atMs: 0,
   });
   listeners.get("stage")!({ name: "synth.start:r1:0", atMs: 9_000 });
-  listeners.get("stage")!({ name: "synth.end:r1:0", atMs: 9_142.4 });
+  listeners.get("stage")!({ name: "synth.end:r1:0 1420ms", atMs: 9_142.4 });
 
   expect(logs.filter((line) => line.includes("synth "))).toEqual([
-    "+0.000s [voice] synth 142ms, 12 chars, route gpu",
+    "+0.000s [voice] synth 142ms, 12 chars, 1.4s audio, 100ms/s, paradee",
   ]);
   driver.dispose();
 });
