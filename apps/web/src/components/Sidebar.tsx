@@ -165,7 +165,12 @@ import {
   useEnvironmentMachines,
   usePrimaryEnvironmentId,
 } from "../state/environments";
-import { homeWorkspaceRootsAtom, isProjectInHomeFolder, userHomeAtom } from "../state/home";
+import {
+  homeChildAttentionAtom,
+  homeWorkspaceRootsAtom,
+  isProjectInHomeFolder,
+  userHomeAtom,
+} from "../state/home";
 import { userHomeThreadRef } from "@t3tools/client-runtime/state/home";
 import {
   readThreadShell,
@@ -224,6 +229,7 @@ import {
   resolveSidebarDropTarget,
   resolveSidebarDropVerb,
   resolveSidebarThreadSection,
+  resolveHomeRowStatus,
   resolveSidebarThreadStatus,
   resolveSidebarReorderableThreadKeys,
   resolveThreadLastVisitedAt,
@@ -1034,7 +1040,11 @@ function SidebarHomeRow(props: {
   const localLastVisitedAt = useUiStateStore(
     (state) => state.threadLastVisitedAtById[scopedThreadKey(threadRef)],
   );
-  const status = thread === null ? "ready" : resolveSidebarThreadStatus(thread);
+  const childAttention = useAtomValue(homeChildAttentionAtom);
+  const status = resolveHomeRowStatus(
+    thread === null ? "ready" : resolveSidebarThreadStatus(thread),
+    childAttention,
+  );
   const isUnread =
     thread !== null &&
     hasUnseenCompletion({

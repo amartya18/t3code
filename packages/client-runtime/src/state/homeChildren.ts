@@ -66,7 +66,7 @@ const ATTENTION: ReadonlyArray<readonly [HomeChildAttention, (shell: HomeChildSh
     ["working", (shell) => threadRuntimeIsActive(shell.runtime)],
   ];
 
-const isHomeChild = (shell: HomeChildShell) =>
+export const isHomeChild = (shell: HomeChildShell) =>
   isHomeLaunchedThreadId(shell.id) && shell.archivedAt === null;
 
 export const homeChildAttention = (shell: HomeChildShell): HomeChildAttention | null =>
