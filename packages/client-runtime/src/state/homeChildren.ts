@@ -111,14 +111,17 @@ export function selectHomeChildren(
   const launched = shells.filter(isHomeChild);
   if (launched.length === 0) return EMPTY_HOME_CHILDREN;
   const children = launched.map((shell) => presentHomeChild(shell, homeRef));
-  const openPullRequests = new Map<string, HomePullRequest>();
+  const openPullRequests = new Map<string, HomePullRequest & { readonly at: number }>();
   for (const shell of launched) {
     for (const link of shell.pullRequests) {
-      if (link.snapshot?.state !== "open" || openPullRequests.has(link.url)) continue;
+      if (link.snapshot?.state !== "open") continue;
+      const at = Date.parse(link.snapshot.updatedAt ?? link.linkedAt);
+      if ((openPullRequests.get(link.url)?.at ?? -Infinity) >= at) continue;
       openPullRequests.set(link.url, {
         number: link.number,
         title: link.snapshot.title,
         url: link.url,
+        at,
       });
     }
   }
@@ -129,7 +132,9 @@ export function selectHomeChildren(
       .filter((child) => child.state === "done" || child.state === "failed")
       .sort((left, right) => oldestFirst(right, left)),
     total: children.length,
-    openPullRequests: [...openPullRequests.values()],
+    openPullRequests: [...openPullRequests.values()]
+      .sort((left, right) => right.at - left.at)
+      .map(({ at: _at, ...pullRequest }) => pullRequest),
   };
 }
 

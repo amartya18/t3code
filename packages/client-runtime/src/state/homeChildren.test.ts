@@ -43,21 +43,25 @@ function run(status: ThreadRunSummary["status"]): ThreadRunSummary {
   };
 }
 
-function pullRequest(number: number, state: "open" | "merged"): ThreadPullRequestLink {
+function pullRequest(
+  number: number,
+  state: "open" | "merged",
+  times: { readonly linkedAt?: string; readonly updatedAt?: string } = {},
+): ThreadPullRequestLink {
   return {
     host: "github.com",
     repository: "acme/app",
     number,
     url: `https://github.com/acme/app/pull/${number}`,
     source: "agent",
-    linkedAt: "2026-06-01T00:00:00.000Z",
+    linkedAt: times.linkedAt ?? "2026-06-01T00:00:00.000Z",
     snapshot: {
       state,
       title: `PR ${number}`,
       headBranch: "feature",
       baseBranch: "main",
       isDraft: false,
-      updatedAt: null,
+      updatedAt: times.updatedAt ?? null,
       syncedAt: "2026-06-01T00:00:00.000Z",
     },
     stack: null,
@@ -179,6 +183,27 @@ describe("selectHomeChildren", () => {
     expect(children.openPullRequests).toEqual([
       { number: 7, title: "PR 7", url: "https://github.com/acme/app/pull/7" },
     ]);
+  });
+
+  it("lists open pull requests newest first, by update time or else link time", () => {
+    const children = selectHomeChildren(
+      [
+        shell("home-launched:a", {
+          pullRequests: [
+            pullRequest(1, "open", { linkedAt: "2026-06-02T00:00:00.000Z" }),
+            pullRequest(3, "open", {
+              linkedAt: "2026-06-04T00:00:00.000Z",
+              updatedAt: "2026-06-01T00:00:00Z",
+            }),
+          ],
+        }),
+        shell("home-launched:b", {
+          pullRequests: [pullRequest(2, "open", { updatedAt: "2026-06-03T00:00:00Z" })],
+        }),
+      ],
+      homeRef,
+    );
+    expect(children.openPullRequests.map((pullRequest) => pullRequest.number)).toEqual([2, 1, 3]);
   });
 });
 
