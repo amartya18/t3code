@@ -3838,7 +3838,7 @@ export default function ChatView(props: ChatViewProps) {
                   >
                     <ChildThreadApprovals threadRef={activeThreadRef} />
                     {activeThreadRef !== null && isHomeThreadId(activeThreadRef.threadId) ? (
-                      <HomeChildrenPills />
+                      <HomeChildrenPills threadRef={activeThreadRef} />
                     ) : null}
                     <div className="relative">
                       <ComposerSurface.Shell contextRow={showComposerContextStrip}>
