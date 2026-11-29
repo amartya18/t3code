@@ -43,6 +43,13 @@ describe("speechChunks", () => {
     ).toEqual(["Ship it and/or revert over TCP/IP on 11/26/2026.", "Then read and too."]);
   });
 
+  it("says pstack as two words, wherever it appears", () => {
+    expect(speechChunks("Run pstack, then load the t3-pstack plugin. Pstack is done.")).toEqual([
+      "Run P stack, then load the t3-P stack plugin.",
+      "P stack is done.",
+    ]);
+  });
+
   it("does not split on decimals, versions or e.g.", () => {
     expect(speechChunks("Fork sync v0.1.11 took 2.5 s, e.g. the usual. Done")).toEqual([
       "Fork sync v0.1.11 took 2.5 s, e.g. the usual.",
