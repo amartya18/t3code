@@ -3,6 +3,7 @@ import type {
   RelayAgentActivityAggregateState,
   RelayAgentActivityState,
 } from "@t3tools/contracts/relay";
+import { buildAgentAwarenessDeepLink } from "@t3tools/shared/agentAwareness";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -14,6 +15,8 @@ import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 
 import type * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as DirectApnsClient from "./DirectApnsClient.ts";
 import * as DirectApnsDevices from "./DirectApnsDevices.ts";
 import {
@@ -68,13 +71,31 @@ const sameState = (a: RelayAgentActivityState | undefined, b: RelayAgentActivity
 const make = Effect.gen(function* () {
   const devices = yield* DirectApnsDevices.DirectApnsDevices;
   const client = yield* DirectApnsClient.DirectApnsClient;
+  const settings = yield* ServerSettings.ServerSettingsService;
+  const environmentId = yield* (yield* ServerEnvironment.ServerEnvironment).getEnvironmentId;
   const startedAtMs = yield* Clock.currentTimeMillis;
   // Only the worker below reads or writes these, one job at a time.
   const rows = new Map<ThreadId, RelayAgentActivityState>();
   const delivered = new Map<string, DeliveredLiveActivity>();
 
-  const aggregateFor = (terminalState: RelayAgentActivityState | null, nowMs: number) =>
-    makeAggregateState({ activeStates: [...rows.values()], terminalState, nowMs });
+  const aggregateFor = Effect.fnUntraced(function* (
+    terminalState: RelayAgentActivityState | null,
+    nowMs: number,
+  ) {
+    const homeThreadId = yield* settings.getSettings.pipe(
+      Effect.map((current) => current.home.threadId),
+      Effect.orElseSucceed(() => null),
+    );
+    return makeAggregateState({
+      activeStates: [...rows.values()],
+      terminalState,
+      nowMs,
+      homeDeepLink:
+        homeThreadId === null
+          ? undefined
+          : buildAgentAwarenessDeepLink({ environmentId, threadId: homeThreadId }),
+    });
+  });
 
   const deliver = Effect.fnUntraced(function* (
     device: DirectPushDevice,
@@ -152,7 +173,10 @@ const make = Effect.gen(function* () {
         yield* deliverToAll(
           nowMs,
           changePushes({
-            aggregate: aggregateFor(state !== null && isTerminalPhase(state) ? state : null, nowMs),
+            aggregate: yield* aggregateFor(
+              state !== null && isTerminalPhase(state) ? state : null,
+              nowMs,
+            ),
             state,
             nowMs,
             replay,
@@ -163,7 +187,7 @@ const make = Effect.gen(function* () {
       case "replay": {
         delivered.delete(job.deviceId);
         const pushes = changePushes({
-          aggregate: aggregateFor(null, nowMs),
+          aggregate: yield* aggregateFor(null, nowMs),
           state: null,
           nowMs,
           replay: true,
@@ -180,7 +204,7 @@ const make = Effect.gen(function* () {
             nowMs - Date.parse(state.updatedAt) > TERMINAL_AGENT_ACTIVITY_DISPLAY_TTL_MS;
           if (finishedLongAgo || isExpiredAgentActivityState(state, nowMs)) rows.delete(threadId);
         }
-        const aggregate = aggregateFor(null, nowMs);
+        const aggregate = yield* aggregateFor(null, nowMs);
         if (aggregate === null) {
           const pushes = changePushes({ aggregate: null, state: null, nowMs, replay: true });
           yield* deliverToAll(nowMs, (device) => {

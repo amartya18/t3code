@@ -90,6 +90,9 @@ export function sanitizeAgentActivityAggregateState(
     activities: aggregate.activities
       .slice(0, MAX_ACTIVITY_ROWS)
       .map(sanitizeAgentActivityAggregateRow),
+    ...(aggregate.homeDeepLink === undefined
+      ? {}
+      : { homeDeepLink: sanitizeDeepLink(aggregate.homeDeepLink) }),
   };
 }
 

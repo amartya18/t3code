@@ -12133,6 +12133,28 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       yield* syncPullRequests("unwatched", [link]);
       assert.deepEqual((yield* store.getThreadShell(threadId))?.pendingBackgroundTasks, []);
       assert.equal(yield* phase, "completed");
+
+      yield* syncPullRequests("opened", [
+        {
+          ...link,
+          snapshot: {
+            state: "open",
+            title: "Watched pull request",
+            headBranch: "feature",
+            baseBranch: "main",
+            isDraft: false,
+            updatedAt: null,
+            syncedAt: DateTime.formatIso(at),
+          },
+        },
+      ]);
+      const [listed] = (yield* store.getAgentAwarenessSnapshot(threadId)).threads;
+      assert.equal(
+        listed &&
+          projectThreadAwarenessV2({ environmentId, project, thread: listed })
+            ?.openPullRequestCount,
+        1,
+      );
     }),
   );
 
