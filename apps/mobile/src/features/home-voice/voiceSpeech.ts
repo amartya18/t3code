@@ -123,11 +123,28 @@ export interface VoiceSpeechState {
   readonly speechMovedAtMs: number | null;
   /** The engine's audio output, such as `Receiver` or `Speaker`, for the dev log. */
   readonly output: string | null;
+  readonly fillersSaidPerStage: ReadonlyArray<number>;
+  readonly fillerBeatUntilMs: number | null;
 }
+
+/** A word the voice says while the agent's answer has no words yet. */
+export interface ThinkingFiller {
+  readonly afterSpeechEndMs: number;
+  readonly pool: ReadonlyArray<string>;
+}
+
+export const THINKING_FILLERS: ReadonlyArray<ThinkingFiller> = [
+  { afterSpeechEndMs: 2_500, pool: ["Okay.", "Right.", "Sure."] },
+  { afterSpeechEndMs: 6_000, pool: ["One moment.", "Bear with me."] },
+];
+
+const FILLER_BEAT_MS = 400;
 
 export interface VoiceSpeechConfig extends TurnConfig {
   /** Off without echo cancellation, where the mic hears the agent's own voice. */
   readonly voiceBargeIn: boolean;
+  /** Empty when the fillers are switched off. */
+  readonly fillers: ReadonlyArray<ThinkingFiller>;
 }
 
 export type VoiceSpeechEvent =
@@ -225,6 +242,8 @@ const INITIAL: VoiceSpeechState = {
   timing: null,
   speechMovedAtMs: null,
   output: null,
+  fillersSaidPerStage: [],
+  fillerBeatUntilMs: null,
 };
 
 /** Longer than any one chunk takes to synthesize and play, so only a lost playback event trips it. */
@@ -414,12 +433,16 @@ function stepSpeech(
       return onInterruption(state, event.phase);
     case "route":
       return onRoute(state, event.output);
-    case "connection":
-      return stay(onConnection(state, event.online, event.atMs));
-    case "cue":
-      return state.cues.includes(event.sound)
-        ? stay(state)
-        : stay({ ...state, cues: [...state.cues, event.sound] });
+    case "connection": {
+      const linked = onConnection(state, event.online, event.atMs);
+      return stay(event.online ? linked : withFillersDone(linked, config));
+    }
+    case "cue": {
+      const answered = withFillersDone(state, config);
+      return answered.cues.includes(event.sound)
+        ? stay(answered)
+        : stay({ ...answered, cues: [...answered.cues, event.sound] });
+    }
     case "error":
       return onError(state, event);
     case "muted":
@@ -431,7 +454,12 @@ function stepSpeech(
           event.atMs,
           config,
         ),
-        (next) => withTurn(next, event, config),
+        (next) =>
+          then(withTurn(next, event, config), (turned) =>
+            turned.fillerBeatUntilMs !== null && event.atMs >= turned.fillerBeatUntilMs
+              ? speakReplies({ ...turned, fillerBeatUntilMs: null })
+              : speakFiller(turned, event.atMs, config),
+          ),
       );
     case "vad":
       return isSpeaking(state.queue)
@@ -474,8 +502,92 @@ function stepSpeech(
   }
 }
 
-export function needsTicks(state: VoiceSpeechState): boolean {
-  return state.turn.live.kind === "paused" || isSpeaking(state.queue) || state.link.kind === "lost";
+export function needsTicks(state: VoiceSpeechState, config: VoiceSpeechConfig): boolean {
+  return (
+    state.turn.live.kind === "paused" ||
+    isSpeaking(state.queue) ||
+    state.link.kind === "lost" ||
+    state.fillerBeatUntilMs !== null ||
+    fillerAhead(state, config)
+  );
+}
+
+/** The agent's answer has no words yet, and a filler stage is still to come. */
+function fillerAhead(state: VoiceSpeechState, config: VoiceSpeechConfig): boolean {
+  const { timing } = state;
+  return (
+    timing !== null &&
+    timing.sentMs !== null &&
+    timing.replyId === null &&
+    timing.fillersPassed < config.fillers.length
+  );
+}
+
+/** A Home sound answers the turn as much as words do; a lost server means no answer is coming. */
+function withFillersDone(state: VoiceSpeechState, config: VoiceSpeechConfig): VoiceSpeechState {
+  const { timing } = state;
+  if (timing === null || !fillerAhead(state, config)) return state;
+  return { ...state, timing: { ...timing, fillersPassed: config.fillers.length } };
+}
+
+/** Says a filler only into silence: nothing playing, Amar quiet, the server there. */
+function speakFiller(
+  state: VoiceSpeechState,
+  atMs: number,
+  config: VoiceSpeechConfig,
+): VoiceSpeechStep {
+  const { timing } = state;
+  if (timing === null || !fillerAhead(state, config)) return stay(state);
+  const quiet =
+    state.engine.kind === "listening" &&
+    !isTurnOpen(state.turn) &&
+    !isSpeaking(state.queue) &&
+    state.link.kind === "online";
+  if (!quiet) return stay(state);
+  const stage = dueStage(timing, atMs, config.fillers);
+  if (stage === null) return stay(state);
+  const { pool } = config.fillers[stage]!;
+  const said = state.fillersSaidPerStage[stage] ?? 0;
+  const text = pool[said % pool.length]!;
+  const step = enqueue(state.queue, {
+    id: `filler:${timing.turn}:${stage}`,
+    text,
+    source: "filler",
+    revision: state.queue.revision,
+  });
+  const fillersSaidPerStage = [...state.fillersSaidPerStage];
+  fillersSaidPerStage[stage] = said + 1;
+  const waitedMs = Math.round(atMs - timing.speechEndMs);
+  return {
+    state: {
+      ...state,
+      queue: step.queue,
+      timing: { ...timing, fillersPassed: stage + 1, fillerAtMs: atMs },
+      fillersSaidPerStage,
+    },
+    effects: [
+      ...step.speak.map((item) => ({ type: "speak" as const, id: item.id, text: item.text })),
+      { type: "log", line: `[voice] turn ${timing.turn} filler "${text}" at +${waitedMs}ms` },
+    ],
+  };
+}
+
+/** The latest stage due; after a filler, the next waits out the gap between the two stages. */
+function dueStage(
+  timing: TurnTiming,
+  atMs: number,
+  fillers: ReadonlyArray<ThinkingFiller>,
+): number | null {
+  const waitedMs = atMs - timing.speechEndMs;
+  const next = fillers[timing.fillersPassed];
+  if (next === undefined || next.afterSpeechEndMs > waitedMs) return null;
+  if (timing.fillerAtMs !== null) {
+    const spacingMs = next.afterSpeechEndMs - fillers[timing.fillersPassed - 1]!.afterSpeechEndMs;
+    return atMs - timing.fillerAtMs >= spacingMs ? timing.fillersPassed : null;
+  }
+  let stage = timing.fillersPassed;
+  while ((fillers[stage + 1]?.afterSpeechEndMs ?? Infinity) <= waitedMs) stage += 1;
+  return stage;
 }
 
 function onModels(
@@ -712,6 +824,8 @@ function onTurnEffect(
             repliesBefore: null,
             replyId: null,
             firstTextMs: null,
+            fillersPassed: 0,
+            fillerAtMs: null,
           },
         },
         effects: state.timing === null ? [] : [timingLog(state.timing, null)],
@@ -804,7 +918,12 @@ function onPlaybackEvent(
   config: VoiceSpeechConfig,
 ): VoiceSpeechStep {
   const item = state.queue.sent.find((candidate) => candidate.id === event.id);
-  const revealed = item === undefined ? state : reveal(state, item, event.state);
+  const revealed =
+    item === undefined
+      ? state
+      : item.source === "filler"
+        ? afterFiller(state, event)
+        : reveal(state, item, event.state);
   const timing = revealed.timing;
   if (
     event.state === "started" &&
@@ -894,9 +1013,27 @@ function afterSpeech(
   );
 }
 
+/** A reply ready as a filler ends waits a beat, so it doesn't run on from the filler. */
+function afterFiller(
+  state: VoiceSpeechState,
+  event: Extract<VoiceSpeechEvent, { type: "playback" }>,
+): VoiceSpeechState {
+  return event.state === "started"
+    ? state
+    : { ...state, fillerBeatUntilMs: event.atMs + FILLER_BEAT_MS };
+}
+
+function fillerSounding(state: VoiceSpeechState): boolean {
+  return (
+    state.fillerBeatUntilMs !== null || state.queue.sent.some((item) => item.source === "filler")
+  );
+}
+
 /** Queues replies in thread order once Amar's turn is over; one he talked over waits, then plays. */
 function speakReplies(state: VoiceSpeechState): VoiceSpeechStep {
-  if (state.engine.kind !== "listening" || isTurnOpen(state.turn)) return stay(state);
+  if (state.engine.kind !== "listening" || isTurnOpen(state.turn) || fillerSounding(state)) {
+    return stay(state);
+  }
   let queue = state.queue;
   let progress = state.progress;
   let shown = state.shown;

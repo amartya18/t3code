@@ -6,6 +6,7 @@ import {
   needsTicks,
   openVoiceSpeech,
   stepVoiceSpeech,
+  THINKING_FILLERS,
   type AgentReply,
   type VoiceSpeechConfig,
   type VoiceSpeechEffect,
@@ -28,6 +29,7 @@ const CONFIG: VoiceSpeechConfig = {
   vad: { minSpeechMs: 250, minSilenceMs: 200 },
   unfinishedWaitMs: 3_000,
   voiceBargeIn: true,
+  fillers: [],
 };
 const { minSpeechMs, minSilenceMs } = CONFIG.vad;
 
@@ -197,7 +199,7 @@ function call(
   const wait = (ms: number) => {
     for (let elapsed = 0; elapsed < ms; elapsed += 100) {
       now += Math.min(100, ms - elapsed);
-      if (needsTicks(state)) send({ type: "tick" });
+      if (needsTicks(state, options.config ?? CONFIG)) send({ type: "tick" });
       settle();
     }
   };
@@ -316,7 +318,7 @@ describe("his turn", () => {
     const speech = voice.talk("What is Home doing?");
     expect(voice.sent).toEqual(["What is Home doing?"]);
     expect(voice.engine.transcribed).toEqual([[speech.fromMs - 400, speech.toMs]]);
-    expect(needsTicks(voice.state())).toBe(false);
+    expect(needsTicks(voice.state(), CONFIG)).toBe(false);
 
     voice.wait(500);
     voice.reply("r1", "Home is idle.", true);
@@ -986,5 +988,222 @@ describe("losing the server", () => {
     voice.stopTalking();
     voice.playAll();
     expect(voice.played).toEqual([]);
+  });
+});
+
+describe("thinking fillers", () => {
+  const FILLED: VoiceSpeechConfig = { ...CONFIG, fillers: THINKING_FILLERS };
+  const LOST = "I've lost the connection to the server.";
+  const untilAfterSpeech = (voice: ReturnType<typeof call>, ms: number) =>
+    voice.wait(ms - minSilenceMs);
+
+  it("says a word past 2.5 s of silence and asks for a moment only past 6 s", () => {
+    const voice = call({ config: FILLED });
+    voice.talk("What providers offer Mac cloud builds?");
+    untilAfterSpeech(voice, 2_400);
+    expect(voice.engine.synthesizing).toEqual([]);
+    voice.wait(200);
+    voice.playAll();
+    voice.wait(3_300);
+    voice.playAll();
+    expect(voice.played).toEqual(["Okay."]);
+
+    voice.wait(200);
+    voice.playAll();
+    voice.reply("r1", "MacinCloud and Scaleway are the main options.");
+    voice.wait(400);
+    voice.playAll();
+    expect(voice.played).toEqual([
+      "Okay.",
+      "One moment.",
+      "MacinCloud and Scaleway are the main options.",
+    ]);
+    expect(voice.logs).toContain(`[voice] turn 1 filler "Okay." at +2500ms`);
+  });
+
+  it("says nothing when the answer's words come before 2.5 s", () => {
+    const voice = call({ config: FILLED });
+    voice.talk("What is Home doing?");
+    untilAfterSpeech(voice, 2_400);
+    voice.reply("r1", "Home is idle.");
+    voice.wait(8_000);
+    voice.playAll();
+
+    expect(voice.played).toEqual(["Home is idle."]);
+    expect(needsTicks(voice.state(), FILLED)).toBe(false);
+  });
+
+  it("says nothing once the answer has words, before its first sentence is whole", () => {
+    const voice = call({ config: FILLED });
+    voice.talk("What is Home doing?");
+    untilAfterSpeech(voice, 2_000);
+    voice.reply("r1", "Home is", true);
+    voice.wait(8_000);
+
+    expect(voice.engine.synthesizing).toEqual([]);
+  });
+
+  it("says nothing when switched off", () => {
+    const voice = call();
+    voice.talk("What is Home doing?");
+    voice.wait(8_000);
+
+    expect(voice.engine.synthesizing).toEqual([]);
+    expect(needsTicks(voice.state(), CONFIG)).toBe(false);
+  });
+
+  it("holds an answer ready as a filler ends for a 0.4 s beat", () => {
+    const voice = call({ config: FILLED });
+    voice.talk("What is Home doing?");
+    untilAfterSpeech(voice, 2_500);
+    expect(voice.engine.synthesizing.map((item) => item.text)).toEqual(["Okay."]);
+
+    voice.startNext();
+    voice.reply("r1", "Home is idle.");
+    voice.playNext();
+    voice.wait(300);
+    expect(voice.engine.synthesizing).toEqual([]);
+    voice.wait(100);
+    expect(voice.engine.synthesizing.map((item) => item.text)).toEqual(["Home is idle."]);
+  });
+
+  it("skips to the latest stage due when the line is sent late", () => {
+    const voice = call({ config: FILLED });
+    voice.engine.slowParakeet = true;
+    voice.talk("Why did the build fail?");
+    untilAfterSpeech(voice, 6_500);
+    expect(voice.engine.synthesizing).toEqual([]);
+
+    voice.transcriptsArrive();
+    voice.wait(100);
+    voice.playAll();
+    expect(voice.played).toEqual(["One moment."]);
+  });
+
+  it("after a slow decision, spaces the second filler 3.5 s from the first", () => {
+    const voice = call({ config: FILLED });
+    voice.engine.smartTurn = (_words, silenceMs) => (silenceMs >= 3_000 ? 0.9 : 0.3);
+    voice.talk("Okay so the Mac");
+    untilAfterSpeech(voice, 3_600);
+    voice.playAll();
+    expect(voice.played).toEqual(["Okay."]);
+
+    voice.wait(3_000);
+    voice.playAll();
+    expect(voice.played).toEqual(["Okay."]);
+    voice.wait(600);
+    voice.playAll();
+    expect(voice.played).toEqual(["Okay.", "One moment."]);
+  });
+
+  it("varies each stage's word from one turn to the next", () => {
+    const voice = call({ config: FILLED });
+    for (const [index, line] of ["First?", "Second?", "Third?", "Fourth?"].entries()) {
+      voice.talk(line);
+      untilAfterSpeech(voice, 2_500);
+      voice.playAll();
+      voice.reply(`r${index}`, "Done.");
+      voice.wait(400);
+      voice.playAll();
+    }
+
+    expect(voice.played.filter((line) => line !== "Done.")).toEqual([
+      "Okay.",
+      "Right.",
+      "Sure.",
+      "Okay.",
+    ]);
+  });
+
+  it("never plays while Amar talks", () => {
+    const voice = call({ config: FILLED });
+    voice.talk("What is Home doing?");
+    untilAfterSpeech(voice, 2_000);
+    voice.startTalking("And while you're at it, check the build on PR 43 for me please.");
+    voice.wait(5_000);
+
+    expect(voice.engine.synthesizing).toEqual([]);
+  });
+
+  it("stays quiet once a reply held while Amar talked has arrived", () => {
+    const voice = call({ config: FILLED });
+    voice.engine.smartTurn = () => 0.3;
+    voice.talk("What is Home doing?");
+    voice.scoresArrive();
+    voice.wait(3_000);
+    voice.startTalking("Hmm.");
+    voice.reply("r1", "Home is idle.");
+    voice.wait(400);
+    voice.send({ type: "muted", muted: true });
+    voice.send({ type: "muted", muted: false });
+    voice.wait(100);
+    voice.playAll();
+    voice.wait(8_000);
+    voice.playAll();
+
+    expect(voice.played).toEqual(["Home is idle."]);
+  });
+
+  it("stays quiet once a Home sound has come, and never plays over one", () => {
+    const early = call({ config: FILLED });
+    early.talk("Ask Home about PR 43.");
+    untilAfterSpeech(early, 1_500);
+    early.send({ type: "cue", sound: "sent" });
+    early.wait(8_000);
+    expect(early.engine.chimes).toEqual(["sent"]);
+    expect(early.engine.synthesizing).toEqual([]);
+
+    const late = call({ config: FILLED });
+    late.talk("Ask Home about PR 43.");
+    untilAfterSpeech(late, 2_500);
+    late.send({ type: "cue", sound: "sent" });
+    expect(late.engine.chimes).toEqual([]);
+    late.playAll();
+    expect(late.engine.chimes).toEqual(["sent"]);
+    late.wait(8_000);
+    late.playAll();
+    expect(late.played).toEqual(["Okay."]);
+  });
+
+  it("stays quiet once the server is lost, and never plays over the warning", () => {
+    const voice = call({ config: FILLED });
+    voice.talk("What is Home doing?");
+    untilAfterSpeech(voice, 1_000);
+    voice.send({ type: "connection", online: false });
+    voice.wait(4_000);
+    voice.playAll();
+    voice.send({ type: "connection", online: true });
+    voice.playAll();
+    voice.wait(8_000);
+    voice.playAll();
+
+    expect(voice.played).toEqual([LOST, "I'm back online."]);
+  });
+
+  it("says nothing on a turn sent while the server is gone", () => {
+    const voice = call({ config: FILLED });
+    voice.send({ type: "connection", online: false });
+    voice.talk("What is Home doing?");
+    voice.wait(8_000);
+    voice.playAll();
+    voice.wait(8_000);
+    voice.playAll();
+
+    expect(voice.played).toEqual([LOST]);
+  });
+
+  it("is never noted as unheard, in the transcript or to the agent", () => {
+    const voice = call({ config: FILLED });
+    voice.talk("What is Home doing?");
+    untilAfterSpeech(voice, 2_500);
+    voice.startNext();
+    voice.talk("Actually, never mind.");
+    voice.reply("r1", "Okay, dropping it.");
+    voice.playAll();
+
+    expect(voice.engine.stops).toHaveLength(1);
+    expect(voice.sent).toEqual(["What is Home doing?", "Actually, never mind."]);
+    expect([...voice.state().shown.keys()]).toEqual(["r1"]);
+    expect(voice.state().shown.get("r1")).toEqual({ kind: "whole" });
   });
 });

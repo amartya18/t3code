@@ -60,7 +60,12 @@ function inputs(
   send: (text: string) => Promise<unknown>,
   speaker = false,
 ) {
-  return { engineConfig: config, config: voiceSpeechConfig(DEFAULT_VOICE_TUNING), speaker, send };
+  return {
+    engineConfig: config,
+    config: voiceSpeechConfig(DEFAULT_VOICE_TUNING, false),
+    speaker,
+    send,
+  };
 }
 
 function open(

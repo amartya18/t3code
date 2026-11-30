@@ -132,6 +132,12 @@ export function VoiceSessionSheet() {
               value={settings.thinking}
               onValueChange={(thinking) => void saveVoiceSettings({ thinking })}
             />
+            <ListToggleRow
+              icon="ellipsis.bubble"
+              label={gt("Thinking fillers (dev)")}
+              value={settings.fillers}
+              onValueChange={(fillers) => void saveVoiceSettings({ fillers })}
+            />
             <TuningRow
               tuning={settings.tuning}
               setting="minSpeechMs"

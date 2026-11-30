@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vite-plus/test";
 
-import { DEFAULT_VOICE_TUNING, paradeeVoice, voiceTuning } from "./voiceEngine";
+import { DEFAULT_VOICE_TUNING, paradeeVoice, voiceSpeechConfig, voiceTuning } from "./voiceEngine";
+import { THINKING_FILLERS } from "./voiceSpeech";
 
 vi.mock("react-native", () => ({ Platform: { OS: "ios", Version: "26.0" } }));
 vi.mock("../../../modules/t3-voice-mode", () => ({ voiceEngine: null }));
@@ -27,4 +28,9 @@ it("keeps a stored Paradee voice and reads one that no longer exists as Heart", 
   expect(paradeeVoice("bm_fable")).toBe("bm_fable");
   expect(paradeeVoice("am_michael")).toBe("af_heart");
   expect(paradeeVoice(undefined)).toBe("af_heart");
+});
+
+it("says thinking fillers only while they are switched on", () => {
+  expect(voiceSpeechConfig(DEFAULT_VOICE_TUNING, true).fillers).toBe(THINKING_FILLERS);
+  expect(voiceSpeechConfig(DEFAULT_VOICE_TUNING, false).fillers).toEqual([]);
 });

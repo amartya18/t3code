@@ -23,6 +23,8 @@ export interface VoiceModeSettings {
   readonly voiceId: ParadeeVoiceId;
   /** Dev only: Claude turns run with extended thinking, to compare reply latency. */
   readonly thinking: boolean;
+  /** Dev only: the voice says a short word while the agent's answer is slow to start. */
+  readonly fillers: boolean;
   readonly tuning: VoiceTuning;
 }
 
@@ -40,6 +42,7 @@ const StoredVoiceSettings = Schema.Struct({
   modelSelection: Schema.optional(ModelSelection),
   voiceId: Schema.optional(Schema.String),
   thinking: Schema.optional(Schema.Boolean),
+  fillers: Schema.optional(Schema.Boolean),
   minSpeechMs: Schema.optional(Schema.Number),
   minSilenceMs: Schema.optional(Schema.Number),
   turnWaitMs: Schema.optional(Schema.Number),
@@ -112,6 +115,7 @@ export function voiceModeSettings(
     modelSelection: stored.modelSelection ?? DEFAULT_VOICE_MODEL,
     voiceId: paradeeVoice(stored.voiceId),
     thinking: stored.thinking ?? false,
+    fillers: stored.fillers ?? true,
     tuning: voiceTuning(stored),
   };
 }

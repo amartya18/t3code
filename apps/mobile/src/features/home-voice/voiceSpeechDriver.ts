@@ -104,9 +104,9 @@ export function createVoiceSpeechDriver(options: {
       state = step.state;
       options.onChange(state, inputs.config);
     }
-    if (needsTicks(state) && ticker === null) {
+    if (needsTicks(state, inputs.config) && ticker === null) {
       ticker = setInterval(() => dispatch({ type: "tick", atMs: now() }), TICK_MS);
-    } else if (!needsTicks(state) && ticker !== null) {
+    } else if (!needsTicks(state, inputs.config) && ticker !== null) {
       clearInterval(ticker);
       ticker = null;
     }

@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 
 import { voiceEngine, type VoiceEngineConfig } from "../../../modules/t3-voice-mode";
-import type { VoiceSpeechConfig } from "./voiceSpeech";
+import { THINKING_FILLERS, type VoiceSpeechConfig } from "./voiceSpeech";
 import { voiceSupport } from "./voiceSupport";
 
 export const VOICE_ENGINE_SUPPORT = voiceSupport(
@@ -65,10 +65,11 @@ export function voiceEngineConfig(voiceId: string, tuning: VoiceTuning): VoiceEn
   };
 }
 
-export function voiceSpeechConfig(tuning: VoiceTuning): VoiceSpeechConfig {
+export function voiceSpeechConfig(tuning: VoiceTuning, fillers: boolean): VoiceSpeechConfig {
   return {
     vad: { minSpeechMs: tuning.minSpeechMs, minSilenceMs: tuning.minSilenceMs },
     unfinishedWaitMs: tuning.turnWaitMs,
     voiceBargeIn: ECHO_CANCELLATION,
+    fillers: fillers ? THINKING_FILLERS : [],
   };
 }
