@@ -1,5 +1,5 @@
 /** Smart Turn's score at or above which a pause ends the user's turn at once. */
-export const TURN_DONE_PROBABILITY = 0.7;
+export const TURN_DONE_PROBABILITY = 0.85;
 export const RESCORE_MS = 500;
 /** Audio kept from before the detector's speech start, so the user's first word is whole. */
 export const PRE_ROLL_MS = 400;

@@ -34,7 +34,7 @@ export interface VoiceTuning {
 export const DEFAULT_VOICE_TUNING: VoiceTuning = {
   minSpeechMs: 150,
   minSilenceMs: 200,
-  turnWaitMs: 3_000,
+  turnWaitMs: 2_500,
 };
 
 export const VOICE_TUNING_RANGE: Record<keyof VoiceTuning, { min: number; max: number }> = {

@@ -312,9 +312,9 @@ describe("his turn", () => {
     ]);
   });
 
-  it("sends at once only from a score of 0.7; below it, waits", () => {
+  it("sends at once only from a score of 0.85; below it, waits", () => {
     const voice = call();
-    voice.engine.smartTurn = (words) => (words.endsWith("?") ? 0.7 : 0.69);
+    voice.engine.smartTurn = (words) => (words.endsWith("?") ? 0.85 : 0.84);
     voice.talk("What is Home doing?");
     expect(voice.sent).toEqual(["What is Home doing?"]);
 
@@ -322,9 +322,9 @@ describe("his turn", () => {
     expect(voice.sent).toEqual(["What is Home doing?"]);
   });
 
-  it("scores an unfinished pause again every 0.5 s and sends once a score reaches 0.7", () => {
+  it("scores an unfinished pause again every 0.5 s and sends once a score reaches 0.85", () => {
     const voice = call();
-    voice.engine.smartTurn = (_words, silenceMs) => (silenceMs >= 1_000 ? 0.8 : 0.3);
+    voice.engine.smartTurn = (_words, silenceMs) => (silenceMs >= 1_000 ? 0.9 : 0.3);
     voice.talk("Merge the fork branch");
     voice.wait(900);
     expect(voice.sent).toEqual([]);
@@ -334,11 +334,11 @@ describe("his turn", () => {
     expect(voice.logs).toEqual([
       "[voice] turn 1 Smart Turn 0.30 after 0.2 s silence: wait",
       "[voice] turn 1 Smart Turn 0.30 after 0.7 s silence: wait",
-      "[voice] turn 1 Smart Turn 0.80 after 1.2 s silence: send",
+      "[voice] turn 1 Smart Turn 0.90 after 1.2 s silence: send",
     ]);
   });
 
-  it("sends when the wait and the detector's onset hold run out with no score reaching 0.7", () => {
+  it("sends when the wait and the detector's onset hold run out with no score reaching 0.85", () => {
     const voice = call();
     voice.engine.smartTurn = () => 0.2;
     voice.talk("So the deploy, and");

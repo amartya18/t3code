@@ -459,7 +459,7 @@ it("in development, logs the tuning the engine starts with", async () => {
   await settle();
 
   expect(logs).toContain(
-    "+0.000s [voice] tuning: threshold 0.5, min speech 150ms, silence before scoring 200ms, wait when not done 3000ms",
+    "+0.000s [voice] tuning: threshold 0.5, min speech 150ms, silence before scoring 200ms, wait when not done 2500ms",
   );
   driver.dispose();
 });
