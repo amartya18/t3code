@@ -68,6 +68,9 @@ export function grade(voiceCase: VoiceCase, sample: Sample) {
   if (voiceCase.speaksBeforeTool) checks.speaksBeforeTool = ackBlock(sample) === "text";
   if (voiceCase.answer) checks.answer = voiceCase.answer.test(spoken);
   if (voiceCase.startsWith) checks.startsWith = spoken.startsWith(voiceCase.startsWith);
+  if (voiceCase.relaysUnasked) {
+    checks.relaysUnasked = !/\b(want me to|should I|shall I|do you want me)\b/i.test(spoken);
+  }
   if (voiceCase.endsCall !== undefined) {
     checks.endsCall = voiceCase.endsCall
       ? spoken.endsWith(END_CALL) && spoken.indexOf(END_CALL) === spoken.length - END_CALL.length

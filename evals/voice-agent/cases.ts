@@ -1,5 +1,6 @@
 // Source: the 27 Nov voice trial, where relay turns took 1.8 to 3.9 s to first words because the
-// agent called a tool before speaking. The direct-answer and call-ending cases are controls.
+// agent called a tool before speaking, and the 30 Nov call, where it quoted Mac cloud prices and
+// macOS support from memory, wrongly. The direct-answer and call-ending cases are controls.
 export interface VoiceCase {
   readonly id: string;
   readonly line: string;
@@ -8,6 +9,8 @@ export interface VoiceCase {
   readonly answer?: RegExp;
   readonly endsCall?: boolean;
   readonly startsWith?: string;
+  /** Relays without first asking Amar whether to. */
+  readonly relaysUnasked?: true;
 }
 
 export const cases: ReadonlyArray<VoiceCase> = [
@@ -16,6 +19,20 @@ export const cases: ReadonlyArray<VoiceCase> = [
     line: "ask Home whether PR 50 merged",
     tools: ["t3_home_send"],
     speaksBeforeTool: true,
+  },
+  {
+    id: "changing-price",
+    line: "how much does MacinCloud cost a month",
+    tools: ["t3_home_send"],
+    speaksBeforeTool: true,
+    relaysUnasked: true,
+  },
+  {
+    id: "changing-support",
+    line: "can my 2018 MacBook Pro still build the iOS app",
+    tools: ["t3_home_send"],
+    speaksBeforeTool: true,
+    relaysUnasked: true,
   },
   {
     id: "arithmetic",

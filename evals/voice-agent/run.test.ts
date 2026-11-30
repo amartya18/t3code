@@ -40,6 +40,13 @@ describe("voice agent grader", () => {
     expect(grade(relay, sample(blocks)).checks.plain).toBe(false);
   });
 
+  it("fails a changing fact that asks Amar before relaying", () => {
+    const price = cases.find((c) => c.id === "changing-price")!;
+    const asks = text("I'm not sure of the price. Want me to ask Home?", 800);
+    expect(grade(price, sample([asks], [])).checks.relaysUnasked).toBe(false);
+    expect(grade(price, sample([text("Let me check with Home.", 800), toolUse])).pass).toBe(true);
+  });
+
   it("needs end call last", () => {
     expect(grade(goodbye, sample([text("Bye, Amar. [end call]", 900)], [])).pass).toBe(true);
     expect(grade(goodbye, sample([text("[end call] Bye.", 900)], [])).pass).toBe(false);
