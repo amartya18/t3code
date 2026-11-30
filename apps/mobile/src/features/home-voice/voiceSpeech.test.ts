@@ -73,6 +73,8 @@ function call(
     audio: [] as Array<{ fromMs: number; toMs: number; text: string }>,
     /** The ranges Parakeet was asked to transcribe. */
     transcribed: [] as Array<readonly [number, number]>,
+    /** The ranges Parakeet was asked to check for words over the agent. */
+    probed: [] as Array<readonly [number, number]>,
     /** Smart Turn's score for the words of the turn so far, and the silence after them. */
     smartTurn: (_words: string, _silenceMs: number) => 0.9,
     /** Smart Turn answers only when the test lets its scores arrive. */
@@ -126,6 +128,15 @@ function call(
         const messageId = `m${++ids}`;
         const answer = () =>
           send({ type: "transcribed", fromMs, text: wordsBetween(fromMs, toMs), messageId });
+        (engine.slowParakeet ? lateTranscripts : answers).push(answer);
+        return;
+      }
+      case "probe": {
+        const { fromMs, toMs, speechMs } = effect;
+        engine.probed.push([fromMs, toMs]);
+        const onNow = talking !== null && talking.fromMs >= fromMs && talking.fromMs < toMs;
+        const text = [wordsBetween(fromMs, toMs), onNow ? talking!.text : ""].join(" ");
+        const answer = () => send({ type: "probed", speechMs, toMs, text });
         (engine.slowParakeet ? lateTranscripts : answers).push(answer);
         return;
       }
@@ -646,14 +657,14 @@ describe("interrupting the voice", () => {
     expect(voice.played).toEqual(["Asking Home."]);
   });
 
-  it("plays on at full volume after a blip shorter than the confirm, replaying nothing", () => {
+  it("plays on at full volume after a blip with no words, replaying nothing", () => {
     const voice = playing();
     voice.startTalking("");
     voice.stopTalking();
     expect(voice.engine.volume).toBe(1);
     expect(voice.engine.stops).toEqual([]);
     expect(voice.logs).toEqual([
-      "[voice] interrupt from speech onset: duck +250ms, restore +450ms, on unknown",
+      "[voice] interrupt from speech onset: duck +250ms, no words +450ms, on unknown",
     ]);
 
     voice.wait(3_000);
@@ -661,6 +672,56 @@ describe("interrupting the voice", () => {
     expect(voice.played).toEqual(CHUNKS);
     expect(voice.sent).toEqual([]);
     expect(voice.state().turn.live.kind).toBe("idle");
+  });
+
+  it("plays on through AC noise that outlasts the confirm, as in turn 42 on 30 Nov", () => {
+    const voice = playing();
+    const fromMs = voice.startTalking("");
+    voice.wait(1_500);
+    expect(voice.engine.volume).toBe(0.25);
+    const toMs = voice.stopTalking();
+
+    expect(voice.engine.probed.at(-1)).toEqual([fromMs - 400, toMs]);
+    expect(voice.engine.volume).toBe(1);
+    expect(voice.engine.stops).toEqual([]);
+    voice.playAll();
+    expect(voice.played).toEqual(CHUNKS);
+    expect(voice.sent).toEqual([]);
+  });
+
+  it('stops for "Thanks." said over the agent, and sends it as his turn', () => {
+    const voice = playing();
+    voice.startTalking("Thanks.");
+    voice.wait(300);
+    expect(voice.engine.stops).toEqual([80]);
+    voice.stopTalking();
+    expect(voice.sent).toEqual(["Thanks."]);
+  });
+
+  it("stops for a word shorter than the confirm, and sends it", () => {
+    const voice = playing();
+    voice.startTalking("Stop.");
+    voice.stopTalking();
+    expect(voice.engine.stops).toEqual([80]);
+    expect(voice.sent).toEqual(["Stop."]);
+  });
+
+  it("checks noise that runs into words from where the noise began", () => {
+    const voice = playing();
+    voice.engine.slowParakeet = true;
+    const fromMs = voice.startTalking("");
+    voice.stopTalking();
+    voice.startTalking("Hold on, ask Home.");
+    voice.transcriptsArrive();
+    expect(voice.engine.stops).toEqual([]);
+
+    voice.wait(300);
+    voice.transcriptsArrive();
+    expect(voice.engine.stops).toEqual([80]);
+    expect(voice.engine.probed.at(-1)![0]).toBe(fromMs - 400);
+    voice.stopTalking();
+    voice.transcriptsArrive();
+    expect(voice.sent).toEqual(["Hold on, ask Home."]);
   });
 
   it("keeps the duck for a reply that arrives under it", () => {

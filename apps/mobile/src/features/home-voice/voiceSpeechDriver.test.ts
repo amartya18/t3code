@@ -187,6 +187,7 @@ it("ducks the voice in steps rather than one jump, and restores it the same way"
 
   clock = 200;
   listeners.get("vad")!({ speaking: false, probability: 0, level: 0, atMs: clock });
+  await settle();
   vi.advanceTimersByTime(200);
   expect(levels.length).toBeGreaterThan(2);
   expect(levels.at(-1)).toBe(1);
@@ -194,6 +195,42 @@ it("ducks the voice in steps rather than one jump, and restores it the same way"
 
   driver.dispose();
   vi.useRealTimers();
+});
+
+it("stops the agent for words Parakeet hears over it, and plays on when the check fails", async () => {
+  const run = async (transcribe: VoiceEngine["transcribe"]) => {
+    const fake = fakeEngine();
+    const listeners = new Map<string, (event: unknown) => void>();
+    const engine: VoiceEngine = {
+      ...fake.engine,
+      stop: async () => {},
+      transcribe,
+      addListener: (name, listener) => {
+        listeners.set(name, listener as (event: unknown) => void);
+        return { remove: () => {} };
+      },
+    };
+    const driver = open(engine);
+    await settle();
+    driver.dispatch({
+      type: "thread",
+      replies: [{ id: "r1", text: "A long answer that keeps going.", streaming: false }],
+      userMessageIds: new Set(),
+      atMs: 0,
+    });
+    listeners.get("vad")!({ speaking: true, atMs: 5_000 });
+    listeners.get("vad")!({ speaking: false, atMs: 5_100 });
+    await settle();
+    driver.dispose();
+    return fake.calls.filter((call) => call === "stopSpeech").length;
+  };
+
+  expect(await run(async () => ({ text: "Thanks." }))).toBe(2);
+  expect(
+    await run(async () => {
+      throw Object.assign(new Error("busy"), { code: "busy" });
+    }),
+  ).toBe(1);
 });
 
 it("hands Smart Turn and Parakeet the engine's own times for his speech, and sends what Parakeet heard", async () => {

@@ -4,6 +4,7 @@ import {
   dropLiveTurn,
   INITIAL_TURN_STATE,
   isTurnOpen,
+  PRE_ROLL_MS,
   stepTurn,
   type TurnConfig,
   type TurnEffect,
@@ -74,12 +75,18 @@ type CallEnding =
 
 const OPEN: CallEnding = { kind: "open" };
 
-/** A voice that started over the agent: the agent ducks, and stops if the voice lasts. */
+type VadReport = Omit<Extract<TurnEvent, { type: "vad" }>, "type">;
+
+/** A voice that started over the agent: the agent ducks, and stops only once Parakeet hears words in it. */
 interface Interrupt {
-  /** When JS heard it start; the confirm counts from here. */
+  /** When JS heard it start, for the dev log. */
   readonly heardAtMs: number;
   /** Engine time it really started, where the user's turn begins if it stops the agent. */
   readonly speechMs: number;
+  /** The detector's latest report on the voice: on since, or ended at, `speechMs`. */
+  readonly latest: VadReport;
+  /** The end of the audio Parakeet is checking for words, which its answer must match. */
+  readonly probeToMs: number | null;
 }
 
 interface TurnTiming {
@@ -135,6 +142,13 @@ export type VoiceSpeechEvent =
   | { readonly type: "error"; readonly code: string; readonly message: string }
   | TurnEvent
   | {
+      readonly type: "probed";
+      readonly speechMs: number;
+      readonly toMs: number;
+      readonly text: string;
+      readonly atMs: number;
+    }
+  | {
       readonly type: "playback";
       readonly id: string;
       readonly state: "started" | "finished" | "stopped";
@@ -165,6 +179,13 @@ export type VoiceSpeechEffect =
   | { readonly type: "start" }
   | { readonly type: "setMuted"; readonly muted: boolean }
   | Extract<TurnEffect, { type: "scoreTurn" | "transcribe" }>
+  /** Transcribes an interrupt's audio to learn whether it has words; answered with `probed`. */
+  | {
+      readonly type: "probe";
+      readonly fromMs: number;
+      readonly toMs: number;
+      readonly speechMs: number;
+    }
   | { readonly type: "send"; readonly text: string; readonly messageId: string }
   | { readonly type: "speak"; readonly id: string; readonly text: string }
   | { readonly type: "stopSpeech"; readonly fadeMs: number }
@@ -200,7 +221,7 @@ const SPEECH_STALL_MS = 30_000;
 
 const DUCK_LEVEL = 0.25;
 const STOP_FADE_MS = 80;
-/** A voice still on this long after the detector reported it stops the agent. */
+/** A voice still on this long after the detector reported it is checked for words. */
 const INTERRUPT_CONFIRM_MS = 250;
 
 /** Share of the whole download each model takes, downloaded in this order. */
@@ -352,7 +373,7 @@ function stepSpeech(
     case "muted":
       return onMuted(state, event, config);
     case "tick":
-      return then(confirmInterrupt(state, event.atMs, config), (next) =>
+      return then(probeInterrupt(state, event.atMs, config), (next) =>
         withTurn(next, event, config),
       );
     case "vad":
@@ -362,6 +383,8 @@ function stepSpeech(
     case "scored":
     case "transcribed":
       return withTurn(state, event, config);
+    case "probed":
+      return onProbed(state, event, config);
     case "playback":
       return onPlaybackEvent(state, event, config);
     case "speakFailed":
@@ -471,61 +494,113 @@ function onVoiceOverAgent(
 ): VoiceSpeechStep {
   if (!config.voiceBargeIn) return stay(state);
   const { interrupt } = state;
+  const latest = { speaking: event.speaking, speechMs: event.speechMs, atMs: event.atMs };
   if (event.speaking) {
-    if (interrupt !== null) return stay(state);
+    if (interrupt !== null) {
+      return interrupt.latest.speaking
+        ? stay(state)
+        : stay({ ...state, interrupt: { ...interrupt, latest, probeToMs: null } });
+    }
     return {
       state: {
         ...state,
-        interrupt: { heardAtMs: event.atMs, speechMs: event.speechMs },
+        interrupt: { heardAtMs: event.atMs, speechMs: event.speechMs, latest, probeToMs: null },
         volume: DUCK_LEVEL,
       },
       effects: [{ type: "duck", level: DUCK_LEVEL }],
     };
   }
-  if (interrupt === null) return stay(state);
-  return {
-    state: { ...state, interrupt: null, volume: 1 },
-    effects: [
-      { type: "duck", level: 1 },
-      interruptLog(interrupt, state.output, "restore", event.atMs, config),
-    ],
-  };
+  if (interrupt === null || !interrupt.latest.speaking) return stay(state);
+  return probe(state, { ...interrupt, latest }, event.speechMs);
 }
 
-function confirmInterrupt(
+/** A voice still on at the confirm is checked for words in what it has said so far. */
+function probeInterrupt(
   state: VoiceSpeechState,
   atMs: number,
   config: VoiceSpeechConfig,
 ): VoiceSpeechStep {
   const { interrupt } = state;
-  if (interrupt === null || atMs - interrupt.heardAtMs < INTERRUPT_CONFIRM_MS) return stay(state);
-  const stopped = stopSpeaking(state, STOP_FADE_MS);
-  return then(
-    {
-      ...stopped,
-      effects: [...stopped.effects, interruptLog(interrupt, state.output, "stop", atMs, config)],
-    },
-    (next) => handOver(next, interrupt, atMs, config),
-  );
+  if (interrupt === null || !interrupt.latest.speaking || interrupt.probeToMs !== null) {
+    return stay(state);
+  }
+  const onFor = atMs - interrupt.latest.atMs;
+  if (onFor < INTERRUPT_CONFIRM_MS) return stay(state);
+  return probe(state, interrupt, interrupt.latest.speechMs + config.vad.minSpeechMs + onFor);
 }
 
+function probe(state: VoiceSpeechState, interrupt: Interrupt, toMs: number): VoiceSpeechStep {
+  return {
+    state: { ...state, interrupt: { ...interrupt, probeToMs: toMs } },
+    effects: [
+      {
+        type: "probe",
+        fromMs: interrupt.speechMs - PRE_ROLL_MS,
+        toMs,
+        speechMs: interrupt.speechMs,
+      },
+    ],
+  };
+}
+
+/** Words stop the agent; a voice that ended with none was noise, and the agent plays on. */
+function onProbed(
+  state: VoiceSpeechState,
+  event: Extract<VoiceSpeechEvent, { type: "probed" }>,
+  config: VoiceSpeechConfig,
+): VoiceSpeechStep {
+  const { interrupt } = state;
+  if (
+    interrupt === null ||
+    interrupt.speechMs !== event.speechMs ||
+    interrupt.probeToMs !== event.toMs
+  ) {
+    return stay(state);
+  }
+  if (/\w/.test(event.text)) {
+    const stopped = stopSpeaking(state, STOP_FADE_MS);
+    return then(
+      {
+        ...stopped,
+        effects: [
+          ...stopped.effects,
+          interruptLog(interrupt, state.output, "stop", event.atMs, config),
+        ],
+      },
+      (next) => handOver(next, interrupt, event.atMs, config),
+    );
+  }
+  if (interrupt.latest.speaking) return stay(state);
+  return {
+    state: { ...state, interrupt: null, volume: 1 },
+    effects: [
+      { type: "duck", level: 1 },
+      interruptLog(interrupt, state.output, "no words", event.atMs, config),
+    ],
+  };
+}
+
+/** The interrupt becomes Amar's turn; a voice that already ended goes on to be scored and sent. */
 function handOver(
   state: VoiceSpeechState,
   interrupt: Interrupt,
   atMs: number,
   config: VoiceSpeechConfig,
 ): VoiceSpeechStep {
-  return withTurn(
+  const started = withTurn(
     state,
     { type: "vad", speaking: true, speechMs: interrupt.speechMs, atMs },
     config,
   );
+  const { latest } = interrupt;
+  if (latest.speaking) return started;
+  return then(started, (next) => withTurn(next, { type: "vad", ...latest }, config));
 }
 
 function interruptLog(
   interrupt: Interrupt,
   output: string | null,
-  outcome: "stop" | "restore" | "end",
+  outcome: "stop" | "no words" | "end",
   atMs: number,
   config: VoiceSpeechConfig,
 ): VoiceSpeechEffect {

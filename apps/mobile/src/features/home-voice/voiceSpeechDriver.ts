@@ -200,6 +200,24 @@ export function createVoiceSpeechDriver(options: {
         );
         return;
       }
+      case "probe": {
+        const probed = (text: string) =>
+          dispatch({
+            type: "probed",
+            speechMs: effect.speechMs,
+            toMs: effect.toMs,
+            text,
+            atMs: now(),
+          });
+        engine.transcribe(effect.fromMs, effect.toMs).then(
+          (result) => probed(result.text),
+          (error) => {
+            devLog(`[voice] interrupt check failed: ${errorCode(error)}`);
+            probed("");
+          },
+        );
+        return;
+      }
       case "send": {
         const { messageId } = effect;
         const startedAt = now();
