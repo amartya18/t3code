@@ -22,6 +22,8 @@ export interface HomeMessage {
   readonly text: string;
   readonly createdAtMs: number;
   readonly streaming: boolean;
+  /** The thread whose agent sent this message to Home, such as the voice thread. */
+  readonly senderThreadId: string | null;
 }
 
 export type LaunchedThreadState =
@@ -85,6 +87,7 @@ export function readHomeView(input: {
           text: message.text,
           createdAtMs: DateTime.toEpochMillis(message.createdAt),
           streaming: message.streaming,
+          senderThreadId: message.senderThreadId ?? null,
         })) ?? null,
     threads: input.shells
       .filter(

@@ -24,6 +24,7 @@ import {
   type HomeUpdateCursor,
 } from "./homeUpdates";
 import type { HomeView } from "./homeView";
+import type { VoiceCue } from "./voiceSpeech";
 import { voiceInstanceEnabled, voiceTurnSelection } from "./voiceInstances";
 import { voiceDevLog } from "./voiceLogUpload";
 import type { VoiceModeSettings } from "./voiceSettings";
@@ -40,6 +41,8 @@ export interface VoiceSession extends HomeUpdateCursor {
   readonly speaker: boolean;
   /** When the mic first started listening; null while the voice model downloads or loads. */
   readonly liveAtMs: number | null;
+  /** createdAt of the newest message the voice agent sent Home that has had its cue. */
+  readonly relayCursor: number;
 }
 
 export const voiceSessionAtom = Atom.make<VoiceSession | null>(null).pipe(
@@ -64,6 +67,7 @@ export function startVoiceSession(input: {
     muted: false,
     speaker: false,
     liveAtMs: null,
+    relayCursor: 0,
     ...startHomeUpdateCursor(input.view, input.nowMs),
   });
 }
@@ -153,14 +157,23 @@ function markThreadCreated(thread: ScopedThreadRef, created: boolean): boolean {
 /**
  * Sends what changed at Home since the session last reported; repeat calls send nothing new.
  * Before Amar's first line there is no thread, so the cursor stays put and the changes wait.
+ * Returns the cues to play: the voice agent's message reached Home, and Home answered.
  */
-export function pushHomeUpdates(thread: ScopedThreadRef, view: HomeView) {
+export function pushHomeUpdates(thread: ScopedThreadRef, view: HomeView): ReadonlyArray<VoiceCue> {
   const session = appAtomRegistry.get(voiceSessionAtom);
-  if (session === null || !sameThread(session.thread, thread) || !session.threadCreated) return;
+  if (session === null || !sameThread(session.thread, thread) || !session.threadCreated) return [];
+  const relays = (view.messages ?? []).filter(
+    (message) =>
+      message.senderThreadId === thread.threadId && message.createdAtMs > session.relayCursor,
+  );
   const { updates, cursor } = diffHomeUpdates(view, session);
-  if (cursor === session) return;
+  if (cursor === session && relays.length === 0) return [];
+  const relayCursor = Math.max(
+    session.relayCursor,
+    ...relays.map((message) => message.createdAtMs),
+  );
   // Advance before sending so a re-render while the outbox writes cannot send the same update.
-  appAtomRegistry.set(voiceSessionAtom, { ...session, ...cursor });
+  appAtomRegistry.set(voiceSessionAtom, { ...session, ...cursor, relayCursor });
   for (const update of updates) {
     const metadata = makeQueuedMessageMetadata();
     void enqueueThreadOutboxMessage({
@@ -174,6 +187,10 @@ export function pushHomeUpdates(thread: ScopedThreadRef, view: HomeView) {
       createdAt: metadata.createdAt,
     });
   }
+  return [
+    ...(relays.length > 0 ? ["sent" as const] : []),
+    ...(updates.some((update) => update.kind === "reply") ? ["answered" as const] : []),
+  ];
 }
 
 const dispatchOrchestrationCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {

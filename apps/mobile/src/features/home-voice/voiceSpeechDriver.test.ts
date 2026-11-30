@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vite-plus/test";
 
 import type { VoiceEngine, VoiceEngineConfig } from "../../../modules/t3-voice-mode";
+import type { VoiceChime } from "./voiceChime";
 import { DEFAULT_VOICE_TUNING, voiceEngineConfig, voiceSpeechConfig } from "./voiceEngine";
 import { createVoiceSpeechDriver } from "./voiceSpeechDriver";
 
@@ -512,7 +513,7 @@ function listening(fake: ReturnType<typeof fakeEngine>) {
       return { remove: () => {} };
     },
   };
-  const chime = async (sound: "start" | "end") => {
+  const chime = async (sound: VoiceChime) => {
     fake.calls.push(`chime ${sound}`);
   };
   return { engine, listeners, chime };
@@ -608,6 +609,25 @@ it("ending the call with [end call] plays the end chime once, after the goodbye 
   await settle();
 
   expect(fake.calls).toEqual(["speak r1:0", "stopSpeech", "chime end", "stop"]);
+});
+
+it("plays Home's cue through the call's chime once the agent is quiet", async () => {
+  const fake = fakeEngine();
+  const { engine, chime } = listening(fake);
+  const driver = open(
+    engine,
+    () => 0,
+    null,
+    async () => {},
+    { chime },
+  );
+  await settle();
+  fake.calls.splice(0);
+
+  driver.dispatch({ type: "cue", sound: "answered" });
+  await settle();
+  expect(fake.calls).toEqual(["chime answered"]);
+  driver.dispose();
 });
 
 it("hanging up before the call is live plays no end chime", async () => {

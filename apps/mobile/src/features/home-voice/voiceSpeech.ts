@@ -33,6 +33,9 @@ export type VoiceEngineStatus =
   | { readonly kind: "micDenied" }
   | { readonly kind: "failed" };
 
+/** A short sound for what Home is doing, in place of the agent saying it. */
+export type VoiceCue = "sent" | "answered";
+
 export interface AgentReply {
   readonly id: string;
   readonly text: string;
@@ -117,6 +120,8 @@ export interface VoiceSpeechState {
   readonly shown: ReadonlyMap<string, ReplyShown>;
   /** Cut replies the agent has already been told about. */
   readonly reported: ReadonlySet<string>;
+  /** Cues waiting for a quiet moment to play. */
+  readonly cues: ReadonlyArray<VoiceCue>;
   readonly ending: CallEnding;
   readonly timing: TurnTiming | null;
   /** When the speech queue last moved, or null until the next tick stamps it. */
@@ -143,6 +148,7 @@ export type VoiceSpeechEvent =
   | { readonly type: "retry" }
   | { readonly type: "interruption"; readonly phase: "began" | "ended" }
   | { readonly type: "route"; readonly output: string }
+  | { readonly type: "cue"; readonly sound: VoiceCue }
   | { readonly type: "error"; readonly code: string; readonly message: string }
   | TurnEvent
   | {
@@ -194,6 +200,7 @@ export type VoiceSpeechEffect =
   | { readonly type: "speak"; readonly id: string; readonly text: string }
   | { readonly type: "stopSpeech"; readonly fadeMs: number }
   | { readonly type: "duck"; readonly level: number }
+  | { readonly type: "chime"; readonly sound: VoiceCue }
   /** The mic just started hearing Amar: the call's only cue, since it opens silent. */
   | { readonly type: "ready" }
   | { readonly type: "hangUp" }
@@ -215,6 +222,7 @@ const INITIAL: VoiceSpeechState = {
   progress: new Map(),
   shown: new Map(),
   reported: new Set(),
+  cues: [],
   ending: OPEN,
   timing: null,
   speechMovedAtMs: null,
@@ -269,7 +277,23 @@ export function stepVoiceSpeech(
 ): VoiceSpeechStep {
   const step = stepWatched(state, event, config);
   const shown = speechOff(step.state.engine) ? showAll(step.state) : showUnheard(step.state);
-  return hangUpAfterGoodbye(shown === step.state ? step : { ...step, state: shown });
+  return hangUpAfterGoodbye(playCues(shown === step.state ? step : { ...step, state: shown }));
+}
+
+/** Held cues play once nothing else is: no speech, no turn, no voice over the agent. */
+function playCues(step: VoiceSpeechStep): VoiceSpeechStep {
+  const { state } = step;
+  const quiet =
+    state.engine.kind === "listening" &&
+    state.queue.sent.length === 0 &&
+    state.queue.waiting.length === 0 &&
+    !isTurnOpen(state.turn) &&
+    state.interrupt === null;
+  if (state.cues.length === 0 || !quiet) return step;
+  return {
+    state: { ...state, cues: [] },
+    effects: [...step.effects, ...state.cues.map((sound) => ({ type: "chime", sound }) as const)],
+  };
 }
 
 /** Hangs up once the goodbye has played, or at once when the voice can't play it. Amar talking keeps the call. */
@@ -375,6 +399,10 @@ function stepSpeech(
       return onInterruption(state, event.phase);
     case "route":
       return onRoute(state, event.output);
+    case "cue":
+      return state.cues.includes(event.sound)
+        ? stay(state)
+        : stay({ ...state, cues: [...state.cues, event.sound] });
     case "error":
       return onError(state, event);
     case "muted":

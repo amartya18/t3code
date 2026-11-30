@@ -21,6 +21,7 @@ import { useVoiceModeSettings } from "./voiceSettings";
 import {
   type OwnLine,
   type ReplyShown,
+  type VoiceCue,
   type VoiceEngineStatus,
   type VoiceSpeechEvent,
   type VoiceSpeechState,
@@ -67,6 +68,10 @@ let remembered: { readonly key: string; readonly state: VoiceSpeechState } | nul
 
 export function retryVoiceEngine() {
   live?.dispatch({ type: "retry" });
+}
+
+export function voiceCue(sound: VoiceCue) {
+  live?.dispatch({ type: "cue", sound });
 }
 
 /** Runs on-device speech for the session's whole life, whether its call screen is open or not. */

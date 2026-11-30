@@ -68,6 +68,7 @@ function call(
     downloading: false,
     readyCues: 0,
     hangUps: 0,
+    chimes: [] as string[],
     stops: [] as number[],
     synthesizing: [] as Array<{ id: string; text: string }>,
     /** What the mic heard of the user, on the engine's clock. */
@@ -167,6 +168,9 @@ function call(
         return;
       case "ready":
         engine.readyCues += 1;
+        return;
+      case "chime":
+        engine.chimes.push(effect.sound);
         return;
       case "hangUp":
         engine.hangUps += 1;
@@ -915,5 +919,25 @@ describe("telling the agent what Amar heard", () => {
     voice.playAll();
     voice.talk("Okay.");
     expect(voice.sent).toEqual(["Okay."]);
+  });
+});
+
+describe("Home's cues", () => {
+  it("wait for a quiet moment and play once", () => {
+    const voice = call();
+    voice.reply("r1", ONE);
+    voice.send({ type: "cue", sound: "sent" });
+    voice.send({ type: "cue", sound: "sent" });
+    expect(voice.engine.chimes).toEqual([]);
+
+    voice.playAll();
+    expect(voice.engine.chimes).toEqual(["sent"]);
+
+    voice.startTalking("And PR 44?");
+    voice.send({ type: "cue", sound: "answered" });
+    expect(voice.engine.chimes).toEqual(["sent"]);
+    voice.stopTalking();
+    voice.wait(1_000);
+    expect(voice.engine.chimes).toEqual(["sent", "answered"]);
   });
 });

@@ -15,7 +15,13 @@ const message = (
   text: string,
   minute: number,
   streaming = false,
-): HomeMessage => ({ role, text, createdAtMs: START + minute * 60_000, streaming });
+): HomeMessage => ({
+  role,
+  text,
+  createdAtMs: START + minute * 60_000,
+  streaming,
+  senderThreadId: null,
+});
 
 const launched = (
   id: string,

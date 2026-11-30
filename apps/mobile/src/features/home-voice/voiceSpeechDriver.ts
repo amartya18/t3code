@@ -3,6 +3,7 @@ import type {
   VoiceEngineConfig,
   VoiceVocabularyTerm,
 } from "../../../modules/t3-voice-mode";
+import type { VoiceChime } from "./voiceChime";
 import {
   needsTicks,
   openVoiceSpeech,
@@ -47,7 +48,7 @@ export function createVoiceSpeechDriver(options: {
   readonly now: () => number;
   readonly newMessageId: () => string;
   readonly log: (line: string) => void;
-  readonly chime: (sound: "start" | "end") => Promise<void>;
+  readonly chime: (sound: VoiceChime) => Promise<void>;
   readonly onReady: () => void;
   readonly onHangUp: () => void;
   readonly onChange: (state: VoiceSpeechState, config: VoiceSpeechConfig) => void;
@@ -68,7 +69,7 @@ export function createVoiceSpeechDriver(options: {
   let speechLevels: Array<number> | null = null;
   const synthText = new Map<string, string>();
   const synthStart = new Map<string, number>();
-  const chime = (sound: "start" | "end") =>
+  const chime = (sound: VoiceChime) =>
     options
       .chime(sound)
       .catch((error) =>
@@ -242,6 +243,9 @@ export function createVoiceSpeechDriver(options: {
         return;
       case "duck":
         duck(effect.level);
+        return;
+      case "chime":
+        void chime(effect.sound);
         return;
       case "ready":
         wentLive = true;
