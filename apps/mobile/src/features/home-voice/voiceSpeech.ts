@@ -59,7 +59,7 @@ export interface OwnLine {
 
 /**
  * How much of a reply the transcript shows: the chunks that started playing, or all of it.
- * `cut` shows all of it, marking what came after its first `heard` chunks as unheard.
+ * `cut` shows all of it, marking all but the first `heard` chunks, which played to the end, as unheard.
  */
 export type ReplyShown =
   | { readonly kind: "spoken"; readonly text: string }
@@ -70,8 +70,6 @@ const WHOLE: ReplyShown = { kind: "whole" };
 
 interface ReplyProgress {
   readonly spoken: number;
-  /** Chunks that started playing, so Amar heard at least some of each. */
-  readonly started: number;
   /** Chunks that played to the end; once every chunk of a finished reply has, it shows whole. */
   readonly played: number;
   /** The queue revision when its first chunk was queued; an interrupt makes the rest stale. */
@@ -339,7 +337,7 @@ function showUnheard(state: VoiceSpeechState): VoiceSpeechState {
   for (const [id, progress] of state.progress) {
     const stale = progress.revision < state.queue.revision && !allPlayed(progress);
     if (stale && shown.get(id)?.kind !== "cut") {
-      shown = new Map(shown).set(id, { kind: "cut", heard: progress.started });
+      shown = new Map(shown).set(id, { kind: "cut", heard: progress.played });
     }
   }
   return shown === state.shown ? state : { ...state, shown };
@@ -846,7 +844,7 @@ function onSpeakFailed(
   return {
     state: {
       ...state,
-      shown: new Map(state.shown).set(replyId, { kind: "cut", heard: progress.started }),
+      shown: new Map(state.shown).set(replyId, { kind: "cut", heard: progress.played }),
     },
     effects: [log],
   };
@@ -862,18 +860,10 @@ function reveal(
   const progress = state.progress.get(replyId);
   if (progress === undefined || playback === "stopped") return state;
   if (playback === "started") {
-    const started = new Map(state.progress).set(replyId, {
-      ...progress,
-      started: progress.started + 1,
-    });
     const shown = state.shown.get(replyId);
-    if (shown !== undefined && shown.kind !== "spoken") return { ...state, progress: started };
+    if (shown !== undefined && shown.kind !== "spoken") return state;
     const text = shown === undefined ? item.text : `${shown.text} ${item.text}`;
-    return {
-      ...state,
-      progress: started,
-      shown: new Map(state.shown).set(replyId, { kind: "spoken", text }),
-    };
+    return { ...state, shown: new Map(state.shown).set(replyId, { kind: "spoken", text }) };
   }
   const played = { ...progress, played: progress.played + 1 };
   return {
@@ -933,7 +923,6 @@ function speakReplies(state: VoiceSpeechState): VoiceSpeechStep {
     });
     const next = {
       spoken: spoken + chunks.length,
-      started: known?.started ?? 0,
       played: known?.played ?? 0,
       revision,
       done: !reply.streaming,

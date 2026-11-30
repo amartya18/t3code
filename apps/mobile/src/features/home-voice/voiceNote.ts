@@ -6,7 +6,7 @@ export const VOICE_NOTE = "[Voice note]";
 
 const QUOTED_WORDS = 8;
 
-/** A reply split where its playback stopped: the chunks that started playing, then the rest. */
+/** A reply split after its first `heard` chunks. */
 export function heardSplit(
   text: string,
   heard: number,

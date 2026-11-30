@@ -833,10 +833,12 @@ describe("what the transcript shows of a reply", () => {
   it("cuts the reply where Amar cut it off", () => {
     const voice = call();
     voice.reply("r1", REPLY, true);
+    voice.playNext();
+    voice.reply("r1", `${REPLY} It found two more threads.`, true);
     voice.startNext();
     voice.startTalking("Wait.");
     voice.wait(300);
-    voice.reply("r1", `${REPLY} It found two more threads.`);
+    voice.reply("r1", `${REPLY} It found two more threads. Both are idle.`);
     voice.playAll();
 
     expect(voice.state().shown.get("r1")).toEqual({ kind: "cut", heard: 1 });
@@ -881,6 +883,7 @@ describe("telling the agent what Amar heard", () => {
   it("notes a reply cut partway on his next line, once, and never in his own line", () => {
     const voice = call();
     voice.reply("r1", LONG);
+    voice.playNext();
     voice.startNext();
     voice.startTalking("Thanks.");
     voice.wait(300);
