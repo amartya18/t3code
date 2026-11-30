@@ -1,5 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off - a plain script around the Claude Agent SDK, which is promise-based.
 import * as NodeChildProcess from "node:child_process";
+import * as NodeModule from "node:module";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -15,8 +16,39 @@ import { T3_CODE_ORCHESTRATION_INSTRUCTIONS } from "@t3tools/provider-core/serve
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 import { advertisedJsonSchema } from "../../apps/server/src/mcp/advertisedJsonSchema.ts";
 import { HomeToolkit } from "../../apps/server/src/mcp/toolkits/home/tools.ts";
-import { cases, HOME_STATUS } from "./cases.ts";
-import { ackBlock, grade, timings, type Block, type Sample, type ToolCall } from "./grade.ts";
+import { endVoiceTurnAfterHomeSend } from "../../apps/server/src/orchestration-v2/Adapters/ClaudeVoiceTurn.ts";
+import { cases, HOME_STATUS, type VoiceCase } from "./cases.ts";
+import {
+  ackBlock,
+  grade,
+  spokenText,
+  timings,
+  type Block,
+  type Sample,
+  type ToolCall,
+} from "./grade.ts";
+
+// The phone's code imports without extensions, as Metro allows; Node needs the `.ts`.
+NodeModule.registerHooks({
+  resolve: (specifier, context, nextResolve) => {
+    try {
+      return nextResolve(specifier, context);
+    } catch (error) {
+      if (!specifier.startsWith(".")) throw error;
+      return nextResolve(`${specifier}.ts`, context);
+    }
+  },
+});
+// Not a literal, so the eval's typecheck doesn't pull in the phone's React Native types.
+const voiceNoteModule = new URL(
+  "../../apps/mobile/src/features/home-voice/voiceNote.ts",
+  import.meta.url,
+).href;
+const { voiceNote } = (await import(voiceNoteModule)) as {
+  readonly voiceNote: (
+    cuts: ReadonlyArray<{ readonly text: string; readonly heard: number }>,
+  ) => string | null;
+};
 
 const PROJECT = "apps/mobile/src/features/home-voice/voice-project";
 const { values } = NodeUtil.parseArgs({
@@ -61,6 +93,16 @@ async function copyProject(): Promise<string> {
   return dir;
 }
 
+// What the server returns a voice thread's send, ids aside.
+const SEND_RESULT = JSON.stringify({
+  environmentId: "env-1",
+  threadId: "home:1",
+  link: "[Home](t3://thread/env-1/home:1)",
+  messageId: "message-1",
+  runId: "run-1",
+  delivery: "started",
+});
+
 function homeServer(calls: ToolCall[]) {
   const stub = (name: "t3_home_send" | "t3_home_read", reply: string) => {
     const real = HomeToolkit.tools[name];
@@ -72,10 +114,7 @@ function homeServer(calls: ToolCall[]) {
   };
   return createSdkMcpServer({
     name: "t3-code",
-    tools: [
-      stub("t3_home_send", JSON.stringify({ delivery: "started" })),
-      stub("t3_home_read", HOME_STATUS),
-    ],
+    tools: [stub("t3_home_send", SEND_RESULT), stub("t3_home_read", HOME_STATUS)],
   });
 }
 
@@ -87,20 +126,33 @@ const env: Record<string, string | undefined> = {
 // Subscription login only: never let a key in the environment bill the API.
 for (const name of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE"]) delete env[name];
 
-async function runSample(line: string, cwd: string): Promise<Sample> {
+/** Runs the case's earlier turns, then its line; only the line's turn is kept. */
+async function runSample(voiceCase: VoiceCase, cwd: string): Promise<Sample> {
   const calls: ToolCall[] = [];
   const blocks: Array<{ -readonly [K in keyof Block]: Block[K] }> = [];
+  const lines = [...(voiceCase.before ?? []), voiceCase.line];
+  let lastReply = "";
   let sentAt = 0;
   let release = () => {};
-  const ready = new Promise<void>((resolve) => (release = resolve));
+  const turnDone = () => new Promise<void>((resolve) => (release = resolve));
+  let ready = turnDone();
   async function* prompt(): AsyncGenerator<SDKUserMessage> {
-    await ready;
-    sentAt = performance.now();
-    yield {
-      type: "user",
-      message: { role: "user", content: line },
-      parent_tool_use_id: null,
-    } as SDKUserMessage;
+    for (const [index, line] of lines.entries()) {
+      await ready;
+      ready = turnDone();
+      const note =
+        index === lines.length - 1 && voiceCase.missedLastReply
+          ? voiceNote([{ text: lastReply, heard: 0 }])
+          : null;
+      blocks.length = 0;
+      calls.length = 0;
+      sentAt = performance.now();
+      yield {
+        type: "user",
+        message: { role: "user", content: note === null ? line : `${note}\n\n${line}` },
+        parent_tool_use_id: null,
+      } as SDKUserMessage;
+    }
   }
   const session = query({
     prompt: prompt(),
@@ -116,6 +168,8 @@ async function runSample(line: string, cwd: string): Promise<Sample> {
       thinking: { type: "adaptive", display: "summarized" },
       env,
       mcpServers: { "t3-code": homeServer(calls) },
+      // T3 ends a voice thread's turn once it messages Home.
+      hooks: { PostToolUse: [endVoiceTurnAfterHomeSend(() => true)] },
       ...(values.claude ? { pathToClaudeCodeExecutable: values.claude } : {}),
       systemPrompt: {
         type: "preset",
@@ -129,6 +183,7 @@ async function runSample(line: string, cwd: string): Promise<Sample> {
   release();
   let offset = 0;
   let model = "";
+  let turns = 0;
   for await (const message of session) {
     if (message.type === "system" && message.subtype === "init") {
       model = message.model;
@@ -137,7 +192,13 @@ async function runSample(line: string, cwd: string): Promise<Sample> {
         throw new Error(`Refusing to run on ${message.apiKeySource}; use a subscription login.`);
       }
     }
-    if (message.type === "result") break;
+    if (message.type === "result") {
+      turns += 1;
+      if (turns === lines.length) break;
+      lastReply = spokenText({ model, blocks, calls });
+      release();
+      continue;
+    }
     if (message.type !== "stream_event") continue;
     const at = Math.round(performance.now() - sentAt);
     const event = message.event;
@@ -181,7 +242,7 @@ for (const voiceCase of selected) {
   for (let sample = 1; sample <= samples; sample++) {
     const cwd = await copyProject();
     try {
-      const run = await runSample(voiceCase.line, cwd);
+      const run = await runSample(voiceCase, cwd);
       const graded = grade(voiceCase, run);
       results.push({
         id: voiceCase.id,

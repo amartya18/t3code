@@ -1045,6 +1045,50 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
   });
 });
 
+describe("ClaudeAdapterV2 voice threads", () => {
+  it("ends a voice thread's turn once it messages Home, even when its tag lands after the session opens", async () => {
+    let voice = false;
+    const hooks = ClaudeAdapterV2.makeClaudeQueryOptions({
+      modelSelection: {
+        instanceId: ProviderInstanceId.make("claudeAgent"),
+        model: "claude-opus-5-5",
+      },
+      nativeThreadId: "native-thread-voice",
+      resume: false,
+      cwd: "/workspace",
+      environment: {},
+      isVoiceThread: () => voice,
+    }).hooks?.PostToolUse;
+    const afterTool = (toolName: string) =>
+      Promise.all(
+        (hooks ?? [])
+          .filter((matcher) => matcher.matcher === toolName)
+          .flatMap((matcher) =>
+            matcher.hooks.map((hook) =>
+              hook(
+                {
+                  hook_event_name: "PostToolUse",
+                  tool_name: toolName,
+                  tool_input: { message: "Amar (voice): Has PR 43 merged?" },
+                  tool_response: {},
+                  tool_use_id: "tool-1",
+                  session_id: "native-thread-voice",
+                  transcript_path: "/transcript.jsonl",
+                  cwd: "/workspace",
+                },
+                "tool-1",
+                { signal: new AbortController().signal },
+              ),
+            ),
+          ),
+      );
+    assert.deepEqual(await afterTool("mcp__t3-code__t3_home_send"), [{}]);
+    voice = true;
+    assert.deepEqual(await afterTool("mcp__t3-code__t3_home_send"), [{ continue: false }]);
+    assert.deepEqual(await afterTool("mcp__t3-code__t3_home_read"), []);
+  });
+});
+
 const decodeProviderTurnTokenUsage = Schema.decodeSync(OrchestrationV2ProviderTurnTokenUsage);
 
 describe("ClaudeAdapterV2 context usage", () => {

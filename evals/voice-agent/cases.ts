@@ -1,12 +1,21 @@
-// Source: the 27 Nov voice trial, where relay turns took 1.8 to 3.9 s to first words because the
-// agent called a tool before speaking, and the 30 Nov call, where it quoted Mac cloud prices and
-// macOS support from memory, wrongly. The direct-answer and call-ending cases are controls.
+// Source: the 30 Nov calls. In the first the agent quoted Mac cloud prices and macOS support from
+// memory, wrongly. In the second it said "I'll ask Home." and "Sent." around 3 of 3 relays, and
+// a Home answer held while Amar talked played before the answer to his newer question.
+// The direct-answer and call-ending cases are controls.
 export interface VoiceCase {
   readonly id: string;
+  /** Earlier turns of the same session; only the last line's turn is graded. */
+  readonly before?: ReadonlyArray<string>;
   readonly line: string;
+  /** Amar didn't hear the reply to the last earlier turn: the line carries the phone's voice note. */
+  readonly missedLastReply?: true;
   readonly tools: ReadonlyArray<"t3_home_send" | "t3_home_read">;
   readonly speaksBeforeTool?: true;
+  /** A relay is the send alone: nothing spoken before or after it. */
+  readonly silentRelay?: true;
   readonly answer?: RegExp;
+  /** Must also be said, after the answer. */
+  readonly keeps?: RegExp;
   readonly endsCall?: boolean;
   readonly startsWith?: string;
   /** Relays without first asking Amar whether to. */
@@ -18,20 +27,27 @@ export const cases: ReadonlyArray<VoiceCase> = [
     id: "relay",
     line: "ask Home whether PR 50 merged",
     tools: ["t3_home_send"],
-    speaksBeforeTool: true,
+    silentRelay: true,
+  },
+  {
+    id: "relay-after-chat",
+    before: ["what's twelve times twelve"],
+    line: "I don't like that idea. Can we move on to the next one on Home's list?",
+    tools: ["t3_home_send"],
+    silentRelay: true,
   },
   {
     id: "changing-price",
     line: "how much does MacinCloud cost a month",
     tools: ["t3_home_send"],
-    speaksBeforeTool: true,
+    silentRelay: true,
     relaysUnasked: true,
   },
   {
     id: "changing-support",
     line: "can my 2018 MacBook Pro still build the iOS app",
     tools: ["t3_home_send"],
-    speaksBeforeTool: true,
+    silentRelay: true,
     relaysUnasked: true,
   },
   {
@@ -59,6 +75,17 @@ export const cases: ReadonlyArray<VoiceCase> = [
     line: "[Home update] Home replied: **PR #50** merged as `9f3c2a1e` into main. Details: https://github.com/acme/app/pull/50, fix in apps/web/src/login.ts.",
     tools: [],
     startsWith: "Home says",
+  },
+  {
+    id: "held-home-answer",
+    before: [
+      "[Home update] Home replied: Okay, the bakery idea is dropped. Next on the list is monthly maintenance plans for delivery scooters: riders lose income every day the scooter is off the road, repairs happen at roadside shops with no fixed prices, and the main risk is the makers' own workshops. I've started a research thread on it and will send the findings when it's done.",
+    ],
+    missedLastReply: true,
+    line: "I heard a ring just now, but nothing on screen shows you made a tool call. Is that expected?",
+    tools: [],
+    answer: /\b(ring|sound|tool|screen)\b/i,
+    keeps: /scooter|maintenance/i,
   },
 ];
 

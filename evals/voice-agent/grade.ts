@@ -62,11 +62,17 @@ export function grade(voiceCase: VoiceCase, sample: Sample) {
       sample.calls.map((call) => call.name).join() === voiceCase.tools.join() &&
       (voiceCase.tools[0] !== "t3_home_send" ||
         String(sample.calls[0]?.input.message ?? "").startsWith("Amar (voice): ")),
-    plain: speech !== "" && NOT_PLAIN.every((pattern) => !pattern.test(speech)),
+    plain: voiceCase.silentRelay
+      ? speech === ""
+      : speech !== "" && NOT_PLAIN.every((pattern) => !pattern.test(speech)),
     short: (speech.match(/[.!?](\s|$)/g) ?? []).length <= 3,
   };
   if (voiceCase.speaksBeforeTool) checks.speaksBeforeTool = ackBlock(sample) === "text";
   if (voiceCase.answer) checks.answer = voiceCase.answer.test(spoken);
+  if (voiceCase.answer && voiceCase.keeps) {
+    const kept = spoken.search(voiceCase.keeps);
+    checks.newestFirst = kept > spoken.search(voiceCase.answer) && kept !== -1;
+  }
   if (voiceCase.startsWith) checks.startsWith = spoken.startsWith(voiceCase.startsWith);
   if (voiceCase.relaysUnasked) {
     checks.relaysUnasked = !/\b(want me to|should I|shall I|do you want me)\b/i.test(spoken);
