@@ -1,4 +1,4 @@
-export type SpeechSource = "front" | "home" | "filler";
+export type SpeechSource = "front" | "home";
 
 export interface SpeechItem {
   readonly id: string;

@@ -18,8 +18,6 @@ export interface TurnTiming {
   readonly repliesBefore: ReadonlySet<string> | null;
   readonly replyId: string | null;
   readonly firstTextMs: number | null;
-  readonly fillersPassed: number;
-  readonly fillerAtMs: number | null;
 }
 
 export function interruptLog(

@@ -86,7 +86,7 @@ export function useVoiceSpeech(session: VoiceSession) {
   const tuning = settings?.tuning ?? DEFAULT_VOICE_TUNING;
   const inputs: VoiceSpeechInputs = {
     engineConfig: voiceEngineConfig(settings?.voiceId ?? "af_heart", tuning),
-    config: voiceSpeechConfig(tuning, settings?.fillers ?? true),
+    config: voiceSpeechConfig(tuning),
     speaker,
     send: (text, messageId) =>
       settings === null
