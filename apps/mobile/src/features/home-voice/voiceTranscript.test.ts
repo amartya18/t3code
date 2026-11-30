@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import { speechChunks } from "./speakable";
 import { voiceTranscript, type TranscriptMessage } from "./voiceTranscript";
 
 const user = (id: string, text: string): TranscriptMessage => ({ id, role: "user", text });
@@ -21,20 +22,34 @@ describe("voiceTranscript", () => {
       ),
     ).toEqual([
       { id: "u", kind: "user", text: "Ask Home about PR 43." },
-      { id: "g", kind: "agent", text: "I've asked Home." },
+      { id: "g", kind: "agent", text: "I've asked Home.", unheard: "" },
       { id: "h", kind: "homeReply" },
       { id: "f", kind: "homeNote", text: '"Fix relay" finished: done' },
-      { id: "s", kind: "agent", text: "Home says PR 43 merged." },
+      { id: "s", kind: "agent", text: "Home says PR 43 merged.", unheard: "" },
     ]);
   });
 
-  it("shows a reply the voice couldn't play whole, marked as unplayed", () => {
-    expect(
-      voiceTranscript([agent("r", "Home is idle. Nothing to report.")], [], {
+  it("shows a cut reply whole, splitting what Amar heard from what he didn't", () => {
+    const text = `${"Home is idle and nothing needs you right now. ".repeat(4)}It will tell you when PR 43 lands.`;
+    const [first, ...rest] = speechChunks(text);
+    const lines = (heard: number) =>
+      voiceTranscript([agent("r", text)], [], {
         own: null,
-        shown: new Map([["r", { kind: "unplayed" }]]),
-      }),
-    ).toEqual([{ id: "r", kind: "unplayed", text: "Home is idle. Nothing to report." }]);
+        shown: new Map([["r", { kind: "cut", heard }]]),
+      });
+
+    expect(rest.length).toBeGreaterThan(0);
+    expect(lines(1)).toEqual([{ id: "r", kind: "agent", text: first, unheard: rest.join(" ") }]);
+    expect(lines(0)).toEqual([
+      { id: "r", kind: "agent", text: "", unheard: [first, ...rest].join(" ") },
+    ]);
+  });
+
+  it("never shows Amar the note the phone added for the agent", () => {
+    const note = '[Voice note] Amar didn\'t hear your reply that starts "Home is idle…".';
+    expect(voiceTranscript([user("u", `${note}\n\nWhat's next?`)], [], null)).toEqual([
+      { id: "u", kind: "user", text: "What's next?" },
+    ]);
   });
 
   it("hides the end-call marker, and a reply that is only the marker", () => {
@@ -46,7 +61,7 @@ describe("voiceTranscript", () => {
       ),
     ).toEqual([
       { id: "u", kind: "user", text: "Bye." },
-      { id: "b", kind: "agent", text: "Bye, Amar." },
+      { id: "b", kind: "agent", text: "Bye, Amar.", unheard: "" },
     ]);
   });
 
@@ -81,7 +96,7 @@ describe("voiceTranscript", () => {
       [inThread, []],
     ] as const) {
       expect(voiceTranscript(sent, outbox, speech)).toEqual([
-        { id: "a", kind: "agent", text: "Ready." },
+        { id: "a", kind: "agent", text: "Ready.", unheard: "" },
         { id: "m", kind: "user", text: "Merge it." },
       ]);
     }
@@ -99,8 +114,8 @@ describe("voiceTranscript", () => {
     ]);
 
     expect(voiceTranscript(sent, [], { own: null, shown })).toEqual([
-      { id: "played", kind: "agent", text: "Done. All of it." },
-      { id: "playing", kind: "agent", text: "First part." },
+      { id: "played", kind: "agent", text: "Done. All of it.", unheard: "" },
+      { id: "playing", kind: "agent", text: "First part.", unheard: "" },
     ]);
     expect(voiceTranscript(sent, [], null).map((line) => line.id)).toEqual([
       "played",

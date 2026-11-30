@@ -259,6 +259,7 @@ function VoiceTranscript(props: { readonly session: VoiceSession }) {
               key={line.id}
               kind={line.kind}
               text={line.kind === "homeReply" ? "" : line.text}
+              unheard={line.kind === "agent" ? line.unheard : ""}
               newest={index === lines.length - 1}
             />
           ))}
@@ -394,6 +395,7 @@ function SlowLoadNote() {
 const TranscriptRow = memo(function TranscriptRow(props: {
   readonly kind: TranscriptLine["kind"];
   readonly text: string;
+  readonly unheard: string;
   readonly newest: boolean;
 }) {
   return (
@@ -406,6 +408,7 @@ const TranscriptRow = memo(function TranscriptRow(props: {
 function TranscriptLineText(props: {
   readonly kind: TranscriptLine["kind"];
   readonly text: string;
+  readonly unheard: string;
   readonly newest: boolean;
 }) {
   const gt = useGT();
@@ -424,20 +427,25 @@ function TranscriptLineText(props: {
       </View>
     );
   }
-  if (props.kind === "agent" || props.kind === "unplayed") {
+  if (props.kind === "agent") {
     const reply = (
       <Text
         className={cn("text-base", props.newest ? "text-foreground" : "text-foreground-muted")}
         style={{ maxWidth: "88%" }}
       >
         {props.text}
+        {props.unheard === "" ? null : (
+          <Text className="text-foreground-muted opacity-50">
+            {props.text === "" ? props.unheard : ` ${props.unheard}`}
+          </Text>
+        )}
       </Text>
     );
-    if (props.kind === "agent") return reply;
+    if (props.unheard === "") return reply;
     return (
       <View className="gap-1">
         {reply}
-        <Text className="text-xs text-foreground-muted">{gt("Couldn't play this reply")}</Text>
+        <Text className="text-xs text-foreground-muted">{gt("Not heard")}</Text>
       </View>
     );
   }

@@ -440,7 +440,7 @@ it("a sentence the engine couldn't voice reaches the call as a failed reply", as
   });
   await settle();
 
-  expect(states.at(-1)?.get("r1")).toEqual({ kind: "unplayed" });
+  expect(states.at(-1)?.get("r1")).toEqual({ kind: "cut", heard: 0 });
   driver.dispose();
 });
 

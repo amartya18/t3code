@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { speechChunks } from "./speakable";
+import { withoutVoiceNote } from "./voiceNote";
 import {
   needsTicks,
   openVoiceSpeech,
@@ -237,6 +238,8 @@ function call(
   return {
     engine,
     sent,
+    /** What he said in each sent line, without the note for the agent. */
+    said: () => sent.map(withoutVoiceNote),
     played,
     logs,
     state: () => state,
@@ -551,7 +554,7 @@ describe("voice speech", () => {
     voice.wait(2_000);
     expect(voice.engine.stops).toHaveLength(1);
     voice.talk("Are you there?");
-    expect(voice.sent).toEqual(["Are you there?"]);
+    expect(voice.said()).toEqual(["Are you there?"]);
   });
 
   it("downloads missing models first and speaks what arrived meanwhile once it listens", () => {
@@ -643,7 +646,7 @@ describe("interrupting the voice", () => {
     voice.wait(100);
     expect(voice.engine.stops).toEqual([80]);
     const toMs = voice.stopTalking();
-    expect(voice.sent).toEqual(["Wait, ask Home instead."]);
+    expect(voice.said()).toEqual(["Wait, ask Home instead."]);
     expect(voice.engine.transcribed).toEqual([[fromMs - 400, toMs]]);
     expect(voice.logs).toContain(
       "[voice] interrupt from speech onset: duck +250ms, stop +550ms, on Receiver",
@@ -695,7 +698,7 @@ describe("interrupting the voice", () => {
     voice.wait(300);
     expect(voice.engine.stops).toEqual([80]);
     voice.stopTalking();
-    expect(voice.sent).toEqual(["Thanks."]);
+    expect(voice.said()).toEqual(["Thanks."]);
   });
 
   it("stops for a word shorter than the confirm, and sends it", () => {
@@ -703,7 +706,7 @@ describe("interrupting the voice", () => {
     voice.startTalking("Stop.");
     voice.stopTalking();
     expect(voice.engine.stops).toEqual([80]);
-    expect(voice.sent).toEqual(["Stop."]);
+    expect(voice.said()).toEqual(["Stop."]);
   });
 
   it("checks noise that runs into words from where the noise began", () => {
@@ -721,7 +724,7 @@ describe("interrupting the voice", () => {
     expect(voice.engine.probed.at(-1)![0]).toBe(fromMs - 400);
     voice.stopTalking();
     voice.transcriptsArrive();
-    expect(voice.sent).toEqual(["Hold on, ask Home."]);
+    expect(voice.said()).toEqual(["Hold on, ask Home."]);
   });
 
   it("keeps the duck for a reply that arrives under it", () => {
@@ -823,7 +826,7 @@ describe("what the transcript shows of a reply", () => {
     expect(voice.state().shown.get("r1")).toEqual({ kind: "whole" });
   });
 
-  it("keeps only what played when Amar cuts the reply off", () => {
+  it("cuts the reply where Amar cut it off", () => {
     const voice = call();
     voice.reply("r1", REPLY, true);
     voice.startNext();
@@ -832,37 +835,85 @@ describe("what the transcript shows of a reply", () => {
     voice.reply("r1", `${REPLY} It found two more threads.`);
     voice.playAll();
 
-    expect(voice.state().shown.get("r1")).toEqual({ kind: "spoken", text: ONE });
+    expect(voice.state().shown.get("r1")).toEqual({ kind: "cut", heard: 1 });
   });
 
-  it("shows a reply whole when it is cut off before it plays a word", () => {
+  it("cuts a reply with nothing heard when it is cut off before it plays a word", () => {
     const voice = call();
     voice.reply("r1", REPLY);
     voice.startTalking("Wait.");
     voice.wait(300);
-    expect(voice.state().shown.get("r1")).toEqual({ kind: "whole" });
+    expect(voice.state().shown.get("r1")).toEqual({ kind: "cut", heard: 0 });
   });
 
-  it("shows a reply the voice couldn't play whole, with a note, and logs it", () => {
+  it("cuts a reply the voice couldn't play, and logs it", () => {
     const voice = call();
     voice.reply("r1", REPLY);
     const [first] = voice.engine.synthesizing;
     voice.send({ type: "playback", id: first!.id, state: "stopped" });
     voice.send({ type: "speakFailed", id: first!.id, code: "synth_failed" });
 
-    expect(voice.state().shown.get("r1")).toEqual({ kind: "unplayed" });
+    expect(voice.state().shown.get("r1")).toEqual({ kind: "cut", heard: 0 });
     expect(voice.logs).toContain(
       `[voice] couldn't play ${first!.id} (synth_failed); showing the reply as text`,
     );
     voice.playAll();
-    expect(voice.state().shown.get("r1")).toEqual({ kind: "unplayed" });
+    expect(voice.state().shown.get("r1")).toEqual({ kind: "cut", heard: 0 });
     voice.send({ type: "error", code: "engine_restart_failed", message: "gone" });
-    expect(voice.state().shown.get("r1")).toEqual({ kind: "unplayed" });
+    expect(voice.state().shown.get("r1")).toEqual({ kind: "cut", heard: 0 });
   });
 
   it("shows replies whole while the voice can't speak them", () => {
     const voice = call({ models: "missing" });
     voice.reply("r1", "Hi. Home is idle.");
     expect(voice.state().shown.get("r1")).toEqual({ kind: "whole" });
+  });
+});
+
+describe("telling the agent what Amar heard", () => {
+  const LONG = `${ONE} ${TWO} ${THREE} PR 43 merged an hour ago, and its checks are all green now.`;
+  const [FIRST, ...REST] = speechChunks(LONG);
+
+  it("notes a reply cut partway on his next line, once, and never in his own line", () => {
+    const voice = call();
+    voice.reply("r1", LONG);
+    voice.startNext();
+    voice.startTalking("Thanks.");
+    voice.wait(300);
+    voice.stopTalking();
+
+    const heardEnd = FIRST!.split(" ").slice(-8).join(" ");
+    expect(REST.length).toBeGreaterThan(0);
+    expect(voice.sent).toEqual([
+      `[Voice note] Amar heard your reply only up to "…${heardEnd}"; the rest didn't play.\n\nThanks.`,
+    ]);
+    expect(voice.state().own?.text).toBe("Thanks.");
+
+    voice.talk("What else?");
+    expect(voice.sent.at(-1)).toBe("What else?");
+  });
+
+  it("notes every reply he missed after one prefix, quoting how each starts", () => {
+    const voice = call();
+    voice.reply("r1", "Home merged PR 43 an hour ago and closed the issue.");
+    voice.reply("r2", "PR 44 is waiting on you.");
+    voice.startTalking("Hold on.");
+    voice.wait(300);
+    voice.stopTalking();
+
+    expect(voice.sent).toEqual([
+      "[Voice note] " +
+        `Amar didn't hear your reply that starts "Home merged PR 43 an hour ago and…". ` +
+        `Amar didn't hear your reply that starts "PR 44 is waiting on you.…".` +
+        "\n\nHold on.",
+    ]);
+  });
+
+  it("sends a line plainly when every reply played", () => {
+    const voice = call();
+    voice.reply("r1", ONE);
+    voice.playAll();
+    voice.talk("Okay.");
+    expect(voice.sent).toEqual(["Okay."]);
   });
 });

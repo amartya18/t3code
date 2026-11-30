@@ -1,5 +1,6 @@
 import { withoutEndCall } from "./endCall";
 import { HOME_UPDATE } from "./homeUpdates";
+import { heardSplit, withoutVoiceNote } from "./voiceNote";
 import type { OwnLine, ReplyShown } from "./voiceSpeech";
 
 /** What the transcript takes from the speech session; null when this build has no voice. */
@@ -15,8 +16,8 @@ export interface TranscriptMessage {
 }
 
 export type TranscriptLine =
-  | { readonly id: string; readonly kind: "agent"; readonly text: string }
-  | { readonly id: string; readonly kind: "unplayed"; readonly text: string }
+  /** `text` is what Amar heard of the reply, `unheard` the rest. */
+  | { readonly id: string; readonly kind: "agent"; readonly text: string; readonly unheard: string }
   | { readonly id: string; readonly kind: "user"; readonly text: string }
   | { readonly id: string; readonly kind: "homeReply" }
   | { readonly id: string; readonly kind: "homeNote"; readonly text: string };
@@ -27,14 +28,24 @@ function lineFor(
   message: TranscriptMessage,
   speech: TranscriptSpeech | null,
 ): TranscriptLine | null {
-  const text = (message.role === "assistant" ? withoutEndCall(message.text) : message.text).trim();
+  const text = (
+    message.role === "assistant" ? withoutEndCall(message.text) : withoutVoiceNote(message.text)
+  ).trim();
   if (text === "" || message.role === "system") return null;
   if (message.role === "assistant") {
     const shown: ReplyShown | undefined =
       speech === null ? { kind: "whole" } : speech.shown.get(message.id);
     if (shown === undefined) return null;
-    if (shown.kind === "unplayed") return { id: message.id, kind: "unplayed", text };
-    return { id: message.id, kind: "agent", text: shown.kind === "whole" ? text : shown.text };
+    if (shown.kind === "cut") {
+      const split = heardSplit(text, shown.heard);
+      return { id: message.id, kind: "agent", text: split.heard, unheard: split.unheard };
+    }
+    return {
+      id: message.id,
+      kind: "agent",
+      text: shown.kind === "whole" ? text : shown.text,
+      unheard: "",
+    };
   }
   if (text.startsWith(HOME_UPDATE)) {
     const note = text.slice(HOME_UPDATE.length).trim();
