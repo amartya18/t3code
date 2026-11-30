@@ -88,7 +88,17 @@ const OPEN: CallEnding = { kind: "open" };
 
 type VadReport = Omit<Extract<TurnEvent, { type: "vad" }>, "type">;
 
-/** A voice that started over the agent: the agent ducks, and stops only once Parakeet hears words in it. */
+/** The gate's question about one interrupt's words, until its verdict comes back. */
+interface GateAsk {
+  readonly id: string;
+  readonly heard: string;
+  readonly atMs: number;
+}
+
+/**
+ * A voice that started over the agent: the agent ducks. Without the gate it stops once Parakeet
+ * hears words; with it, the gate judges the words, from two words on or once the voice ends.
+ */
 interface Interrupt {
   /** When JS heard it start, for the dev log. */
   readonly heardAtMs: number;
@@ -98,6 +108,12 @@ interface Interrupt {
   readonly latest: VadReport;
   /** The end of the audio Parakeet is checking for words, which its answer must match. */
   readonly probeToMs: number | null;
+  readonly heard: string;
+  readonly firstWordsAtMs: number | null;
+  readonly asks: number;
+  readonly ask: GateAsk | null;
+  /** Words the gate said let the agent talk over. */
+  readonly passed: string | null;
 }
 
 export interface VoiceSpeechState {
@@ -121,6 +137,10 @@ export interface VoiceSpeechState {
   readonly speechMovedAtMs: number | null;
   /** The engine's audio output, such as `Receiver` or `Speaker`, for the dev log. */
   readonly output: string | null;
+  /** The call's barge-in gate is warm on the server. */
+  readonly gate: boolean;
+  /** What Amar said that the gate let the agent talk over, for the agent's next turn. */
+  readonly asides: ReadonlyArray<string>;
 }
 
 export interface VoiceSpeechConfig extends TurnConfig {
@@ -142,6 +162,15 @@ export type VoiceSpeechEvent =
   | { readonly type: "interruption"; readonly phase: "began" | "ended" }
   | { readonly type: "route"; readonly output: string }
   | { readonly type: "cue"; readonly sound: VoiceCue }
+  | { readonly type: "gate"; readonly ready: boolean }
+  /** The gate's verdict on an ask, or null when it failed with `detail`. */
+  | {
+      readonly type: "gated";
+      readonly id: string;
+      readonly verdict: "stop" | "go" | null;
+      readonly detail: string;
+      readonly atMs: number;
+    }
   | { readonly type: "connection"; readonly online: boolean; readonly atMs: number }
   | { readonly type: "error"; readonly code: string; readonly message: string }
   | TurnEvent
@@ -190,6 +219,14 @@ export type VoiceSpeechEffect =
       readonly toMs: number;
       readonly speechMs: number;
     }
+  /** Asks the gate whether `heard`, said over the agent since `fromMs`, takes the turn; answered with `gated`. */
+  | {
+      readonly type: "askGate";
+      readonly id: string;
+      readonly heard: string;
+      readonly agentSaid: string;
+      readonly fromMs: number;
+    }
   | { readonly type: "send"; readonly text: string; readonly messageId: string }
   | { readonly type: "speak"; readonly id: string; readonly text: string }
   | { readonly type: "stopSpeech"; readonly fadeMs: number }
@@ -223,6 +260,8 @@ const INITIAL: VoiceSpeechState = {
   timing: null,
   speechMovedAtMs: null,
   output: null,
+  gate: false,
+  asides: [],
 };
 
 /** Longer than any one chunk takes to synthesize and play, so only a lost playback event trips it. */
@@ -232,6 +271,10 @@ const DUCK_LEVEL = 0.25;
 const STOP_FADE_MS = 80;
 /** A voice still on this long after the detector reported it is checked for words. */
 const INTERRUPT_CONFIRM_MS = 250;
+/** A verdict slower than this stops the agent, as words did before the gate. */
+const GATE_TIMEOUT_MS = 1_500;
+/** About the last few seconds of the agent's speech, which the gate reads the words against. */
+const AGENT_SAID_WORDS = 25;
 
 /** Share of the whole download each model takes, downloaded in this order. */
 const DOWNLOAD_SHARE: Record<VoiceModelPart, readonly [number, number]> = {
@@ -426,6 +469,15 @@ function stepSpeech(
       return stay(onConnection(state, event.online, event.atMs));
     case "cue":
       return ring(state, event.sound);
+    case "gate":
+      return state.gate === event.ready
+        ? stay(state)
+        : {
+            state: { ...state, gate: event.ready },
+            effects: [{ type: "log", line: `[voice] gate ${event.ready ? "ready" : "not ready"}` }],
+          };
+    case "gated":
+      return onGated(state, event, config);
     case "error":
       return onError(state, event);
     case "muted":
@@ -567,7 +619,17 @@ function onVoiceOverAgent(
     return {
       state: {
         ...state,
-        interrupt: { heardAtMs: event.atMs, speechMs: event.speechMs, latest, probeToMs: null },
+        interrupt: {
+          heardAtMs: event.atMs,
+          speechMs: event.speechMs,
+          latest,
+          probeToMs: null,
+          heard: "",
+          firstWordsAtMs: null,
+          asks: 0,
+          ask: null,
+          passed: null,
+        },
         volume: DUCK_LEVEL,
       },
       effects: [{ type: "duck", level: DUCK_LEVEL }],
@@ -584,6 +646,15 @@ function probeInterrupt(
   config: VoiceSpeechConfig,
 ): VoiceSpeechStep {
   const { interrupt } = state;
+  if (interrupt?.ask != null && atMs - interrupt.ask.atMs > GATE_TIMEOUT_MS) {
+    return stopForWords(
+      state,
+      interrupt,
+      atMs,
+      config,
+      gateLog(interrupt, interrupt.ask, "timed out", atMs, config),
+    );
+  }
   if (interrupt === null || !interrupt.latest.speaking || interrupt.probeToMs !== null) {
     return stay(state);
   }
@@ -606,7 +677,7 @@ function probe(state: VoiceSpeechState, interrupt: Interrupt, toMs: number): Voi
   };
 }
 
-/** Words stop the agent; a voice that ended with none was noise, and the agent plays on. */
+/** A voice that ended with no words was noise, and the agent plays on. */
 function onProbed(
   state: VoiceSpeechState,
   event: Extract<VoiceSpeechEvent, { type: "probed" }>,
@@ -620,27 +691,154 @@ function onProbed(
   ) {
     return stay(state);
   }
-  if (/\w/.test(event.text)) {
-    const stopped = stopSpeaking(state, STOP_FADE_MS);
-    return then(
-      {
-        ...stopped,
-        effects: [
-          ...stopped.effects,
-          interruptLog(interrupt, state.output, "stop", event.atMs, config),
-        ],
-      },
-      (next) => handOver(next, interrupt, event.atMs, config),
-    );
+  const words = /\w/.test(event.text);
+  if (!state.gate) {
+    if (words) {
+      return stopForWords(state, interrupt, event.atMs, config, {
+        type: "log",
+        line: "[voice] gate not ready: words stop the agent",
+      });
+    }
+    return interrupt.latest.speaking ? stay(state) : playOn(state, interrupt, event.atMs, config);
   }
-  if (interrupt.latest.speaking) return stay(state);
+  return judge(
+    {
+      ...state,
+      interrupt: {
+        ...interrupt,
+        probeToMs: null,
+        heard: event.text.trim(),
+        firstWordsAtMs: interrupt.firstWordsAtMs ?? (words ? event.atMs : null),
+      },
+    },
+    event.atMs,
+    config,
+  );
+}
+
+/**
+ * The gate decides once the voice has two words, or once it ends with fewer. Until then, and
+ * while a verdict is out, the agent stays ducked and each tick checks the voice again.
+ */
+function judge(state: VoiceSpeechState, atMs: number, config: VoiceSpeechConfig): VoiceSpeechStep {
+  const interrupt = state.interrupt!;
+  const ended = !interrupt.latest.speaking && interrupt.probeToMs === null;
+  const count = wordCount(interrupt.heard);
+  if (interrupt.ask !== null) return stay(state);
+  if (count === 0 || interrupt.heard === interrupt.passed) {
+    return ended ? playOn(state, interrupt, atMs, config) : stay(state);
+  }
+  if (count < 2 && !ended) return stay(state);
+  const ask: GateAsk = {
+    id: `${interrupt.speechMs}:${interrupt.asks + 1}`,
+    heard: interrupt.heard,
+    atMs,
+  };
   return {
-    state: { ...state, interrupt: null, volume: 1 },
+    state: { ...state, interrupt: { ...interrupt, asks: interrupt.asks + 1, ask } },
     effects: [
-      { type: "duck", level: 1 },
-      interruptLog(interrupt, state.output, "no words", event.atMs, config),
+      {
+        type: "askGate",
+        id: ask.id,
+        heard: ask.heard,
+        agentSaid: agentSaying(state),
+        fromMs: interrupt.speechMs,
+      },
     ],
   };
+}
+
+function onGated(
+  state: VoiceSpeechState,
+  event: Extract<VoiceSpeechEvent, { type: "gated" }>,
+  config: VoiceSpeechConfig,
+): VoiceSpeechStep {
+  const { interrupt } = state;
+  const ask = interrupt?.ask;
+  if (interrupt == null || ask == null || ask.id !== event.id) return stay(state);
+  const outcome = event.verdict ?? `failed (${event.detail})`;
+  const log = gateLog(interrupt, ask, outcome, event.atMs, config);
+  if (event.verdict !== "go") return stopForWords(state, interrupt, event.atMs, config, log);
+  return then(
+    {
+      state: { ...state, interrupt: { ...interrupt, ask: null, passed: ask.heard } },
+      effects: [log],
+    },
+    (next) => judge(next, event.atMs, config),
+  );
+}
+
+function stopForWords(
+  state: VoiceSpeechState,
+  interrupt: Interrupt,
+  atMs: number,
+  config: VoiceSpeechConfig,
+  why: VoiceSpeechEffect,
+): VoiceSpeechStep {
+  const stopped = stopSpeaking(state, STOP_FADE_MS);
+  return then(
+    {
+      ...stopped,
+      effects: [
+        ...stopped.effects,
+        why,
+        interruptLog(interrupt, state.output, "stop", atMs, config),
+      ],
+    },
+    (next) => handOver(next, interrupt, atMs, config),
+  );
+}
+
+/** The voice is over and the agent keeps going; words the gate let through reach it later. */
+function playOn(
+  state: VoiceSpeechState,
+  interrupt: Interrupt,
+  atMs: number,
+  config: VoiceSpeechConfig,
+): VoiceSpeechStep {
+  const passed = interrupt.passed;
+  return {
+    state: {
+      ...state,
+      interrupt: null,
+      volume: 1,
+      asides: passed === null ? state.asides : [...state.asides, passed],
+    },
+    effects: [
+      { type: "duck", level: 1 },
+      interruptLog(interrupt, state.output, passed === null ? "no words" : "go", atMs, config),
+    ],
+  };
+}
+
+function gateLog(
+  interrupt: Interrupt,
+  ask: GateAsk,
+  outcome: string,
+  atMs: number,
+  config: VoiceSpeechConfig,
+): VoiceSpeechEffect {
+  const onsetMs = interrupt.heardAtMs - config.vad.minSpeechMs;
+  const after = (ms: number | null) => (ms === null ? "-" : `+${Math.round(ms - onsetMs)}ms`);
+  return {
+    type: "log",
+    line:
+      `[voice] gate ${outcome} on "${ask.heard}" from speech onset: duck ${after(interrupt.heardAtMs)}, ` +
+      `first words ${after(interrupt.firstWordsAtMs)}, asked ${after(ask.atMs)}, ` +
+      `answer ${after(atMs)} (${Math.round(atMs - ask.atMs)}ms)`,
+  };
+}
+
+function agentSaying(state: VoiceSpeechState): string {
+  const head = state.queue.sent[0];
+  if (head === undefined) return "";
+  const shown = state.shown.get(replyOf(head.id));
+  const text = shown?.kind === "spoken" ? shown.text : head.text;
+  return text.split(/\s+/).filter(Boolean).slice(-AGENT_SAID_WORDS).join(" ");
+}
+
+function wordCount(text: string): number {
+  return text.split(/\s+/).filter((word) => /\w/.test(word)).length;
 }
 
 /** The interrupt becomes Amar's turn; a voice that already ended goes on to be scored and sent. */
@@ -741,10 +939,11 @@ function onTurnEffect(
           ? [{ id: reply.id, text: reply.text, heard: shown.heard }]
           : [];
       });
-      const note = voiceNote(cuts);
+      const note = voiceNote(cuts, held.asides);
       return {
         state: {
           ...held,
+          asides: [],
           own: { text: effect.text, messageId: effect.messageId },
           timing,
           reported:
@@ -914,6 +1113,11 @@ function afterSpeech(
 ): VoiceSpeechStep {
   const { interrupt } = state;
   if (interrupt === null) return stay(state);
+  const allPassed =
+    interrupt.passed === interrupt.heard &&
+    !interrupt.latest.speaking &&
+    interrupt.probeToMs === null;
+  if (allPassed) return playOn(state, interrupt, atMs, config);
   return then(
     {
       state: { ...state, interrupt: null },

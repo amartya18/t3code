@@ -1,0 +1,48 @@
+/**
+ * The voice call's barge-in gate: a warm small model that tells whether words heard over the
+ * voice agent take the turn ("stop") or let it keep talking ("go").
+ */
+import * as Schema from "effect/Schema";
+
+import { TrimmedNonEmptyString } from "./baseSchemas.ts";
+
+/** One gate session per call; it lives exactly as long as this subscription. */
+export const VoiceGateOpenInput = Schema.Struct({
+  callId: TrimmedNonEmptyString,
+});
+export type VoiceGateOpenInput = typeof VoiceGateOpenInput.Type;
+
+export const VoiceGateStatus = Schema.Struct({
+  ready: Schema.Boolean,
+});
+export type VoiceGateStatus = typeof VoiceGateStatus.Type;
+
+/** The mic's RMS while it heard the words. */
+export const VoiceGateMicLevel = Schema.Struct({
+  median: Schema.Number,
+  peak: Schema.Number,
+});
+export type VoiceGateMicLevel = typeof VoiceGateMicLevel.Type;
+
+export const VoiceGateAskInput = Schema.Struct({
+  callId: TrimmedNonEmptyString,
+  heard: Schema.String,
+  agentSaid: Schema.String,
+  micLevel: Schema.NullOr(VoiceGateMicLevel),
+});
+export type VoiceGateAskInput = typeof VoiceGateAskInput.Type;
+
+export const VoiceGateVerdict = Schema.Literals(["stop", "go"]);
+export type VoiceGateVerdict = typeof VoiceGateVerdict.Type;
+
+export const VoiceGateAnswer = Schema.Struct({
+  verdict: VoiceGateVerdict,
+  /** From the question reaching the model to its answer. */
+  modelMs: Schema.Number,
+});
+export type VoiceGateAnswer = typeof VoiceGateAnswer.Type;
+
+export class VoiceGateError extends Schema.TaggedError<VoiceGateError>()("VoiceGateError", {
+  reason: Schema.Literals(["notReady", "failed", "unclear"]),
+  message: Schema.String,
+}) {}

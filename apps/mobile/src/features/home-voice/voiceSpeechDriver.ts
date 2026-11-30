@@ -3,6 +3,8 @@ import type {
   VoiceEngineConfig,
   VoiceVocabularyTerm,
 } from "../../../modules/t3-voice-mode";
+import type { VoiceGateAnswer, VoiceGateMicLevel } from "@t3tools/contracts";
+
 import type { VoiceChime } from "./voiceChime";
 import {
   needsTicks,
@@ -31,6 +33,11 @@ export interface VoiceSpeechInputs {
   readonly speaker: boolean;
   /** Queues Amar's words in the voice thread under `messageId`. */
   readonly send: (text: string, messageId: string) => Promise<unknown>;
+  readonly askGate: (question: {
+    readonly heard: string;
+    readonly agentSaid: string;
+    readonly micLevel: VoiceGateMicLevel | null;
+  }) => Promise<VoiceGateAnswer>;
 }
 
 export interface VoiceSpeechDriver {
@@ -67,6 +74,9 @@ export function createVoiceSpeechDriver(options: {
   let disposed = false;
   let wentLive = false;
   let speechLevels: Array<number> | null = null;
+  /** The mic's levels while Amar talks over the agent, for the gate. */
+  let interruptLevels: Array<{ readonly level: number; readonly atMs: number }> = [];
+  let interruptLevelSubscription: { remove: () => void } | null = null;
   const synthText = new Map<string, string>();
   const synthStart = new Map<string, number>();
   const chime = (sound: VoiceChime, soft = false) =>
@@ -103,6 +113,15 @@ export function createVoiceSpeechDriver(options: {
     if (step.state !== state) {
       state = step.state;
       options.onChange(state, inputs.config);
+    }
+    if (state.interrupt !== null && interruptLevelSubscription === null) {
+      interruptLevels = [];
+      interruptLevelSubscription = engine.addListener("micLevel", (event) =>
+        interruptLevels.push(event),
+      );
+    } else if (state.interrupt === null && interruptLevelSubscription !== null) {
+      interruptLevelSubscription.remove();
+      interruptLevelSubscription = null;
     }
     if (needsTicks(state) && ticker === null) {
       ticker = setInterval(() => dispatch({ type: "tick", atMs: now() }), TICK_MS);
@@ -216,6 +235,26 @@ export function createVoiceSpeechDriver(options: {
             devLog(`[voice] interrupt check failed: ${errorCode(error)}`);
             probed("");
           },
+        );
+        return;
+      }
+      case "askGate": {
+        const levels = interruptLevels
+          .filter((sample) => sample.atMs >= effect.fromMs)
+          .map((sample) => sample.level);
+        const micLevel = levels.length === 0 ? null : levelStats(levels);
+        devLog(
+          `[voice] gate ask ${effect.id}: "${effect.heard}" over "${effect.agentSaid}", mic ${
+            micLevel === null
+              ? "unknown"
+              : `median ${micLevel.median.toFixed(3)}, peak ${micLevel.peak.toFixed(3)} over ${levels.length} windows`
+          }`,
+        );
+        const gated = (verdict: "stop" | "go" | null, detail: string) =>
+          dispatch({ type: "gated", id: effect.id, verdict, detail, atMs: now() });
+        inputs.askGate({ heard: effect.heard, agentSaid: effect.agentSaid, micLevel }).then(
+          (answer) => gated(answer.verdict, `model ${Math.round(answer.modelMs)}ms`),
+          (error) => gated(null, errorText(error)),
         );
         return;
       }
@@ -349,6 +388,7 @@ export function createVoiceSpeechDriver(options: {
       if (ticker !== null) clearInterval(ticker);
       if (ramp !== null) clearInterval(ramp);
       if (watchdog !== null) clearInterval(watchdog);
+      interruptLevelSubscription?.remove();
       for (const subscription of subscriptions) subscription.remove();
       engine.stopSpeech(0);
       // The end chime plays on the call's own route, so it goes before the engine stops.
@@ -365,6 +405,11 @@ function levelSummary(levels: ReadonlyArray<number>): string {
   return `median ${at(0.5)}, p90 ${at(0.9)}, peak ${at(1)} over ${sorted.length} windows`;
 }
 
+function levelStats(levels: ReadonlyArray<number>): VoiceGateMicLevel {
+  const sorted = [...levels].sort((left, right) => left - right);
+  return { median: sorted[Math.floor(sorted.length / 2)]!, peak: sorted.at(-1)! };
+}
+
 function splitStage(name: string): readonly [string, string] {
   const colon = name.indexOf(":");
   return colon === -1 ? [name, ""] : [name.slice(0, colon), name.slice(colon + 1)];
@@ -373,6 +418,13 @@ function splitStage(name: string): readonly [string, string] {
 /** Stamps a dev log line with the time since this session's engine opened. */
 function sinceOpen(ms: number): string {
   return `+${(ms / 1000).toFixed(3)}s`;
+}
+
+function errorText(error: unknown): string {
+  if (typeof error === "object" && error !== null && "message" in error) {
+    return String(error.message);
+  }
+  return String(error);
 }
 
 function errorCode(error: unknown): string {

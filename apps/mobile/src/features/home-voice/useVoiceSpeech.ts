@@ -1,6 +1,7 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { OrchestrationV2ConversationMessage } from "@t3tools/contracts";
 import * as Option from "effect/Option";
-import { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 import * as Haptics from "expo-haptics";
 import { useEffect, useRef } from "react";
 
@@ -11,6 +12,7 @@ import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-
 import { useVoiceThread } from "./useVoiceCall";
 import { playVoiceChime } from "./voiceChime";
 import { DEFAULT_VOICE_TUNING, voiceEngineConfig, voiceSpeechConfig } from "./voiceEngine";
+import { askVoiceGate, voiceGateAtom } from "./voiceGate";
 import { voiceDevLog } from "./voiceLogUpload";
 import {
   endVoiceSession,
@@ -83,6 +85,10 @@ export function useVoiceSpeech(session: VoiceSession) {
   const runtime = useRemoteEnvironmentRuntime(thread.environmentId);
   const online = runtime === null || runtime.connectionState === "connected";
   const messages = Option.getOrNull(Option.map(threadState.data, (data) => data.messages));
+  const gate = useAtomValue(
+    voiceGateAtom({ environmentId: thread.environmentId, input: { callId: thread.threadId } }),
+  );
+  const gateReady = AsyncResult.isSuccess(gate) && gate.value.ready;
   const tuning = settings?.tuning ?? DEFAULT_VOICE_TUNING;
   const inputs: VoiceSpeechInputs = {
     engineConfig: voiceEngineConfig(settings?.voiceId ?? "af_heart", tuning),
@@ -92,6 +98,7 @@ export function useVoiceSpeech(session: VoiceSession) {
       settings === null
         ? Promise.reject(new Error("No voice project"))
         : sendVoiceMessage(thread, settings, text, messageId),
+    askGate: (question) => askVoiceGate(thread, question),
   };
   const latest = useRef(inputs);
   const key = `${thread.environmentId}:${thread.threadId}`;
@@ -132,6 +139,11 @@ export function useVoiceSpeech(session: VoiceSession) {
       appAtomRegistry.set(voiceSpeechAtom, null);
     };
   }, [key]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the gate lives on the server for as long as the call
+  useEffect(() => {
+    live?.dispatch({ type: "gate", ready: gateReady });
+  }, [gateReady]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mute silences the native mic
   useEffect(() => {

@@ -44,6 +44,8 @@ function call(
     readonly startError?: string;
     readonly previous?: VoiceSpeechState;
     readonly config?: VoiceSpeechConfig;
+    /** The call's barge-in gate is warm. */
+    readonly gate?: boolean;
   } = {},
 ) {
   let now = 1_000;
@@ -83,6 +85,13 @@ function call(
     slowSmartTurn: false,
     /** Parakeet answers only when the test lets its transcripts arrive. */
     slowParakeet: false,
+    /** While he talks, Parakeet hears one more of his words each this many ms; 0 hears them all at once. */
+    wordMs: 0,
+  };
+  /** Questions the gate was asked and has not answered. */
+  const gate = {
+    asks: [] as Array<{ id: string; heard: string; agentSaid: string }>,
+    asked: [] as string[],
   };
   const sent: string[] = [];
   const played: string[] = [];
@@ -137,11 +146,22 @@ function call(
         const { fromMs, toMs, speechMs } = effect;
         engine.probed.push([fromMs, toMs]);
         const onNow = talking !== null && talking.fromMs >= fromMs && talking.fromMs < toMs;
-        const text = [wordsBetween(fromMs, toMs), onNow ? talking!.text : ""].join(" ");
+        const sofar = (speech: { readonly fromMs: number; readonly text: string }) =>
+          engine.wordMs === 0
+            ? speech.text
+            : speech.text
+                .split(" ")
+                .slice(0, Math.floor((toMs - speech.fromMs) / engine.wordMs))
+                .join(" ");
+        const text = [wordsBetween(fromMs, toMs), onNow ? sofar(talking!) : ""].join(" ");
         const answer = () => send({ type: "probed", speechMs, toMs, text });
         (engine.slowParakeet ? lateTranscripts : answers).push(answer);
         return;
       }
+      case "askGate":
+        gate.asks.push({ id: effect.id, heard: effect.heard, agentSaid: effect.agentSaid });
+        gate.asked.push(effect.heard);
+        return;
       case "send":
         sent.push(effect.text);
         if (thread.delivering) land(effect.messageId, effect.text);
@@ -238,9 +258,17 @@ function call(
 
   apply(openVoiceSpeech(options.previous ?? null));
   settle();
+  if (options.gate === true) send({ type: "gate", ready: true });
 
   return {
     engine,
+    gate,
+    /** The gate answers its oldest open question; null is a failed call. */
+    verdict(verdict: "stop" | "go" | null) {
+      const ask = gate.asks.shift()!;
+      send({ type: "gated", id: ask.id, verdict, detail: verdict === null ? "socket closed" : "" });
+      settle();
+    },
     sent,
     /** What he said in each sent line, without the note for the agent. */
     said: () => sent.map(withoutVoiceNote),
@@ -760,6 +788,171 @@ describe("interrupting the voice", () => {
     expect(voice.engine.volume).toBe(1);
     voice.wait(1_000);
     expect(voice.engine.stops).toEqual([]);
+  });
+});
+
+describe("the barge-in gate", () => {
+  const LONG = `${ONE} ${TWO} ${THREE} PR 43 merged an hour ago, and its checks are all green now.`;
+  const CHUNKS = speechChunks(LONG);
+
+  function playing() {
+    const voice = call({ gate: true });
+    voice.engine.wordMs = 300;
+    voice.reply("r1", LONG);
+    voice.startNext();
+    return voice;
+  }
+
+  it("ducks at once, asks from his second word against the agent's sentence, and a stop makes his whole line the turn", () => {
+    const voice = playing();
+    voice.startTalking("Wait, ask Home instead.");
+    expect(voice.engine.volume).toBe(0.25);
+    voice.wait(300);
+    expect(voice.gate.asked).toEqual([]);
+
+    voice.wait(200);
+    expect(voice.gate.asks).toEqual([
+      { id: expect.any(String), heard: "Wait, ask", agentSaid: CHUNKS[0] },
+    ]);
+    voice.wait(300);
+    expect(voice.gate.asked).toEqual(["Wait, ask"]);
+    expect(voice.engine.stops).toEqual([]);
+
+    voice.verdict("stop");
+    expect(voice.engine.stops).toEqual([80]);
+    voice.stopTalking();
+    expect(voice.said()).toEqual(["Wait, ask Home instead."]);
+    expect(voice.logs).toContain(
+      '[voice] gate stop on "Wait, ask" from speech onset: duck +250ms, first words +550ms, asked +650ms, answer +1050ms (400ms)',
+    );
+  });
+
+  it("on go keeps the agent ducked until his voice ends, then plays on and tells the agent next turn", () => {
+    const voice = playing();
+    voice.startTalking("Mm-hmm, right.");
+    voice.wait(500);
+    expect(voice.gate.asked).toEqual(["Mm-hmm, right."]);
+    voice.verdict("go");
+    voice.wait(300);
+    expect(voice.engine.volume).toBe(0.25);
+
+    voice.stopTalking();
+    expect(voice.engine.volume).toBe(1);
+    expect(voice.gate.asked).toEqual(["Mm-hmm, right."]);
+    expect(voice.engine.stops).toEqual([]);
+    expect(voice.sent).toEqual([]);
+    voice.playAll();
+    expect(voice.played).toEqual(CHUNKS);
+
+    voice.talk("What about the deploy?");
+    expect(voice.sent).toEqual([
+      '[Voice note] While you talked, Amar said "Mm-hmm, right." and you kept going.\n\nWhat about the deploy?',
+    ]);
+  });
+
+  it("asks again when more words follow a go, and stops on them", () => {
+    const voice = playing();
+    voice.startTalking("Mm-hmm, right, but wait.");
+    voice.wait(500);
+    voice.verdict("go");
+    voice.wait(300);
+    expect(voice.gate.asked).toEqual(["Mm-hmm, right,", "Mm-hmm, right, but"]);
+    voice.verdict("stop");
+    expect(voice.engine.stops).toEqual([80]);
+    voice.stopTalking();
+    expect(voice.said()).toEqual(["Mm-hmm, right, but wait."]);
+  });
+
+  it("waits on one word, then asks with the whole line once his voice ends", () => {
+    const voice = playing();
+    voice.engine.wordMs = 0;
+    voice.startTalking("Stop.");
+    voice.wait(600);
+    expect(voice.gate.asked).toEqual([]);
+    expect(voice.engine.volume).toBe(0.25);
+
+    voice.stopTalking();
+    expect(voice.gate.asked).toEqual(["Stop."]);
+    voice.verdict("stop");
+    expect(voice.engine.stops).toEqual([80]);
+    expect(voice.said()).toEqual(["Stop."]);
+  });
+
+  it("plays on after a lone word the gate lets pass", () => {
+    const voice = playing();
+    voice.talk("Okay.");
+    voice.verdict("go");
+    expect(voice.engine.volume).toBe(1);
+    expect(voice.engine.stops).toEqual([]);
+    expect(voice.sent).toEqual([]);
+  });
+
+  it("never asks about noise with no words", () => {
+    const voice = playing();
+    voice.startTalking("");
+    voice.wait(1_000);
+    voice.stopTalking();
+    expect(voice.gate.asked).toEqual([]);
+    expect(voice.engine.volume).toBe(1);
+  });
+
+  it("stops on his words, as before the gate, when the verdict is late or fails, and logs it", () => {
+    const late = playing();
+    late.startTalking("Hold on a second.");
+    late.wait(500);
+    late.wait(1_400);
+    expect(late.engine.stops).toEqual([]);
+    late.wait(200);
+    expect(late.engine.stops).toEqual([80]);
+    expect(late.logs.some((line) => line.startsWith('[voice] gate timed out on "Hold on"'))).toBe(
+      true,
+    );
+
+    const failed = playing();
+    failed.startTalking("Hold on a second.");
+    failed.wait(500);
+    failed.verdict(null);
+    expect(failed.engine.stops).toEqual([80]);
+    expect(
+      failed.logs.some((line) =>
+        line.startsWith('[voice] gate failed (socket closed) on "Hold on"'),
+      ),
+    ).toBe(true);
+  });
+
+  it("stops on the first words without asking while the gate is not ready, and logs it", () => {
+    const voice = call();
+    voice.reply("r1", LONG);
+    voice.startNext();
+    voice.startTalking("Thanks.");
+    voice.wait(300);
+    expect(voice.engine.stops).toEqual([80]);
+    expect(voice.logs).toContain("[voice] gate not ready: words stop the agent");
+  });
+
+  it("keeps words it let pass as a note, not a turn, when the agent finishes right after", () => {
+    const voice = playing();
+    voice.startTalking("Yeah, okay.");
+    voice.wait(500);
+    voice.verdict("go");
+    voice.stopTalking();
+    voice.engine.slowParakeet = true;
+    voice.playAll();
+    expect(voice.sent).toEqual([]);
+    voice.engine.slowParakeet = false;
+    voice.talk("Next?");
+    expect(voice.said()).toEqual(["Next?"]);
+    expect(voice.sent[0]).toContain('Amar said "Yeah, okay."');
+  });
+
+  it("drops a verdict that comes after the agent finished under his voice", () => {
+    const voice = playing();
+    voice.startTalking("Sure, and then?");
+    voice.wait(500);
+    voice.playAll();
+    voice.verdict("go");
+    voice.stopTalking();
+    expect(voice.said()).toEqual(["Sure, and then?"]);
   });
 });
 

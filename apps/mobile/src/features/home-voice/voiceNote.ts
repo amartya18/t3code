@@ -15,12 +15,16 @@ export function heardSplit(
   return { heard: chunks.slice(0, heard).join(" "), unheard: chunks.slice(heard).join(" ") };
 }
 
-/** One line telling the agent which of its replies Amar missed, or null when he heard them all. */
+/**
+ * One line telling the agent which of its replies Amar missed, and what he said over it that
+ * didn't stop it; null when there is neither.
+ */
 export function voiceNote(
   cuts: ReadonlyArray<{ readonly text: string; readonly heard: number }>,
+  asides: ReadonlyArray<string> = [],
 ): string | null {
-  if (cuts.length === 0) return null;
-  const sentences = cuts.map((cut) => {
+  if (cuts.length === 0 && asides.length === 0) return null;
+  const missed = cuts.map((cut) => {
     const split = heardSplit(cut.text, cut.heard);
     const heard = words(split.heard);
     if (heard.length === 0) {
@@ -32,7 +36,8 @@ export function voiceNote(
     // oxlint-disable-next-line t3code/no-untranslated-copy -- sent to the voice agent, which reads English
     return `Amar heard your reply only up to "…${end}"; the rest didn't play.`;
   });
-  return `${VOICE_NOTE} ${sentences.join(" ")}`;
+  const said = asides.map((aside) => `While you talked, Amar said "${aside}" and you kept going.`);
+  return `${VOICE_NOTE} ${[...said, ...missed].join(" ")}`;
 }
 
 /** Amar's line as he said it, without a note the phone added for the agent. */

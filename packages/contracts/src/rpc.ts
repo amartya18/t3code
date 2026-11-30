@@ -375,6 +375,13 @@ import {
 } from "./device.ts";
 import { HomeEnableInput, HomeThreadResult, HomeUnavailableError } from "./home.ts";
 import {
+  VoiceGateAnswer,
+  VoiceGateAskInput,
+  VoiceGateError,
+  VoiceGateOpenInput,
+  VoiceGateStatus,
+} from "./voiceGate.ts";
+import {
   ServerConfigStreamEvent,
   DesktopUpdateCommitInput,
   OtlpEndpointCheckInput,
@@ -589,6 +596,9 @@ export const WS_METHODS = {
   homeEnable: "home.enable",
   homeDisable: "home.disable",
   homeStartFresh: "home.startFresh",
+
+  voiceGateOpen: "voiceGate.open",
+  voiceGateAsk: "voiceGate.ask",
 
   deviceConfigure: "device.configure",
   deviceList: "device.list",
@@ -2101,6 +2111,19 @@ const WsHomeStartFreshRpc = Rpc.make(WS_METHODS.homeStartFresh, {
   error: Schema.Union([HomeUnavailableError, EnvironmentAuthorizationError]),
 });
 
+const WsVoiceGateOpenRpc = Rpc.make(WS_METHODS.voiceGateOpen, {
+  payload: VoiceGateOpenInput,
+  success: VoiceGateStatus,
+  error: Schema.Union([VoiceGateError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsVoiceGateAskRpc = Rpc.make(WS_METHODS.voiceGateAsk, {
+  payload: VoiceGateAskInput,
+  success: VoiceGateAnswer,
+  error: Schema.Union([VoiceGateError, EnvironmentAuthorizationError]),
+});
+
 const WsSubscribePreviewEventsRpc = Rpc.make(WS_METHODS.subscribePreviewEvents, {
   payload: Schema.Struct({}),
   success: PreviewEvent,
@@ -2781,6 +2804,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsHomeEnableRpc,
   WsHomeDisableRpc,
   WsHomeStartFreshRpc,
+  WsVoiceGateOpenRpc,
+  WsVoiceGateAskRpc,
   WsSubscribePreviewEventsRpc,
   WsPreviewStopLocalServerRpc,
   WsSubscribeDiscoveredLocalServersRpc,

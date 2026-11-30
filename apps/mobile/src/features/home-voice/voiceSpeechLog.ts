@@ -23,7 +23,7 @@ export interface TurnTiming {
 export function interruptLog(
   interrupt: { readonly heardAtMs: number },
   output: string | null,
-  outcome: "stop" | "no words" | "end",
+  outcome: "stop" | "no words" | "go" | "end",
   atMs: number,
   config: TurnConfig,
 ): Log {

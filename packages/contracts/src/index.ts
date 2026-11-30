@@ -47,6 +47,7 @@ export * from "./applicationEvent.ts";
 export * from "./orchestratorMcp.ts";
 export * from "./peerLink.ts";
 export * from "./home.ts";
+export * from "./voiceGate.ts";
 export * from "./memoryCapture.ts";
 export * from "./threadMetadataMcp.ts";
 export * from "./threadPullRequest.ts";

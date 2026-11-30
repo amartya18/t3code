@@ -280,6 +280,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.homeEnable]: "home",
   [WS_METHODS.homeDisable]: "home",
   [WS_METHODS.homeStartFresh]: "home",
+  [WS_METHODS.voiceGateOpen]: "voice",
+  [WS_METHODS.voiceGateAsk]: "voice",
 } as const satisfies Readonly<Record<WsRpcMethod, string>>;
 
 const RPC_SPAN_PREFIX = "ws.rpc";
