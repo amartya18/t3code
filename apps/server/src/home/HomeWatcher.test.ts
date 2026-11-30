@@ -6,6 +6,7 @@ import {
   type OrchestrationV2ThreadShell,
   type OrchestratorMcpThreadListItem,
   OrchestratorMcpFailure,
+  ProjectId,
   RunId,
   RuntimeRequestId,
   ThreadId,
@@ -292,7 +293,14 @@ describe("makeLinkedWatcher", () => {
   });
 
   const setup = () => {
-    const remote = { listed: [] as Array<OrchestratorMcpThreadListItem> | null, listCalls: 0 };
+    const remote = {
+      listed: [] as Array<OrchestratorMcpThreadListItem> | null,
+      listCalls: 0,
+      projects: [] as Array<{ id: string; title: string }>,
+      projectCalls: 0,
+      homeOn: true,
+      cardOn: false,
+    };
     const reports: Array<ReadonlyArray<HomeWatchEvent>> = [];
     const card: Array<{ threadId: ThreadId; state: RelayAgentActivityState | null }> = [];
     const links = { names: [{ environmentId: laptop, label: "Laptop" }] };
@@ -302,6 +310,10 @@ describe("makeLinkedWatcher", () => {
           return Effect.succeed({
             items: [{ type: "assistant_message", runId: "run-1", text: "All  tests pass." }],
           });
+        }
+        if (input.tool === "t3_project_list") {
+          remote.projectCalls += 1;
+          return Effect.succeed({ projects: remote.projects, nextCursor: null });
         }
         remote.listCalls += 1;
         return remote.listed === null
@@ -318,7 +330,12 @@ describe("makeLinkedWatcher", () => {
         names: Effect.sync(() => links.names),
       },
       home: { report: ({ events }) => Effect.sync(() => void reports.push(events)) },
-      activity: { publish: (change) => Effect.sync(() => void card.push(change)) },
+      homeOn: Effect.sync(() => remote.homeOn),
+      activity: {
+        publish: (change) => Effect.sync(() => void card.push(change)),
+        isEnabled: Effect.sync(() => remote.cardOn),
+      },
+      environmentId: hub,
       startedAtMs: 1_000,
     });
     return { remote, reports, card, links, watcher };
@@ -399,10 +416,7 @@ describe("makeLinkedWatcher", () => {
       const updatedAt = (ms: number) => ({
         updatedAt: DateTime.formatIso(DateTime.makeUnsafe(ms)),
       });
-      remote.listed = [
-        item("home-launched:a", { model: "claude-opus-5-5", ...updatedAt(3_000) }),
-        item("plain", updatedAt(3_000)),
-      ];
+      remote.listed = [item("home-launched:a", { model: "claude-opus-5-5", ...updatedAt(3_000) })];
       yield* watcher.poll;
       remote.listed = [item("home-launched:a", { model: "claude-opus-5-5", ...updatedAt(4_000) })];
       yield* watcher.poll;
@@ -434,6 +448,28 @@ describe("makeLinkedWatcher", () => {
           state: expect.objectContaining({ phase: "waiting_for_approval" }),
         },
         { threadId: "home-launched:a", state: null },
+      ]);
+    }),
+  );
+
+  it.effect("puts the user's own threads on a linked machine on the phone's card", () =>
+    Effect.gen(function* () {
+      const { remote, card, watcher } = setup();
+      remote.cardOn = true;
+      remote.projects = [{ id: "project-site", title: "Website" }];
+      yield* watcher.poll;
+      remote.listed = [item("plain", { projectId: ProjectId.make("project-site") })];
+      yield* watcher.poll;
+      expect(card).toEqual([
+        {
+          threadId: "plain",
+          state: expect.objectContaining({
+            environmentId: laptop,
+            projectTitle: "Website",
+            phase: "running",
+            deepLink: "/threads/laptop/plain",
+          }),
+        },
       ]);
     }),
   );
