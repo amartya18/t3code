@@ -87,35 +87,44 @@ export function HomeChildrenPills(props: { threadRef: ScopedThreadRef }) {
         <>
           <div ref={anchorRef} className="mb-2 flex min-w-0 flex-wrap items-center gap-1.5 px-1">
             {needsYou > 0 ? (
+              <OpaqueBacking>
+                <PopoverTrigger
+                  payload="threads"
+                  render={<Button variant="warning-outline" size="sm-pill" />}
+                >
+                  <MessageCircleQuestionIcon aria-hidden />
+                  {gt("Needs you")}
+                  <span className="tabular-nums">{needsYou}</span>
+                </PopoverTrigger>
+              </OpaqueBacking>
+            ) : null}
+            <OpaqueBacking>
               <PopoverTrigger
                 payload="threads"
-                render={<Button variant="warning-outline" size="sm-pill" />}
-              >
-                <MessageCircleQuestionIcon aria-hidden />
-                {gt("Needs you")}
-                <span className="tabular-nums">{needsYou}</span>
-              </PopoverTrigger>
-            ) : null}
-            <PopoverTrigger payload="threads" render={<Button variant="outline" size="sm-pill" />}>
-              {running > 0 ? (
-                <>
-                  <CircleDashedIcon aria-hidden className="text-info-foreground" />
-                  {gt("Working", { $context: "thread status" })}
-                  <span className="tabular-nums">{running}</span>
-                </>
-              ) : (
-                gt("Threads")
-              )}
-            </PopoverTrigger>
-            {pullRequests > 0 ? (
-              <PopoverTrigger
-                payload="pull-requests"
                 render={<Button variant="outline" size="sm-pill" />}
               >
-                <PullRequestGlyph.pullRequest aria-hidden />
-                {gt("PRs", { $context: "pull requests" })}
-                <span className="tabular-nums">{pullRequests}</span>
+                {running > 0 ? (
+                  <>
+                    <CircleDashedIcon aria-hidden className="text-info-foreground" />
+                    {gt("Working", { $context: "thread status" })}
+                    <span className="tabular-nums">{running}</span>
+                  </>
+                ) : (
+                  gt("Threads")
+                )}
               </PopoverTrigger>
+            </OpaqueBacking>
+            {pullRequests > 0 ? (
+              <OpaqueBacking>
+                <PopoverTrigger
+                  payload="pull-requests"
+                  render={<Button variant="outline" size="sm-pill" />}
+                >
+                  <PullRequestGlyph.pullRequest aria-hidden />
+                  {gt("PRs", { $context: "pull requests" })}
+                  <span className="tabular-nums">{pullRequests}</span>
+                </PopoverTrigger>
+              </OpaqueBacking>
             ) : null}
           </div>
           <PopoverPopup
@@ -137,6 +146,10 @@ export function HomeChildrenPills(props: { threadRef: ScopedThreadRef }) {
       )}
     </Popover>
   );
+}
+
+function OpaqueBacking(props: { children: ReactNode }) {
+  return <span className="flex rounded-full bg-background">{props.children}</span>;
 }
 
 function PanelShell(props: { heading: string; children: ReactNode }) {
