@@ -40,8 +40,6 @@ export interface LaunchedThread {
   readonly runId: string | null;
   readonly state: LaunchedThreadState;
   readonly finishedAtMs: number | null;
-  /** The thread's latest assistant text, unsanitized. */
-  readonly preview: string;
 }
 
 function launchedThreadState(shell: EnvironmentThreadShell): LaunchedThreadState {
@@ -58,14 +56,12 @@ function launchedThreadState(shell: EnvironmentThreadShell): LaunchedThreadState
 
 function launchedThread(shell: EnvironmentThreadShell): LaunchedThread {
   const completedAt = shell.latestRun?.completedAt ?? null;
-  const latest = shell.source.latestVisibleMessage;
   return {
     key: `${shell.environmentId}:${shell.id}`,
     title: shell.title,
     runId: shell.latestRun?.runId ?? null,
     state: launchedThreadState(shell),
     finishedAtMs: completedAt === null ? null : Date.parse(completedAt),
-    preview: latest?.role === "assistant" ? latest.text : "",
   };
 }
 

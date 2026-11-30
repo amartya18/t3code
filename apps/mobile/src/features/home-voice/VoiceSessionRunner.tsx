@@ -7,13 +7,13 @@ import { useEnvironmentThread } from "../../state/threads";
 import { goodbyeReply } from "./endCall";
 import { readHomeView } from "./homeView";
 import { useVoiceConnection, useVoiceThread } from "./useVoiceCall";
-import { threadEvent, useVoiceSpeech, voiceCue } from "./useVoiceSpeech";
+import { threadEvent, useVoiceSpeech, voiceCue, voiceNews } from "./useVoiceSpeech";
 import { VoiceRenderProfiler } from "./voiceRenderProfiler";
 import { isVoiceEngineAvailable } from "./voiceEngine";
 import {
   endVoiceSession,
   ensureVoiceTag,
-  pushHomeUpdates,
+  takeHomeUpdates,
   voiceSessionAtom,
   type VoiceSession,
 } from "./voiceSession";
@@ -78,7 +78,9 @@ function LiveVoiceSession(props: { readonly session: VoiceSession }) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Home's changes go out through the outbox
   useEffect(() => {
     if (!threadCreated) return;
-    for (const cue of pushHomeUpdates(thread, view)) voiceCue(cue);
+    const { sent, news } = takeHomeUpdates(thread, view);
+    if (sent) voiceCue("sent");
+    for (const text of news) voiceNews(thread, text);
   }, [thread, view, threadCreated]);
 
   return null;

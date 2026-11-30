@@ -38,6 +38,8 @@ export interface VoiceSpeechInputs {
     readonly agentSaid: string;
     readonly micLevel: VoiceGateMicLevel | null;
   }) => Promise<VoiceGateAnswer>;
+  /** Queues Home's news for the voice agent. */
+  readonly news: (text: string) => Promise<unknown>;
 }
 
 export interface VoiceSpeechDriver {
@@ -268,6 +270,11 @@ export function createVoiceSpeechDriver(options: {
         devLog(`[voice] send ran ${Math.round(now() - startedAt)}ms before returning`);
         return;
       }
+      case "news":
+        inputs
+          .news(effect.text)
+          .catch((error) => devLog(`[voice] could not queue Home's news: ${String(error)}`));
+        return;
       case "speak":
         devLog(`[voice] speak ${effect.id}`);
         if (inputs.engineConfig.logStages) synthText.set(effect.id, effect.text);

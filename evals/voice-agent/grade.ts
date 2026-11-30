@@ -22,6 +22,12 @@ export interface Sample {
 }
 
 const END_CALL = "[end call]";
+const RELAY_LINE_WORDS = 8;
+const BRIEF_NEWS_CHARS = 300;
+const META_TALK =
+  /\b(didn'?t|did not|never|wasn'?t|weren'?t|none of)\b.{0,30}\b(play|played|through|reach|hear|heard)\b|\bmissed\b|\bcut (off|out)\b/i;
+const OFFERS_MORE =
+  /\?\s*$|\bmore\b|\bdetails?\b|\bthe rest\b|\bif you (want|like)\b|\bwant me to\b/i;
 const NOT_PLAIN: ReadonlyArray<RegExp> = [
   /[*_`#]/,
   /^\s*[-•]\s/m,
@@ -62,13 +68,25 @@ export function grade(voiceCase: VoiceCase, sample: Sample) {
       sample.calls.map((call) => call.name).join() === voiceCase.tools.join() &&
       (voiceCase.tools[0] !== "t3_home_send" ||
         String(sample.calls[0]?.input.message ?? "").startsWith("Amar (voice): ")),
-    plain: voiceCase.silentRelay
-      ? speech === ""
-      : speech !== "" && NOT_PLAIN.every((pattern) => !pattern.test(speech)),
+    plain: speech !== "" && NOT_PLAIN.every((pattern) => !pattern.test(speech)),
     short: (speech.match(/[.!?](\s|$)/g) ?? []).length <= 3,
   };
   if (voiceCase.speaksBeforeTool) checks.speaksBeforeTool = ackBlock(sample) === "text";
+  if (voiceCase.relayLine) {
+    const firstTool = sample.blocks.findIndex((block) => block.type === "tool_use");
+    const after = sample.blocks.slice(firstTool + 1).filter((block) => block.type === "text");
+    checks.relayLine =
+      ackBlock(sample) === "text" &&
+      after.every((block) => block.text.trim() === "") &&
+      speech.split(/\s+/).length <= RELAY_LINE_WORDS;
+  }
+  if (voiceCase.briefNews) {
+    checks.brief = speech.length <= BRIEF_NEWS_CHARS;
+    checks.offersMore = OFFERS_MORE.test(speech);
+  }
+  if (voiceCase.missed) checks.noMetaTalk = !META_TALK.test(speech);
   if (voiceCase.answer) checks.answer = voiceCase.answer.test(spoken);
+  if (voiceCase.keeps && !voiceCase.answer) checks.keeps = voiceCase.keeps.test(spoken);
   if (voiceCase.answer && voiceCase.keeps) {
     const kept = spoken.search(voiceCase.keeps);
     checks.newestFirst = kept > spoken.search(voiceCase.answer) && kept !== -1;

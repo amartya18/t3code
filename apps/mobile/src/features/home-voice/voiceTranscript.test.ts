@@ -89,7 +89,7 @@ describe("voiceTranscript", () => {
           user("u", "Ask Home about PR 43."),
           agent("g", "I've asked Home."),
           user("h", "[Home update] Home replied: PR 43 merged."),
-          user("f", '[Home update] "Fix relay" finished: done'),
+          user("f", '[Home update] "Fix relay" failed.'),
           agent("s", "Home says PR 43 merged."),
         ],
         [],
@@ -100,7 +100,7 @@ describe("voiceTranscript", () => {
       { id: "u", kind: "user", text: "Ask Home about PR 43." },
       { id: "g", kind: "agent", text: "I've asked Home.", unheard: "" },
       { id: "h", kind: "homeReply" },
-      { id: "f", kind: "homeNote", text: '"Fix relay" finished: done' },
+      { id: "f", kind: "homeNote", text: '"Fix relay" failed.' },
       { id: "s", kind: "agent", text: "Home says PR 43 merged.", unheard: "" },
     ]);
   });
@@ -125,6 +125,15 @@ describe("voiceTranscript", () => {
     const note = '[Voice note] Amar didn\'t hear your reply that starts "Home is idle…".';
     expect(voiceTranscript([user("u", `${note}\n\nWhat's next?`)], [], [], null)).toEqual([
       { id: "u", kind: "user", text: "What's next?" },
+    ]);
+  });
+
+  it("shows Home's news that went with a note as Home's reply", () => {
+    const note =
+      '[Voice note] Amar heard your reply only up to "…Home is idle."; the rest didn\'t play.';
+    const news = "[Home update] Home replied: PR 43 merged.";
+    expect(voiceTranscript([user("h", `${note}\n\n${news}`)], [], [], null)).toEqual([
+      { id: "h", kind: "homeReply" },
     ]);
   });
 

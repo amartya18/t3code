@@ -34,7 +34,6 @@ const launched = (
   runId,
   state,
   finishedAtMs: finishedMinute === null ? null : START + finishedMinute * 60_000,
-  preview: "Merged and green.",
 });
 
 const atStart: HomeView = {
@@ -92,7 +91,7 @@ describe("diffHomeUpdates", () => {
     ]);
   });
 
-  it("reports a launched thread that turns failed, needs input or finishes, once per run", () => {
+  it("reports a launched thread that fails or needs input once per run, and never one that finishes", () => {
     const failed = {
       ...atStart,
       threads: [
@@ -113,8 +112,6 @@ describe("diffHomeUpdates", () => {
     expect(play([failed, failed, rerun], cursor).sent).toEqual([
       '[Home update] "Fix sync" failed.',
       '[Home update] "Fix new" needs you.',
-      '[Home update] "Fix docs" finished: Merged and green.',
-      '[Home update] "Fix new" finished: Merged and green.',
     ]);
   });
 
@@ -133,7 +130,7 @@ describe("diffHomeUpdates", () => {
   });
 
   it("ignores a run that ended before the session but loaded after it", () => {
-    const lateLoad = { ...atStart, threads: [launched("old", "finished", "run-9", -120)] };
+    const lateLoad = { ...atStart, threads: [launched("old", "failed", "run-9", -120)] };
     expect(play([lateLoad], cursor).sent).toEqual([]);
   });
 });

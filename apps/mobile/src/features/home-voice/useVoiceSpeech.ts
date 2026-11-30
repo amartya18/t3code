@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { OrchestrationV2ConversationMessage } from "@t3tools/contracts";
+import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
+import type { OrchestrationV2ConversationMessage, ScopedThreadRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import * as Haptics from "expo-haptics";
@@ -8,6 +9,7 @@ import { useEffect, useRef } from "react";
 import { voiceEngine } from "../../../modules/t3-voice-mode";
 import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { useQuietThreadShell } from "../../state/entities";
 import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-registry";
 import { useVoiceThread } from "./useVoiceCall";
 import { playVoiceChime } from "./voiceChime";
@@ -17,6 +19,7 @@ import { voiceDevLog } from "./voiceLogUpload";
 import {
   endVoiceSession,
   markVoiceLive,
+  sendHomeNews,
   sendVoiceMessage,
   type VoiceSession,
 } from "./voiceSession";
@@ -77,6 +80,12 @@ export function voiceCue(sound: VoiceCue) {
   live?.dispatch({ type: "cue", sound });
 }
 
+/** Hands Home's news to the speech session, which picks when the agent gets it; without one it goes now. */
+export function voiceNews(thread: ScopedThreadRef, text: string) {
+  if (live === null) void sendHomeNews(thread, text);
+  else live.dispatch({ type: "news", text });
+}
+
 /** Runs on-device speech for the session's whole life, whether its call screen is open or not. */
 export function useVoiceSpeech(session: VoiceSession) {
   const { thread, muted, speaker } = session;
@@ -84,6 +93,7 @@ export function useVoiceSpeech(session: VoiceSession) {
   const threadState = useVoiceThread(session);
   const runtime = useRemoteEnvironmentRuntime(thread.environmentId);
   const online = runtime === null || runtime.connectionState === "connected";
+  const working = threadRuntimeIsActive(useQuietThreadShell(thread)?.runtime);
   const messages = Option.getOrNull(Option.map(threadState.data, (data) => data.messages));
   const gate = useAtomValue(
     voiceGateAtom({ environmentId: thread.environmentId, input: { callId: thread.threadId } }),
@@ -99,6 +109,7 @@ export function useVoiceSpeech(session: VoiceSession) {
         ? Promise.reject(new Error("No voice project"))
         : sendVoiceMessage(thread, settings, text, messageId),
     askGate: (question) => askVoiceGate(thread, question),
+    news: (text) => sendHomeNews(thread, text),
   };
   const latest = useRef(inputs);
   const key = `${thread.environmentId}:${thread.threadId}`;
@@ -154,6 +165,11 @@ export function useVoiceSpeech(session: VoiceSession) {
   useEffect(() => {
     live?.dispatch({ type: "connection", online, atMs: Date.now() });
   }, [online]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Home's news waits on the agent's server turn
+  useEffect(() => {
+    live?.dispatch({ type: "working", working });
+  }, [working]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- streamed replies go out through the native voice
   useEffect(() => {

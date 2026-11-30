@@ -5,8 +5,7 @@ export const HOME_UPDATE = "[Home update]";
 export type HomeUpdate =
   | { readonly kind: "reply"; readonly text: string; readonly alreadySpoken: ReadonlyArray<string> }
   | { readonly kind: "needsInput"; readonly title: string }
-  | { readonly kind: "failed"; readonly title: string }
-  | { readonly kind: "finished"; readonly title: string; readonly preview: string };
+  | { readonly kind: "failed"; readonly title: string };
 
 /** What a session has already reported; every update derives from it, so replays stay quiet. */
 export interface HomeUpdateCursor {
@@ -19,14 +18,12 @@ export interface HomeUpdateCursor {
 
 const REPLY_CHARS = 1_500;
 const TITLE_CHARS = 80;
-const PREVIEW_CHARS = 120;
 
-type AttentionState = Extract<LaunchedThread["state"], "needsInput" | "failed" | "finished">;
+/** A finished thread isn't news: Home's own reply carries what it found. */
+type AttentionState = Extract<LaunchedThread["state"], "needsInput" | "failed">;
 
 function attentionState(thread: LaunchedThread): AttentionState | null {
-  return thread.state === "needsInput" || thread.state === "failed" || thread.state === "finished"
-    ? thread.state
-    : null;
+  return thread.state === "needsInput" || thread.state === "failed" ? thread.state : null;
 }
 
 const attentionKey = (thread: LaunchedThread, state: AttentionState) =>
@@ -73,19 +70,14 @@ export function diffHomeUpdates(
     if (seenAttention.has(key)) continue;
     // A run that ended before the session started is old news that loaded late.
     if (
-      state !== "needsInput" &&
+      state === "failed" &&
       thread.finishedAtMs !== null &&
       thread.finishedAtMs < cursor.startedAtMs
     ) {
       continue;
     }
     seenAttention.add(key);
-    const title = speakable(thread.title, TITLE_CHARS);
-    updates.push(
-      state === "finished"
-        ? { kind: "finished", title, preview: speakable(thread.preview, PREVIEW_CHARS) }
-        : { kind: state, title },
-    );
+    updates.push({ kind: state, title: speakable(thread.title, TITLE_CHARS) });
   }
 
   return {
@@ -106,9 +98,5 @@ export function renderHomeUpdate(update: HomeUpdate): string {
       return `[Home update] "${update.title}" needs you.`;
     case "failed":
       return `[Home update] "${update.title}" failed.`;
-    case "finished":
-      return update.preview === ""
-        ? `[Home update] "${update.title}" finished.`
-        : `[Home update] "${update.title}" finished: ${update.preview}`;
   }
 }

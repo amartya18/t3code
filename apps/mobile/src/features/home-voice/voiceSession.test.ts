@@ -43,9 +43,10 @@ vi.mock("../../state/thread-outbox", () => ({
 const { appAtomRegistry } = await import("../../state/atom-registry");
 const {
   endVoiceSession,
-  pushHomeUpdates,
+  sendHomeNews,
   sendVoiceMessage,
   startVoiceSession,
+  takeHomeUpdates,
   toggleVoiceSpeaker,
   voiceSessionAtom,
 } = await import("./voiceSession");
@@ -64,8 +65,7 @@ const relay = (state: LaunchedThread["state"]): LaunchedThread => ({
   title: "Fix relay",
   runId: "run-1",
   state,
-  finishedAtMs: state === "finished" ? START + 60_000 : null,
-  preview: "Merged.",
+  finishedAtMs: state === "failed" ? START + 60_000 : null,
 });
 const view = (state: LaunchedThread["state"]): HomeView => ({
   homeActive: false,
@@ -110,17 +110,28 @@ describe("a voice session", () => {
     expect(outbox.queued[0]!.threadId).toBe(thread.threadId);
   });
 
-  it("holds Home's updates until his first line, then sends them after it", async () => {
+  it("holds Home's updates until his first line, then gives each once", async () => {
     const thread = start();
-    pushHomeUpdates(thread, view("finished"));
-    expect(outbox.queued).toEqual([]);
+    expect(takeHomeUpdates(thread, view("failed")).news).toEqual([]);
 
     await sendVoiceMessage(thread, settings, "Hey.");
-    pushHomeUpdates(thread, view("finished"));
-    pushHomeUpdates(thread, view("finished"));
-    expect(outbox.queued.map((message) => message.text)).toEqual([
-      "Hey.",
-      '[Home update] "Fix relay" finished: Merged.',
+    expect(takeHomeUpdates(thread, view("failed")).news).toEqual([
+      '[Home update] "Fix relay" failed.',
+    ]);
+    expect(takeHomeUpdates(thread, view("failed")).news).toEqual([]);
+  });
+
+  it("gives no news when a launched thread finishes, since Home's reply carries it", async () => {
+    const thread = start();
+    await sendVoiceMessage(thread, settings, "Hey.");
+    expect(takeHomeUpdates(thread, view("finished"))).toEqual({ sent: false, news: [] });
+  });
+
+  it("queues Home's news behind the voice agent's turn", async () => {
+    const thread = start();
+    await sendHomeNews(thread, "[Home update] Home replied: PR 43 merged.");
+    expect(outbox.queued.map((message) => [message.text, message.dispatchMode])).toEqual([
+      ["[Home update] Home replied: PR 43 merged.", "queue"],
     ]);
   });
 
@@ -144,7 +155,7 @@ describe("a voice session", () => {
     expect(outbox.queued[0]!.creation?.projectId).toBe("voice");
   });
 
-  it("cues once when the voice agent's message reaches Home, even while Home is busy, and when Home answers", async () => {
+  it("rings once when the voice agent's message reaches Home, even while Home is busy, and not when Home answers", async () => {
     const thread = start();
     await sendVoiceMessage(thread, settings, "Ask Home about PR 43.");
     const relay = {
@@ -155,8 +166,8 @@ describe("a voice session", () => {
       senderThreadId: thread.threadId,
     };
     const busy: HomeView = { ...view("running"), homeActive: true, messages: [relay] };
-    expect(pushHomeUpdates(thread, busy)).toEqual(["sent"]);
-    expect(pushHomeUpdates(thread, busy)).toEqual([]);
+    expect(takeHomeUpdates(thread, busy)).toEqual({ sent: true, news: [] });
+    expect(takeHomeUpdates(thread, busy)).toEqual({ sent: false, news: [] });
 
     const answer = {
       role: "assistant" as const,
@@ -166,7 +177,10 @@ describe("a voice session", () => {
       senderThreadId: null,
     };
     const answered: HomeView = { ...busy, homeActive: false, messages: [relay, answer] };
-    expect(pushHomeUpdates(thread, answered)).toEqual(["answered"]);
-    expect(pushHomeUpdates(thread, answered)).toEqual([]);
+    expect(takeHomeUpdates(thread, answered)).toEqual({
+      sent: false,
+      news: ["[Home update] Home replied: PR 43 merged."],
+    });
+    expect(takeHomeUpdates(thread, answered)).toEqual({ sent: false, news: [] });
   });
 });

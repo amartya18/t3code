@@ -66,6 +66,7 @@ function inputs(
     speaker,
     send,
     askGate: () => Promise.reject(new Error("no gate")),
+    news: async () => {},
   };
 }
 
@@ -617,7 +618,7 @@ it("ending the call with [end call] plays the end chime once, after the goodbye 
   expect(fake.calls).toEqual(["speak r1:0", "stopSpeech", "chime end", "stop"]);
 });
 
-it("plays Home's cue through the call's chime once the agent is quiet", async () => {
+it("plays the sent ring through the call's chime", async () => {
   const fake = fakeEngine();
   const { engine, chime } = listening(fake);
   const driver = open(
@@ -630,9 +631,9 @@ it("plays Home's cue through the call's chime once the agent is quiet", async ()
   await settle();
   fake.calls.splice(0);
 
-  driver.dispatch({ type: "cue", sound: "answered" });
+  driver.dispatch({ type: "cue", sound: "sent" });
   await settle();
-  expect(fake.calls).toEqual(["chime answered"]);
+  expect(fake.calls).toEqual(["chime sent"]);
   driver.dispose();
 });
 
@@ -678,4 +679,27 @@ it("a failed end chime doesn't hold up hanging up or the next call", async () =>
   expect(fake.calls).toContain("start");
   next.dispose();
   await settle();
+});
+
+it("queues Home's news through its own input, not as Amar's line", async () => {
+  const fake = fakeEngine();
+  const said: string[] = [];
+  const news: string[] = [];
+  const driver = open(
+    fake.engine,
+    () => 0,
+    null,
+    async (text) => said.push(text),
+    {
+      inputs: {
+        ...inputs(engineConfig(false), async (text) => said.push(text)),
+        news: async (text) => news.push(text),
+      },
+    },
+  );
+  driver.dispatch({ type: "news", text: "[Home update] Home replied: PR 43 merged." });
+  await settle();
+  expect(news).toEqual(["[Home update] Home replied: PR 43 merged."]);
+  expect(said).toEqual([]);
+  driver.dispose();
 });

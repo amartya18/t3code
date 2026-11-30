@@ -41,8 +41,8 @@ export type VoiceEngineStatus =
   | { readonly kind: "micDenied" }
   | { readonly kind: "failed" };
 
-/** A short sound for what Home is doing, in place of the agent saying it. */
-export type VoiceCue = "sent" | "answered";
+/** The ring when the voice agent's message reaches Home. */
+export type VoiceCue = "sent";
 
 export interface AgentReply {
   readonly id: string;
@@ -131,6 +131,10 @@ export interface VoiceSpeechState {
   readonly link: VoiceLink;
   /** Notices waiting, like replies, for Amar's turn to end. */
   readonly notices: ReadonlyArray<Notice>;
+  /** Home's news waiting for the agent to be idle, or for the sentence it is saying to end. */
+  readonly news: ReadonlyArray<string>;
+  /** The voice agent's turn is running on the server. */
+  readonly agentWorking: boolean;
   readonly ending: CallEnding;
   readonly timing: TurnTiming | null;
   /** When the speech queue last moved, or null until the next tick stamps it. */
@@ -171,6 +175,8 @@ export type VoiceSpeechEvent =
       readonly detail: string;
       readonly atMs: number;
     }
+  | { readonly type: "news"; readonly text: string }
+  | { readonly type: "working"; readonly working: boolean }
   | { readonly type: "connection"; readonly online: boolean; readonly atMs: number }
   | { readonly type: "error"; readonly code: string; readonly message: string }
   | TurnEvent
@@ -228,6 +234,8 @@ export type VoiceSpeechEffect =
       readonly fromMs: number;
     }
   | { readonly type: "send"; readonly text: string; readonly messageId: string }
+  /** Queues Home's news, with any voice note, for the voice agent. */
+  | { readonly type: "news"; readonly text: string }
   | { readonly type: "speak"; readonly id: string; readonly text: string }
   | { readonly type: "stopSpeech"; readonly fadeMs: number }
   | { readonly type: "duck"; readonly level: number }
@@ -256,6 +264,8 @@ const INITIAL: VoiceSpeechState = {
   reported: new Set(),
   link: LINK_ONLINE,
   notices: [],
+  news: [],
+  agentWorking: false,
   ending: OPEN,
   timing: null,
   speechMovedAtMs: null,
@@ -305,6 +315,7 @@ export function openVoiceSpeech(previous: VoiceSpeechState | null): VoiceSpeechS
             }),
           ),
           reported: previous.reported,
+          news: previous.news,
         };
   return { state: showUnheard(state), effects: [{ type: "checkModels" }] };
 }
@@ -413,8 +424,8 @@ function stepWatched(
   if (event.type === "tick" && isSpeaking(state.queue)) {
     if (state.speechMovedAtMs === null) {
       return then(
-        stepSpeech({ ...state, speechMovedAtMs: event.atMs }, event, config),
-        speakNotices,
+        then(stepSpeech({ ...state, speechMovedAtMs: event.atMs }, event, config), speakNotices),
+        deliverNews,
       );
     }
     if (event.atMs - state.speechMovedAtMs > SPEECH_STALL_MS) {
@@ -426,7 +437,7 @@ function stepWatched(
       }));
     }
   }
-  const step = then(stepSpeech(state, event, config), speakNotices);
+  const step = then(then(stepSpeech(state, event, config), speakNotices), deliverNews);
   if (step.state.queue.sent === state.queue.sent) return step;
   const movedAt = "atMs" in event ? event.atMs : null;
   return { ...step, state: { ...step.state, speechMovedAtMs: movedAt } };
@@ -478,6 +489,10 @@ function stepSpeech(
           };
     case "gated":
       return onGated(state, event, config);
+    case "news":
+      return stay({ ...state, news: [...state.news, event.text] });
+    case "working":
+      return stay({ ...state, agentWorking: event.working });
     case "error":
       return onError(state, event);
     case "muted":
@@ -932,25 +947,9 @@ function onTurnEffect(
           effects: unheard ? [timingLog(timing, "no words")] : [],
         };
       }
-      const held = withHeldRepliesUnheard(state);
-      const cuts = held.replies.flatMap((reply) => {
-        const shown = held.shown.get(reply.id);
-        return shown?.kind === "cut" && !held.reported.has(reply.id)
-          ? [{ id: reply.id, text: reply.text, heard: shown.heard }]
-          : [];
-      });
-      const note = voiceNote(cuts, held.asides);
+      const { state: told, note } = takeVoiceNote(withHeldRepliesUnheard(state));
       return {
-        state: {
-          ...held,
-          asides: [],
-          own: { text: effect.text, messageId: effect.messageId },
-          timing,
-          reported:
-            cuts.length === 0
-              ? held.reported
-              : new Set([...held.reported, ...cuts.map((cut) => cut.id)]),
-        },
+        state: { ...told, own: { text: effect.text, messageId: effect.messageId }, timing },
         effects: [
           {
             type: "send",
@@ -961,6 +960,57 @@ function onTurnEffect(
       };
     }
   }
+}
+
+/** What Amar missed or said over the agent that it hasn't been told, as one voice note, now told. */
+function takeVoiceNote(state: VoiceSpeechState): {
+  readonly state: VoiceSpeechState;
+  readonly note: string | null;
+} {
+  const cuts = state.replies.flatMap((reply) => {
+    const shown = state.shown.get(reply.id);
+    return shown?.kind === "cut" && !state.reported.has(reply.id)
+      ? [{ id: reply.id, text: reply.text, heard: shown.heard }]
+      : [];
+  });
+  const note = voiceNote(cuts, state.asides);
+  if (note === null) return { state, note };
+  return {
+    state: {
+      ...state,
+      asides: [],
+      reported: new Set([...state.reported, ...cuts.map((cut) => cut.id)]),
+    },
+    note,
+  };
+}
+
+/** Home's news waits until the agent is idle, so it answers with the news once. */
+function deliverNews(state: VoiceSpeechState): VoiceSpeechStep {
+  const busy =
+    isTurnOpen(state.turn) ||
+    state.interrupt !== null ||
+    isSpeaking(state.queue) ||
+    state.own !== null ||
+    state.agentWorking ||
+    state.replies.some((reply) => reply.streaming);
+  return state.news.length === 0 || busy ? stay(state) : sendNews(state);
+}
+
+/** One message: what Amar missed, then the news, so the agent writes one reply from both. */
+function sendNews(state: VoiceSpeechState): VoiceSpeechStep {
+  const told = takeVoiceNote(state);
+  const text = [told.note, ...state.news].filter((part) => part !== null).join("\n\n");
+  return {
+    state: { ...told.state, news: [] },
+    effects: [
+      { type: "news", text },
+      {
+        type: "log",
+        line: `[voice] Home's news to the agent${told.note === null ? "" : ", with what Amar missed"}`,
+      },
+    ],
+  };
 }
 
 /**
@@ -1033,6 +1083,14 @@ function onPlaybackEvent(
 ): VoiceSpeechStep {
   const item = state.queue.sent.find((candidate) => candidate.id === event.id);
   const revealed = item === undefined ? state : reveal(state, item, event.state);
+  if (
+    event.state === "finished" &&
+    item !== undefined &&
+    revealed.news.length > 0 &&
+    revealed.interrupt === null
+  ) {
+    return then(stopSpeaking(revealed, STOP_FADE_MS), (next) => sendNews(showUnheard(next)));
+  }
   const timing = revealed.timing;
   if (
     event.state === "started" &&

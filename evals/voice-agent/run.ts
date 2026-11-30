@@ -131,7 +131,7 @@ async function runSample(voiceCase: VoiceCase, cwd: string): Promise<Sample> {
   const calls: ToolCall[] = [];
   const blocks: Array<{ -readonly [K in keyof Block]: Block[K] }> = [];
   const lines = [...(voiceCase.before ?? []), voiceCase.line];
-  let lastReply = "";
+  const replies: string[] = [];
   let sentAt = 0;
   let release = () => {};
   const turnDone = () => new Promise<void>((resolve) => (release = resolve));
@@ -140,10 +140,10 @@ async function runSample(voiceCase: VoiceCase, cwd: string): Promise<Sample> {
     for (const [index, line] of lines.entries()) {
       await ready;
       ready = turnDone();
-      const note =
-        index === lines.length - 1 && voiceCase.missedLastReply
-          ? voiceNote([{ text: lastReply, heard: 0 }])
-          : null;
+      const missed = index === lines.length - 1 ? (voiceCase.missed ?? []) : [];
+      const note = voiceNote(
+        missed.map((heard, at) => ({ text: replies.at(at - missed.length) ?? "", heard })),
+      );
       blocks.length = 0;
       calls.length = 0;
       sentAt = performance.now();
@@ -195,7 +195,7 @@ async function runSample(voiceCase: VoiceCase, cwd: string): Promise<Sample> {
     if (message.type === "result") {
       turns += 1;
       if (turns === lines.length) break;
-      lastReply = spokenText({ model, blocks, calls });
+      replies.push(spokenText({ model, blocks, calls }));
       release();
       continue;
     }

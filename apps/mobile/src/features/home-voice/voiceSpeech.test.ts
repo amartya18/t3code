@@ -94,6 +94,7 @@ function call(
     asked: [] as string[],
   };
   const sent: string[] = [];
+  const news: string[] = [];
   const played: string[] = [];
   const logs: string[] = [];
 
@@ -167,6 +168,9 @@ function call(
         if (thread.delivering) land(effect.messageId, effect.text);
         else thread.held.push({ messageId: effect.messageId, text: effect.text });
         answers.push(() => send({ type: "sent", ok: true, messageId: effect.messageId }));
+        return;
+      case "news":
+        news.push(effect.text);
         return;
       case "speak":
         engine.synthesizing.push({ id: effect.id, text: effect.text });
@@ -270,6 +274,7 @@ function call(
       settle();
     },
     sent,
+    news,
     /** What he said in each sent line, without the note for the agent. */
     said: () => sent.map(withoutVoiceNote),
     played,
@@ -1131,23 +1136,95 @@ describe("telling the agent what Amar heard", () => {
   });
 });
 
-describe("Home's rings", () => {
-  it("ring at their event, quieter over the agent's speech or Amar's voice, and are logged", () => {
+describe("Home's news", () => {
+  const NEWS = "[Home update] Home replied: PR 43 merged.";
+
+  it("goes to the agent at once when the call is quiet", () => {
+    const voice = call();
+    voice.send({ type: "news", text: NEWS });
+    expect(voice.news).toEqual([NEWS]);
+  });
+
+  it("stops the agent at the end of its sentence, and goes with what Amar didn't hear", () => {
+    const voice = call();
+    voice.reply("r1", `${ONE} ${TWO} ${THREE}`);
+    voice.startNext();
+    voice.send({ type: "news", text: NEWS });
+    expect(voice.news).toEqual([]);
+
+    voice.playNext();
+    voice.playAll();
+    expect(voice.played).toEqual([ONE]);
+    expect(voice.engine.stops).toEqual([80]);
+    expect(voice.news).toEqual([
+      `[Voice note] Amar heard your reply only up to "…Sure, I am checking on that."; the rest didn't play.\n\n${NEWS}`,
+    ]);
+    expect(voice.state().shown.get("r1")).toEqual({ kind: "cut", heard: 1 });
+
+    voice.talk("And PR 44?");
+    expect(voice.sent).toEqual(["And PR 44?"]);
+  });
+
+  it("waits while Amar talks and while the agent answers him, then cuts in after its first sentence", () => {
+    const voice = call();
+    voice.startTalking("What about PR 44?");
+    voice.send({ type: "news", text: NEWS });
+    voice.stopTalking();
+    expect(voice.sent).toEqual(["What about PR 44?"]);
+    expect(voice.news).toEqual([]);
+
+    voice.send({ type: "working", working: true });
+    voice.reply("r1", ONE, true);
+    expect(voice.news).toEqual([]);
+
+    voice.reply("r1", `${ONE} ${TWO}`);
+    voice.playAll();
+    expect(voice.played).toEqual([ONE]);
+    expect(voice.news).toHaveLength(1);
+    expect(voice.news[0]).toMatch(
+      /^\[Voice note\] Amar heard your reply only up to .*\n\n\[Home update\]/s,
+    );
+  });
+
+  it("waits out an agent turn that says nothing, such as a send to Home", () => {
+    const voice = call();
+    voice.send({ type: "working", working: true });
+    voice.send({ type: "news", text: NEWS });
+    expect(voice.news).toEqual([]);
+
+    voice.send({ type: "working", working: false });
+    expect(voice.news).toEqual([NEWS]);
+  });
+
+  it("goes in one message when several arrive while the agent talks", () => {
+    const voice = call();
+    voice.reply("r1", `${ONE} ${TWO}`);
+    voice.startNext();
+    voice.send({ type: "news", text: NEWS });
+    voice.send({ type: "news", text: '[Home update] "Fix CI" failed.' });
+    voice.playNext();
+    expect(voice.news).toHaveLength(1);
+    expect(voice.news[0]).toContain(`${NEWS}\n\n[Home update] "Fix CI" failed.`);
+  });
+});
+
+describe("the sent ring", () => {
+  it("rings at its event, quieter over the agent's speech or Amar's voice, and is logged", () => {
     const voice = call();
     voice.send({ type: "cue", sound: "sent" });
     expect(voice.engine.chimes).toEqual(["sent"]);
 
     voice.reply("r1", ONE);
-    voice.send({ type: "cue", sound: "answered" });
-    expect(voice.engine.chimes).toEqual(["sent", "answered (soft)"]);
+    voice.send({ type: "cue", sound: "sent" });
+    expect(voice.engine.chimes).toEqual(["sent", "sent (soft)"]);
 
     voice.playAll();
     voice.startTalking("And PR 44?");
     voice.send({ type: "cue", sound: "sent" });
-    expect(voice.engine.chimes).toEqual(["sent", "answered (soft)", "sent (soft)"]);
+    expect(voice.engine.chimes).toEqual(["sent", "sent (soft)", "sent (soft)"]);
     expect(voice.logs).toEqual([
       "[voice] sent ring",
-      "[voice] answered ring, quieter: agent speaking",
+      "[voice] sent ring, quieter: agent speaking",
       "[voice] sent ring, quieter: Amar talking",
     ]);
   });
@@ -1164,10 +1241,10 @@ describe("Home's rings", () => {
   it("skip a ring while the voice is paused for another app", () => {
     const voice = call();
     voice.send({ type: "interruption", phase: "began" });
-    voice.send({ type: "cue", sound: "answered" });
+    voice.send({ type: "cue", sound: "sent" });
     voice.send({ type: "interruption", phase: "ended" });
     expect(voice.engine.chimes).toEqual([]);
-    expect(voice.logs).toContain("[voice] answered ring skipped: voice interrupted");
+    expect(voice.logs).toContain("[voice] sent ring skipped: voice interrupted");
   });
 });
 

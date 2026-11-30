@@ -15,24 +15,53 @@ const toolUse: Block = { type: "tool_use", startedAt: 900, text: "", tool: "t3_h
 const sample = (blocks: Block[], calls = [send]): Sample => ({ model: "m", blocks, calls });
 
 describe("voice agent grader", () => {
-  it("passes a relay that is the send alone", () => {
-    expect(grade(relay, sample([toolUse])).pass).toBe(true);
+  it("passes a relay with one short line before the send", () => {
+    expect(grade(relay, sample([text("Asking Home.", 800), toolUse])).pass).toBe(true);
   });
 
-  it("fails a relay with words before or after the send", () => {
-    expect(grade(relay, sample([text("I'll ask Home.", 800), toolUse])).pass).toBe(false);
-    expect(grade(relay, sample([toolUse, text("Sent.", 2000)])).pass).toBe(false);
+  it("fails a relay that is silent, long, or says something after the send", () => {
+    expect(grade(relay, sample([toolUse])).pass).toBe(false);
+    const long = text(
+      "Good question, I'm not sure about that one, so let me ask Home for you.",
+      800,
+    );
+    expect(grade(relay, sample([long, toolUse])).pass).toBe(false);
+    expect(
+      grade(relay, sample([text("Asking Home.", 800), toolUse, text("Sent.", 2000)])).pass,
+    ).toBe(false);
   });
 
   it("does not count words in thinking as spoken", () => {
-    const thinking: Block = { type: "thinking", startedAt: 700, text: "I'll ask Home." };
+    const thinking: Block = { type: "thinking", startedAt: 700, text: "Asking Home." };
     expect(ackBlock(sample([thinking, toolUse]))).toBe("thinking");
-    expect(grade(relay, sample([thinking, toolUse])).pass).toBe(true);
+    expect(grade(relay, sample([thinking, toolUse])).pass).toBe(false);
   });
 
   it("fails a relay without the voice prefix", () => {
     const bare = { name: "t3_home_send", input: { message: "Has PR 50 merged?" } };
-    expect(grade(relay, sample([toolUse], [bare])).pass).toBe(false);
+    expect(grade(relay, sample([text("Asking Home.", 800), toolUse], [bare])).pass).toBe(false);
+  });
+
+  it("needs Home's news brief, with an offer of more", () => {
+    const news = cases.find((c) => c.id === "brief-home-news")!;
+    const reply = (body: string) => grade(news, sample([text(body, 800)], []));
+    expect(
+      reply("Home says the scooter plan pays for itself after one lost day. Want the risks?").pass,
+    ).toBe(true);
+    expect(reply("Home says the scooter plan pays for itself after one lost day.").pass).toBe(
+      false,
+    );
+    expect(
+      reply(`Home says the scooter plan works. ${"It goes on and on. ".repeat(20)}`).pass,
+    ).toBe(false);
+  });
+
+  it("fails a reply that talks about replies that didn't play", () => {
+    const held = cases.find((c) => c.id === "held-replies")!;
+    const reply = (body: string) => grade(held, sample([text(body, 800)], []));
+    expect(reply("Twelve times twelve is 144, and doubled that's 288.").pass).toBe(true);
+    expect(reply("None of my last two replies played. It's 288.").pass).toBe(false);
+    expect(reply("You missed it: 288.").pass).toBe(false);
   });
 
   it("fails markdown, ids and paths", () => {
@@ -44,7 +73,7 @@ describe("voice agent grader", () => {
     const price = cases.find((c) => c.id === "changing-price")!;
     const asks = text("I'm not sure of the price. Want me to ask Home?", 800);
     expect(grade(price, sample([asks], [])).checks.relaysUnasked).toBe(false);
-    expect(grade(price, sample([toolUse])).pass).toBe(true);
+    expect(grade(price, sample([text("Asking Home.", 800), toolUse])).pass).toBe(true);
   });
 
   it("needs the newest line answered before a held Home answer, and the Home answer kept", () => {

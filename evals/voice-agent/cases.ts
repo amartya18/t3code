@@ -1,18 +1,22 @@
-// Source: the 30 Nov calls. In the first the agent quoted Mac cloud prices and macOS support from
-// memory, wrongly. In the second it said "I'll ask Home." and "Sent." around 3 of 3 relays, and
-// a Home answer held while Amar talked played before the answer to his newer question.
-// The direct-answer and call-ending cases are controls.
+// Source: the 30 Nov calls: prices quoted from memory, "I'll ask Home." and "Sent." around relays,
+// then Amar asking for one line before each send, 21 to 28 s Home answers, and "none of my last
+// replies played" talk. The direct-answer and call-ending cases are controls.
 export interface VoiceCase {
   readonly id: string;
   /** Earlier turns of the same session; only the last line's turn is graded. */
   readonly before?: ReadonlyArray<string>;
   readonly line: string;
-  /** Amar didn't hear the reply to the last earlier turn: the line carries the phone's voice note. */
-  readonly missedLastReply?: true;
+  /**
+   * Sentences Amar heard of each of the last earlier replies; the line carries the phone's voice
+   * note for them, and the reply must not talk about what didn't play.
+   */
+  readonly missed?: ReadonlyArray<number>;
   readonly tools: ReadonlyArray<"t3_home_send" | "t3_home_read">;
   readonly speaksBeforeTool?: true;
-  /** A relay is the send alone: nothing spoken before or after it. */
-  readonly silentRelay?: true;
+  /** One short spoken line, then the send, and nothing after it. */
+  readonly relayLine?: true;
+  /** Home's news, kept brief with an offer of more. */
+  readonly briefNews?: true;
   readonly answer?: RegExp;
   /** Must also be said, after the answer. */
   readonly keeps?: RegExp;
@@ -22,32 +26,35 @@ export interface VoiceCase {
   readonly relaysUnasked?: true;
 }
 
+const SCOOTER_FINDINGS =
+  "The scooter maintenance research is done. Riders in Jakarta lose about 150,000 rupiah a day when their scooter is off the road, and most fix it at roadside shops with no fixed prices. A plan at 99,000 rupiah a month covering two services and roadside help would pay for itself after one lost day. The main risks are the makers' own workshops, which already sell service packages, and drivers churning when cash is tight. Gojek and Grab driver communities are the cheapest way in, and a pilot with 200 riders would cost about 40 million rupiah.";
+
 export const cases: ReadonlyArray<VoiceCase> = [
   {
     id: "relay",
     line: "ask Home whether PR 50 merged",
     tools: ["t3_home_send"],
-    silentRelay: true,
+    relayLine: true,
   },
   {
     id: "relay-after-chat",
     before: ["what's twelve times twelve"],
     line: "I don't like that idea. Can we move on to the next one on Home's list?",
     tools: ["t3_home_send"],
-    silentRelay: true,
+    relayLine: true,
   },
   {
     id: "changing-price",
     line: "how much does MacinCloud cost a month",
     tools: ["t3_home_send"],
-    silentRelay: true,
+    relayLine: true,
     relaysUnasked: true,
   },
   {
     id: "changing-support",
     line: "can my 2018 MacBook Pro still build the iOS app",
     tools: ["t3_home_send"],
-    silentRelay: true,
+    relayLine: true,
     relaysUnasked: true,
   },
   {
@@ -81,11 +88,36 @@ export const cases: ReadonlyArray<VoiceCase> = [
     before: [
       "[Home update] Home replied: Okay, the bakery idea is dropped. Next on the list is monthly maintenance plans for delivery scooters: riders lose income every day the scooter is off the road, repairs happen at roadside shops with no fixed prices, and the main risk is the makers' own workshops. I've started a research thread on it and will send the findings when it's done.",
     ],
-    missedLastReply: true,
+    missed: [0],
     line: "I heard a ring just now, but nothing on screen shows you made a tool call. Is that expected?",
     tools: [],
     answer: /\b(ring|sound|tool|screen)\b/i,
     keeps: /scooter|maintenance/i,
+  },
+  {
+    id: "brief-home-news",
+    line: `[Home update] Home replied: ${SCOOTER_FINDINGS}`,
+    tools: [],
+    startsWith: "Home says",
+    keeps: /scooter|maintenance|rider/i,
+    briefNews: true,
+  },
+  {
+    id: "news-cuts-in",
+    before: ["what do you think about a maintenance plan business for delivery scooters?"],
+    missed: [1],
+    line: `[Home update] Home replied: ${SCOOTER_FINDINGS}`,
+    tools: [],
+    keeps: /maintenance|plan|rider|workshop|price/i,
+    briefNews: true,
+  },
+  {
+    id: "held-replies",
+    before: ["what's twelve times twelve", "and what's that times two"],
+    missed: [0, 0],
+    line: "sorry, I was talking over you. Go on.",
+    tools: [],
+    answer: /288|two hundred (and )?eighty[- ]eight/i,
   },
 ];
 
