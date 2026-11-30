@@ -197,7 +197,7 @@ function resolveThreadAwarenessPhaseV2(
   }
 }
 
-function headlineForPhase(phase: AgentAwarenessPhase): string {
+export function headlineForPhase(phase: AgentAwarenessPhase): string {
   switch (phase) {
     case "starting":
       return "Starting agent";

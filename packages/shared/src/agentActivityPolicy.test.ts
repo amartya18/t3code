@@ -73,24 +73,27 @@ describe("shared agent activity policy", () => {
     expect(aggregate([state]).activities[0]).not.toHaveProperty("openPullRequestCount");
   });
 
-  it("keeps Home's row on the card behind only the threads that need the user", () => {
-    const running = Array.from({ length: 5 }, (_, i) => ({
+  it("keeps Home's row and every thread that needs the user counted when rows overflow", () => {
+    const running = Array.from({ length: 3 }, (_, i) => ({
       ...state,
       threadId: ThreadId.make(`running-${i}`),
     }));
     const home = { ...state, threadId: ThreadId.make("home:h1") };
-    const waiting = {
+    const waiting = Array.from({ length: 6 }, (_, i) => ({
       ...state,
-      threadId: ThreadId.make("waiting"),
+      threadId: ThreadId.make(`waiting-${i}`),
       phase: "waiting_for_input" as const,
-    };
-    expect(aggregate([...running, home, waiting]).activities.map((row) => row.threadId)).toEqual([
-      "waiting",
+    }));
+    const next = aggregate([...running, home, ...waiting]);
+    expect(next.activities.map((row) => row.threadId)).toEqual([
       "home:h1",
-      "running-0",
-      "running-1",
-      "running-2",
+      "waiting-0",
+      "waiting-1",
+      "waiting-2",
+      "waiting-3",
     ]);
+    expect([next.activeCount, next.needCount]).toEqual([10, 6]);
+    expect(aggregate([state])).not.toHaveProperty("needCount");
   });
 
   it("carries the Home link through to the card", () => {

@@ -105,6 +105,7 @@ export function makeAggregateState(input: {
               state.threadId !== terminalState.threadId,
           ),
         ];
+  const needCount = activeStates.filter((state) => activityPhasePriority(state.phase) === 0).length;
   const openPullRequestCount = countedStates.reduce(
     (total, state) => total + (state.openPullRequestCount ?? 0),
     0,
@@ -120,14 +121,15 @@ export function makeAggregateState(input: {
     activeCount: activeStates.length,
     updatedAt: newest.updatedAt,
     activities: shownStates.slice(0, MAX_ACTIVITY_ROWS).map(aggregateRowForState),
+    ...(needCount > 0 ? { needCount } : {}),
     ...(openPullRequestCount > 0 ? { openPullRequestCount } : {}),
     ...(input.homeDeepLink === undefined ? {} : { homeDeepLink: input.homeDeepLink }),
   });
 }
 
 function displayRank(state: RelayAgentActivityState): number {
-  if (activityPhasePriority(state.phase) === 0) return 0;
-  return isHomeThreadId(state.threadId) ? 1 : 2;
+  if (isHomeThreadId(state.threadId)) return 0;
+  return activityPhasePriority(state.phase) === 0 ? 1 : 2;
 }
 
 export function activityPhasePriority(phase: RelayAgentActivityState["phase"]): number {
