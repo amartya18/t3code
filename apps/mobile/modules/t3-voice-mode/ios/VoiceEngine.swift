@@ -20,7 +20,7 @@ actor VoiceEngine {
   private var sessionObservers: [NSObjectProtocol] = []
   private var engineObserver: NSObjectProtocol?
   private var stopping: Task<Void, Never>?
-  private var restarting = false
+  private var restart: Task<Void, Never>?
   private var speakerOverride = false
 
   init() {
@@ -185,7 +185,9 @@ actor VoiceEngine {
     Task { await self.applyRoute() }
   }
 
+  /// Voice processing stops the engine just after start, so the start chime waits for the restart.
   func playChime(_ url: URL) async throws {
+    await restart?.value
     try await speaker.chime(url)
   }
 
@@ -283,9 +285,14 @@ actor VoiceEngine {
   /// processing reconfigures the session. A new engine then reads a 0 Hz mic, so restart this one
   /// once iOS settles, and rebuild only if that keeps failing.
   private func engineConfigurationChanged(_ engine: AVAudioEngine) async {
-    guard engine === audio, running, !restarting else { return }
-    restarting = true
-    defer { restarting = false }
+    guard engine === audio, running, restart == nil else { return }
+    let task = Task { await self.restartInPlace(engine) }
+    restart = task
+    await task.value
+    restart = nil
+  }
+
+  private func restartInPlace(_ engine: AVAudioEngine) async {
     for attempt in 1...3 {
       try? await Task.sleep(nanoseconds: UInt64(attempt) * 250_000_000)
       guard engine === audio, running, let config else { return }
