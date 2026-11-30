@@ -252,3 +252,14 @@ it.effect(
     }).pipe(Effect.provide(layer));
   },
 );
+
+it.effect("sends Home's own thread messages with its reach, through its fleet", () => {
+  const { layer, sent, fleet } = setup({ home: "on" });
+  return Effect.gen(function* () {
+    yield* call("t3_thread_send", { threadId: "home-launched:1", message: "Hi." }, homeScope);
+    expect(fleet).toMatchObject([
+      { request: { op: "threads.send", input: { threadId: "home-launched:1", message: "Hi." } } },
+    ]);
+    expect(sent.size).toBe(0);
+  }).pipe(Effect.provide(layer));
+});
