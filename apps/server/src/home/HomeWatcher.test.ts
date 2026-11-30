@@ -516,6 +516,20 @@ describe("makeLinkedWatcher", () => {
     }),
   );
 
+  it.effect("leaves threads that finished before this server started off the card", () =>
+    Effect.gen(function* () {
+      const { remote, card, watcher } = setup();
+      remote.cardOn = true;
+      const finishedAt = (ms: number) => ({
+        status: "completed" as const,
+        updatedAt: DateTime.formatIso(DateTime.makeUnsafe(ms)),
+      });
+      remote.listed = [item("before", finishedAt(500)), item("since", finishedAt(3_000))];
+      yield* watcher.poll;
+      expect(card.map(({ threadId }) => threadId)).toEqual(["since"]);
+    }),
+  );
+
   it.effect("takes a linked machine's threads off the card when its link goes", () =>
     Effect.gen(function* () {
       const { remote, card, links, watcher } = setup();

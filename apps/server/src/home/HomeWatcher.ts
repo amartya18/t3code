@@ -20,6 +20,7 @@ import {
   buildAgentAwarenessDeepLink,
   headlineForPhase,
 } from "@t3tools/shared/agentAwareness";
+import { isTerminalPhase } from "@t3tools/shared/agentActivityPayloads";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -355,9 +356,12 @@ export function makeLinkedWatcher(input: {
     const titles = yield* titlesFor(link, shown);
     yield* showOnCard(
       environmentId,
-      shown.flatMap(
-        (item) => cardStateOfListItem(link, item, titles.get(item.projectId) ?? link.label) ?? [],
-      ),
+      shown.flatMap((item) => {
+        const state = cardStateOfListItem(link, item, titles.get(item.projectId) ?? link.label);
+        const endedBeforeStart =
+          state !== null && isTerminalPhase(state) && Date.parse(state.updatedAt) < startedAtMs;
+        return state === null || endedBeforeStart ? [] : [state];
+      }),
     );
     if (!homeIsOn) return;
     const launched = listed.threads.filter((item) => isHomeLaunchedThreadId(item.threadId));
