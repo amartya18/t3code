@@ -484,22 +484,35 @@ describe("his turn", () => {
 });
 
 describe("voice speech", () => {
-  it("never plays a reply Amar talked past before it started", () => {
+  it("holds a reply that arrives while Amar talks, and plays it once his turn is sent", () => {
+    const voice = call();
+    voice.startTalking("What is Home doing?");
+    voice.reply("r0", "Hi again.");
+    expect(voice.engine.synthesizing).toEqual([]);
+
+    voice.stopTalking();
+    expect(voice.sent).toEqual(["What is Home doing?"]);
+    voice.playAll();
+    expect(voice.played).toEqual(["Hi again."]);
+  });
+
+  it("still plays the answer to a line Amar followed up on, then the answer to his follow-up", () => {
     const voice = call();
     voice.talk("What is Home doing?");
 
-    voice.startTalking("Actually, never mind.");
+    voice.startTalking("And PR 43?");
     voice.reply("r1", "Home is checking three threads.", true);
     voice.holdDelivery();
     voice.stopTalking();
     voice.reply("r1", "Home is checking three threads. One is waiting on you.");
-    expect(voice.engine.synthesizing).toEqual([]);
-    expect(voice.state().shown.get("r1")).toEqual({ kind: "whole" });
-
     voice.deliver();
-    voice.reply("r2", "Okay, never mind.");
+    voice.reply("r2", "PR 43 merged.");
     voice.playAll();
-    expect(voice.played).toEqual(["Okay, never mind."]);
+    expect(voice.played).toEqual([
+      "Home is checking three threads.",
+      "One is waiting on you.",
+      "PR 43 merged.",
+    ]);
   });
 
   it("speaks a streaming reply chunk by chunk, as each chunk completes", () => {

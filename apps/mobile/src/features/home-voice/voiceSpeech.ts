@@ -195,9 +195,6 @@ const INITIAL: VoiceSpeechState = {
   output: null,
 };
 
-/** Older than any queue revision, so the queue drops every chunk of a reply marked with it. */
-const STALE_REVISION = -1;
-
 /** Longer than any one chunk takes to synthesize and play, so only a lost playback event trips it. */
 const SPEECH_STALL_MS = 30_000;
 
@@ -763,10 +760,9 @@ function afterSpeech(
   );
 }
 
-/** A reply the user has talked past, by speaking a line the thread doesn't have yet, never plays. */
+/** Queues replies in thread order once Amar's turn is over; one he talked over waits, then plays. */
 function speakReplies(state: VoiceSpeechState): VoiceSpeechStep {
   if (state.engine.kind !== "listening" || isTurnOpen(state.turn)) return stay(state);
-  const ahead = state.own !== null;
   let queue = state.queue;
   let progress = state.progress;
   let shown = state.shown;
@@ -780,7 +776,7 @@ function speakReplies(state: VoiceSpeechState): VoiceSpeechStep {
       ? nextSpeechChunks(words, spoken)
       : speechChunks(words).slice(spoken);
     if (chunks.length === 0 && reply.streaming) continue;
-    const revision = ahead ? STALE_REVISION : (known?.revision ?? queue.revision);
+    const revision = known?.revision ?? queue.revision;
     chunks.forEach((text, index) => {
       const step = enqueue(queue, {
         id: chunkId(reply.id, spoken + index),
