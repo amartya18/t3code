@@ -1756,13 +1756,7 @@
   "5e66c9e2849a8514": "Inaktuell",
   "4f794e3eed73f206": "Misslyckades",
   "cf663207950d6d7a": "Klar",
-  "b2b8de3335898261": "Agentens arbete misslyckades",
-  "a5a27ac7ee38835d": "Agentens arbete slutfördes",
-  "0525ec40ee1fd912": "Agentstatus inaktuell",
-  "eff480e9dd447321": "Godkännande",
-  "feab0c78ed0c16d7": "Indata",
   "7f132e27aa22eaee": "Inga aktiva agenter",
-  "3906680ee35596aa": "{count, plural, one {{count} aktiv agent} other {{count} aktiva agenter}}",
   "7219cf25e7c97171": "{count, plural, one {{count} aktiv} other {{count} aktiva}}",
   "94f538ed9fec5a25": "{count, plural, one {{count} behöver uppmärksamhet} other {{count} behöver uppmärksamhet}}",
   "97884c869683f97f": "{count, plural, one {{count} behöver dig} other {{count} behöver dig}}",
@@ -5745,5 +5739,8 @@
   "313bb3a551f808da": "Inga öppna PR:er från Homes trådar.",
   "e25ab380c0ff1f9f": "Godkännande",
   "bacf8b3a501b3785": "PR",
-  "c191bf2d61e2961e": "Homes trådar"
+  "c191bf2d61e2961e": "Homes trådar",
+  "5ebf7aa541175f72": "Home arbetar",
+  "3f4a51537a442770": "{count, plural, one {{count} pågår} other {{count} pågår}}",
+  "5c412fd3159e13f3": "{count, plural, one {{count} öppen PR} other {{count} öppna PR}}"
 }

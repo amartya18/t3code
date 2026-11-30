@@ -1756,13 +1756,7 @@
   "5e66c9e2849a8514": "오래됨",
   "4f794e3eed73f206": "실패",
   "cf663207950d6d7a": "완료",
-  "b2b8de3335898261": "에이전트 작업 실패",
-  "a5a27ac7ee38835d": "에이전트 작업 완료",
-  "0525ec40ee1fd912": "에이전트 상태가 오래됨",
-  "eff480e9dd447321": "승인",
-  "feab0c78ed0c16d7": "입력",
   "7f132e27aa22eaee": "활성 에이전트 없음",
-  "3906680ee35596aa": "{count, plural, other {활성 에이전트 {count}개}}",
   "7219cf25e7c97171": "{count, plural, other {{count}개 활성}}",
   "94f538ed9fec5a25": "{count, plural, other {{count}개 확인 필요}}",
   "97884c869683f97f": "{count, plural, other {{count}개 응답 필요}}",
@@ -5723,5 +5717,8 @@
   "313bb3a551f808da": "Home 스레드에 열린 PR이 없습니다.",
   "e25ab380c0ff1f9f": "승인",
   "bacf8b3a501b3785": "PR",
-  "c191bf2d61e2961e": "Home의 스레드"
+  "c191bf2d61e2961e": "Home의 스레드",
+  "5ebf7aa541175f72": "Home 작업 중",
+  "3f4a51537a442770": "{count, plural, other {{count}개 작업 중}}",
+  "5c412fd3159e13f3": "{count, plural, other {열린 PR {count}개}}"
 }

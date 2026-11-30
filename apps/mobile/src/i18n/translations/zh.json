@@ -1757,13 +1757,7 @@
   "5e66c9e2849a8514": "已过时",
   "4f794e3eed73f206": "失败",
   "cf663207950d6d7a": "完成",
-  "b2b8de3335898261": "智能体工作失败",
-  "a5a27ac7ee38835d": "智能体工作已完成",
-  "0525ec40ee1fd912": "智能体状态已过期",
-  "eff480e9dd447321": "待批准",
-  "feab0c78ed0c16d7": "待输入",
   "7f132e27aa22eaee": "没有活跃的智能体",
-  "3906680ee35596aa": "{count, plural, other {{count} 个活跃智能体}}",
   "7219cf25e7c97171": "{count, plural, other {{count} 个活跃}}",
   "94f538ed9fec5a25": "{count, plural, other {{count} 个需要关注}}",
   "97884c869683f97f": "{count, plural, other {{count} 个需要你处理}}",
@@ -5726,5 +5720,8 @@
   "313bb3a551f808da": "Home 的线程没有打开的 PR。",
   "e25ab380c0ff1f9f": "审批",
   "bacf8b3a501b3785": "PR",
-  "c191bf2d61e2961e": "Home 的线程"
+  "c191bf2d61e2961e": "Home 的线程",
+  "5ebf7aa541175f72": "Home 正在工作",
+  "3f4a51537a442770": "{count, plural, other {{count} 个运行中}}",
+  "5c412fd3159e13f3": "{count, plural, other {{count} 个开放的 PR}}"
 }

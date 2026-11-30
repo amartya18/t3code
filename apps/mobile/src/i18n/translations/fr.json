@@ -1756,13 +1756,7 @@
   "5e66c9e2849a8514": "Obsolète",
   "4f794e3eed73f206": "En échec",
   "cf663207950d6d7a": "Terminé",
-  "b2b8de3335898261": "Échec du travail de l’agent",
-  "a5a27ac7ee38835d": "Travail de l’agent terminé",
-  "0525ec40ee1fd912": "Statut de l’agent obsolète",
-  "eff480e9dd447321": "Approbation",
-  "feab0c78ed0c16d7": "Réponse",
   "7f132e27aa22eaee": "Aucun agent actif",
-  "3906680ee35596aa": "{count, plural, one {{count} agent actif} other {{count} agents actifs}}",
   "7219cf25e7c97171": "{count, plural, one {{count} actif} other {{count} actifs}}",
   "94f538ed9fec5a25": "{count, plural, one {{count} demande votre attention} other {{count} demandent votre attention}}",
   "97884c869683f97f": "{count, plural, one {{count} a besoin de vous} other {{count} ont besoin de vous}}",
@@ -5739,5 +5733,8 @@
   "313bb3a551f808da": "Aucune PR ouverte dans les fils de Home.",
   "e25ab380c0ff1f9f": "Approbation",
   "bacf8b3a501b3785": "PR",
-  "c191bf2d61e2961e": "Fils de Home"
+  "c191bf2d61e2961e": "Fils de Home",
+  "5ebf7aa541175f72": "Home travaille",
+  "3f4a51537a442770": "{count, plural, one {{count} en cours} other {{count} en cours}}",
+  "5c412fd3159e13f3": "{count, plural, one {{count} PR ouverte} other {{count} PR ouvertes}}"
 }

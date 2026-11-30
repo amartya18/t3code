@@ -1,3 +1,4 @@
+import { isHomeThreadId } from "@t3tools/contracts";
 import type {
   RelayAgentActivityAggregateState,
   RelayAgentActivityState,
@@ -42,17 +43,8 @@ function aggregateRowForState(state: RelayAgentActivityState) {
     status: statusForPhase(state.phase),
     updatedAt: state.updatedAt,
     deepLink: state.deepLink,
+    ...(state.openPullRequestCount ? { openPullRequestCount: state.openPullRequestCount } : {}),
   };
-}
-
-function terminalAggregateState(state: RelayAgentActivityState): RelayAgentActivityAggregateState {
-  return sanitizeAgentActivityAggregateState({
-    title: "T3 Code",
-    subtitle: state.phase === "failed" ? "Agent work failed" : "Agent work completed",
-    activeCount: 0,
-    updatedAt: state.updatedAt,
-    activities: [aggregateRowForState(state)],
-  });
 }
 
 export const TERMINAL_AGENT_ACTIVITY_DISPLAY_TTL_MS = 15 * 60 * 1_000;
@@ -75,49 +67,67 @@ export function makeAggregateState(input: {
   readonly activeStates: ReadonlyArray<RelayAgentActivityState>;
   readonly terminalState: RelayAgentActivityState | null;
   readonly nowMs: number;
+  readonly homeDeepLink?: string | undefined;
 }): RelayAgentActivityAggregateState | null {
   const activeStates = input.activeStates.filter(
     (state) => !isTerminalPhase(state) && !isExpiredAgentActivityState(state, input.nowMs),
   );
-  if (activeStates.length === 0) {
-    if (input.terminalState !== null) {
-      return terminalAggregateState(input.terminalState);
-    }
-    // Alerts compare with the delivered aggregate; replays must repaint without buzzing.
-    const recentTerminal = input.activeStates
-      .filter((state) => isRecentTerminalState(state, input.nowMs))
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    const newest = recentTerminal[0];
-    if (!newest) {
-      return null;
-    }
-    return sanitizeAgentActivityAggregateState({
-      title: "T3 Code",
-      subtitle: newest.phase === "failed" ? "Agent work failed" : "Agent work completed",
-      activeCount: 0,
-      updatedAt: newest.updatedAt,
-      activities: recentTerminal.slice(0, MAX_ACTIVITY_ROWS).map(aggregateRowForState),
-    });
-  }
   const recentTerminalStates = input.activeStates
     .filter((state) => isRecentTerminalState(state, input.nowMs))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const displayedStates = [
-    ...[...activeStates]
-      .sort((a, b) => activityPhasePriority(a.phase) - activityPhasePriority(b.phase))
-      .slice(0, MAX_ACTIVITY_ROWS),
-    ...recentTerminalStates,
-  ].slice(0, MAX_ACTIVITY_ROWS);
-  const updatedAt = [...activeStates, ...recentTerminalStates].reduce((latest, state) =>
-    state.updatedAt.localeCompare(latest.updatedAt) > 0 ? state : latest,
-  ).updatedAt;
+  const terminalState = activeStates.length === 0 ? input.terminalState : null;
+  const shownStates = (
+    terminalState !== null
+      ? [terminalState]
+      : [
+          ...[...activeStates].sort(
+            (a, b) => activityPhasePriority(a.phase) - activityPhasePriority(b.phase),
+          ),
+          ...recentTerminalStates,
+        ]
+  ).sort((a, b) => displayRank(a) - displayRank(b));
+  const newest = shownStates.reduce<RelayAgentActivityState | undefined>(
+    (latest, state) =>
+      latest === undefined || state.updatedAt.localeCompare(latest.updatedAt) > 0 ? state : latest,
+    undefined,
+  );
+  if (newest === undefined) {
+    return null;
+  }
+  const countedStates =
+    terminalState === null
+      ? [...activeStates, ...recentTerminalStates]
+      : [
+          terminalState,
+          ...recentTerminalStates.filter(
+            (state) =>
+              state.environmentId !== terminalState.environmentId ||
+              state.threadId !== terminalState.threadId,
+          ),
+        ];
+  const openPullRequestCount = countedStates.reduce(
+    (total, state) => total + (state.openPullRequestCount ?? 0),
+    0,
+  );
   return sanitizeAgentActivityAggregateState({
     title: "T3 Code",
-    subtitle: "Agent work in progress",
+    subtitle:
+      activeStates.length > 0
+        ? "Agent work in progress"
+        : newest.phase === "failed"
+          ? "Agent work failed"
+          : "Agent work completed",
     activeCount: activeStates.length,
-    updatedAt,
-    activities: displayedStates.map(aggregateRowForState),
+    updatedAt: newest.updatedAt,
+    activities: shownStates.slice(0, MAX_ACTIVITY_ROWS).map(aggregateRowForState),
+    ...(openPullRequestCount > 0 ? { openPullRequestCount } : {}),
+    ...(input.homeDeepLink === undefined ? {} : { homeDeepLink: input.homeDeepLink }),
   });
+}
+
+function displayRank(state: RelayAgentActivityState): number {
+  if (activityPhasePriority(state.phase) === 0) return 0;
+  return isHomeThreadId(state.threadId) ? 1 : 2;
 }
 
 export function activityPhasePriority(phase: RelayAgentActivityState["phase"]): number {
