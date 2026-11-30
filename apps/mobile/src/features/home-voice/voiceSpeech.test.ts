@@ -945,6 +945,9 @@ describe("Home's cues", () => {
 describe("losing the server", () => {
   it("says so once the link has been down 3 s, once per drop, and says it is back after", () => {
     const voice = call();
+    voice.reply("r1", ONE);
+    voice.playAll();
+    voice.wait(40_000);
     voice.send({ type: "connection", online: false });
     voice.wait(2_900);
     expect(voice.engine.synthesizing).toEqual([]);
@@ -952,12 +955,12 @@ describe("losing the server", () => {
     voice.send({ type: "connection", online: false });
     voice.wait(5_000);
     voice.playAll();
-    expect(voice.played).toEqual(["I've lost the connection to the server."]);
+    expect(voice.played).toEqual([ONE, "I've lost the connection to the server."]);
 
     voice.send({ type: "connection", online: true });
     voice.playAll();
     expect(voice.played.at(-1)).toBe("I'm back online.");
-    expect(voice.state().shown.size).toBe(0);
+    expect([...voice.state().shown.keys()]).toEqual(["r1"]);
     expect(voice.sent).toEqual([]);
   });
 

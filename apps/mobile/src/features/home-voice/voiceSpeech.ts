@@ -277,8 +277,7 @@ export function stepVoiceSpeech(
 ): VoiceSpeechStep {
   const step = stepWatched(state, event, config);
   const shown = speechOff(step.state.engine) ? showAll(step.state) : showUnheard(step.state);
-  const spoken = then(shown === step.state ? step : { ...step, state: shown }, speakNotices);
-  return hangUpAfterGoodbye(playCues(spoken));
+  return hangUpAfterGoodbye(playCues(shown === step.state ? step : { ...step, state: shown }));
 }
 
 function speakNotices(state: VoiceSpeechState): VoiceSpeechStep {
@@ -364,7 +363,10 @@ function stepWatched(
 ): VoiceSpeechStep {
   if (event.type === "tick" && isSpeaking(state.queue)) {
     if (state.speechMovedAtMs === null) {
-      return stepSpeech({ ...state, speechMovedAtMs: event.atMs }, event, config);
+      return then(
+        stepSpeech({ ...state, speechMovedAtMs: event.atMs }, event, config),
+        speakNotices,
+      );
     }
     if (event.atMs - state.speechMovedAtMs > SPEECH_STALL_MS) {
       return then(stopSpeaking(state, 0), (next) => ({
@@ -375,7 +377,7 @@ function stepWatched(
       }));
     }
   }
-  const step = stepSpeech(state, event, config);
+  const step = then(stepSpeech(state, event, config), speakNotices);
   if (step.state.queue.sent === state.queue.sent) return step;
   const movedAt = "atMs" in event ? event.atMs : null;
   return { ...step, state: { ...step.state, speechMovedAtMs: movedAt } };
