@@ -8,6 +8,7 @@ import Animated, {
   cancelAnimation,
   Easing,
   interpolateColor,
+  runOnJS,
   useAnimatedReaction,
   useAnimatedStyle,
   useReducedMotion,
@@ -25,6 +26,7 @@ import { cn } from "../../lib/cn";
 import { followMicLevel, micWaveEnergy, SWEEPS, waveBar } from "./callWave";
 import { useVoiceClock } from "./useVoiceCall";
 import { voiceSentAtom } from "./useVoiceSpeech";
+import { logWave, WAVE_LOG } from "./waveLog";
 import { VoiceCallSymbol } from "./VoiceCallSymbol";
 import { VOICE_ENGINE_SUPPORT } from "./voiceEngine";
 import {
@@ -204,18 +206,28 @@ export interface VoiceWave {
  * Moves the wave while the mic picks up sound and settles it when the sound stops. It follows the
  * engine's raw mic level, not voice detection, so it reacts within one tap buffer.
  */
-export function useVoiceWave(): VoiceWave {
+export function useVoiceWave(where: "call" | "pill"): VoiceWave {
   const reducedMotion = useReducedMotion();
   const level = useSharedValue(0);
   const energy = useSharedValue(0);
   const phase = useSharedValue(0);
   const sweep = useSharedValue(SWEEPS);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the native mic's level feeds the wave
-  useEffect(() => (voiceEngine === null ? undefined : followMicLevel(voiceEngine, level)), [level]);
+  useEffect(() => {
+    if (WAVE_LOG) logWave(where, "shown");
+    const stop = voiceEngine === null ? undefined : followMicLevel(voiceEngine, level);
+    return () => {
+      stop?.();
+      if (WAVE_LOG) logWave(where, "hidden");
+    };
+  }, [level, where]);
   useAnimatedReaction(
     () => micWaveEnergy(level.get()),
     (target, previous) => {
       if (target === previous) return;
+      if (WAVE_LOG && target > 0 !== (previous !== null && previous > 0)) {
+        runOnJS(logWave)(where, target > 0 ? "moving" : "resting");
+      }
       if (target > 0 && !previous) {
         cancelAnimation(sweep);
         sweep.set(SWEEPS);
@@ -231,7 +243,7 @@ export function useVoiceWave(): VoiceWave {
       if (target === 0) cancelAnimation(phase);
       energy.set(reducedMotion ? target : withTiming(target, { duration: target > 0 ? 150 : 250 }));
     },
-    [reducedMotion],
+    [reducedMotion, where],
   );
   return { energy, phase, sweep };
 }
@@ -248,7 +260,12 @@ export function useSendSweep(wave: VoiceWave) {
     swept.current = sent;
     if (sent === null || reducedMotion) return;
     sweep.set(0);
-    sweep.set(withTiming(SWEEPS, { duration: SWEEPS * SWEEP_PASS_MS, easing: Easing.linear }));
+    if (WAVE_LOG) logWave("call", "send sweep");
+    sweep.set(
+      withTiming(SWEEPS, { duration: SWEEPS * SWEEP_PASS_MS, easing: Easing.linear }, (done) => {
+        if (WAVE_LOG) runOnJS(logWave)("call", done === true ? "sweep done" : "sweep cut");
+      }),
+    );
   }, [sent, reducedMotion, sweep]);
 }
 

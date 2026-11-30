@@ -91,5 +91,5 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
 }
 
 function PillWave() {
-  return <MicWaveform heights={PILL_WAVE} wave={useVoiceWave()} />;
+  return <MicWaveform heights={PILL_WAVE} wave={useVoiceWave("pill")} />;
 }

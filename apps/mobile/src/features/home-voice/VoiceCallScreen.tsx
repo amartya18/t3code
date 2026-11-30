@@ -124,7 +124,7 @@ function CallControls(props: {
   readonly speaker: boolean;
   readonly paddingBottom: number;
 }) {
-  const wave = useVoiceWave();
+  const wave = useVoiceWave("call");
   useSendSweep(wave);
   return (
     <View className="pt-5" style={{ paddingBottom: props.paddingBottom }}>
