@@ -1,3 +1,6 @@
+import { turnItemIsWorkspacePreparation } from "@t3tools/client-runtime/state/turn-item-presentation";
+
+import type { ThreadFeedActivity, ThreadFeedEntry } from "../../lib/threadActivity";
 import { withoutEndCall } from "./endCall";
 import { HOME_UPDATE } from "./homeUpdates";
 import { heardSplit, withoutVoiceNote } from "./voiceNote";
@@ -15,12 +18,17 @@ export interface TranscriptMessage {
   readonly text: string;
 }
 
+export interface SentTranscriptMessage extends TranscriptMessage {
+  readonly createdAtMs: number;
+}
+
 export type TranscriptLine =
   /** `text` is what Amar heard of the reply, `unheard` the rest. */
   | { readonly id: string; readonly kind: "agent"; readonly text: string; readonly unheard: string }
   | { readonly id: string; readonly kind: "user"; readonly text: string }
   | { readonly id: string; readonly kind: "homeReply" }
-  | { readonly id: string; readonly kind: "homeNote"; readonly text: string };
+  | { readonly id: string; readonly kind: "homeNote"; readonly text: string }
+  | { readonly id: string; readonly kind: "tool"; readonly activity: ThreadFeedActivity };
 
 const HOME_REPLY = "Home replied:";
 
@@ -56,22 +64,44 @@ function lineFor(
   return { id: message.id, kind: "user", text };
 }
 
+/** The agent's own tool calls as the thread's work log builds them, without its thinking or T3's setup. */
+export function voiceToolCalls(
+  feed: ReadonlyArray<ThreadFeedEntry>,
+): ReadonlyArray<ThreadFeedActivity> {
+  return feed.flatMap((entry) =>
+    entry.type === "activity-group"
+      ? entry.activities.filter(
+          ({ toolLike, projectedItem: { item } }) =>
+            toolLike && item.type !== "reasoning" && !turnItemIsWorkspacePreparation(item),
+        )
+      : [],
+  );
+}
+
 /**
- * The call screen's lines: sent messages, then any still waiting in the outbox, then Amar's
- * own line, which stands in for its outbox and thread copies until the thread has it. A reply
- * shows as far as the voice has spoken it.
+ * The call screen's lines: sent messages and the agent's tool calls in the order they happened,
+ * then any messages still waiting in the outbox, then Amar's own line, which stands in for its
+ * outbox and thread copies until the thread has it. A reply shows as far as the voice has spoken it.
  */
 export function voiceTranscript(
-  sent: ReadonlyArray<TranscriptMessage>,
+  sent: ReadonlyArray<SentTranscriptMessage>,
+  tools: ReadonlyArray<ThreadFeedActivity>,
   queued: ReadonlyArray<TranscriptMessage>,
   speech: TranscriptSpeech | null,
 ): ReadonlyArray<TranscriptLine> {
   const own = speech?.own ?? null;
   const shownIds = new Set([...sent.map((message) => message.id), own?.messageId]);
-  const lines = [
+  const happened = [
     ...sent
       .filter((message) => message.id !== own?.messageId)
-      .map((message) => lineFor(message, speech)),
+      .map((message) => ({ atMs: message.createdAtMs, line: lineFor(message, speech) })),
+    ...tools.map((activity) => ({
+      atMs: Date.parse(activity.createdAt),
+      line: { id: activity.id, kind: "tool" as const, activity },
+    })),
+  ].sort((left, right) => left.atMs - right.atMs);
+  const lines = [
+    ...happened.map((entry) => entry.line),
     ...queued
       .filter((message) => !shownIds.has(message.id))
       .map((message) => lineFor(message, speech)),

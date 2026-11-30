@@ -1,7 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
+import type { EnvironmentId } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
-import { useGT } from "gt-react-native";
+import { useGT, useLocale, useMessages } from "gt-react-native";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Linking,
@@ -27,6 +29,14 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
 import { cn } from "../../lib/cn";
+import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
+import {
+  buildThreadFeed,
+  createThreadFeedCache,
+  type ThreadFeedActivity,
+} from "../../lib/threadActivity";
+import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import { ThreadWorkLogRow } from "../threads/thread-work-log";
 import { serverEnvironment } from "../../state/server";
 import { callGlow, callWaveHeights } from "./callWave";
 import { useVoiceConnection, useVoiceThread } from "./useVoiceCall";
@@ -57,7 +67,7 @@ import {
   type VoiceSession,
 } from "./voiceSession";
 import { useVoiceModeSettings } from "./voiceSettings";
-import { voiceTranscript, type TranscriptLine } from "./voiceTranscript";
+import { voiceToolCalls, voiceTranscript, type TranscriptLine } from "./voiceTranscript";
 
 export function VoiceCallScreen() {
   const session = useAtomValue(voiceSessionAtom);
@@ -224,19 +234,34 @@ function VoiceTranscript(props: { readonly session: VoiceSession }) {
   const connection = useVoiceConnection(thread);
   const speech = useAtomValue(voiceTranscriptSpeechAtom);
   const follow = useFollowNewest();
-  const sent = Option.match(state.data, {
-    onNone: () => [],
-    onSome: (data) =>
-      data.messages
-        .filter((message) => message.notification === undefined)
-        .map((message) => ({
-          id: message.id,
-          role: message.role,
-          text: message.text,
-        })),
-  });
+  const m = useMessages();
+  const locale = useLocale();
+  const [feedCache] = useState(createThreadFeedCache);
+  const data = Option.getOrNull(state.data);
+  const sent =
+    data?.messages
+      .filter((message) => message.notification === undefined)
+      .map((message) => ({
+        id: message.id,
+        role: message.role,
+        text: message.text,
+        createdAtMs: DateTime.toEpochMillis(message.createdAt),
+      })) ?? [];
+  const tools =
+    data === null
+      ? []
+      : voiceToolCalls(
+          buildThreadFeed(data.visibleTurnItems, {
+            attempts: data.attempts,
+            nodes: data.nodes,
+            cache: feedCache,
+            resolve: m,
+            locale,
+          }),
+        );
   const lines = voiceTranscript(
     sent,
+    tools,
     connection.queued.map((message) => ({
       id: message.messageId,
       role: "user" as const,
@@ -254,15 +279,23 @@ function VoiceTranscript(props: { readonly session: VoiceSession }) {
         accessibilityLiveRegion="polite"
       >
         <LayoutAnimationConfig skipEntering>
-          {lines.map((line, index) => (
-            <TranscriptRow
-              key={line.id}
-              kind={line.kind}
-              text={line.kind === "homeReply" ? "" : line.text}
-              unheard={line.kind === "agent" ? line.unheard : ""}
-              newest={index === lines.length - 1}
-            />
-          ))}
+          {lines.map((line, index) =>
+            line.kind === "tool" ? (
+              <VoiceToolRow
+                key={line.id}
+                activity={line.activity}
+                environmentId={thread.environmentId}
+              />
+            ) : (
+              <TranscriptRow
+                key={line.id}
+                kind={line.kind}
+                text={line.kind === "homeReply" ? "" : line.text}
+                unheard={line.kind === "agent" ? line.unheard : ""}
+                newest={index === lines.length - 1}
+              />
+            ),
+          )}
         </LayoutAnimationConfig>
       </ScrollView>
       <View className="gap-1 px-6">
@@ -391,6 +424,36 @@ function SlowLoadNote() {
   );
 }
 
+/** A tool call of the voice agent, drawn as the thread's work log draws it. */
+const VoiceToolRow = memo(function VoiceToolRow(props: {
+  readonly activity: ThreadFeedActivity;
+  readonly environmentId: EnvironmentId;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const iconSubtleColor = useThemeColor("text-icon-subtle");
+  const { themeAppearance } = useAppearancePreferences();
+  return (
+    <Animated.View entering={ROW_ENTERING} layout={ROW_LAYOUT}>
+      <ThreadWorkLogRow
+        row={props.activity}
+        anchorKey={props.activity.id}
+        copied={false}
+        expanded={expanded}
+        environmentId={props.environmentId}
+        iconSubtleColor={iconSubtleColor}
+        themeAppearance={themeAppearance}
+        onCopyRow={(_rowId, value) =>
+          copyTextWithHaptic(value, { target: "voice-tool-row", feedback: "selection" })
+        }
+        onToggleRow={() => setExpanded((open) => !open)}
+        renderImage={() => null}
+        renderReasoning={(text) => <Text className="text-sm text-foreground-muted">{text}</Text>}
+        onPressPreview={() => {}}
+      />
+    </Animated.View>
+  );
+});
+
 /** One line of the call; memoized so a streamed reply redraws only its own row. */
 const TranscriptRow = memo(function TranscriptRow(props: {
   readonly kind: TranscriptLine["kind"];
@@ -428,7 +491,7 @@ function TranscriptLineText(props: {
     );
   }
   if (props.kind === "agent") {
-    const reply = (
+    return (
       <Text
         className={cn("text-base", props.newest ? "text-foreground" : "text-foreground-muted")}
         style={{ maxWidth: "88%" }}
@@ -440,13 +503,6 @@ function TranscriptLineText(props: {
           </Text>
         )}
       </Text>
-    );
-    if (props.unheard === "") return reply;
-    return (
-      <View className="gap-1">
-        {reply}
-        <Text className="text-xs text-foreground-muted">{gt("Not heard")}</Text>
-      </View>
     );
   }
   return (
