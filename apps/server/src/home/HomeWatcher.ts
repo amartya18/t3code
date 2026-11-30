@@ -1,10 +1,4 @@
-/**
- * Wakes Home when threads it watches change. Threads on its own environment
- * are followed through the orchestrator's events. Threads Home launched in
- * linked environments are polled over the link while one is still open.
- */
 import {
-  DEFAULT_HOME_SETTINGS,
   type EnvironmentId,
   type HomeSettings,
   type HomeWatchEvent,
@@ -37,15 +31,12 @@ import * as ServerSettings from "../serverSettings.ts";
 import { attentionFrom, attentionOf, readLatestReply, replyPreview } from "./agentStatus.ts";
 import * as HomeService from "./HomeService.ts";
 
-/** A watched thread as the diff sees it, from a local shell or a linked environment's list. */
 export interface WatchedThreadView {
   readonly threadId: ThreadId;
   readonly title: string;
   readonly createdAtMs: number;
-  /** Home, an older Home, or a subagent: never wakes Home. */
   readonly internal: boolean;
   readonly attention: ReturnType<typeof attentionFrom>;
-  /** The latest run, while the thread is completed. */
   readonly completedRunId: RunId | null;
   readonly archived: boolean;
 }
@@ -60,7 +51,6 @@ export interface WatchedThreadState {
 
 const UNSEEN = { attention: null, completedRunId: null, ended: false };
 
-/** null when the thread is gone. */
 export function viewOfShell(shell: OrchestrationV2ThreadShell | null): WatchedThreadView | null {
   if (shell === null || shell.deletedAt !== null) return null;
   return {
@@ -94,7 +84,7 @@ export function diffWatchedThreads(input: {
     readonly threadId: ThreadId;
     readonly view: WatchedThreadView | null;
   }>;
-  readonly home: HomeSettings;
+  readonly watching: Pick<HomeSettings, "watches" | "watchAll">;
   readonly knownWatchKeys: ReadonlySet<ThreadId>;
   /** Threads created after this were seen from their start, so their first state is news. */
   readonly startedAtMs: number;
@@ -103,7 +93,7 @@ export function diffWatchedThreads(input: {
   readonly events: Array<HomeWatchEvent>;
 } {
   const watches = new Map(
-    input.home.watches
+    input.watching.watches
       .filter((watch) => watch.environmentId === input.environmentId)
       .map((watch) => [watch.threadId, watch]),
   );
@@ -129,7 +119,7 @@ export function diffWatchedThreads(input: {
       continue;
     }
     if (view.internal) continue;
-    if (!input.home.watchAll && watch === undefined && !isHomeLaunchedThreadId(threadId)) {
+    if (!input.watching.watchAll && watch === undefined && !isHomeLaunchedThreadId(threadId)) {
       next.delete(threadId);
       continue;
     }
@@ -171,7 +161,6 @@ export const withLatestReplies = Effect.fn("HomeWatcher.withLatestReplies")(func
     event.kind !== "completed" && event.kind !== "failed"
       ? Effect.succeed(event)
       : readReply(event.threadId).pipe(
-          // The quote is a convenience; the event still goes out without it.
           Effect.orElseSucceed(() => null),
           Effect.map((detail) => (detail === null ? event : { ...event, detail })),
         ),
@@ -186,17 +175,11 @@ const LIVE_STATUSES: ReadonlySet<OrchestratorMcpThreadStatus> = new Set([
   "waiting",
 ]);
 
-/** The poll only reads, so it asks with the narrowest limits. */
 const READ_LIMITS: PeerMcpClient.PeerCallLimits = {
   runtimeMode: "approval-required",
   interactionMode: "default",
 };
 
-/**
- * Follows the threads Home launched in linked environments. `arm` marks every
- * linked environment for the next `poll`; an environment stays armed until a
- * poll finds none of Home's threads there still open.
- */
 export function makeLinkedWatcher(input: {
   readonly peers: PeerMcpClient.PeerMcpClient["Service"];
   readonly links: Pick<PeerLinks.PeerLinks["Service"], "enabled" | "names">;
@@ -206,7 +189,6 @@ export function makeLinkedWatcher(input: {
   const { peers, links, home, startedAtMs } = input;
   const previous = new Map<EnvironmentId, ReadonlyMap<ThreadId, WatchedThreadState>>();
   const armed = new Set<EnvironmentId>();
-  // Environments whose last check failed, so an outage is logged once.
   const failing = new Set<EnvironmentId>();
   let armAll = true;
 
@@ -253,8 +235,7 @@ export function makeLinkedWatcher(input: {
       environmentLabel: link.label,
       previous: previous.get(environmentId) ?? new Map(),
       changed: launched.map((item) => ({ threadId: item.threadId, view: viewOfListItem(item) })),
-      // Only Home's own launches are followed there, whatever its watches say.
-      home: DEFAULT_HOME_SETTINGS,
+      watching: { watches: [], watchAll: false },
       knownWatchKeys: new Set(),
       startedAtMs,
     });
@@ -299,7 +280,7 @@ export function makeLinkedWatcher(input: {
   }).pipe(Effect.withSpan("HomeWatcher.pollLinked"));
 
   return {
-    arm: Effect.sync(() => {
+    homeMayHaveLaunched: Effect.sync(() => {
       armAll = true;
     }),
     poll,
@@ -345,8 +326,7 @@ export const layer = Layer.effectDiscard(
         previous = new Map();
         return;
       }
-      // Home may have just launched a thread in a linked environment.
-      if (threadIds.has(current.threadId)) yield* linked.arm;
+      if (threadIds.has(current.threadId)) yield* linked.homeMayHaveLaunched;
       const shells = yield* Effect.forEach([...threadIds], (threadId) =>
         threads.getThreadShell(threadId).pipe(Effect.map((shell) => ({ threadId, shell }))),
       );
@@ -356,7 +336,7 @@ export const layer = Layer.effectDiscard(
         environmentLabel: label,
         previous,
         changed: shells.map(({ threadId, shell }) => ({ threadId, view: viewOfShell(shell) })),
-        home: current,
+        watching: current,
         knownWatchKeys,
         startedAtMs,
       });

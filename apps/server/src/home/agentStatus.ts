@@ -26,14 +26,12 @@ const RECENT_LIMIT = 5;
 type AttentionKind = Extract<HomeWatchEvent["kind"], "approval" | "question" | "failed">;
 type PendingRequest = NonNullable<OrchestratorMcpThreadListItem["pendingRequest"]>;
 
-/** The request waiting on an answer, if any. A sign-in refresh waits on no one. */
 export function pendingRequestOf(shell: OrchestrationV2ThreadShell): PendingRequest | null {
   const request = shell.pendingRuntimeRequest;
   if (request === null || request.kind === "auth_refresh") return null;
   return { requestId: request.id, kind: request.kind === "user_input" ? "question" : "approval" };
 }
 
-/** What a thread needs from Home, keyed so the same request or failed run is reported once. */
 export function attentionFrom(thread: {
   readonly pendingRequest?: PendingRequest | null | undefined;
   readonly status: string;

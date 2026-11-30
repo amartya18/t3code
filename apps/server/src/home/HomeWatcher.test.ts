@@ -77,7 +77,7 @@ const run = (
         ? { threadId: ThreadId.make(entry[0]), view: null }
         : { threadId: entry.id, view: viewOfShell(entry) },
     ),
-    home,
+    watching: home,
     knownWatchKeys: knownWatchKeys as ReadonlySet<ThreadId>,
     startedAtMs: 1_000,
   });
@@ -290,7 +290,6 @@ describe("makeLinkedWatcher", () => {
     pendingRequest: { requestId: RuntimeRequestId.make(`request-${kind}`), kind },
   });
 
-  /** A linked environment whose thread list each poll reads from `listed`; null means the link is down. */
   const setup = () => {
     const remote = { listed: [] as Array<OrchestratorMcpThreadListItem> | null, listCalls: 0 };
     const reports: Array<ReadonlyArray<HomeWatchEvent>> = [];
@@ -345,7 +344,7 @@ describe("makeLinkedWatcher", () => {
 
       yield* watcher.poll;
       expect(remote.listCalls).toBe(3);
-      yield* watcher.arm;
+      yield* watcher.homeMayHaveLaunched;
       yield* watcher.poll;
       expect([remote.listCalls, reports.length]).toEqual([4, 2]);
     }),
