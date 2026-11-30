@@ -11,6 +11,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
 import * as Effect from "effect/Effect";
 
 import type * as PeerMcpClient from "../peer/PeerMcpClient.ts";
@@ -293,6 +294,8 @@ describe("makeLinkedWatcher", () => {
   const setup = () => {
     const remote = { listed: [] as Array<OrchestratorMcpThreadListItem> | null, listCalls: 0 };
     const reports: Array<ReadonlyArray<HomeWatchEvent>> = [];
+    const card: Array<{ threadId: ThreadId; state: RelayAgentActivityState | null }> = [];
+    const links = { names: [{ environmentId: laptop, label: "Laptop" }] };
     const peers = {
       call: (input: Parameters<PeerMcpClient.PeerMcpClient["Service"]["call"]>[0]) => {
         if (input.tool === "t3_thread_read") {
@@ -312,12 +315,13 @@ describe("makeLinkedWatcher", () => {
       peers,
       links: {
         enabled: Effect.succeed(true),
-        names: Effect.succeed([{ environmentId: laptop, label: "Laptop" }]),
+        names: Effect.sync(() => links.names),
       },
       home: { report: ({ events }) => Effect.sync(() => void reports.push(events)) },
+      activity: { publish: (change) => Effect.sync(() => void card.push(change)) },
       startedAtMs: 1_000,
     });
-    return { remote, reports, watcher };
+    return { remote, reports, card, links, watcher };
   };
 
   it.effect("wakes Home once per change of a thread it launched there, then stops polling", () =>
@@ -386,6 +390,62 @@ describe("makeLinkedWatcher", () => {
       yield* watcher.poll;
       yield* watcher.poll;
       expect([remote.listCalls, reports.length]).toEqual([1, 0]);
+    }),
+  );
+
+  it.effect("puts Home's threads on a linked machine on the phone's card", () =>
+    Effect.gen(function* () {
+      const { remote, card, watcher } = setup();
+      const updatedAt = (ms: number) => ({
+        updatedAt: DateTime.formatIso(DateTime.makeUnsafe(ms)),
+      });
+      remote.listed = [
+        item("home-launched:a", { model: "claude-opus-5-5", ...updatedAt(3_000) }),
+        item("plain", updatedAt(3_000)),
+      ];
+      yield* watcher.poll;
+      remote.listed = [item("home-launched:a", { model: "claude-opus-5-5", ...updatedAt(4_000) })];
+      yield* watcher.poll;
+      remote.listed = [
+        item("home-launched:a", {
+          model: "claude-opus-5-5",
+          ...waitingOn("approval"),
+          ...updatedAt(5_000),
+        }),
+      ];
+      yield* watcher.poll;
+      remote.listed = [];
+      yield* watcher.poll;
+      expect(card).toEqual([
+        {
+          threadId: "home-launched:a",
+          state: expect.objectContaining({
+            environmentId: laptop,
+            threadId: "home-launched:a",
+            threadTitle: "Thread home-launched:a",
+            projectTitle: "Laptop",
+            modelTitle: "claude-opus-5-5",
+            phase: "running",
+            deepLink: "/threads/laptop/home-launched%3Aa",
+          }),
+        },
+        {
+          threadId: "home-launched:a",
+          state: expect.objectContaining({ phase: "waiting_for_approval" }),
+        },
+        { threadId: "home-launched:a", state: null },
+      ]);
+    }),
+  );
+
+  it.effect("takes a linked machine's threads off the card when its link goes", () =>
+    Effect.gen(function* () {
+      const { remote, card, links, watcher } = setup();
+      remote.listed = [item("home-launched:a")];
+      yield* watcher.poll;
+      links.names = [];
+      yield* watcher.poll;
+      expect(card.map(({ state }) => state?.phase ?? null)).toEqual(["running", null]);
     }),
   );
 
