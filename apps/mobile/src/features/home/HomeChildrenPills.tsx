@@ -44,9 +44,7 @@ function Pill(props: {
       onPress={props.onPress}
       className={cn(
         "h-8 flex-row items-center gap-1.5 rounded-full border px-3",
-        props.tone === "warning"
-          ? "border-warning-border bg-warning/15"
-          : "border-border bg-subtle",
+        props.tone === "warning" ? "border-warning-border bg-warning" : "border-border bg-subtle",
       )}
       style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
     >
