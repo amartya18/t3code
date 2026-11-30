@@ -223,7 +223,7 @@ actor VoiceEngine {
     ) { [weak self] _ in
       Task { await self?.engineConfigurationChanged(engine) }
     }
-    events.stage("mic.start")
+    events.stage("mic.start vp=\(engine.inputNode.isVoiceProcessingEnabled)")
     await applyRoute()
   }
 
@@ -300,7 +300,7 @@ actor VoiceEngine {
       do {
         try activateSession(config)
         try await run(engine, aec: config.aec)
-        events.stage("mic.restart")
+        events.stage("mic.restart vp=\(engine.inputNode.isVoiceProcessingEnabled)")
         return await applyRoute()
       } catch {
         events.stage("mic.restart_failed:\(attempt)")
