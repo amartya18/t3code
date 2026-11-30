@@ -335,7 +335,7 @@ describe("makeLinkedWatcher", () => {
         publish: (change) => Effect.sync(() => void card.push(change)),
         isEnabled: Effect.sync(() => remote.cardOn),
       },
-      environmentId: hub,
+      localEnvironmentId: hub,
       startedAtMs: 1_000,
     });
     return { remote, reports, card, links, watcher };
@@ -471,6 +471,48 @@ describe("makeLinkedWatcher", () => {
           }),
         },
       ]);
+    }),
+  );
+
+  it.effect("shows a thread once, leaving Home's and delegated work to this server's rows", () =>
+    Effect.gen(function* () {
+      const { remote, card, watcher } = setup();
+      remote.cardOn = true;
+      const delegatedFrom = (environmentId: EnvironmentId) => ({
+        delegatedFrom: { environmentId, threadId: ThreadId.make("parent"), title: "Parent" },
+      });
+      remote.listed = [
+        item("home:there"),
+        item("delegated", delegatedFrom(hub)),
+        item("delegated-asks", { ...delegatedFrom(hub), ...waitingOn("question") }),
+        item("from-elsewhere", delegatedFrom(EnvironmentId.make("other"))),
+      ];
+      yield* watcher.poll;
+      expect(card.map(({ threadId, state }) => [threadId, state?.phase])).toEqual([
+        ["delegated-asks", "waiting_for_input"],
+        ["from-elsewhere", "running"],
+      ]);
+    }),
+  );
+
+  it.effect("lists each link once per poll and its projects only when a new one appears", () =>
+    Effect.gen(function* () {
+      const { remote, reports, card, watcher } = setup();
+      remote.cardOn = true;
+      remote.homeOn = false;
+      const inProject = (id: string, projectId: string) =>
+        item(id, { projectId: ProjectId.make(projectId) });
+      remote.projects = [{ id: "site", title: "Website" }];
+      remote.listed = [inProject("a", "site")];
+      yield* watcher.poll;
+      yield* watcher.poll;
+      expect([remote.listCalls, remote.projectCalls, card.length]).toEqual([2, 1, 1]);
+      remote.projects.push({ id: "app", title: "App" });
+      remote.listed = [inProject("a", "site"), inProject("b", "app"), item("home-launched:c")];
+      yield* watcher.poll;
+      yield* watcher.poll;
+      expect([remote.listCalls, remote.projectCalls, reports.length]).toEqual([4, 2, 0]);
+      expect(card.slice(1).map(({ state }) => state?.projectTitle)).toEqual(["App", "Laptop"]);
     }),
   );
 

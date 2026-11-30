@@ -182,6 +182,18 @@ describe("AgentActivity", () => {
     expect(texts(islandHeader)).toEqual(["Home", "1", "2", "2"]);
   });
 
+  it("counts every thread that needs the user, not only the rows that fit", () => {
+    const { header } = card({
+      activeCount: 9,
+      needCount: 6,
+      activities: [
+        home("running"),
+        ...["a", "b", "c", "d"].map((id) => child(id, "waiting_for_input")),
+      ],
+    });
+    expect(JSON.stringify(header)).toContain("6 need you, 2 working");
+  });
+
   it("shows Home working alone as the working icon with no number", () => {
     const { header, divider, rows, layout } = card({
       activeCount: 1,

@@ -63,10 +63,14 @@ launched something, and a poll that finds none of Home's threads open there
 disarms it. A secret card leaves a thread's status at `running`, so list items
 carry `pendingRequest`. A thread missing from a listing is not treated as ended.
 
-The same poll puts those threads on the Live Activity card this server pushes
-itself (`DirectAgentActivity`), because each server's card otherwise holds only
-its own threads. They do not go to the relay, which hears from each environment
-directly. A thread missing from a listing does leave the card.
+The same listing puts every linked thread on the Live Activity card this server
+pushes itself (`DirectAgentActivity`), because each server's card otherwise
+holds only its own threads. While that card is on, every link is listed each
+poll, armed or not. Each thread shows once: a linked Home's thread is left out,
+and so is a child delegated from here, which its parent's row already shows,
+unless the child is the one waiting on the user. These rows do not go to the
+relay, which hears from each environment directly. A thread missing from a
+listing does leave the card.
 
 Watches live in `ServerSettings.home`. Threads Home launches are watched with
 reason `launched`. A thread the watcher first sees was either created after the

@@ -10,6 +10,7 @@ import {
   type OrchestratorMcpThreadStatus,
   OrchestratorMcpThreadReadResult,
   type PeerLinkName,
+  ProjectId,
   type RunId,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -24,7 +25,9 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -109,13 +112,14 @@ function listedPhase(item: OrchestratorMcpThreadListItem): AgentAwarenessPhase |
 function cardStateOfListItem(
   link: PeerLinkName,
   item: OrchestratorMcpThreadListItem,
+  projectTitle: string,
 ): RelayAgentActivityState | null {
   const phase = listedPhase(item);
   if (phase === null) return null;
   return {
     environmentId: link.environmentId,
     threadId: item.threadId,
-    projectTitle: link.label,
+    projectTitle,
     threadTitle: item.title,
     phase,
     headline: headlineForPhase(phase),
@@ -128,6 +132,14 @@ function cardStateOfListItem(
     ...(item.openPullRequestCount ? { openPullRequestCount: item.openPullRequestCount } : {}),
   };
 }
+
+const alreadyShownHere = (localEnvironmentId: EnvironmentId, item: OrchestratorMcpThreadListItem) =>
+  isHomeThreadId(item.threadId) ||
+  (item.delegatedFrom?.environmentId === localEnvironmentId && item.pendingRequest === undefined);
+
+const LinkedProjects = Schema.Struct({
+  projects: Schema.Array(Schema.Struct({ id: ProjectId, title: Schema.String })),
+});
 
 const cardKey = ({ updatedAt: _updatedAt, ...state }: RelayAgentActivityState) =>
   JSON.stringify(state);
@@ -240,10 +252,16 @@ export function makeLinkedWatcher(input: {
   readonly peers: PeerMcpClient.PeerMcpClient["Service"];
   readonly links: Pick<PeerLinks.PeerLinks["Service"], "enabled" | "names">;
   readonly home: Pick<HomeService.HomeService["Service"], "report">;
-  readonly activity: Pick<DirectAgentActivity.DirectAgentActivity["Service"], "publish">;
+  readonly homeOn: Effect.Effect<boolean>;
+  readonly activity: Pick<
+    DirectAgentActivity.DirectAgentActivity["Service"],
+    "publish" | "isEnabled"
+  >;
+  readonly localEnvironmentId: EnvironmentId;
   readonly startedAtMs: number;
 }) {
-  const { peers, links, home, activity, startedAtMs } = input;
+  const { peers, links, home, homeOn, activity, startedAtMs } = input;
+  const projectTitles = new Map<EnvironmentId, ReadonlyMap<ProjectId, string>>();
   const previous = new Map<EnvironmentId, ReadonlyMap<ThreadId, WatchedThreadState>>();
   const onCard = new Map<EnvironmentId, ReadonlyMap<ThreadId, string>>();
   const armed = new Set<EnvironmentId>();
@@ -296,7 +314,33 @@ export function makeLinkedWatcher(input: {
     else onCard.set(environmentId, next);
   });
 
-  const check = Effect.fn("HomeWatcher.checkLinked")(function* (link: PeerLinkName) {
+  const titlesFor = Effect.fnUntraced(function* (
+    link: PeerLinkName,
+    items: ReadonlyArray<OrchestratorMcpThreadListItem>,
+  ) {
+    const known = projectTitles.get(link.environmentId);
+    if (known !== undefined && items.every((item) => known.has(item.projectId))) return known;
+    const listed = yield* peers
+      .call({
+        environmentId: link.environmentId,
+        tool: "t3_project_list",
+        arguments: { limit: 100 },
+        limits: READ_LIMITS,
+        success: LinkedProjects,
+      })
+      .pipe(Effect.option);
+    if (Option.isNone(listed)) return known ?? new Map<ProjectId, string>();
+    const titles = new Map(listed.value.projects.map((project) => [project.id, project.title]));
+    for (const item of items)
+      if (!titles.has(item.projectId)) titles.set(item.projectId, link.label);
+    projectTitles.set(link.environmentId, titles);
+    return titles;
+  });
+
+  const check = Effect.fn("HomeWatcher.checkLinked")(function* (
+    link: PeerLinkName,
+    homeIsOn: boolean,
+  ) {
     const { environmentId } = link;
     const listed = yield* peers.call({
       environmentId,
@@ -305,11 +349,18 @@ export function makeLinkedWatcher(input: {
       limits: READ_LIMITS,
       success: OrchestratorMcpThreadListResult,
     });
-    const launched = listed.threads.filter((item) => isHomeLaunchedThreadId(item.threadId));
+    const shown = listed.threads.filter(
+      (item) => !alreadyShownHere(input.localEnvironmentId, item),
+    );
+    const titles = yield* titlesFor(link, shown);
     yield* showOnCard(
       environmentId,
-      launched.flatMap((item) => cardStateOfListItem(link, item) ?? []),
+      shown.flatMap(
+        (item) => cardStateOfListItem(link, item, titles.get(item.projectId) ?? link.label) ?? [],
+      ),
     );
+    if (!homeIsOn) return;
+    const launched = listed.threads.filter((item) => isHomeLaunchedThreadId(item.threadId));
     const { next, events } = diffWatchedThreads({
       environmentId,
       environmentLabel: link.label,
@@ -331,15 +382,18 @@ export function makeLinkedWatcher(input: {
     if (!launched.some((item) => LIVE_STATUSES.has(item.status))) armed.delete(environmentId);
   });
 
-  const checkOrLog = Effect.fn("HomeWatcher.checkLinkedOrLog")(function* (link: PeerLinkName) {
-    const exit = yield* Effect.exit(check(link));
+  const checkOrLog = Effect.fn("HomeWatcher.checkLinkedOrLog")(function* (
+    link: PeerLinkName,
+    homeIsOn: boolean,
+  ) {
+    const exit = yield* Effect.exit(check(link, homeIsOn));
     if (Exit.isSuccess(exit)) {
       failing.delete(link.environmentId);
       return;
     }
     if (failing.has(link.environmentId)) return;
     failing.add(link.environmentId);
-    yield* Effect.logWarning("Home could not check its threads in a linked environment", {
+    yield* Effect.logWarning("Could not list the threads in a linked environment", {
       environmentId: link.environmentId,
       cause: exit.cause,
     });
@@ -359,9 +413,11 @@ export function makeLinkedWatcher(input: {
       armAll = false;
       for (const name of names) armed.add(name.environmentId);
     }
+    const homeIsOn = yield* homeOn;
+    const cardListsEveryLink = yield* activity.isEnabled;
     yield* Effect.forEach(
-      names.filter((name) => armed.has(name.environmentId)),
-      checkOrLog,
+      names.filter((name) => cardListsEveryLink || (homeIsOn && armed.has(name.environmentId))),
+      (link) => checkOrLog(link, homeIsOn),
       { concurrency: "unbounded", discard: true },
     );
   }).pipe(Effect.withSpan("HomeWatcher.pollLinked"));
@@ -391,7 +447,12 @@ export const layer = Layer.effectDiscard(
       peers: yield* PeerMcpClient.PeerMcpClient,
       links: yield* PeerLinks.PeerLinks,
       home,
+      homeOn: settings.getSettings.pipe(
+        Effect.map((current) => current.home.threadId !== null),
+        Effect.orElseSucceed(() => false),
+      ),
       activity: yield* DirectAgentActivity.DirectAgentActivity,
+      localEnvironmentId: environmentId,
       startedAtMs,
     });
 
@@ -457,8 +518,7 @@ export const layer = Layer.effectDiscard(
       Effect.catchCause((cause) => Effect.logWarning("Home watch stream failed", cause)),
       Effect.forkScoped,
     );
-    yield* settings.getSettings.pipe(
-      Effect.flatMap(({ home }) => (home.threadId === null ? Effect.void : linked.poll)),
+    yield* linked.poll.pipe(
       Effect.catchCause((cause) => Effect.logWarning("Home linked watch pass failed", cause)),
       Effect.repeat(Schedule.spaced(LINKED_POLL_INTERVAL)),
       Effect.forkScoped,

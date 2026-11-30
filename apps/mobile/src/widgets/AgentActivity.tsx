@@ -70,6 +70,7 @@ export interface AgentActivityProps {
   readonly activeCount: number;
   readonly updatedAt: string;
   readonly activities: ReadonlyArray<AgentActivityRowProps>;
+  readonly needCount?: number | undefined;
   readonly openPullRequestCount?: number | undefined;
   readonly homeDeepLink?: string | undefined;
 }
@@ -121,7 +122,7 @@ function AgentActivity(
   const hasHome = homeRow !== undefined || props.homeDeepLink !== undefined;
   const threadRows = activities.filter((row) => !isHome(row));
   const needRows = activities.filter(isWaiting);
-  const needCount = needRows.length;
+  const needCount = props.needCount ?? needRows.length;
   const homeWorking = homeRow !== undefined && isWorking(homeRow);
   const workingCount = Math.max(0, props.activeCount - needCount - (homeWorking ? 1 : 0));
   const pullRequestCount = props.openPullRequestCount ?? 0;
