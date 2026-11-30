@@ -364,7 +364,15 @@ const makeLaptop = Effect.fn("test.makeLaptop")(function* (homeThread?: ThreadId
               Layer.mock(HomeService.HomeService)({
                 isHome: (threadId) => Effect.succeed(threadId === homeThread),
               }),
-              Layer.mock(FleetService.FleetService)({}),
+              Layer.mock(FleetService.FleetService)({
+                execute: () =>
+                  Effect.fail(
+                    new OrchestratorMcpFailure({
+                      code: "thread_not_found",
+                      message: "Home's fleet acts on the laptop, where no box thread lives.",
+                    }),
+                  ),
+              }),
             ),
       ),
     ),
@@ -595,7 +603,7 @@ it.effect("launches in a linked environment with the caller's modes, retry-safe"
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
-it.effect("Home's launch in a linked environment stays Home's, and Home can wait on it", () =>
+it.effect("Home's launch in a linked environment stays Home's; Home waits on and messages it", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const seen = yield* Ref.make<Seen>(nothingSeen);
@@ -625,6 +633,17 @@ it.effect("Home's launch in a linked environment stays Home's, and Home can wait
       });
       expect(failureOf(waited)).toBeUndefined();
       expect(waited.structuredContent).toMatchObject({ threadId: boxThread, timedOut: false });
+
+      const sent = yield* a.call(home, "t3_thread_send", {
+        environmentId: box.environmentId,
+        threadId: boxThread,
+        message: "Carry on there.",
+      });
+      expect(failureOf(sent)).toBeUndefined();
+      expect(sent.structuredContent).toMatchObject({ threadId: boxThread, delivery: "started" });
+      expect((yield* Ref.get(seen)).sends).toMatchObject([
+        { threadId: boxThread, text: "Carry on there." },
+      ]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
