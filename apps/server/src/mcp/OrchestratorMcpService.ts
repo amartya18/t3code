@@ -113,6 +113,7 @@ import {
   delegatedTaskRuns,
   runOutcome,
 } from "../orchestration-v2/RestartBackgroundNote.ts";
+import { pendingRequestOf } from "../home/agentStatus.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTitle.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
@@ -1076,6 +1077,7 @@ export function listItemFromShell(
   shell: OrchestrationV2ThreadShell,
   context: ThreadViewContext,
 ): OrchestratorMcpThreadListItem {
+  const pendingRequest = pendingRequestOf(shell);
   return {
     threadId: shell.id,
     projectId: shell.projectId,
@@ -1099,6 +1101,7 @@ export function listItemFromShell(
     ...threadSnooze(shell, context.nowMs),
     pinned: shell.pinnedAt != null,
     ...threadBackgroundWork(shell),
+    ...(pendingRequest === null ? {} : { pendingRequest }),
     parentThreadId: shell.lineage.parentThreadId,
     relationshipToParent: shell.lineage.relationshipToParent,
     ...(shell.delegatedFrom == null ? {} : { delegatedFrom: shell.delegatedFrom }),

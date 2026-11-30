@@ -24,6 +24,7 @@ import {
   ProviderThreadId,
   ProviderTurnId,
   RunId,
+  RuntimeRequestId,
   ThreadId,
   type OrchestrationV2ServerCommand,
   type OrchestrationV2StoredEvent,
@@ -5999,4 +6000,32 @@ describe("OrchestratorMcpService thread stop", () => {
       }).pipe(Effect.provide(layerTest));
     }),
   );
+});
+
+describe("listItemFromShell", () => {
+  const listed = (pendingRuntimeRequest: OrchestrationV2ThreadShell["pendingRuntimeRequest"]) =>
+    OrchestratorMcpService.listItemFromShell(
+      { ...liveThreadShell(ThreadId.make("thread:listed")), pendingRuntimeRequest },
+      { environmentId: EnvironmentId.make("env:listed"), nowMs: 0 },
+    ).pendingRequest;
+  const request = (
+    kind: NonNullable<OrchestrationV2ThreadShell["pendingRuntimeRequest"]>["kind"],
+  ) => ({
+    id: RuntimeRequestId.make(`request:${kind}`),
+    kind,
+    createdAt: DateTime.makeUnsafe(0),
+  });
+
+  it("shows the request a thread waits on, and nothing otherwise", () => {
+    assert.deepStrictEqual(listed(request("user_input")), {
+      requestId: RuntimeRequestId.make("request:user_input"),
+      kind: "question",
+    });
+    assert.deepStrictEqual(listed(request("command")), {
+      requestId: RuntimeRequestId.make("request:command"),
+      kind: "approval",
+    });
+    assert.strictEqual(listed(request("auth_refresh")), undefined);
+    assert.strictEqual(listed(null), undefined);
+  });
 });

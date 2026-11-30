@@ -44,8 +44,9 @@ machine from Home's environment; see
 [Link another environment](./remote-access.md#link-another-environment).
 
 In a linked environment Home can start threads, read them, send messages and
-answer questions. Only you can approve requests there. Home is not woken by
-threads there; it checks on them when you ask, or waits on them.
+answer questions. Only you can approve requests there. Threads Home starts
+there wake it the same way as threads on its own environment, checked about
+every 30 seconds.
 
 ## Moving Home
 
