@@ -156,8 +156,6 @@ export type VoiceSpeechEvent =
       readonly type: "thread";
       readonly replies: ReadonlyArray<AgentReply>;
       readonly userMessageIds: ReadonlySet<string>;
-      /** Amar's newest line in the thread; Home's updates are not his. */
-      readonly lastLine: string | null;
       readonly atMs: number;
     };
 
@@ -394,7 +392,6 @@ function stepSpeech(
             },
             event.atMs,
           ),
-          event.lastLine,
         ),
       );
   }
@@ -665,9 +662,9 @@ function noteFirstText(state: VoiceSpeechState, atMs: number): VoiceSpeechState 
   return { ...state, timing: { ...timing, replyId: reply.id, firstTextMs: atMs } };
 }
 
-function noteGoodbye(state: VoiceSpeechState, lastLine: string | null): VoiceSpeechState {
+function noteGoodbye(state: VoiceSpeechState): VoiceSpeechState {
   if (state.ending.kind === "ended") return state;
-  const replyId = amarAhead(state) ? null : goodbyeReply(state.replies, lastLine);
+  const replyId = amarAhead(state) ? null : goodbyeReply(state.replies);
   const current = state.ending.kind === "goodbye" ? state.ending.replyId : null;
   if (replyId === current) return state;
   return { ...state, ending: replyId === null ? OPEN : { kind: "goodbye", replyId } };

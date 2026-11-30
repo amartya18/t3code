@@ -7,7 +7,6 @@ import { useEffect, useRef } from "react";
 import { voiceEngine } from "../../../modules/t3-voice-mode";
 import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { HOME_UPDATE } from "./homeUpdates";
 import { useVoiceThread } from "./useVoiceCall";
 import { playVoiceChime } from "./voiceChime";
 import { DEFAULT_VOICE_TUNING, voiceEngineConfig, voiceSpeechConfig } from "./voiceEngine";
@@ -149,13 +148,6 @@ export function threadEvent(
     userMessageIds: new Set(
       messages.filter((message) => message.role === "user").map((message) => message.id),
     ),
-    lastLine:
-      messages.findLast(
-        (message) =>
-          message.role === "user" &&
-          message.notification === undefined &&
-          !message.text.startsWith(HOME_UPDATE),
-      )?.text ?? null,
     atMs,
   };
 }

@@ -46,8 +46,8 @@ function TypedVoiceSession(props: { readonly session: VoiceSession }) {
   const state = useVoiceThread(props.session);
   const { queued } = useVoiceConnection(props.session.thread);
   const messages = Option.getOrNull(Option.map(state.data, (data) => data.messages));
-  const { replies, lastLine } = threadEvent(messages ?? [], 0);
-  const goodbye = queued.length === 0 && goodbyeReply(replies, lastLine) !== null;
+  const { replies } = threadEvent(messages ?? [], 0);
+  const goodbye = queued.length === 0 && goodbyeReply(replies) !== null;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the session lives in an atom outside React
   useEffect(() => {

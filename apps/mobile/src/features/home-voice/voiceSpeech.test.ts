@@ -196,7 +196,6 @@ function call(
       type: "thread",
       replies,
       userMessageIds: new Set(thread.landed),
-      lastLine: thread.lines.at(-1) ?? null,
     });
 
   /** He starts talking now; the detector reports it once the voice has held long enough. */
@@ -702,21 +701,12 @@ describe("ending the call", () => {
     expect(voice.engine.hangUps).toBe(1);
   });
 
-  it("stays on when Amar says bye and keeps going", () => {
+  it("hangs up on the agent's marker whatever Amar's line said", () => {
     const voice = call();
-    voice.talk("Bye bye, wait, one more thing.");
-    voice.reply("r1", "Sure, go ahead. [end call]");
+    voice.talk("But it doesn't have any context. Anyway. Yeah, let's close the pause.");
+    voice.reply("r1", "Bye, Amar. [end call]");
     voice.playAll();
-    expect(voice.played).toEqual(["Sure, go ahead."]);
-    expect(voice.engine.hangUps).toBe(0);
-  });
-
-  it("never ends the call on the agent's own initiative", () => {
-    const voice = call();
-    voice.talk("What is Home doing?");
-    voice.reply("r1", "Home is idle. [end call]");
-    voice.playAll();
-    expect(voice.engine.hangUps).toBe(0);
+    expect(voice.engine.hangUps).toBe(1);
   });
 
   it("ignores a marker anywhere but the very end of the reply", () => {

@@ -175,7 +175,6 @@ it("ducks the voice in steps rather than one jump, and restores it the same way"
     type: "thread",
     replies: [{ id: "r1", text: "A long answer that keeps going.", streaming: false }],
     userMessageIds: new Set(),
-    lastLine: null,
     atMs: 0,
   });
 
@@ -327,7 +326,6 @@ it("in development, stamps each line with the time since the session opened, on 
     type: "thread",
     replies: [{ id: "r1", text: "Hello there.", streaming: false }],
     userMessageIds: new Set(),
-    lastLine: null,
     atMs: clock,
   });
   clock = 5_400;
@@ -362,7 +360,6 @@ it("in development, logs how long Paradee took for each sentence, per second of 
     type: "thread",
     replies: [{ id: "r1", text: "Hello there.", streaming: false }],
     userMessageIds: new Set(),
-    lastLine: null,
     atMs: 0,
   });
   listeners.get("stage")!({ name: "synth.start:r1:0", atMs: 9_000 });
@@ -402,7 +399,6 @@ it("a sentence the engine couldn't voice reaches the call as a failed reply", as
     type: "thread",
     replies: [{ id: "r1", text: "Hello there.", streaming: false }],
     userMessageIds: new Set(),
-    lastLine: null,
     atMs: 0,
   });
   await settle();
@@ -567,7 +563,6 @@ it("ending the call with [end call] plays the end chime once, after the goodbye 
     type: "thread",
     replies: [{ id: "r1", text: "Bye for now. [end call]", streaming: false }],
     userMessageIds: new Set(),
-    lastLine: "bye",
     atMs: 0,
   });
   await settle();
