@@ -21,7 +21,15 @@ import {
   type SpeechItem,
   type SpeechQueue,
 } from "./speechQueue";
+import {
+  LINK_ONLINE,
+  noticeLinkLost,
+  onConnection,
+  type Notice,
+  type VoiceLink,
+} from "./voiceLink";
 import { voiceNote } from "./voiceNote";
+import { interruptLog, scoreLine, timingLog, type TurnTiming } from "./voiceSpeechLog";
 
 export type VoiceEngineStatus =
   | { readonly kind: "checking" }
@@ -94,20 +102,6 @@ interface Interrupt {
   readonly probeToMs: number | null;
 }
 
-interface TurnTiming {
-  readonly turn: number;
-  readonly speechEndMs: number;
-  readonly decidedMs: number;
-  readonly probability: number | null;
-  readonly waited: boolean;
-  readonly transcribedMs: number | null;
-  readonly sentMs: number | null;
-  /** Replies already in the thread when the message was sent; the next new one answers it. */
-  readonly repliesBefore: ReadonlySet<string> | null;
-  readonly replyId: string | null;
-  readonly firstTextMs: number | null;
-}
-
 export interface VoiceSpeechState {
   readonly engine: VoiceEngineStatus;
   readonly turn: TurnState;
@@ -122,6 +116,9 @@ export interface VoiceSpeechState {
   readonly reported: ReadonlySet<string>;
   /** Cues waiting for a quiet moment to play. */
   readonly cues: ReadonlyArray<VoiceCue>;
+  readonly link: VoiceLink;
+  /** Notices waiting, like replies, for Amar's turn to end. */
+  readonly notices: ReadonlyArray<Notice>;
   readonly ending: CallEnding;
   readonly timing: TurnTiming | null;
   /** When the speech queue last moved, or null until the next tick stamps it. */
@@ -149,6 +146,7 @@ export type VoiceSpeechEvent =
   | { readonly type: "interruption"; readonly phase: "began" | "ended" }
   | { readonly type: "route"; readonly output: string }
   | { readonly type: "cue"; readonly sound: VoiceCue }
+  | { readonly type: "connection"; readonly online: boolean; readonly atMs: number }
   | { readonly type: "error"; readonly code: string; readonly message: string }
   | TurnEvent
   | {
@@ -223,6 +221,8 @@ const INITIAL: VoiceSpeechState = {
   shown: new Map(),
   reported: new Set(),
   cues: [],
+  link: LINK_ONLINE,
+  notices: [],
   ending: OPEN,
   timing: null,
   speechMovedAtMs: null,
@@ -277,7 +277,22 @@ export function stepVoiceSpeech(
 ): VoiceSpeechStep {
   const step = stepWatched(state, event, config);
   const shown = speechOff(step.state.engine) ? showAll(step.state) : showUnheard(step.state);
-  return hangUpAfterGoodbye(playCues(shown === step.state ? step : { ...step, state: shown }));
+  const spoken = then(shown === step.state ? step : { ...step, state: shown }, speakNotices);
+  return hangUpAfterGoodbye(playCues(spoken));
+}
+
+function speakNotices(state: VoiceSpeechState): VoiceSpeechStep {
+  if (state.notices.length === 0 || state.engine.kind !== "listening" || isTurnOpen(state.turn)) {
+    return stay(state);
+  }
+  let queue = state.queue;
+  const effects: VoiceSpeechEffect[] = [];
+  for (const notice of state.notices) {
+    const step = enqueue(queue, { ...notice, source: "front", revision: queue.revision });
+    queue = step.queue;
+    for (const item of step.speak) effects.push({ type: "speak", id: item.id, text: item.text });
+  }
+  return { state: { ...state, queue, notices: [] }, effects };
 }
 
 /** Held cues play once nothing else is: no speech, no turn, no voice over the agent. */
@@ -399,6 +414,8 @@ function stepSpeech(
       return onInterruption(state, event.phase);
     case "route":
       return onRoute(state, event.output);
+    case "connection":
+      return stay(onConnection(state, event.online, event.atMs));
     case "cue":
       return state.cues.includes(event.sound)
         ? stay(state)
@@ -408,8 +425,13 @@ function stepSpeech(
     case "muted":
       return onMuted(state, event, config);
     case "tick":
-      return then(probeInterrupt(state, event.atMs, config), (next) =>
-        withTurn(next, event, config),
+      return then(
+        probeInterrupt(
+          state.engine.kind === "listening" ? noticeLinkLost(state, event.atMs) : state,
+          event.atMs,
+          config,
+        ),
+        (next) => withTurn(next, event, config),
       );
     case "vad":
       return isSpeaking(state.queue)
@@ -453,7 +475,7 @@ function stepSpeech(
 }
 
 export function needsTicks(state: VoiceSpeechState): boolean {
-  return state.turn.live.kind === "paused" || isSpeaking(state.queue);
+  return state.turn.live.kind === "paused" || isSpeaking(state.queue) || state.link.kind === "lost";
 }
 
 function onModels(
@@ -632,21 +654,6 @@ function handOver(
   return then(started, (next) => withTurn(next, { type: "vad", ...latest }, config));
 }
 
-function interruptLog(
-  interrupt: Interrupt,
-  output: string | null,
-  outcome: "stop" | "no words" | "end",
-  atMs: number,
-  config: VoiceSpeechConfig,
-): VoiceSpeechEffect {
-  const onsetMs = interrupt.heardAtMs - config.vad.minSpeechMs;
-  const after = (ms: number) => `+${Math.round(ms - onsetMs)}ms`;
-  return {
-    type: "log",
-    line: `[voice] interrupt from speech onset: duck ${after(interrupt.heardAtMs)}, ${outcome} ${after(atMs)}, on ${output ?? "unknown"}`,
-  };
-}
-
 /** Drops every queued and playing sentence; later chunks of those replies are stale. */
 function stopSpeaking(state: VoiceSpeechState, fadeMs: number): VoiceSpeechStep {
   return {
@@ -748,13 +755,6 @@ function onTurnEffect(
       };
     }
   }
-}
-
-function scoreLine(effect: Extract<TurnEffect, { type: "score" }>): string {
-  const score = `[voice] turn ${effect.turn} Smart Turn ${effect.probability.toFixed(2)}`;
-  return effect.silenceMs === null
-    ? `${score} came after the pause ended: ignore`
-    : `${score} after ${(effect.silenceMs / 1000).toFixed(1)} s silence: ${effect.decision}`;
 }
 
 function onSent(
@@ -944,28 +944,6 @@ function speakReplies(state: VoiceSpeechState): VoiceSpeechStep {
   return {
     state: { ...state, queue, progress, shown, volume: restore ? 1 : state.volume },
     effects: restore ? [{ type: "duck", level: 1 }, ...effects] : effects,
-  };
-}
-
-/** `firstAudioMs` is null when the reply never played, and "no words" when the turn had none. */
-function timingLog(
-  timing: TurnTiming,
-  firstAudioMs: number | null | "no words",
-): VoiceSpeechEffect {
-  const after = (atMs: number | null) =>
-    atMs === null ? "-" : `+${Math.round(atMs - timing.speechEndMs)}ms`;
-  const score = timing.probability === null ? "no score" : timing.probability.toFixed(2);
-  const smartTurn = `Smart Turn ${score}${timing.waited ? ", waited" : ""}`;
-  const replied =
-    firstAudioMs === "no words"
-      ? firstAudioMs
-      : `sent ${after(timing.sentMs)}, first text ${after(timing.firstTextMs)}, ` +
-        `first audio ${after(firstAudioMs)}`;
-  return {
-    type: "log",
-    line:
-      `[voice] turn ${timing.turn} from speech end: decided ${after(timing.decidedMs)} ` +
-      `(${smartTurn}), transcribed ${after(timing.transcribedMs)}, ${replied}`,
   };
 }
 

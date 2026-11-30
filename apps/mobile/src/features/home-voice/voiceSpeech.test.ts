@@ -941,3 +941,44 @@ describe("Home's cues", () => {
     expect(voice.engine.chimes).toEqual(["sent", "answered"]);
   });
 });
+
+describe("losing the server", () => {
+  it("says so once the link has been down 3 s, once per drop, and says it is back after", () => {
+    const voice = call();
+    voice.send({ type: "connection", online: false });
+    voice.wait(2_900);
+    expect(voice.engine.synthesizing).toEqual([]);
+    voice.wait(200);
+    voice.send({ type: "connection", online: false });
+    voice.wait(5_000);
+    voice.playAll();
+    expect(voice.played).toEqual(["I've lost the connection to the server."]);
+
+    voice.send({ type: "connection", online: true });
+    voice.playAll();
+    expect(voice.played.at(-1)).toBe("I'm back online.");
+    expect(voice.state().shown.size).toBe(0);
+    expect(voice.sent).toEqual([]);
+  });
+
+  it("says nothing for a blip, and nothing about being back when it never said it was gone", () => {
+    const voice = call();
+    voice.send({ type: "connection", online: false });
+    voice.wait(1_000);
+    voice.send({ type: "connection", online: true });
+    voice.wait(5_000);
+    expect(voice.engine.synthesizing).toEqual([]);
+  });
+
+  it("waits for Amar's turn, and drops the notice when the link is back before it played", () => {
+    const voice = call();
+    voice.startTalking("Ask Home about PR 43, and then tell me what it says about the checks.");
+    voice.send({ type: "connection", online: false });
+    voice.wait(3_500);
+    expect(voice.engine.synthesizing).toEqual([]);
+    voice.send({ type: "connection", online: true });
+    voice.stopTalking();
+    voice.playAll();
+    expect(voice.played).toEqual([]);
+  });
+});

@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
 import { voiceEngine } from "../../../modules/t3-voice-mode";
 import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-registry";
 import { useVoiceThread } from "./useVoiceCall";
 import { playVoiceChime } from "./voiceChime";
 import { DEFAULT_VOICE_TUNING, voiceEngineConfig, voiceSpeechConfig } from "./voiceEngine";
@@ -79,6 +80,8 @@ export function useVoiceSpeech(session: VoiceSession) {
   const { thread, muted, speaker } = session;
   const settings = useVoiceModeSettings();
   const threadState = useVoiceThread(session);
+  const runtime = useRemoteEnvironmentRuntime(thread.environmentId);
+  const online = runtime === null || runtime.connectionState === "connected";
   const messages = Option.getOrNull(Option.map(threadState.data, (data) => data.messages));
   const tuning = settings?.tuning ?? DEFAULT_VOICE_TUNING;
   const inputs: VoiceSpeechInputs = {
@@ -134,6 +137,11 @@ export function useVoiceSpeech(session: VoiceSession) {
   useEffect(() => {
     live?.dispatch({ type: "muted", muted, atMs: Date.now() });
   }, [muted]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a lost server is told through the native voice
+  useEffect(() => {
+    live?.dispatch({ type: "connection", online, atMs: Date.now() });
+  }, [online]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- streamed replies go out through the native voice
   useEffect(() => {
