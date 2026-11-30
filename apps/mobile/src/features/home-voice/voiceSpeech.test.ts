@@ -170,7 +170,7 @@ function call(
         engine.readyCues += 1;
         return;
       case "chime":
-        engine.chimes.push(effect.sound);
+        engine.chimes.push(effect.soft ? `${effect.sound} (soft)` : effect.sound);
         return;
       case "hangUp":
         engine.hangUps += 1;
@@ -502,19 +502,22 @@ describe("his turn", () => {
 });
 
 describe("voice speech", () => {
-  it("holds a reply that arrives while Amar talks, and plays it once his turn is sent", () => {
+  it("never plays a reply that arrived while Amar talked; it reaches the agent with his line", () => {
     const voice = call();
     voice.startTalking("What is Home doing?");
-    voice.reply("r0", "Hi again.");
+    voice.reply("r0", "Home finished the deploy.");
     expect(voice.engine.synthesizing).toEqual([]);
 
     voice.stopTalking();
-    expect(voice.sent).toEqual(["What is Home doing?"]);
+    expect(voice.sent).toEqual([
+      `[Voice note] Amar didn't hear your reply that starts "Home finished the deploy.…".\n\nWhat is Home doing?`,
+    ]);
     voice.playAll();
-    expect(voice.played).toEqual(["Hi again."]);
+    expect(voice.played).toEqual([]);
+    expect(voice.state().shown.get("r0")).toEqual({ kind: "cut", heard: 0 });
   });
 
-  it("still plays the answer to a line Amar followed up on, then the answer to his follow-up", () => {
+  it("plays only the answer to Amar's follow-up, not the rest of the reply he talked over", () => {
     const voice = call();
     voice.talk("What is Home doing?");
 
@@ -526,11 +529,10 @@ describe("voice speech", () => {
     voice.deliver();
     voice.reply("r2", "PR 43 merged.");
     voice.playAll();
-    expect(voice.played).toEqual([
-      "Home is checking three threads.",
-      "One is waiting on you.",
-      "PR 43 merged.",
-    ]);
+    expect(voice.sent.at(-1)).toBe(
+      `[Voice note] Amar didn't hear your reply that starts "Home is checking three threads.…".\n\nAnd PR 43?`,
+    );
+    expect(voice.played).toEqual(["PR 43 merged."]);
   });
 
   it("speaks a streaming reply chunk by chunk, as each chunk completes", () => {
@@ -799,6 +801,17 @@ describe("ending the call", () => {
     expect(voice.engine.hangUps).toBe(0);
   });
 
+  it("stays on when the goodbye waited while Amar talked, so he never heard it", () => {
+    const voice = call();
+    voice.startTalking("Okay, one more thing about the deploy.");
+    voice.reply("r1", "Bye for now. [end call]");
+    voice.stopTalking();
+    voice.deliver();
+    voice.playAll();
+    expect(voice.played).toEqual([]);
+    expect(voice.engine.hangUps).toBe(0);
+  });
+
   it("stays on when Amar talks over the goodbye", () => {
     const voice = call();
     voice.talk("Bye.");
@@ -925,23 +938,43 @@ describe("telling the agent what Amar heard", () => {
   });
 });
 
-describe("Home's cues", () => {
-  it("wait for a quiet moment and play once", () => {
+describe("Home's rings", () => {
+  it("ring at their event, quieter over the agent's speech or Amar's voice, and are logged", () => {
+    const voice = call();
+    voice.send({ type: "cue", sound: "sent" });
+    expect(voice.engine.chimes).toEqual(["sent"]);
+
+    voice.reply("r1", ONE);
+    voice.send({ type: "cue", sound: "answered" });
+    expect(voice.engine.chimes).toEqual(["sent", "answered (soft)"]);
+
+    voice.playAll();
+    voice.startTalking("And PR 44?");
+    voice.send({ type: "cue", sound: "sent" });
+    expect(voice.engine.chimes).toEqual(["sent", "answered (soft)", "sent (soft)"]);
+    expect(voice.logs).toEqual([
+      "[voice] sent ring",
+      "[voice] answered ring, quieter: agent speaking",
+      "[voice] sent ring, quieter: Amar talking",
+    ]);
+  });
+
+  it("ring once per event, never held for later", () => {
     const voice = call();
     voice.reply("r1", ONE);
     voice.send({ type: "cue", sound: "sent" });
     voice.send({ type: "cue", sound: "sent" });
-    expect(voice.engine.chimes).toEqual([]);
-
     voice.playAll();
-    expect(voice.engine.chimes).toEqual(["sent"]);
+    expect(voice.engine.chimes).toEqual(["sent (soft)", "sent (soft)"]);
+  });
 
-    voice.startTalking("And PR 44?");
+  it("skip a ring while the voice is paused for another app", () => {
+    const voice = call();
+    voice.send({ type: "interruption", phase: "began" });
     voice.send({ type: "cue", sound: "answered" });
-    expect(voice.engine.chimes).toEqual(["sent"]);
-    voice.stopTalking();
-    voice.wait(1_000);
-    expect(voice.engine.chimes).toEqual(["sent", "answered"]);
+    voice.send({ type: "interruption", phase: "ended" });
+    expect(voice.engine.chimes).toEqual([]);
+    expect(voice.logs).toContain("[voice] answered ring skipped: voice interrupted");
   });
 });
 

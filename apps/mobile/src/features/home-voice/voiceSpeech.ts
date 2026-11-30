@@ -112,8 +112,6 @@ export interface VoiceSpeechState {
   readonly shown: ReadonlyMap<string, ReplyShown>;
   /** Cut replies the agent has already been told about. */
   readonly reported: ReadonlySet<string>;
-  /** Cues waiting for a quiet moment to play. */
-  readonly cues: ReadonlyArray<VoiceCue>;
   readonly link: VoiceLink;
   /** Notices waiting, like replies, for Amar's turn to end. */
   readonly notices: ReadonlyArray<Notice>;
@@ -196,7 +194,8 @@ export type VoiceSpeechEffect =
   | { readonly type: "speak"; readonly id: string; readonly text: string }
   | { readonly type: "stopSpeech"; readonly fadeMs: number }
   | { readonly type: "duck"; readonly level: number }
-  | { readonly type: "chime"; readonly sound: VoiceCue }
+  /** `soft` plays it quieter, under speech or while Amar talks. */
+  | { readonly type: "chime"; readonly sound: VoiceCue; readonly soft: boolean }
   /** The mic just started hearing Amar: the call's only cue, since it opens silent. */
   | { readonly type: "ready" }
   | { readonly type: "hangUp" }
@@ -218,7 +217,6 @@ const INITIAL: VoiceSpeechState = {
   progress: new Map(),
   shown: new Map(),
   reported: new Set(),
-  cues: [],
   link: LINK_ONLINE,
   notices: [],
   ending: OPEN,
@@ -275,7 +273,7 @@ export function stepVoiceSpeech(
 ): VoiceSpeechStep {
   const step = stepWatched(state, event, config);
   const shown = speechOff(step.state.engine) ? showAll(step.state) : showUnheard(step.state);
-  return hangUpAfterGoodbye(playCues(shown === step.state ? step : { ...step, state: shown }));
+  return hangUpAfterGoodbye(shown === step.state ? step : { ...step, state: shown });
 }
 
 function speakNotices(state: VoiceSpeechState): VoiceSpeechStep {
@@ -292,19 +290,25 @@ function speakNotices(state: VoiceSpeechState): VoiceSpeechStep {
   return { state: { ...state, queue, notices: [] }, effects };
 }
 
-/** Held cues play once nothing else is: no speech, no turn, no voice over the agent. */
-function playCues(step: VoiceSpeechStep): VoiceSpeechStep {
-  const { state } = step;
-  const quiet =
-    state.engine.kind === "listening" &&
-    state.queue.sent.length === 0 &&
-    state.queue.waiting.length === 0 &&
-    !isTurnOpen(state.turn) &&
-    state.interrupt === null;
-  if (state.cues.length === 0 || !quiet) return step;
+/** A ring plays at its event, never held: over speech or while Amar talks, it plays quieter. */
+function ring(state: VoiceSpeechState, sound: VoiceCue): VoiceSpeechStep {
+  if (state.engine.kind !== "listening") {
+    return {
+      state,
+      effects: [{ type: "log", line: `[voice] ${sound} ring skipped: voice ${state.engine.kind}` }],
+    };
+  }
+  const over = isSpeaking(state.queue)
+    ? "agent speaking"
+    : isTurnOpen(state.turn) || state.interrupt !== null
+      ? "Amar talking"
+      : null;
   return {
-    state: { ...state, cues: [] },
-    effects: [...step.effects, ...state.cues.map((sound) => ({ type: "chime", sound }) as const)],
+    state,
+    effects: [
+      { type: "chime", sound, soft: over !== null },
+      { type: "log", line: `[voice] ${sound} ring${over === null ? "" : `, quieter: ${over}`}` },
+    ],
   };
 }
 
@@ -314,7 +318,11 @@ function hangUpAfterGoodbye(step: VoiceSpeechStep): VoiceSpeechStep {
   if (state.ending.kind !== "goodbye") return step;
   if (amarAhead(state)) return { ...step, state: { ...state, ending: OPEN } };
   const progress = state.progress.get(state.ending.replyId);
-  if (!speechOff(state.engine) && (progress === undefined || !allPlayed(progress))) return step;
+  const unheard =
+    progress === undefined ||
+    !allPlayed(progress) ||
+    state.shown.get(state.ending.replyId)?.kind === "cut";
+  if (!speechOff(state.engine) && unheard) return step;
   return {
     state: { ...state, ending: { kind: "ended" } },
     effects: [...step.effects, { type: "hangUp" }],
@@ -417,9 +425,7 @@ function stepSpeech(
     case "connection":
       return stay(onConnection(state, event.online, event.atMs));
     case "cue":
-      return state.cues.includes(event.sound)
-        ? stay(state)
-        : stay({ ...state, cues: [...state.cues, event.sound] });
+      return ring(state, event.sound);
     case "error":
       return onError(state, event);
     case "muted":
@@ -728,22 +734,23 @@ function onTurnEffect(
           effects: unheard ? [timingLog(timing, "no words")] : [],
         };
       }
-      const cuts = state.replies.flatMap((reply) => {
-        const shown = state.shown.get(reply.id);
-        return shown?.kind === "cut" && !state.reported.has(reply.id)
+      const held = withHeldRepliesUnheard(state);
+      const cuts = held.replies.flatMap((reply) => {
+        const shown = held.shown.get(reply.id);
+        return shown?.kind === "cut" && !held.reported.has(reply.id)
           ? [{ id: reply.id, text: reply.text, heard: shown.heard }]
           : [];
       });
       const note = voiceNote(cuts);
       return {
         state: {
-          ...state,
+          ...held,
           own: { text: effect.text, messageId: effect.messageId },
           timing,
           reported:
             cuts.length === 0
-              ? state.reported
-              : new Set([...state.reported, ...cuts.map((cut) => cut.id)]),
+              ? held.reported
+              : new Set([...held.reported, ...cuts.map((cut) => cut.id)]),
         },
         effects: [
           {
@@ -755,6 +762,28 @@ function onTurnEffect(
       };
     }
   }
+}
+
+/**
+ * Replies that waited while Amar talked never play once his line goes out: they reach the
+ * agent as unheard, and it decides what of them still matters.
+ */
+function withHeldRepliesUnheard(state: VoiceSpeechState): VoiceSpeechState {
+  let progress = state.progress;
+  let shown = state.shown;
+  for (const reply of state.replies) {
+    const known = progress.get(reply.id);
+    if (known?.done === true || !/\w/.test(withoutEndCall(reply.text))) continue;
+    const played = known?.played ?? 0;
+    progress = new Map(progress).set(reply.id, {
+      spoken: known?.spoken ?? 0,
+      played,
+      revision: known?.revision ?? state.queue.revision,
+      done: true,
+    });
+    shown = new Map(shown).set(reply.id, { kind: "cut", heard: played });
+  }
+  return progress === state.progress ? state : { ...state, progress, shown };
 }
 
 function onSent(
