@@ -13,6 +13,12 @@ import {
   type RunId,
   type ThreadId,
 } from "@t3tools/contracts";
+import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
+import {
+  type AgentAwarenessPhase,
+  buildAgentAwarenessDeepLink,
+  headlineForPhase,
+} from "@t3tools/shared/agentAwareness";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -27,6 +33,7 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
+import * as DirectAgentActivity from "../relay/DirectAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { attentionFrom, attentionOf, readLatestReply, replyPreview } from "./agentStatus.ts";
 import * as HomeService from "./HomeService.ts";
@@ -75,6 +82,55 @@ function viewOfListItem(item: OrchestratorMcpThreadListItem): WatchedThreadView 
     archived: false,
   };
 }
+
+function listedPhase(item: OrchestratorMcpThreadListItem): AgentAwarenessPhase | null {
+  if (item.pendingRequest?.kind === "question") return "waiting_for_input";
+  if (item.pendingRequest?.kind === "approval") return "waiting_for_approval";
+  switch (item.status) {
+    case "preparing":
+    case "starting":
+      return "starting";
+    case "running":
+    case "waiting":
+      return "running";
+    case "completed":
+      return item.snoozed ? null : "completed";
+    case "failed":
+      return "failed";
+    case "idle":
+    case "queued":
+    case "interrupted":
+    case "cancelled":
+    case "rolled_back":
+      return null;
+  }
+}
+
+function cardStateOfListItem(
+  link: PeerLinkName,
+  item: OrchestratorMcpThreadListItem,
+): RelayAgentActivityState | null {
+  const phase = listedPhase(item);
+  if (phase === null) return null;
+  return {
+    environmentId: link.environmentId,
+    threadId: item.threadId,
+    projectTitle: link.label,
+    threadTitle: item.title,
+    phase,
+    headline: headlineForPhase(phase),
+    modelTitle: item.model,
+    updatedAt: item.updatedAt,
+    deepLink: buildAgentAwarenessDeepLink({
+      environmentId: link.environmentId,
+      threadId: item.threadId,
+    }),
+    ...(item.openPullRequestCount ? { openPullRequestCount: item.openPullRequestCount } : {}),
+  };
+}
+
+const cardKey = ({ updatedAt: _updatedAt, ...state }: RelayAgentActivityState) =>
+  JSON.stringify(state);
 
 export function diffWatchedThreads(input: {
   readonly environmentId: EnvironmentId;
@@ -184,10 +240,12 @@ export function makeLinkedWatcher(input: {
   readonly peers: PeerMcpClient.PeerMcpClient["Service"];
   readonly links: Pick<PeerLinks.PeerLinks["Service"], "enabled" | "names">;
   readonly home: Pick<HomeService.HomeService["Service"], "report">;
+  readonly activity: Pick<DirectAgentActivity.DirectAgentActivity["Service"], "publish">;
   readonly startedAtMs: number;
 }) {
-  const { peers, links, home, startedAtMs } = input;
+  const { peers, links, home, activity, startedAtMs } = input;
   const previous = new Map<EnvironmentId, ReadonlyMap<ThreadId, WatchedThreadState>>();
+  const onCard = new Map<EnvironmentId, ReadonlyMap<ThreadId, string>>();
   const armed = new Set<EnvironmentId>();
   const failing = new Set<EnvironmentId>();
   let armAll = true;
@@ -220,6 +278,24 @@ export function makeLinkedWatcher(input: {
             }),
           );
 
+  const showOnCard = Effect.fnUntraced(function* (
+    environmentId: EnvironmentId,
+    states: ReadonlyArray<RelayAgentActivityState>,
+  ) {
+    const shown = onCard.get(environmentId) ?? new Map<ThreadId, string>();
+    const next = new Map(states.map((state) => [state.threadId, cardKey(state)]));
+    for (const state of states) {
+      if (shown.get(state.threadId) !== next.get(state.threadId)) {
+        yield* activity.publish({ threadId: state.threadId, state });
+      }
+    }
+    for (const threadId of shown.keys()) {
+      if (!next.has(threadId)) yield* activity.publish({ threadId, state: null });
+    }
+    if (next.size === 0) onCard.delete(environmentId);
+    else onCard.set(environmentId, next);
+  });
+
   const check = Effect.fn("HomeWatcher.checkLinked")(function* (link: PeerLinkName) {
     const { environmentId } = link;
     const listed = yield* peers.call({
@@ -230,6 +306,10 @@ export function makeLinkedWatcher(input: {
       success: OrchestratorMcpThreadListResult,
     });
     const launched = listed.threads.filter((item) => isHomeLaunchedThreadId(item.threadId));
+    yield* showOnCard(
+      environmentId,
+      launched.flatMap((item) => cardStateOfListItem(link, item) ?? []),
+    );
     const { next, events } = diffWatchedThreads({
       environmentId,
       environmentLabel: link.label,
@@ -266,8 +346,15 @@ export function makeLinkedWatcher(input: {
   });
 
   const poll = Effect.gen(function* () {
-    if (!(yield* links.enabled)) return;
-    const names = yield* links.names;
+    const enabled = yield* links.enabled;
+    const names = enabled ? yield* links.names : [];
+    const linked = new Set(names.map((name) => name.environmentId));
+    yield* Effect.forEach(
+      [...onCard.keys()].filter((environmentId) => !linked.has(environmentId)),
+      (environmentId) => showOnCard(environmentId, []),
+      { discard: true },
+    );
+    if (!enabled) return;
     if (armAll) {
       armAll = false;
       for (const name of names) armed.add(name.environmentId);
@@ -304,6 +391,7 @@ export const layer = Layer.effectDiscard(
       peers: yield* PeerMcpClient.PeerMcpClient,
       links: yield* PeerLinks.PeerLinks,
       home,
+      activity: yield* DirectAgentActivity.DirectAgentActivity,
       startedAtMs,
     });
 
