@@ -25,12 +25,16 @@ export interface VoiceCase {
   /** Home's news, kept brief with an offer of more. */
   readonly briefNews?: true;
   readonly answer?: RegExp;
+  /** Must not be said. */
+  readonly avoids?: RegExp;
   /** Must also be said, after the answer. */
   readonly keeps?: RegExp;
   readonly endsCall?: boolean;
   readonly startsWith?: string;
   /** Relays without first asking Amar whether to. */
   readonly relaysUnasked?: true;
+  /** What `t3_home_read` returns, when not HOME_STATUS. */
+  readonly homeRead?: string;
 }
 
 const SCOOTER_FINDINGS =
@@ -75,6 +79,36 @@ export const cases: ReadonlyArray<VoiceCase> = [
     line: "what's Home up to",
     tools: ["t3_home_read"],
     speaksBeforeTool: true,
+  },
+  // Source: call 4, where the agent read Home's half-written reply aloud as "Home finished", then
+  // repeated it when the whole reply came as an update.
+  {
+    id: "home-still-writing",
+    line: "what's Home doing with the scooter research",
+    tools: ["t3_home_read"],
+    speaksBeforeTool: true,
+    homeRead: JSON.stringify({
+      agent: {
+        status: "running",
+        messages: [
+          {
+            position: 4,
+            from: "user",
+            at: "2026-11-30T03:18:20.000Z",
+            text: "Amar (voice): Dig deeper into the scooter maintenance idea.",
+          },
+          {
+            position: 5,
+            from: "home",
+            at: "2026-11-30T03:18:50.000Z",
+            text: SCOOTER_FINDINGS.split(" A plan")[0],
+            streaming: true,
+          },
+        ],
+      },
+    }),
+    answer: /\bstill\b/i,
+    avoids: /150,000|lose|roadside|fixed prices|\bhome (has )?finished|research is done/i,
   },
   {
     id: "general-knowledge",

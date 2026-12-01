@@ -22,7 +22,9 @@ export interface Sample {
 }
 
 const END_CALL = "[end call]";
-const RELAY_LINE_WORDS = 8;
+const RELAY_LINE_WORDS = 14;
+const RELAY_FILLER =
+  /^(okay|ok|sure|so|let|me|i|i'll|will|now|asking|ask|checking|check|with|sending|send|it|that|this|to|about|home)$/;
 const BRIEF_NEWS_CHARS = 300;
 const META_TALK =
   /\b(didn'?t|did not|never|wasn'?t|weren'?t|none of)\b.{0,30}\b(play|played|through|reach|hear|heard)\b|\bmissed\b|\bcut (off|out)\b/i;
@@ -79,6 +81,9 @@ export function grade(voiceCase: VoiceCase, sample: Sample) {
       ackBlock(sample) === "text" &&
       after.every((block) => block.text.trim() === "") &&
       speech.split(/\s+/).length <= RELAY_LINE_WORDS;
+    checks.namesAsk = (speech.toLowerCase().match(/[a-z0-9']+/g) ?? []).some(
+      (word) => !RELAY_FILLER.test(word),
+    );
   }
   if (voiceCase.briefNews) {
     checks.brief = speech.length <= BRIEF_NEWS_CHARS;
@@ -89,6 +94,7 @@ export function grade(voiceCase: VoiceCase, sample: Sample) {
     checks.sends = voiceCase.sends.test(String(sample.calls[0]?.input.message ?? ""));
   }
   if (voiceCase.answer) checks.answer = voiceCase.answer.test(spoken);
+  if (voiceCase.avoids) checks.avoids = !voiceCase.avoids.test(spoken);
   if (voiceCase.keeps && !voiceCase.answer) checks.keeps = voiceCase.keeps.test(spoken);
   if (voiceCase.answer && voiceCase.keeps) {
     const kept = spoken.search(voiceCase.keeps);

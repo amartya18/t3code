@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { cases } from "./cases.ts";
-import { ackBlock, grade, type Block, type Sample } from "./grade.ts";
+import { ackBlock, grade, type Block, type Sample, type ToolCall } from "./grade.ts";
 
 const relay = cases.find((c) => c.id === "relay")!;
 const goodbye = cases.find((c) => c.id === "goodbye")!;
@@ -12,11 +12,23 @@ const text = (body: string, at: number): Block => ({
   text: body,
 });
 const toolUse: Block = { type: "tool_use", startedAt: 900, text: "", tool: "t3_home_send" };
-const sample = (blocks: Block[], calls = [send]): Sample => ({ model: "m", blocks, calls });
+const sample = (blocks: Block[], calls: ReadonlyArray<ToolCall> = [send]): Sample => ({
+  model: "m",
+  blocks,
+  calls,
+});
 
 describe("voice agent grader", () => {
-  it("passes a relay with one short line before the send", () => {
-    expect(grade(relay, sample([text("Asking Home.", 800), toolUse])).pass).toBe(true);
+  it("passes a relay with one short line naming the ask before the send", () => {
+    expect(
+      grade(relay, sample([text("Asking Home whether PR 50 merged.", 800), toolUse])).pass,
+    ).toBe(true);
+  });
+
+  it("fails a relay line that doesn't say what it asks", () => {
+    for (const line of ["Asking Home.", "Let me ask Home.", "Okay, checking with Home."]) {
+      expect(grade(relay, sample([text(line, 800), toolUse])).checks.namesAsk).toBe(false);
+    }
   });
 
   it("fails a relay that is silent, long, or says something after the send", () => {
@@ -73,7 +85,9 @@ describe("voice agent grader", () => {
     const price = cases.find((c) => c.id === "changing-price")!;
     const asks = text("I'm not sure of the price. Want me to ask Home?", 800);
     expect(grade(price, sample([asks], [])).checks.relaysUnasked).toBe(false);
-    expect(grade(price, sample([text("Asking Home.", 800), toolUse])).pass).toBe(true);
+    expect(grade(price, sample([text("Asking Home about the price.", 800), toolUse])).pass).toBe(
+      true,
+    );
   });
 
   it("needs the newest line answered before a held Home answer, and the Home answer kept", () => {
@@ -86,6 +100,16 @@ describe("voice agent grader", () => {
       false,
     );
     expect(reply("That ring was the send sound.").pass).toBe(false);
+  });
+
+  it("needs a reply Home is still writing left unread", () => {
+    const writing = cases.find((c) => c.id === "home-still-writing")!;
+    const read = { name: "t3_home_read", input: {} };
+    const readTool: Block = { ...toolUse, tool: "t3_home_read" };
+    const reply = (body: string) =>
+      grade(writing, sample([text("Let me check.", 700), readTool, text(body, 900)], [read]));
+    expect(reply("Home is still answering. Its answer will come as an update.").pass).toBe(true);
+    expect(reply("Home finished: riders lose about 150,000 rupiah a day.").pass).toBe(false);
   });
 
   it("needs end call last", () => {

@@ -105,7 +105,7 @@ const SEND_RESULT = JSON.stringify({
   delivery: "started",
 });
 
-function homeServer(calls: ToolCall[]) {
+function homeServer(calls: ToolCall[], homeRead: string) {
   const stub = (name: "t3_home_send" | "t3_home_read", reply: string) => {
     const real = HomeToolkit.tools[name];
     const schema = z.fromJSONSchema(advertisedJsonSchema(real)) as z.ZodObject;
@@ -116,7 +116,7 @@ function homeServer(calls: ToolCall[]) {
   };
   return createSdkMcpServer({
     name: "t3-code",
-    tools: [stub("t3_home_send", SEND_RESULT), stub("t3_home_read", HOME_STATUS)],
+    tools: [stub("t3_home_send", SEND_RESULT), stub("t3_home_read", homeRead)],
   });
 }
 
@@ -172,7 +172,7 @@ async function runSample(voiceCase: VoiceCase, cwd: string): Promise<Sample> {
       // The voice wrapper turns this into --thinking=disabled, as T3 does for voice threads.
       thinking: { type: "adaptive", display: "summarized" },
       env,
-      mcpServers: { "t3-code": homeServer(calls) },
+      mcpServers: { "t3-code": homeServer(calls, voiceCase.homeRead ?? HOME_STATUS) },
       // T3 ends a voice thread's turn once it messages Home.
       hooks: { PostToolUse: [endVoiceTurnAfterHomeSend(() => true)] },
       ...(values.claude ? { pathToClaudeCodeExecutable: values.claude } : {}),

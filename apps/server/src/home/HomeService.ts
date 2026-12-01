@@ -432,6 +432,7 @@ const make = Effect.gen(function* () {
             from: item.type === "user_message" ? ("user" as const) : ("home" as const),
             at: item.updatedAt,
             text: item.text ?? "",
+            ...(item.status === "running" ? { streaming: true as const } : {}),
           })),
           earlierPosition: page.earlierPosition ?? null,
           children: groupAgentChildren({ environmentId, shells, replies, subagents, link, full }),
