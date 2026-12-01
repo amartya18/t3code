@@ -228,7 +228,7 @@ actor VoiceEngine {
     ) { [weak self] _ in
       Task { await self?.engineConfigurationChanged(engine) }
     }
-    events.stage("mic.start vp=\(engine.inputNode.isVoiceProcessingEnabled)")
+    events.stage("mic.start vp=\(engine.inputNode.isVoiceProcessingEnabled) build=\(buildStamp)")
     await applyRoute()
   }
 
@@ -386,6 +386,13 @@ actor VoiceEngine {
     }
   }
 }
+
+/// The app's version, build number and git commit, so the voice log shows which native build ran.
+private let buildStamp: String = {
+  let info = Bundle.main.infoDictionary ?? [:]
+  let value = { (key: String) in info[key] as? String ?? "?" }
+  return "\(value("CFBundleShortVersionString"))(\(value("CFBundleVersion"))) \(value("T3GitCommit"))"
+}()
 
 /// Converts the mic's native format to the 16 kHz mono Float32 that Parakeet and Silero take.
 /// One converter for the whole session keeps the resampler's filter state across buffers.
