@@ -282,6 +282,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.homeStartFresh]: "home",
   [WS_METHODS.voiceGateOpen]: "voice",
   [WS_METHODS.voiceGateAsk]: "voice",
+  [WS_METHODS.voiceGateHold]: "voice",
 } as const satisfies Readonly<Record<WsRpcMethod, string>>;
 
 const RPC_SPAN_PREFIX = "ws.rpc";

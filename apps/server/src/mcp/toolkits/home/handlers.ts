@@ -1,7 +1,9 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { type OrchestrationV2ThreadShell, OrchestratorMcpFailure } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 import * as HomeService from "../../../home/HomeService.ts";
+import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as VoiceSendHold from "../../../voice/VoiceSendHold.ts";
 import { callerIsHome, readHomeChangeCaller } from "../../homeRouting.ts";
 import { assertSameLink } from "../../linkOrigin.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -18,7 +20,31 @@ const DELIVERY = {
   restarted: "started",
 } as const;
 
-export const HomeHandlersLive = McpToolAccess.toLayer(HomeToolkit, {
+/** A held send never reaches Home once its run is stopped, or asked to stop, whatever ends the hold. */
+const waitOutVoiceHold = Effect.fn("t3_home_send.waitOutVoiceHold")(function* (
+  hold: VoiceSendHold.VoiceSendHold["Service"],
+  caller: OrchestrationV2ThreadShell,
+) {
+  const threads = yield* ThreadManagement.ThreadManagementService;
+  if (!(yield* hold.wait(caller.id))) return;
+  const runId = caller.activeRunId;
+  const now = yield* threads.getThreadShell(caller.id).pipe(Effect.mapError(unavailable));
+  const { turnItems: stops } = yield* threads
+    .getThreadRecords(caller.id, ["turnItems"], {
+      turnItemTypes: ["run_interrupt_request"],
+      turnItemRunIds: [runId],
+    })
+    .pipe(Effect.mapError(unavailable));
+  if (runId !== null && now?.activeRunId === runId && stops.length === 0) return;
+  return yield* new OrchestratorMcpFailure({
+    code: "capability_denied",
+    message: "Not sent: Amar spoke over this send, and this run was stopped.",
+  });
+});
+
+const handlers = (
+  hold: VoiceSendHold.VoiceSendHold["Service"],
+): McpToolAccess.Handlers<typeof HomeToolkit.tools> => ({
   t3_home_read: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
       const { scope } = yield* readCaller();
@@ -58,6 +84,7 @@ export const HomeHandlersLive = McpToolAccess.toLayer(HomeToolkit, {
           ),
         );
         const caller = yield* loadCaller();
+        if (caller.caller !== undefined) yield* waitOutVoiceHold(hold, caller.caller);
         const target = yield* caller.threads
           .getThreadShell(threadId)
           .pipe(Effect.mapError(unavailable));
@@ -124,3 +151,10 @@ export const HomeHandlersLive = McpToolAccess.toLayer(HomeToolkit, {
     }),
   ),
 });
+
+export const HomeHandlersLive = McpToolAccess.toLayer(
+  HomeToolkit,
+  Effect.gen(function* () {
+    return handlers(yield* VoiceSendHold.VoiceSendHold);
+  }),
+);

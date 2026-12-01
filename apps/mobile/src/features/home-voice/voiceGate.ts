@@ -21,6 +21,21 @@ export const voiceGateAtom = createEnvironmentRpcSubscriptionAtomFamily(connecti
   idleTtlMs: 0,
 });
 
+const holdGate = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "home-voice:gate-hold",
+  tag: WS_METHODS.voiceGateHold,
+});
+
+export async function holdVoiceSends(thread: ScopedThreadRef, held: boolean): Promise<void> {
+  const result = await runAtomCommand(
+    appAtomRegistry,
+    holdGate,
+    { environmentId: thread.environmentId, input: { callId: thread.threadId, held } },
+    { reportFailure: false },
+  );
+  if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+}
+
 const askGate = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "home-voice:gate-ask",
   tag: WS_METHODS.voiceGateAsk,

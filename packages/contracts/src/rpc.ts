@@ -378,6 +378,7 @@ import {
   VoiceGateAnswer,
   VoiceGateAskInput,
   VoiceGateError,
+  VoiceGateHoldInput,
   VoiceGateOpenInput,
   VoiceGateStatus,
 } from "./voiceGate.ts";
@@ -599,6 +600,7 @@ export const WS_METHODS = {
 
   voiceGateOpen: "voiceGate.open",
   voiceGateAsk: "voiceGate.ask",
+  voiceGateHold: "voiceGate.hold",
 
   deviceConfigure: "device.configure",
   deviceList: "device.list",
@@ -2124,6 +2126,11 @@ const WsVoiceGateAskRpc = Rpc.make(WS_METHODS.voiceGateAsk, {
   error: Schema.Union([VoiceGateError, EnvironmentAuthorizationError]),
 });
 
+const WsVoiceGateHoldRpc = Rpc.make(WS_METHODS.voiceGateHold, {
+  payload: VoiceGateHoldInput,
+  error: EnvironmentAuthorizationError,
+});
+
 const WsSubscribePreviewEventsRpc = Rpc.make(WS_METHODS.subscribePreviewEvents, {
   payload: Schema.Struct({}),
   success: PreviewEvent,
@@ -2806,6 +2813,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsHomeStartFreshRpc,
   WsVoiceGateOpenRpc,
   WsVoiceGateAskRpc,
+  WsVoiceGateHoldRpc,
   WsSubscribePreviewEventsRpc,
   WsPreviewStopLocalServerRpc,
   WsSubscribeDiscoveredLocalServersRpc,

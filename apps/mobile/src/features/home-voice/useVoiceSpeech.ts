@@ -15,7 +15,7 @@ import { useVoiceThread } from "./useVoiceCall";
 import { recordCallOnPhone } from "./phoneCallRecording";
 import { playVoiceChime } from "./voiceChime";
 import { DEFAULT_VOICE_TUNING, voiceEngineConfig, voiceSpeechConfig } from "./voiceEngine";
-import { askVoiceGate, voiceGateAtom } from "./voiceGate";
+import { askVoiceGate, holdVoiceSends, voiceGateAtom } from "./voiceGate";
 import { voiceDevLog } from "./voiceLogUpload";
 import {
   endVoiceSession,
@@ -114,6 +114,7 @@ export function useVoiceSpeech(session: VoiceSession) {
         ? Promise.reject(new Error("No voice project"))
         : sendVoiceMessage(thread, settings, text, messageId),
     askGate: (question) => askVoiceGate(thread, question),
+    holdSends: (held) => holdVoiceSends(thread, held),
     news: (text) => sendHomeNews(thread, text),
     stopRun: (runId, queued) => stopVoiceRun(thread, runId, queued),
   };

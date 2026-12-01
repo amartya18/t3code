@@ -3,8 +3,8 @@ import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts";
 import type { AgentReply, VoiceRun, VoiceSpeechEvent } from "./voiceSpeech";
 
 const MCP_TOOL = /^mcp__.+?__(.+)$/;
-/** A call that failed or was cancelled sent nothing; one the stop cut off may have. */
-const WENT_OUT: ReadonlySet<string> = new Set(["running", "waiting", "completed", "interrupted"]);
+/** A send to Home still open when the phone stops its run is held on the server, so it never goes out. */
+const HELD: ReadonlySet<string> = new Set(["running", "waiting", "interrupted"]);
 
 export function threadEvent(
   thread: Pick<OrchestrationV2ThreadProjection, "messages" | "runs" | "turnItems">,
@@ -40,19 +40,24 @@ function voiceRuns(
   items: OrchestrationV2ThreadProjection["turnItems"],
 ): ReadonlyArray<VoiceRun> {
   const tools = new Map<string, Array<string>>();
+  const held = new Map<string, Array<string>>();
   for (const item of items) {
-    if (item.type !== "dynamic_tool" || item.runId === null || !WENT_OUT.has(item.status)) continue;
+    if (item.type !== "dynamic_tool" || item.runId === null) continue;
     const name = MCP_TOOL.exec(item.toolName ?? "")?.[1];
     if (name === undefined) continue;
-    const calls = tools.get(item.runId) ?? [];
-    const cut = item.status === "interrupted" ? " (cut off, so it may not have gone through)" : "";
-    calls.push(`${name} with ${JSON.stringify(item.input)}${cut}`);
-    tools.set(item.runId, calls);
+    const call = `${name} with ${JSON.stringify(item.input)}`;
+    if (item.status === "completed") add(tools, item.runId, call);
+    else if (name === "t3_home_send" && HELD.has(item.status)) add(held, item.runId, call);
   }
   return runs.map((run) => ({
     id: run.id,
     userMessageId: run.userMessageId,
     status: run.status,
     tools: tools.get(run.id) ?? [],
+    held: held.get(run.id) ?? [],
   }));
+}
+
+function add(calls: Map<string, Array<string>>, runId: string, call: string) {
+  calls.set(runId, [...(calls.get(runId) ?? []), call]);
 }

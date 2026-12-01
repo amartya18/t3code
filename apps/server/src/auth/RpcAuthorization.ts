@@ -240,6 +240,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.homeStartFresh]: AuthOrchestrationOperateScope,
   [WS_METHODS.voiceGateOpen]: AuthOrchestrationOperateScope,
   [WS_METHODS.voiceGateAsk]: AuthOrchestrationOperateScope,
+  [WS_METHODS.voiceGateHold]: AuthOrchestrationOperateScope,
   [WS_METHODS.subscribePreviewEvents]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeDiscoveredLocalServers]: AuthOrchestrationReadScope,
   [WS_METHODS.deviceConfigure]: AuthSettingsWriteScope,

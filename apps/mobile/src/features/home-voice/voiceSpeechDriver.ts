@@ -42,6 +42,7 @@ export interface VoiceSpeechInputs {
     readonly agentSaid: string;
     readonly micLevel: VoiceGateMicLevel | null;
   }) => Promise<VoiceGateAnswer>;
+  readonly holdSends: (held: boolean) => Promise<void>;
   /** Queues Home's news for the voice agent. */
   readonly news: (text: string) => Promise<unknown>;
   readonly stopRun: (runId: string, queued: boolean) => Promise<unknown>;
@@ -281,6 +282,15 @@ export function createVoiceSpeechDriver(options: {
         devLog(`[voice] send ran ${Math.round(now() - startedAt)}ms before returning`);
         return;
       }
+      case "holdSends":
+        inputs
+          .holdSends(effect.held)
+          .catch((error) =>
+            devLog(
+              `[voice] could not ${effect.held ? "hold" : "release"} sends: ${errorText(error)}`,
+            ),
+          );
+        return;
       case "stopRun":
         inputs.stopRun(effect.runId, effect.queued).then(
           () => {

@@ -68,6 +68,7 @@ function inputs(
     askGate: () => Promise.reject(new Error("no gate")),
     news: async () => {},
     stopRun: async () => {},
+    holdSends: async () => {},
   };
 }
 

@@ -61,6 +61,7 @@ export interface VoiceRun {
   readonly status: OrchestrationV2RunStatus;
   /** Each tool call it made, as the agent reads it. */
   readonly tools: ReadonlyArray<string>;
+  readonly held: ReadonlyArray<string>;
 }
 
 interface Line {
@@ -145,6 +146,8 @@ interface Interrupt {
   readonly ask: GateAsk | null;
   /** Words the gate said let the agent talk over. */
   readonly passed: string | null;
+  /** Began while `holdable`: the agent's sends and replies wait for the gate. */
+  readonly hold: boolean;
 }
 
 export interface VoiceSpeechState {
@@ -179,6 +182,8 @@ export interface VoiceSpeechState {
   readonly pending: Pending | null;
   readonly stopped: ReadonlyArray<Stop>;
   readonly runs: ReadonlyArray<VoiceRun>;
+  /** What the server was last told: the agent's sends to Home wait. */
+  readonly heldSends: boolean;
 }
 
 export interface VoiceSpeechConfig extends TurnConfig {
@@ -277,6 +282,8 @@ export type VoiceSpeechEffect =
   | { readonly type: "send"; readonly text: string; readonly messageId: string }
   /** Asks the server to stop the agent's run; a queued one is cancelled before it starts. */
   | { readonly type: "stopRun"; readonly runId: string; readonly queued: boolean }
+  /** Holds the voice agent's sends to Home on the server, or lets them go. */
+  | { readonly type: "holdSends"; readonly held: boolean }
   /** Queues Home's news, with any voice note, for the voice agent. */
   | { readonly type: "news"; readonly text: string }
   | { readonly type: "speak"; readonly id: string; readonly text: string }
@@ -318,6 +325,7 @@ const INITIAL: VoiceSpeechState = {
   pending: null,
   stopped: [],
   runs: [],
+  heldSends: false,
 };
 
 /** Longer than any one chunk takes to synthesize and play, so only a lost playback event trips it. */
@@ -331,6 +339,8 @@ const INTERRUPT_CONFIRM_MS = 250;
 const GATE_TIMEOUT_MS = 1_500;
 /** About the last few seconds of the agent's speech, which the gate reads the words against. */
 const AGENT_SAID_WORDS = 25;
+/** A held interrupt the gate hasn't settled by then stops the agent if it has words, else lets it go. */
+const HOLD_CAP_MS = 3_000;
 const STOP_RETRY_MS = 500;
 const MAX_STOP_ASKS = 8;
 
@@ -368,7 +378,10 @@ export function openVoiceSpeech(previous: VoiceSpeechState | null): VoiceSpeechS
           stopped: previous.stopped,
           runs: previous.runs,
         };
-  return resendStranded({ state: showUnheard(state), effects: [{ type: "checkModels" }] });
+  return syncHold(
+    resendStranded({ state: showUnheard(state), effects: [{ type: "checkModels" }] }),
+    previous ?? INITIAL,
+  );
 }
 
 export function stepVoiceSpeech(
@@ -376,9 +389,39 @@ export function stepVoiceSpeech(
   event: VoiceSpeechEvent,
   config: VoiceSpeechConfig,
 ): VoiceSpeechStep {
-  const step = resendStranded(stepWatched(state, event, config));
+  const step = resumeAfterHold(resendStranded(stepWatched(state, event, config)), state);
   const shown = speechOff(step.state.engine) ? showAll(step.state) : showUnheard(step.state);
-  return hangUpAfterGoodbye(shown === step.state ? step : { ...step, state: shown });
+  return syncHold(
+    hangUpAfterGoodbye(shown === step.state ? step : { ...step, state: shown }),
+    state,
+  );
+}
+
+function resumeAfterHold(step: VoiceSpeechStep, before: VoiceSpeechState): VoiceSpeechStep {
+  return before.interrupt !== null && step.state.interrupt === null
+    ? then(step, speakReplies)
+    : step;
+}
+
+/**
+ * Each new hold asks the server again, as does a gate that comes back, since a hold the server
+ * timed out, or dropped with the old socket, is gone.
+ */
+function syncHold(step: VoiceSpeechStep, before: VoiceSpeechState): VoiceSpeechStep {
+  const { state } = step;
+  const judging = state.interrupt?.hold === true;
+  const held = judging || state.stopped.some((stop) => runOpen(state, stop.messageId));
+  const began = judging && before.interrupt?.hold !== true;
+  const regained = held && state.gate && !before.gate;
+  if (held === state.heldSends && !began && !regained) return step;
+  return {
+    state: { ...state, heldSends: held },
+    effects: [
+      ...step.effects,
+      { type: "holdSends", held },
+      { type: "log", line: `[voice] ${held ? "holding" : "released"} the agent's sends to Home` },
+    ],
+  };
 }
 
 function speakNotices(state: VoiceSpeechState): VoiceSpeechStep {
@@ -563,12 +606,7 @@ function stepSpeech(
         (next) => stopRuns(next, event.atMs),
       );
     case "vad":
-      if (event.speaking && state.pending !== null && recallable(state, config)) {
-        return then(recall(state, state.pending, event.atMs), (next) =>
-          withTurn(next, event, config),
-        );
-      }
-      return isSpeaking(state.queue)
+      return state.interrupt !== null || isSpeaking(state.queue) || holdable(state, config)
         ? onVoiceOverAgent(state, event, config)
         : withTurn(state, event, config);
     case "scored":
@@ -615,6 +653,7 @@ export function needsTicks(state: VoiceSpeechState): boolean {
     state.turn.live.kind === "paused" ||
     isSpeaking(state.queue) ||
     state.link.kind === "lost" ||
+    state.interrupt !== null ||
     state.stopped.some((stop) => awaitingRetry(state, stop))
   );
 }
@@ -690,7 +729,6 @@ function onVoiceOverAgent(
   event: Extract<VoiceSpeechEvent, { type: "vad" }>,
   config: VoiceSpeechConfig,
 ): VoiceSpeechStep {
-  if (!config.voiceBargeIn) return stay(state);
   const { interrupt } = state;
   const latest = { speaking: event.speaking, speechMs: event.speechMs, atMs: event.atMs };
   if (event.speaking) {
@@ -699,6 +737,8 @@ function onVoiceOverAgent(
         ? stay(state)
         : stay({ ...state, interrupt: { ...interrupt, latest, probeToMs: null } });
     }
+    const hold = holdable(state, config);
+    if (!hold && !config.voiceBargeIn) return stay(state);
     return {
       state: {
         ...state,
@@ -712,6 +752,7 @@ function onVoiceOverAgent(
           asks: 0,
           ask: null,
           passed: null,
+          hold,
         },
         volume: DUCK_LEVEL,
       },
@@ -729,6 +770,29 @@ function probeInterrupt(
   config: VoiceSpeechConfig,
 ): VoiceSpeechStep {
   const { interrupt } = state;
+  if (interrupt?.hold === true && atMs - interrupt.heardAtMs >= HOLD_CAP_MS) {
+    const words = wordCount(interrupt.heard) > 0 && interrupt.heard !== interrupt.passed;
+    const outcome = words
+      ? "words stop the agent"
+      : interrupt.latest.speaking
+        ? "no words yet, his voice goes on as his turn"
+        : "no words, the agent carries on";
+    const why: VoiceSpeechEffect = {
+      type: "log",
+      line: `[voice] hold capped at ${HOLD_CAP_MS}ms: ${outcome}`,
+    };
+    if (words) return stopForWords(state, interrupt, atMs, config, why);
+    if (!interrupt.latest.speaking) {
+      return then({ state, effects: [why] }, (next) => playOn(next, interrupt, atMs, config));
+    }
+    return then(
+      {
+        state: { ...state, interrupt: null, volume: 1 },
+        effects: [why, { type: "duck", level: 1 }],
+      },
+      (next) => handOver(next, interrupt, atMs, config),
+    );
+  }
   if (interrupt?.ask != null && atMs - interrupt.ask.atMs > GATE_TIMEOUT_MS) {
     return stopForWords(
       state,
@@ -858,7 +922,11 @@ function stopForWords(
   config: VoiceSpeechConfig,
   why: VoiceSpeechEffect,
 ): VoiceSpeechStep {
-  const stopped = stopSpeaking(state, STOP_FADE_MS);
+  const { pending } = state;
+  const stopped =
+    interrupt.hold && pending !== null && pending.kind !== "recalled"
+      ? recall({ ...state, interrupt: null }, pending, atMs)
+      : stopSpeaking(state, STOP_FADE_MS);
   return then(
     {
       ...stopped,
@@ -1043,8 +1111,8 @@ function sendLine(
   recalled: Line | null,
   how: string,
 ): VoiceSpeechStep {
-  const sentBefore = recalled === null ? [] : (runOf(state, recalled.messageId)?.tools ?? []);
-  const { state: told, note } = takeVoiceNote(withHeldRepliesUnheard(state), sentBefore);
+  const run = recalled === null ? undefined : runOf(state, recalled.messageId);
+  const { state: told, note } = takeVoiceNote(withHeldRepliesUnheard(state), run);
   return {
     state: {
       ...told,
@@ -1084,7 +1152,7 @@ function resendStranded(step: VoiceSpeechStep): VoiceSpeechStep {
 /** What Amar missed or said over the agent that it hasn't been told, as one voice note, now told. */
 function takeVoiceNote(
   state: VoiceSpeechState,
-  sentBefore: ReadonlyArray<string> = [],
+  stopped?: Pick<VoiceRun, "tools" | "held">,
 ): {
   readonly state: VoiceSpeechState;
   readonly note: string | null;
@@ -1095,7 +1163,7 @@ function takeVoiceNote(
       ? [{ id: reply.id, text: reply.text, heard: shown.heard }]
       : [];
   });
-  const note = voiceNote(cuts, state.asides, sentBefore);
+  const note = voiceNote(cuts, state.asides, stopped?.tools, stopped?.held);
   if (note === null) return { state, note };
   return {
     state: {
@@ -1310,7 +1378,7 @@ function afterSpeech(
   config: VoiceSpeechConfig,
 ): VoiceSpeechStep {
   const { interrupt } = state;
-  if (interrupt === null) return stay(state);
+  if (interrupt === null || interrupt.hold) return stay(state);
   const allPassed =
     interrupt.passed === interrupt.heard &&
     !interrupt.latest.speaking &&
@@ -1325,7 +1393,9 @@ function afterSpeech(
   );
 }
 
-function recallable(state: VoiceSpeechState, config: VoiceSpeechConfig): boolean {
+/** A voice now would hold his sent line's run until the gate decides. */
+function holdable(state: VoiceSpeechState, config: VoiceSpeechConfig): boolean {
+  if (isTurnOpen(state.turn)) return false;
   const { pending } = state;
   if (pending?.kind === "sent") return true;
   return pending?.kind === "playing" && (config.voiceBargeIn || !isSpeaking(state.queue));
@@ -1447,7 +1517,8 @@ function runOf(state: VoiceSpeechState, messageId: string): VoiceRun | undefined
 
 /** Queues replies in thread order once Amar's turn is over; one he talked over waits, then plays. */
 function speakReplies(state: VoiceSpeechState): VoiceSpeechStep {
-  if (state.engine.kind !== "listening" || isTurnOpen(state.turn)) return stay(state);
+  const held = state.interrupt !== null && !isSpeaking(state.queue);
+  if (state.engine.kind !== "listening" || isTurnOpen(state.turn) || held) return stay(state);
   let queue = state.queue;
   let progress = state.progress;
   let shown = state.shown;

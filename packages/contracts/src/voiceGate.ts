@@ -32,6 +32,13 @@ export const VoiceGateAskInput = Schema.Struct({
 });
 export type VoiceGateAskInput = typeof VoiceGateAskInput.Type;
 
+/** While held, the voice agent's sends to Home wait for the gate's verdict. */
+export const VoiceGateHoldInput = Schema.Struct({
+  callId: TrimmedNonEmptyString,
+  held: Schema.Boolean,
+});
+export type VoiceGateHoldInput = typeof VoiceGateHoldInput.Type;
+
 export const VoiceGateVerdict = Schema.Literals(["stop", "go"]);
 export type VoiceGateVerdict = typeof VoiceGateVerdict.Type;
 

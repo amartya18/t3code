@@ -17,15 +17,17 @@ export function heardSplit(
 
 /**
  * One line telling the agent which of its replies Amar missed, what he said over it that didn't
- * stop it, and which tool calls a reply he stopped by talking had already made; null
+ * stop it, and which tool calls a reply he stopped by talking had already made or had held back; null
  * when there is none of these.
  */
 export function voiceNote(
   cuts: ReadonlyArray<{ readonly text: string; readonly heard: number }>,
   asides: ReadonlyArray<string> = [],
   sentBefore: ReadonlyArray<string> = [],
+  heldBack: ReadonlyArray<string> = [],
 ): string | null {
-  if (cuts.length === 0 && asides.length === 0 && sentBefore.length === 0) return null;
+  if (cuts.length === 0 && asides.length === 0 && sentBefore.length === 0 && heldBack.length === 0)
+    return null;
   const missed = cuts.map((cut) => {
     const split = heardSplit(cut.text, cut.heard);
     const heard = words(split.heard);
@@ -40,10 +42,19 @@ export function voiceNote(
   });
   const said = asides.map((aside) => `While you talked, Amar said "${aside}" and you kept going.`);
   const stopped =
-    sentBefore.length === 0
+    sentBefore.length === 0 && heldBack.length === 0
       ? []
       : [
-          `Amar kept talking before your reply to his line finished, so it was stopped, but that turn had already called ${sentBefore.join(", then ")}.`,
+          [
+            "Amar kept talking before your reply to his line finished, so it was stopped",
+            sentBefore.length === 0
+              ? ""
+              : `, but that turn had already called ${sentBefore.join(", then ")}`,
+            heldBack.length === 0
+              ? ""
+              : `. Its ${heldBack.join(", then ")} was held while he spoke and never reached Home`,
+            ".",
+          ].join(""),
         ];
   return `${VOICE_NOTE} ${[...stopped, ...said, ...missed].join(" ")}`;
 }
