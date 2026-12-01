@@ -8,6 +8,7 @@ actor VoiceEngine {
   nonisolated let controls: Controls
   nonisolated let ring: AudioRing
   nonisolated let levels: MicLevelEvents
+  nonisolated let recorder: CallRecorder
   let listener: Listener
   let transcriber = Transcriber()
   let turn = TurnDetector()
@@ -32,6 +33,7 @@ actor VoiceEngine {
     self.controls = controls
     self.ring = ring
     levels = MicLevelEvents(events)
+    recorder = CallRecorder(events: events)
     listener = Listener(events: events, ring: ring)
     speaker = Speaker(events: events, controls: controls)
   }
@@ -139,6 +141,7 @@ actor VoiceEngine {
 
   func stop() async {
     guard running else {
+      recorder.stop()
       await stopping?.value
       return
     }
@@ -148,6 +151,7 @@ actor VoiceEngine {
     sessionObservers.removeAll()
     let task = Task {
       await self.teardownAudio()
+      self.recorder.stop()
       await self.speaker.stopAll()
       self.listener.input.yield(.reset)
       await self.leaveRoute()
@@ -248,6 +252,7 @@ actor VoiceEngine {
     let controls = self.controls
     let ring = self.ring
     let levels = self.levels
+    let recorder = self.recorder
     let sink = listener.input
     let sampleRate = format.sampleRate
     input.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, when in
@@ -257,6 +262,7 @@ actor VoiceEngine {
         when.isHostTimeValid ? hostMs(when.hostTime) : nowMs() - Double(buffer.frameLength) / sampleRate * 1000
       if muted { levels.silence() } else { levels.hear(samples, atMs: capturedMs) }
       sink.yield(.audio(samples, start: ring.append(samples, atMs: capturedMs)))
+      recorder.append(samples, atMs: capturedMs)
     }
     if aec { input.isVoiceProcessingInputMuted = controls.muted }
     await speaker.attach(engine)

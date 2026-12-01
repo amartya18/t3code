@@ -21,3 +21,7 @@ it("stamps a stop between the speech sent before it and after it", async () => {
   expect(before).toBeLessThan(stop);
   expect(after).toBeGreaterThan(stop);
 });
+
+it("has no recorder when the native build predates it", () => {
+  expect(voiceEngine!.startRecording).toBeUndefined();
+});

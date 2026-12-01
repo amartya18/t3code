@@ -138,6 +138,12 @@ export function VoiceSessionSheet() {
               value={settings.thinking}
               onValueChange={(thinking) => void saveVoiceSettings({ thinking })}
             />
+            <ListToggleRow
+              icon="mic"
+              label={gt("Record calls (dev)")}
+              value={settings.recordCalls}
+              onValueChange={(recordCalls) => void saveVoiceSettings({ recordCalls })}
+            />
             <TuningRow
               tuning={settings.tuning}
               setting="minSpeechMs"

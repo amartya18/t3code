@@ -851,6 +851,13 @@ export class EnvironmentVoiceBodyLimit extends HttpApiMiddleware.Service<Environ
   { error: EnvironmentRequestInvalidError },
 ) {}
 
+export class EnvironmentVoiceRecordingBodyLimit extends HttpApiMiddleware.Service<EnvironmentVoiceRecordingBodyLimit>()(
+  "EnvironmentVoiceRecordingBodyLimit",
+  { error: EnvironmentRequestInvalidError },
+) {}
+
+export const VoiceCallRecordingId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9-]{1,64}$/));
+
 export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
   .add(
     HttpApiEndpoint.get("cloudKeys", "/api/voice/cloud/keys", {
@@ -991,6 +998,19 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
       success: EnvironmentSpeechPostProcessingResult,
       error: EnvironmentScopedOperationErrors,
     }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    // Dev builds of the mobile app upload each voice call's mic audio, a 16 kHz mono FLAC.
+    HttpApiEndpoint.post("uploadCallRecording", "/api/voice/recordings/:callId", {
+      headers: OptionalBearerHeaders,
+      params: Schema.Struct({ callId: VoiceCallRecordingId }),
+      query: Schema.Struct({ startedAtMs: Schema.FiniteFromString }),
+      payload: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array()),
+      success: HttpApiSchema.NoContent,
+      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
+    })
+      .middleware(EnvironmentVoiceRecordingBodyLimit)
+      .middleware(EnvironmentAuthenticatedAuth),
   ) {}
 
 class EnvironmentConnectHttpApi extends HttpApiGroup.make("connect")

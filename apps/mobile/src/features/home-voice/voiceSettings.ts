@@ -23,6 +23,8 @@ export interface VoiceModeSettings {
   readonly voiceId: ParadeeVoiceId;
   /** Dev only: Claude turns run with extended thinking, to compare reply latency. */
   readonly thinking: boolean;
+  /** Dev only: each call's mic audio goes to the server at hang-up. */
+  readonly recordCalls: boolean;
   readonly tuning: VoiceTuning;
 }
 
@@ -40,6 +42,7 @@ const StoredVoiceSettings = Schema.Struct({
   modelSelection: Schema.optional(ModelSelection),
   voiceId: Schema.optional(Schema.String),
   thinking: Schema.optional(Schema.Boolean),
+  recordCalls: Schema.optional(Schema.Boolean),
   minSpeechMs: Schema.optional(Schema.Number),
   minSilenceMs: Schema.optional(Schema.Number),
   turnWaitMs: Schema.optional(Schema.Number),
@@ -113,6 +116,7 @@ export function voiceModeSettings(
     modelSelection: stored.modelSelection ?? DEFAULT_VOICE_MODEL,
     voiceId: paradeeVoice(stored.voiceId),
     thinking: stored.thinking ?? false,
+    recordCalls: stored.recordCalls ?? true,
     tuning: voiceTuning(stored),
   };
 }

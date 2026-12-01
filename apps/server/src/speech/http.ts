@@ -8,14 +8,18 @@ import {
   EnvironmentHttpApi,
   type EnvironmentSpeechModels,
   EnvironmentVoiceBodyLimit,
+  EnvironmentVoiceRecordingBodyLimit,
   requiredScopesForServerSettingsPatch,
   SPEECH_MAX_OPTIONS_BYTES,
   TextGenerationError,
 } from "@t3tools/contracts";
 import * as ByteSize from "effect/ByteSize";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -27,6 +31,7 @@ import {
   failEnvironmentInvalidRequest,
   requireEnvironmentScope,
 } from "../auth/http.ts";
+import * as ServerConfig from "../config.ts";
 import * as SpeechPostProcessing from "./postProcessing.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
 import * as SpeechService from "./SpeechService.ts";
@@ -34,6 +39,7 @@ import * as SpeechService from "./SpeechService.ts";
 const MAX_TRANSCRIBE_BODY_BYTES = SpeechService.MAX_SPEECH_BYTES + SPEECH_MAX_OPTIONS_BYTES + 4;
 const parseAudio = Option.liftThrowable(decodeSpeechPcmRequest);
 const isTextGenerationError = Schema.is(TextGenerationError);
+const encodeSidecar = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
 const bodyLimit = Layer.succeed(EnvironmentVoiceBodyLimit, (effect) =>
   Effect.gen(function* () {
@@ -45,6 +51,20 @@ const bodyLimit = Layer.succeed(EnvironmentVoiceBodyLimit, (effect) =>
         HttpServerRequest.MaxBodySize,
         ByteSize.bytes(MAX_TRANSCRIBE_BODY_BYTES),
       ),
+    );
+  }),
+);
+
+// About four hours of 16 kHz FLAC speech.
+const MAX_RECORDING_BYTES = 256 * 1024 * 1024;
+
+const recordingBodyLimit = Layer.succeed(EnvironmentVoiceRecordingBodyLimit, (effect) =>
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    if (Number(request.headers["content-length"]) > MAX_RECORDING_BYTES)
+      return yield* failEnvironmentInvalidRequest("invalid_audio");
+    return yield* effect.pipe(
+      Effect.provideService(HttpServerRequest.MaxBodySize, ByteSize.bytes(MAX_RECORDING_BYTES)),
     );
   }),
 );
@@ -83,6 +103,9 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
     const speech = yield* SpeechService.SpeechService;
     const cloud = yield* CloudSpeech.CloudSpeech;
     const postProcessing = yield* SpeechPostProcessing.SpeechPostProcessing;
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const recordingsDir = path.join((yield* ServerConfig.ServerConfig).baseDir, "recordings");
     const guard = Effect.fnUntraced(function* (
       endpoint: string,
       scope: AuthEnvironmentScope = AuthOrchestrationOperateScope,
@@ -256,6 +279,34 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
               ),
             );
         }),
+      )
+      .handle(
+        "uploadCallRecording",
+        Effect.fn("environment.voice.uploadCallRecording")(function* (args) {
+          yield* guard(args.endpoint.name);
+          const { callId } = args.params;
+          const { startedAtMs } = args.query;
+          const sidecar = {
+            callId,
+            startedAt: DateTime.formatIso(DateTime.makeUnsafe(startedAtMs)),
+            startedAtMs,
+            sampleRate: 16_000,
+          };
+          const flac = path.join(recordingsDir, `${callId}.flac`);
+          yield* Effect.gen(function* () {
+            yield* fileSystem.makeDirectory(recordingsDir, { recursive: true });
+            yield* fileSystem.writeFile(`${flac}.partial`, args.payload);
+            yield* fileSystem.rename(`${flac}.partial`, flac);
+            yield* fileSystem.writeFileString(
+              path.join(recordingsDir, `${callId}.json`),
+              yield* encodeSidecar(sidecar),
+            );
+          }).pipe(Effect.catch((error) => failEnvironmentInternal("internal_error", error)));
+        }),
       );
   }),
-).pipe(Layer.provide(bodyLimit), Layer.provide(SpeechPostProcessing.layer));
+).pipe(
+  Layer.provide(bodyLimit),
+  Layer.provide(recordingBodyLimit),
+  Layer.provide(SpeechPostProcessing.layer),
+);

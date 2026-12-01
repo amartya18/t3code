@@ -12,6 +12,7 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { useQuietThreadShell } from "../../state/entities";
 import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-registry";
 import { useVoiceThread } from "./useVoiceCall";
+import { recordCallOnPhone } from "./phoneCallRecording";
 import { playVoiceChime } from "./voiceChime";
 import { DEFAULT_VOICE_TUNING, voiceEngineConfig, voiceSpeechConfig } from "./voiceEngine";
 import { askVoiceGate, voiceGateAtom } from "./voiceGate";
@@ -24,7 +25,7 @@ import {
   stopVoiceRun,
   type VoiceSession,
 } from "./voiceSession";
-import { useVoiceModeSettings } from "./voiceSettings";
+import { useVoiceModeSettings, voiceModeSettingsAtom } from "./voiceSettings";
 import { threadEvent } from "./voiceThreadEvent";
 import {
   type OwnLine,
@@ -117,7 +118,8 @@ export function useVoiceSpeech(session: VoiceSession) {
     stopRun: (runId, queued) => stopVoiceRun(thread, runId, queued),
   };
   const latest = useRef(inputs);
-  const key = `${thread.environmentId}:${thread.threadId}`;
+  const { environmentId, threadId } = thread;
+  const key = `${environmentId}:${threadId}`;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the native engine reads its tuning from the session's settings
   useEffect(() => {
@@ -127,8 +129,11 @@ export function useVoiceSpeech(session: VoiceSession) {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the native engine runs for as long as the session does
   useEffect(() => {
-    const engine = voiceEngine;
-    if (engine === null) return;
+    if (voiceEngine === null) return;
+    const engine =
+      __DEV__ && appAtomRegistry.get(voiceModeSettingsAtom)?.recordCalls === true
+        ? recordCallOnPhone(voiceEngine, { environmentId, threadId })
+        : voiceEngine;
     const driver = createVoiceSpeechDriver({
       engine,
       inputs: latest.current,
@@ -154,7 +159,7 @@ export function useVoiceSpeech(session: VoiceSession) {
       if (live === driver) live = null;
       appAtomRegistry.set(voiceSpeechAtom, null);
     };
-  }, [key]);
+  }, [key, environmentId, threadId]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the gate lives on the server for as long as the call
   useEffect(() => {

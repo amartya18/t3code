@@ -99,6 +99,11 @@ export interface VoiceEngine {
   duck(level: number): void;
   stopSpeech(fadeMs: number): void;
   selfTest(): Promise<string>;
+  /**
+   * Records the mic audio the models hear to a FLAC file until `stop()`, with gaps filled by
+   * silence. Resolves with when its first sample was heard, in Unix ms. Missing on older builds.
+   */
+  startRecording?(fileUri: string): Promise<number>;
   addListener<K extends keyof VoiceEngineEvents>(
     event: K,
     listener: (event: VoiceEngineEvents[K]) => void,
@@ -114,6 +119,8 @@ const native = requireOptionalNativeModule<NativeVoiceMode>("T3VoiceMode");
 
 // One counter orders speak and stopSpeech as JS called them; native drops items older than a stop.
 let seq = 0;
+
+const startRecording = native?.startRecording?.bind(native);
 
 /** Null on builds without the native module, and on Android. */
 export const voiceEngine: VoiceEngine | null = native && {
@@ -134,5 +141,6 @@ export const voiceEngine: VoiceEngine | null = native && {
   duck: (level) => native.duck(level),
   stopSpeech: (fadeMs) => native.stopSpeech(fadeMs, ++seq),
   selfTest: () => native.selfTest(),
+  ...(startRecording && { startRecording }),
   addListener: (event, listener) => native.addListener(event, listener),
 };

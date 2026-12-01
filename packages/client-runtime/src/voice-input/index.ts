@@ -18,6 +18,7 @@ export {
   getCloudSpeechKeys,
   getCloudSpeechModels,
   requireCloudSpeechKey,
+  uploadVoiceCallRecording,
   setCloudSpeechKey,
   transcribeCloudPcm,
   getEnvironmentSpeechStatus,
