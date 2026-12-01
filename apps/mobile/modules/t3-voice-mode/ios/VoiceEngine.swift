@@ -21,6 +21,7 @@ actor VoiceEngine {
   private var engineObserver: NSObjectProtocol?
   private var stopping: Task<Void, Never>?
   private var restart: Task<Void, Never>?
+  private var settling: Task<Void, Never>?
   private var speakerOverride = false
 
   init() {
@@ -98,6 +99,7 @@ actor VoiceEngine {
       try activateSession(config)
       try await buildAudio(config)
       observeSession()
+      if config.aec { settling = Task { try? await Task.sleep(nanoseconds: 1_000_000_000) } }
     } catch {
       await stop()
       throw error
@@ -141,6 +143,7 @@ actor VoiceEngine {
       return
     }
     running = false
+    settling?.cancel()
     for observer in sessionObservers { NotificationCenter.default.removeObserver(observer) }
     sessionObservers.removeAll()
     let task = Task {
@@ -185,8 +188,10 @@ actor VoiceEngine {
     Task { await self.applyRoute() }
   }
 
-  /// Voice processing stops the engine just after start, so the start chime waits for the restart.
+  /// Voice processing stops the engine just after start and iOS restarts it about 0.4 s later, so
+  /// the start chime waits for that restart, or 1 s when none comes.
   func playChime(_ url: URL) async throws {
+    await settling?.value
     await restart?.value
     try await speaker.chime(url)
   }
@@ -290,6 +295,7 @@ actor VoiceEngine {
     restart = task
     await task.value
     restart = nil
+    settling?.cancel()
   }
 
   private func restartInPlace(_ engine: AVAudioEngine) async {
