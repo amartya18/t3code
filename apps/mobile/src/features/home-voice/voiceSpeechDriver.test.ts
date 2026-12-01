@@ -496,6 +496,53 @@ it("in development, logs how loud the mic was while he spoke", async () => {
   driver.dispose();
 });
 
+it("in development, logs each segment's peak against the room's floor, heard only between his voices", async () => {
+  const logs: string[] = [];
+  const listeners = new Map<string, (event: unknown) => void>();
+  const engine: VoiceEngine = {
+    ...fakeEngine().engine,
+    stop: async () => {},
+    addListener: (name, listener) => {
+      listeners.set(name, listener as (event: unknown) => void);
+      return { remove: () => {} };
+    },
+  };
+  const driver = open(
+    engine,
+    () => 0,
+    (line) => logs.push(line),
+  );
+  await settle();
+  const segment = (levels: ReadonlyArray<number>) => {
+    listeners.get("vad")!({ speaking: true, probability: 0.9, level: 0, atMs: 0 });
+    for (const level of levels) listeners.get("micLevel")!({ level, atMs: 0 });
+    listeners.get("vad")!({ speaking: false, probability: 0.9, level: 0, atMs: 0 });
+  };
+  const quiet = (windows: number) => {
+    for (let index = 0; index < windows; index++) {
+      listeners.get("micLevel")!({ level: 0.002, atMs: 0 });
+    }
+  };
+
+  listeners.get("route")!({ output: "Speaker" });
+  quiet(30);
+  segment(Array(200).fill(0.3));
+  quiet(33);
+  segment([0.001, 0.005]);
+  segment([0.01, 0.04]);
+  listeners.get("route")!({ output: "Receiver" });
+  segment([0.005]);
+
+  expect(logs.filter((line) => line.includes("near-silence"))).toEqual([
+    "+0.000s [voice] near-silence: peak 0.3000, floor warming up (1.0 s of 2 s), would drop no",
+    "+0.000s [voice] near-silence: peak 0.0050, floor 0.0020, ratio 2.5, would drop yes",
+    "+0.000s [voice] near-silence: peak 0.0400, floor 0.0020, ratio 20.0, would drop no",
+    "+0.000s [voice] near-silence: peak 0.0050, floor warming up (0.0 s of 2 s), would drop no",
+  ]);
+  expect(logs).toContain("+0.000s [voice] noise floor 0.0020");
+  driver.dispose();
+});
+
 it("in development, logs the tuning the engine starts with", async () => {
   const logs: string[] = [];
   const driver = open(

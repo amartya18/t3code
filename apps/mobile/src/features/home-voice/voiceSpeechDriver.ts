@@ -5,6 +5,8 @@ import type {
 } from "../../../modules/t3-voice-mode";
 import type { VoiceGateAnswer, VoiceGateMicLevel } from "@t3tools/contracts";
 
+import { createNoiseFloor, nearSilenceLine } from "./noiseFloor";
+import { isSpeaking } from "./speechQueue";
 import type { VoiceChime } from "./voiceChime";
 import {
   needsTicks,
@@ -23,6 +25,8 @@ const DUCK_STEP_MS = 20;
 /** Dev logs: a JS block this long is logged with the voice step that came just before it. */
 const STALL_CHECK_MS = 100;
 const STALL_LOG_MS = 250;
+const ECHO_TAIL_MS = 500;
+const FLOOR_LOG_MS = 10_000;
 
 // A hung-up session's stop must finish before the next session starts: native start does not wait for it.
 let stopping: Promise<unknown> = Promise.resolve();
@@ -77,6 +81,11 @@ export function createVoiceSpeechDriver(options: {
   let disposed = false;
   let wentLive = false;
   let speechLevels: Array<number> | null = null;
+  const noiseFloor = createNoiseFloor();
+  let voiceOn = false;
+  let segmentOverAgent = false;
+  let agentSoundAt = Number.NEGATIVE_INFINITY;
+  let floorLoggedAt = Number.NEGATIVE_INFINITY;
   /** The mic's levels while Amar talks over the agent, for the gate. */
   let interruptLevels: Array<{ readonly level: number; readonly atMs: number }> = [];
   let interruptLevelSubscription: { remove: () => void } | null = null;
@@ -326,13 +335,22 @@ export function createVoiceSpeechDriver(options: {
         devLog(
           `[voice] mic while speaking: ${levelSummary(speechLevels)}, on ${state.output ?? "unknown"}`,
         );
+        const peak = Math.max(...speechLevels);
+        devLog(nearSilenceLine(peak, noiseFloor.judge(peak), segmentOverAgent));
       }
+      voiceOn = event.speaking;
+      if (event.speaking) segmentOverAgent = isSpeaking(state.queue);
       speechLevels = event.speaking && inputs.engineConfig.logStages ? [] : null;
       dispatch({ type: "vad", speaking: event.speaking, speechMs: event.atMs, atMs: now() });
     }),
     // Dev only: with a listener, every level window crosses to JS, even with the call minimized.
     ...(inputs.engineConfig.logStages
-      ? [engine.addListener("micLevel", (event) => speechLevels?.push(event.level))]
+      ? [
+          engine.addListener("micLevel", (event) => {
+            speechLevels?.push(event.level);
+            hearRoom(event.level);
+          }),
+        ]
       : []),
     engine.addListener("playback", (event) =>
       dispatch({ type: "playback", id: event.id, state: event.state, atMs: now() }),
@@ -340,7 +358,10 @@ export function createVoiceSpeechDriver(options: {
     engine.addListener("models", (event) =>
       dispatch({ type: "models", state: event.state, part: event.part, fraction: event.fraction }),
     ),
-    engine.addListener("route", (event) => dispatch({ type: "route", output: event.output })),
+    engine.addListener("route", (event) => {
+      noiseFloor.reset();
+      dispatch({ type: "route", output: event.output });
+    }),
     engine.addListener("interruption", (event) =>
       dispatch({ type: "interruption", phase: event.phase }),
     ),
@@ -353,6 +374,21 @@ export function createVoiceSpeechDriver(options: {
       dispatch({ type: "error", code: event.code, message: event.message }),
     ),
   ];
+
+  function hearRoom(level: number) {
+    const at = now();
+    if (isSpeaking(state.queue)) {
+      agentSoundAt = at;
+      return;
+    }
+    if (voiceOn || level === 0 || at - agentSoundAt < ECHO_TAIL_MS) return;
+    noiseFloor.hear(level);
+    if (at - floorLoggedAt < FLOOR_LOG_MS) return;
+    const floor = noiseFloor.level();
+    if (floor === null) return;
+    floorLoggedAt = at;
+    devLog(`[voice] noise floor ${floor.toFixed(4)}`);
+  }
 
   function synthLine(stage: { readonly name: string; readonly atMs: number }): string | null {
     const [name, rest] = splitStage(stage.name);
