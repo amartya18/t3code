@@ -105,7 +105,7 @@ const MIXED_ID = /\b(?=[a-z0-9]*\d[a-z]+\d)[a-z0-9]{7,}\b/gi;
 const MARKDOWN_MARKS = /[`*_#>|]+/g;
 
 /** One line the voice agent can read aloud: no ids, refs, links, hashes or markdown. */
-export function speakable(text: string, maxLength: number): string {
+export function speakable(text: string, maxLength = Number.POSITIVE_INFINITY): string {
   const clean = text
     .replace(MARKDOWN_LINK, "$1")
     .replace(URL, "")

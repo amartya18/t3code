@@ -16,7 +16,6 @@ export interface HomeUpdateCursor {
   readonly seenAttention: ReadonlySet<string>;
 }
 
-const REPLY_CHARS = 1_500;
 const TITLE_CHARS = 80;
 
 /** A finished thread isn't news: Home's own reply carries what it found. */
@@ -56,7 +55,7 @@ export function diffHomeUpdates(
     if (reply !== undefined) {
       updates.push({
         kind: "reply",
-        text: speakable(reply.text, REPLY_CHARS),
+        text: speakable(reply.text),
         alreadySpoken: [],
       });
     }

@@ -91,6 +91,15 @@ describe("diffHomeUpdates", () => {
     ]);
   });
 
+  it("sends a long reply whole, for the voice agent to summarise", () => {
+    const brief = Array.from({ length: 120 }, (_, i) => `Point ${i + 1} of the brief.`).join(" ");
+    const done = {
+      ...atStart,
+      messages: [...atStart.messages!, message("assistant", brief, 1)],
+    };
+    expect(play([done], cursor).sent).toEqual([`[Home update] Home replied: ${brief}`]);
+  });
+
   it("reports a launched thread that fails or needs input once per run, and never one that finishes", () => {
     const failed = {
       ...atStart,

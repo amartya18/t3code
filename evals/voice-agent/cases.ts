@@ -40,6 +40,16 @@ export interface VoiceCase {
 const SCOOTER_FINDINGS =
   "The scooter maintenance research is done. Riders in Jakarta lose about 150,000 rupiah a day when their scooter is off the road, and most fix it at roadside shops with no fixed prices. A plan at 99,000 rupiah a month covering two services and roadside help would pay for itself after one lost day. The main risks are the makers' own workshops, which already sell service packages, and drivers churning when cash is tight. Gojek and Grab driver communities are the cheapest way in, and a pilot with 200 riders would cost about 40 million rupiah.";
 
+const OVERNIGHT_BRIEF = [
+  "Here's where everything stands this morning.",
+  "The sidebar parity work merged last night, so the mobile home list now matches the desktop sidebar, with the Home card on top and a collapsible Threads section. It reaches your phone with the next fork release.",
+  "The fork release itself is stuck: the macOS build never got a runner from GitHub, the same outage as yesterday. I've set retries every thirty minutes, up to four times, and the Linux and web builds already passed, so nothing else is blocked on our side.",
+  "The memory capture trial has run for two days. It wrote 41 candidate notes. On a first read about three in four look true and correctly attributed, a handful are duplicates of what the wiki already has, and two credit you with decisions an agent proposed, which is the failure the guard was meant to stop. I've opened a thread to tighten that check and will report back before changing anything live.",
+  "The court booking bot missed Saturday's slot because the club changed its login page. A fix is in review; it needs one look from you at the new selectors, and it can wait until tonight.",
+  "Your mum's reconciliation pilot has its first export: three months of bank statements against the till reports. There are 17 gaps worth about 4.2 million rupiah in total, mostly card payments settling a day late, but two look like cash sales never recorded. I'd suggest going through those two with her this week.",
+  "Two things need you today: approving the court bot fix, and deciding whether the capture trial runs a third week or stops while the attribution check is fixed. Everything else is moving on its own.",
+].join(" ");
+
 export const cases: ReadonlyArray<VoiceCase> = [
   {
     id: "relay",
@@ -141,6 +151,14 @@ export const cases: ReadonlyArray<VoiceCase> = [
     tools: [],
     startsWith: "Home says",
     keeps: /scooter|maintenance|rider/i,
+    briefNews: true,
+  },
+  {
+    id: "long-home-brief",
+    line: `[Home update] Home replied: ${OVERNIGHT_BRIEF}`,
+    tools: [],
+    startsWith: "Home says",
+    avoids: /cut off|truncat/i,
     briefNews: true,
   },
   {
