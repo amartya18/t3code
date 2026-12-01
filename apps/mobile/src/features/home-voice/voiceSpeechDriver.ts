@@ -274,8 +274,14 @@ export function createVoiceSpeechDriver(options: {
       }
       case "stopRun":
         inputs.stopRun(effect.runId, effect.queued).then(
-          () => devLog(`[voice] run ${effect.runId} stop accepted`),
-          (error) => devLog(`[voice] run ${effect.runId} stop refused: ${errorText(error)}`),
+          () => {
+            devLog(`[voice] run ${effect.runId} stop accepted`);
+            dispatch({ type: "stopAnswered", runId: effect.runId, accepted: true, atMs: now() });
+          },
+          (error) => {
+            devLog(`[voice] run ${effect.runId} stop refused: ${errorText(error)}`);
+            dispatch({ type: "stopAnswered", runId: effect.runId, accepted: false, atMs: now() });
+          },
         );
         return;
       case "news":

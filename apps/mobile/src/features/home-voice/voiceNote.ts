@@ -17,7 +17,7 @@ export function heardSplit(
 
 /**
  * One line telling the agent which of its replies Amar missed, what he said over it that didn't
- * stop it, and which tool calls a reply he talked over before it played had already made; null
+ * stop it, and which tool calls a reply he stopped by talking had already made; null
  * when there is none of these.
  */
 export function voiceNote(
@@ -43,7 +43,7 @@ export function voiceNote(
     sentBefore.length === 0
       ? []
       : [
-          `Amar kept talking before your reply to his line played, so it never played, but that turn had already called ${sentBefore.join(", then ")}.`,
+          `Amar kept talking before your reply to his line finished, so it was stopped, but that turn had already called ${sentBefore.join(", then ")}.`,
         ];
   return `${VOICE_NOTE} ${[...stopped, ...said, ...missed].join(" ")}`;
 }

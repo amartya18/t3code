@@ -65,6 +65,7 @@ function call(
     runs: [] as VoiceRun[],
   };
   const runStops: Array<{ runId: string; queued: boolean }> = [];
+  const stopRefusals = { left: 0 };
   const answers: Array<() => void> = [];
   const lateTranscripts: Array<() => void> = [];
   const lateScores: Array<() => void> = [];
@@ -177,9 +178,13 @@ function call(
       case "news":
         news.push(effect.text);
         return;
-      case "stopRun":
+      case "stopRun": {
         runStops.push({ runId: effect.runId, queued: effect.queued });
+        const accepted = stopRefusals.left === 0;
+        if (!accepted) stopRefusals.left -= 1;
+        answers.push(() => send({ type: "stopAnswered", runId: effect.runId, accepted }));
         return;
+      }
       case "speak":
         engine.synthesizing.push({ id: effect.id, text: effect.text });
         return;
@@ -326,6 +331,9 @@ function call(
       thread.delivering = false;
     },
     runStops,
+    refuseStops(count: number) {
+      stopRefusals.left = count;
+    },
     /** The run of a line, by default the latest in the thread, is now at `status`, having called `tools`. */
     run(
       status: VoiceRun["status"],
@@ -1335,7 +1343,7 @@ describe("losing the server", () => {
   });
 });
 
-describe("Amar goes on before the reply plays", () => {
+describe("Amar goes on before the reply plays or its run ends", () => {
   const SENT = 't3_home_send with {"message":"Amar (voice): Has PR 43 merged?"}';
 
   it("stops the reply's run at his first sound, and sends his two lines as one", () => {
@@ -1400,7 +1408,7 @@ describe("Amar goes on before the reply plays", () => {
 
     expect(voice.runStops).toEqual([]);
     expect(voice.sent.at(-1)).toBe(
-      `[Voice note] Amar kept talking before your reply to his line played, so it never played, but that turn had already called ${SENT}.\n\nAsk Home whether PR 43 merged No wait, PR 44.`,
+      `[Voice note] Amar kept talking before your reply to his line finished, so it was stopped, but that turn had already called ${SENT}.\n\nAsk Home whether PR 43 merged No wait, PR 44.`,
     );
     expect(voice.played).toEqual([]);
   });
@@ -1418,19 +1426,144 @@ describe("Amar goes on before the reply plays", () => {
     expect(voice.sent).toEqual(["Ask Home whether PR 43 merged."]);
   });
 
-  it("once the reply is playing, leaves talking over it to the barge-in", () => {
+  it("while the reply plays and its run still goes, stops both at his first sound and sends his two lines as one", () => {
+    const voice = call({ gate: true });
+    voice.talk("Ask Home whether PR 43 merged");
+    voice.run("running");
+    voice.reply("r1", "Asking Home.");
+    voice.playNext();
+
+    voice.startTalking("No, don't ask Home.");
+    expect(voice.runStops).toEqual([{ runId: "run-m1", queued: false }]);
+    expect(voice.engine.volume).toBe(1);
+    voice.run("interrupted");
+    voice.stopTalking();
+
+    expect(voice.gate.asked).toEqual([]);
+    expect(voice.said()).toEqual([
+      "Ask Home whether PR 43 merged",
+      "Ask Home whether PR 43 merged No, don't ask Home.",
+    ]);
+    expect(voice.logs).toContain(
+      "[voice] Amar went on while the agent's run was still going: recalled his line",
+    );
+  });
+
+  it("tells the agent a relay its stopped run already made while the voice played", () => {
     const voice = call();
+    voice.talk("Ask Home whether PR 43 merged");
+    voice.run("running");
+    voice.reply("r1", "Asking Home.");
+    voice.playNext();
+    voice.run("running", [SENT]);
+
+    voice.talk("No wait, PR 44.");
+
+    expect(voice.sent.at(-1)).toBe(
+      `[Voice note] Amar kept talking before your reply to his line finished, so it was stopped, but that turn had already called ${SENT}.\n\nAsk Home whether PR 43 merged No wait, PR 44.`,
+    );
+  });
+
+  it("once the reply is playing and its run has ended, leaves talking over it to the gate", () => {
+    const voice = call({ gate: true });
     voice.talk("What is Home doing?");
     voice.run("running");
     voice.reply("r1", `${ONE} ${TWO}`);
     voice.startNext();
+    voice.run("completed");
 
-    voice.startTalking("Wait.");
+    voice.startTalking("Wait, stop.");
     expect(voice.engine.volume).toBe(0.25);
+    voice.wait(300);
+    voice.verdict("stop");
     voice.stopTalking();
 
     expect(voice.runStops).toEqual([]);
-    expect(voice.said().at(-1)).toBe("Wait.");
+    expect(voice.gate.asked).toEqual(["Wait, stop."]);
+    expect(voice.said().at(-1)).toBe("Wait, stop.");
+  });
+
+  it("leaves talking over the voice alone without barge-in, even while the run still goes", () => {
+    const voice = call({ config: { ...CONFIG, voiceBargeIn: false } });
+    voice.talk("What is Home doing?");
+    voice.run("running");
+    voice.reply("r1", `${ONE} ${TWO}`, true);
+    voice.startNext();
+
+    voice.startTalking("Asking Home.");
+
+    expect(voice.runStops).toEqual([]);
+    expect(voice.engine.stops).toEqual([]);
+  });
+
+  it("asks a refused stop again every 0.5 s while the run stays open, at most 8 times", () => {
+    const voice = call();
+    voice.refuseStops(Number.POSITIVE_INFINITY);
+    voice.talk("Ask Home whether PR 43");
+    voice.run("running");
+    voice.startTalking("merged.");
+    expect(voice.runStops).toHaveLength(1);
+
+    voice.wait(400);
+    expect(voice.runStops).toHaveLength(1);
+    voice.wait(100);
+    expect(voice.runStops).toHaveLength(2);
+    expect(voice.logs).toContain("[voice] stopping the recalled line's run (running, ask 2 of 8)");
+
+    voice.stopTalking();
+    voice.wait(5_000);
+    expect(voice.runStops).toHaveLength(8);
+    expect(voice.runStops.every((stop) => stop.runId === "run-m1" && !stop.queued)).toBe(true);
+    expect(needsTicks(voice.state())).toBe(false);
+  });
+
+  it("asks again when the run moves, even after its refused retries ran out", () => {
+    const voice = call();
+    voice.refuseStops(8);
+    voice.talk("Ask Home whether PR 43");
+    voice.run("queued");
+    voice.talk("merged.");
+    voice.wait(5_000);
+    expect(voice.runStops).toHaveLength(8);
+
+    voice.run("running", [], "m1");
+
+    expect(voice.runStops.at(-1)).toEqual({ runId: "run-m1", queued: false });
+    expect(voice.runStops).toHaveLength(9);
+  });
+
+  it("without barge-in, takes his line back when he talks while the voice is quiet and the run still goes", () => {
+    const voice = call({ config: { ...CONFIG, voiceBargeIn: false } });
+    voice.talk("Ask Home whether PR 43 merged");
+    voice.run("running");
+    voice.reply("r1", "Asking Home.");
+    voice.playNext();
+
+    voice.startTalking("No, don't.");
+
+    expect(voice.runStops).toEqual([{ runId: "run-m1", queued: false }]);
+  });
+
+  it("stops asking once a retried stop is accepted, while the run winds down", () => {
+    const voice = call();
+    voice.refuseStops(1);
+    voice.talk("Ask Home whether PR 43");
+    voice.run("running");
+    voice.talk("merged.");
+    voice.wait(2_000);
+
+    expect(voice.runStops).toHaveLength(2);
+    expect(needsTicks(voice.state())).toBe(false);
+  });
+
+  it("never asks an accepted stop again while the run is still winding down", () => {
+    const voice = call();
+    voice.talk("Ask Home whether PR 43");
+    voice.run("running");
+    voice.talk("merged.");
+    voice.wait(2_000);
+
+    expect(voice.runStops).toHaveLength(1);
   });
 
   it("keeps stopping the first run after the merged line goes out, and never plays its reply", () => {

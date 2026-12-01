@@ -69,16 +69,16 @@ interface Line {
   readonly messageId: string;
 }
 
-/**
- * His last line until the voice first plays something. Speech before then recalls it: the
- * agent's run stops, and the line goes out again with his next words, or alone if they had none.
- */
-type Pending = { readonly kind: "sent" | "recalled" } & Line;
+type Pending = { readonly kind: "sent" | "playing" | "recalled" } & Line;
 
-/** The run a recalled line started, stopped until it ends; `asked` is its status at the last ask. */
 interface Stop {
   readonly messageId: string;
-  readonly asked: OrchestrationV2RunStatus | null;
+  readonly asked: {
+    readonly status: OrchestrationV2RunStatus;
+    readonly atMs: number;
+    readonly refused: boolean;
+  } | null;
+  readonly asks: number;
 }
 
 /** Kept until the thread has it. */
@@ -211,6 +211,12 @@ export type VoiceSpeechEvent =
     }
   | { readonly type: "news"; readonly text: string }
   | { readonly type: "working"; readonly working: boolean }
+  | {
+      readonly type: "stopAnswered";
+      readonly runId: string;
+      readonly accepted: boolean;
+      readonly atMs: number;
+    }
   | { readonly type: "connection"; readonly online: boolean; readonly atMs: number }
   | { readonly type: "error"; readonly code: string; readonly message: string }
   | TurnEvent
@@ -325,6 +331,8 @@ const INTERRUPT_CONFIRM_MS = 250;
 const GATE_TIMEOUT_MS = 1_500;
 /** About the last few seconds of the agent's speech, which the gate reads the words against. */
 const AGENT_SAID_WORDS = 25;
+const STOP_RETRY_MS = 500;
+const MAX_STOP_ASKS = 8;
 
 /** Share of the whole download each model takes, downloaded in this order. */
 const DOWNLOAD_SHARE: Record<VoiceModelPart, readonly [number, number]> = {
@@ -536,22 +544,29 @@ function stepSpeech(
       return stay({ ...state, news: [...state.news, event.text] });
     case "working":
       return stay({ ...state, agentWorking: event.working });
+    case "stopAnswered":
+      return stay(onStopAnswered(state, event.runId, event.accepted));
     case "error":
       return onError(state, event);
     case "muted":
       return onMuted(state, event, config);
     case "tick":
       return then(
-        probeInterrupt(
-          state.engine.kind === "listening" ? noticeLinkLost(state, event.atMs) : state,
-          event.atMs,
-          config,
+        then(
+          probeInterrupt(
+            state.engine.kind === "listening" ? noticeLinkLost(state, event.atMs) : state,
+            event.atMs,
+            config,
+          ),
+          (next) => withTurn(next, event, config),
         ),
-        (next) => withTurn(next, event, config),
+        (next) => stopRuns(next, event.atMs),
       );
     case "vad":
-      if (event.speaking && state.pending?.kind === "sent") {
-        return then(recall(state, state.pending), (next) => withTurn(next, event, config));
+      if (event.speaking && state.pending !== null && recallable(state, config)) {
+        return then(recall(state, state.pending, event.atMs), (next) =>
+          withTurn(next, event, config),
+        );
       }
       return isSpeaking(state.queue)
         ? onVoiceOverAgent(state, event, config)
@@ -588,6 +603,7 @@ function stepSpeech(
                   : state.own,
             }),
           ),
+          event.atMs,
         ),
         (next) => speakReplies(noteGoodbye(noteFirstText(next, event.atMs))),
       );
@@ -595,7 +611,12 @@ function stepSpeech(
 }
 
 export function needsTicks(state: VoiceSpeechState): boolean {
-  return state.turn.live.kind === "paused" || isSpeaking(state.queue) || state.link.kind === "lost";
+  return (
+    state.turn.live.kind === "paused" ||
+    isSpeaking(state.queue) ||
+    state.link.kind === "lost" ||
+    state.stopped.some((stop) => awaitingRetry(state, stop))
+  );
 }
 
 function onModels(
@@ -1191,9 +1212,15 @@ function onPlaybackEvent(
   config: VoiceSpeechConfig,
 ): VoiceSpeechStep {
   const item = state.queue.sent.find((candidate) => candidate.id === event.id);
+  const { pending } = state;
   const heard =
-    event.state === "started" && state.pending?.kind === "sent"
-      ? { ...state, pending: null }
+    event.state === "started" && pending?.kind === "sent"
+      ? {
+          ...state,
+          pending: runOpen(state, pending.messageId)
+            ? { ...pending, kind: "playing" as const }
+            : null,
+        }
       : state;
   const revealed = item === undefined ? heard : reveal(heard, item, event.state);
   if (
@@ -1298,39 +1325,74 @@ function afterSpeech(
   );
 }
 
-/** Amar went on before the voice played anything: his line comes back, and its run stops. */
-function recall(state: VoiceSpeechState, line: Line): VoiceSpeechStep {
-  const quiet = isSpeaking(state.queue) ? stopSpeaking(state, 0) : stay(state);
+function recallable(state: VoiceSpeechState, config: VoiceSpeechConfig): boolean {
+  const { pending } = state;
+  if (pending?.kind === "sent") return true;
+  return pending?.kind === "playing" && (config.voiceBargeIn || !isSpeaking(state.queue));
+}
+
+function recall(state: VoiceSpeechState, line: Pending, atMs: number): VoiceSpeechStep {
+  const quiet = isSpeaking(state.queue) ? stopSpeaking(state, STOP_FADE_MS) : stay(state);
+  const when =
+    line.kind === "playing" ? "while the agent's run was still going" : "before the reply played";
   return then(quiet, (next) =>
     then(
       {
         state: dropStoppedReplies({
           ...next,
           pending: { kind: "recalled", words: line.words, messageId: line.messageId },
-          stopped: [...next.stopped, { messageId: line.messageId, asked: null }],
+          stopped: [...next.stopped, { messageId: line.messageId, asked: null, asks: 0 }],
         }),
-        effects: [
-          { type: "log", line: "[voice] Amar went on before the reply played: recalled his line" },
-        ],
+        effects: [{ type: "log", line: `[voice] Amar went on ${when}: recalled his line` }],
       },
-      stopRuns,
+      (recalled) => stopRuns(recalled, atMs),
     ),
   );
 }
 
-/** Asks again whenever a stopped run's status moves, since a run that is still starting can't be stopped yet. */
-function stopRuns(state: VoiceSpeechState): VoiceSpeechStep {
+function stopRuns(state: VoiceSpeechState, atMs: number): VoiceSpeechStep {
   const effects: VoiceSpeechEffect[] = [];
   const stopped = state.stopped.map((stop) => {
     const run = runOf(state, stop.messageId);
-    if (run === undefined || !OPEN_RUN.has(run.status) || run.status === stop.asked) return stop;
+    if (run === undefined || !OPEN_RUN.has(run.status)) return stop;
+    const fresh = stop.asked === null || run.status !== stop.asked.status;
+    if (!fresh && !retryDue(stop, atMs)) return stop;
+    const asks = fresh ? 1 : stop.asks + 1;
+    const again = asks === 1 ? "" : `, ask ${asks} of ${MAX_STOP_ASKS}`;
     effects.push(
       { type: "stopRun", runId: run.id, queued: run.status === "queued" },
-      { type: "log", line: `[voice] stopping the recalled line's run (${run.status})` },
+      { type: "log", line: `[voice] stopping the recalled line's run (${run.status}${again})` },
     );
-    return { ...stop, asked: run.status };
+    return { ...stop, asked: { status: run.status, atMs, refused: false }, asks };
   });
   return effects.length === 0 ? stay(state) : { state: { ...state, stopped }, effects };
+}
+
+function onStopAnswered(
+  state: VoiceSpeechState,
+  runId: string,
+  accepted: boolean,
+): VoiceSpeechState {
+  const stopped = state.stopped.map((stop) =>
+    stop.asked === null || runOf(state, stop.messageId)?.id !== runId
+      ? stop
+      : { ...stop, asked: { ...stop.asked, refused: !accepted } },
+  );
+  return { ...state, stopped };
+}
+
+function retryDue(stop: Stop, atMs: number): boolean {
+  return (
+    stop.asked?.refused === true &&
+    stop.asks < MAX_STOP_ASKS &&
+    atMs - stop.asked.atMs >= STOP_RETRY_MS
+  );
+}
+
+function awaitingRetry(state: VoiceSpeechState, stop: Stop): boolean {
+  return (
+    stop.asked?.refused === true && stop.asks < MAX_STOP_ASKS && runOpen(state, stop.messageId)
+  );
 }
 
 const OPEN_RUN: ReadonlySet<OrchestrationV2RunStatus> = new Set([
@@ -1341,16 +1403,22 @@ const OPEN_RUN: ReadonlySet<OrchestrationV2RunStatus> = new Set([
   "waiting",
 ]);
 
-/** A sent line whose run ended with nothing to say can no longer be recalled. */
 function settlePending(state: VoiceSpeechState): VoiceSpeechState {
   const { pending } = state;
-  if (pending?.kind !== "sent") return state;
+  if (pending === null || pending.kind === "recalled") return state;
+  if (pending.kind === "playing")
+    return runOpen(state, pending.messageId) ? state : { ...state, pending: null };
   const run = runOf(state, pending.messageId);
   if (run === undefined || OPEN_RUN.has(run.status)) return state;
   const spoke = state.replies.some(
     (reply) => reply.runId === run.id && /\w/.test(withoutEndCall(reply.text)),
   );
   return spoke ? state : { ...state, pending: null };
+}
+
+function runOpen(state: VoiceSpeechState, messageId: string): boolean {
+  const run = runOf(state, messageId);
+  return run !== undefined && OPEN_RUN.has(run.status);
 }
 
 /**
