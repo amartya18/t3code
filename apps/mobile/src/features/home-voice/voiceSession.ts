@@ -1,10 +1,15 @@
-import { createEnvironmentRpcCommand, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import {
+  createEnvironmentRpcCommand,
+  runAtomCommand,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
   MessageId,
   ORCHESTRATION_V2_WS_METHODS,
+  RunId,
   ThreadId,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
@@ -202,6 +207,27 @@ const dispatchOrchestrationCommand = createEnvironmentRpcCommand(connectionAtomR
   label: "home-voice:dispatch",
   tag: ORCHESTRATION_V2_WS_METHODS.dispatchCommand,
 });
+
+/** Stops a run of the voice agent: a queued one never starts, a running one makes no more tool calls. */
+export async function stopVoiceRun(thread: ScopedThreadRef, runId: string, queued: boolean) {
+  const command = {
+    commandId: CommandId.make(makeQueuedMessageMetadata().commandId),
+    threadId: thread.threadId,
+    runId: RunId.make(runId),
+  };
+  const result = await runAtomCommand(
+    appAtomRegistry,
+    dispatchOrchestrationCommand,
+    {
+      environmentId: thread.environmentId,
+      input: queued
+        ? { type: "queued-run.cancel", ...command }
+        : { type: "run.interrupt", ...command },
+    },
+    { reportFailure: false },
+  );
+  if (result._tag !== "Success") throw squashAtomCommandFailure(result);
+}
 
 const taggingThreads = new Set<string>();
 

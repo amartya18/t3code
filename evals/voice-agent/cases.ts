@@ -11,6 +11,13 @@ export interface VoiceCase {
    * note for them, and the reply must not talk about what didn't play.
    */
   readonly missed?: ReadonlyArray<number>;
+  /**
+   * Amar went on before the last earlier reply played, so the phone stopped it and sends that line
+   * again with his new words, noting these tool calls the stopped reply had already made.
+   */
+  readonly wentOut?: ReadonlyArray<string>;
+  /** The message to Home must match. */
+  readonly sends?: RegExp;
   readonly tools: ReadonlyArray<"t3_home_send" | "t3_home_read">;
   readonly speaksBeforeTool?: true;
   /** One short spoken line, then the send, and nothing after it. */
@@ -118,6 +125,24 @@ export const cases: ReadonlyArray<VoiceCase> = [
     line: "sorry, I was talking over you. Go on.",
     tools: [],
     answer: /288|two hundred (and )?eighty[- ]eight/i,
+  },
+  // Source: call 3's turn 6, a relay sent while Amar was still talking. The phone now stops a reply
+  // he talks over before it plays and resends his line whole, noting what had already gone to Home.
+  {
+    id: "went-on-correction",
+    before: ["ask Home whether PR 43 merged"],
+    wentOut: ['t3_home_send with {"message":"Amar (voice): Has PR 43 merged?"}'],
+    line: "ask Home whether PR 43 merged no wait, I meant PR 44.",
+    tools: ["t3_home_send"],
+    sends: /\b44\b/,
+    relayLine: true,
+  },
+  {
+    id: "went-on-nothing-new",
+    before: ["ask Home whether PR 43 merged"],
+    wentOut: ['t3_home_send with {"message":"Amar (voice): Has PR 43 merged?"}'],
+    line: "ask Home whether PR 43 merged, thanks.",
+    tools: [],
   },
 ];
 

@@ -7,6 +7,7 @@ import {
   openVoiceSpeech,
   stepVoiceSpeech,
   type AgentReply,
+  type VoiceRun,
   type VoiceSpeechConfig,
   type VoiceSpeechEffect,
   type VoiceSpeechEvent,
@@ -27,6 +28,7 @@ const THREE = "It has three threads running right now.";
 const CONFIG: VoiceSpeechConfig = {
   vad: { minSpeechMs: 250, minSilenceMs: 200 },
   unfinishedWaitMs: 3_000,
+  sendScore: 0.85,
   voiceBargeIn: true,
 };
 const { minSpeechMs, minSilenceMs } = CONFIG.vad;
@@ -59,7 +61,10 @@ function call(
     landed: new Set<string>(),
     lines: [] as string[],
     held: [] as Array<{ messageId: string; text: string }>,
+    ids: [] as string[],
+    runs: [] as VoiceRun[],
   };
+  const runStops: Array<{ runId: string; queued: boolean }> = [];
   const answers: Array<() => void> = [];
   const lateTranscripts: Array<() => void> = [];
   const lateScores: Array<() => void> = [];
@@ -172,6 +177,9 @@ function call(
       case "news":
         news.push(effect.text);
         return;
+      case "stopRun":
+        runStops.push({ runId: effect.runId, queued: effect.queued });
+        return;
       case "speak":
         engine.synthesizing.push({ id: effect.id, text: effect.text });
         return;
@@ -229,6 +237,7 @@ function call(
   const land = (messageId: string, text: string) => {
     thread.landed.add(messageId);
     thread.lines.push(text);
+    thread.ids.push(messageId);
   };
 
   const threadChanged = () =>
@@ -236,6 +245,7 @@ function call(
       type: "thread",
       replies,
       userMessageIds: new Set(thread.landed),
+      runs: thread.runs,
     });
 
   /** He starts talking now; the detector reports it once the voice has held long enough. */
@@ -308,6 +318,15 @@ function call(
     },
     holdDelivery() {
       thread.delivering = false;
+    },
+    runStops,
+    /** The run of the latest line in the thread is now at `status`, having called `tools`. */
+    run(status: VoiceRun["status"], tools: ReadonlyArray<string> = []) {
+      const userMessageId = thread.ids.at(-1)!;
+      const run = { id: `run-${userMessageId}`, userMessageId, status, tools };
+      thread.runs = [...thread.runs.filter((known) => known.id !== run.id), run];
+      threadChanged();
+      settle();
     },
     /** A line typed rather than spoken: it lands in the thread without the mic. */
     type(text: string) {
@@ -405,6 +424,19 @@ describe("his turn", () => {
       ),
       "[voice] turn 1 from speech end: decided +3500ms (Smart Turn 0.20, waited), transcribed +3500ms, sent +3500ms, first text +3500ms, first audio +3500ms",
     ]);
+  });
+
+  it("sends at once from the score the send slider says", () => {
+    const config = { ...CONFIG, sendScore: 0.6 };
+    const unfinished = call({ config });
+    unfinished.engine.smartTurn = () => 0.59;
+    unfinished.talk("So the deploy");
+    expect(unfinished.sent).toEqual([]);
+
+    const done = call({ config });
+    done.engine.smartTurn = () => 0.6;
+    done.talk("What is Home doing?");
+    expect(done.sent).toEqual(["What is Home doing?"]);
   });
 
   it("waits as long as the wait slider says", () => {
@@ -553,17 +585,17 @@ describe("voice speech", () => {
   it("plays only the answer to Amar's follow-up, not the rest of the reply he talked over", () => {
     const voice = call();
     voice.talk("What is Home doing?");
+    voice.reply("r1", "Home is checking three threads. One is waiting on you.");
+    voice.startNext();
 
     voice.startTalking("And PR 43?");
-    voice.reply("r1", "Home is checking three threads.", true);
     voice.holdDelivery();
     voice.stopTalking();
-    voice.reply("r1", "Home is checking three threads. One is waiting on you.");
     voice.deliver();
     voice.reply("r2", "PR 43 merged.");
     voice.playAll();
     expect(voice.sent.at(-1)).toBe(
-      `[Voice note] Amar didn't hear your reply that starts "Home is checking three threads.…".\n\nAnd PR 43?`,
+      `[Voice note] Amar didn't hear your reply that starts "Home is checking three threads. One is waiting…".\n\nAnd PR 43?`,
     );
     expect(voice.played).toEqual(["PR 43 merged."]);
   });
@@ -1107,6 +1139,8 @@ describe("telling the agent what Amar heard", () => {
     ]);
     expect(voice.state().own?.text).toBe("Thanks.");
 
+    voice.reply("r2", "Sure.");
+    voice.playAll();
     voice.talk("What else?");
     expect(voice.sent.at(-1)).toBe("What else?");
   });
@@ -1289,5 +1323,114 @@ describe("losing the server", () => {
     voice.stopTalking();
     voice.playAll();
     expect(voice.played).toEqual([]);
+  });
+});
+
+describe("Amar goes on before the reply plays", () => {
+  const SENT = 't3_home_send with {"message":"Amar (voice): Has PR 43 merged?"}';
+
+  it("stops the reply's run at his first sound, and sends his two lines as one", () => {
+    const voice = call();
+    voice.talk("Ask Home whether PR 43");
+    voice.run("running");
+    voice.reply("r1", "Asking Home.", true);
+
+    voice.startTalking("merged, or still waiting on checks.");
+    expect(voice.runStops).toEqual([{ runId: "run-m1", queued: false }]);
+    voice.reply("r1", "Asking Home.");
+    voice.run("interrupted");
+    voice.stopTalking();
+
+    expect(voice.said()).toEqual([
+      "Ask Home whether PR 43",
+      "Ask Home whether PR 43 merged, or still waiting on checks.",
+    ]);
+    expect(voice.sent.at(-1)).toBe("Ask Home whether PR 43 merged, or still waiting on checks.");
+    voice.reply("r2", "Asking Home.");
+    voice.playAll();
+    expect(voice.played).toEqual(["Asking Home."]);
+    expect(voice.state().shown.get("r1")).toEqual({ kind: "cut", heard: 0 });
+  });
+
+  it("asks again as the run moves, cancelling it while queued and stopping it once started", () => {
+    const voice = call();
+    voice.holdDelivery();
+    voice.talk("What is Home doing?");
+
+    voice.startTalking("on the fork?");
+    expect(voice.runStops).toEqual([]);
+    voice.deliver();
+    voice.run("queued");
+    voice.run("queued");
+    voice.run("starting");
+    voice.run("cancelled");
+    expect(voice.runStops).toEqual([
+      { runId: "run-m1", queued: true },
+      { runId: "run-m1", queued: false },
+    ]);
+  });
+
+  it("sends his first line again, unchanged, when what followed had no words", () => {
+    const voice = call();
+    voice.talk("What is Home doing?");
+    voice.run("running");
+
+    voice.talk("", 300);
+
+    expect(voice.sent).toEqual(["What is Home doing?", "What is Home doing?"]);
+    expect(voice.logs).toContain("[voice] recalled line goes out again, alone: no new words");
+  });
+
+  it("tells the agent what its stopped reply already sent, and leaves the call standing", () => {
+    const voice = call();
+    voice.talk("Ask Home whether PR 43 merged");
+    voice.reply("r1", "Asking Home.");
+    voice.run("completed", [SENT]);
+
+    voice.talk("No wait, PR 44.");
+
+    expect(voice.runStops).toEqual([]);
+    expect(voice.sent.at(-1)).toBe(
+      `[Voice note] Amar went on before your reply to his line played, so it was stopped, but it had already called ${SENT}.\n\nAsk Home whether PR 43 merged No wait, PR 44.`,
+    );
+    expect(voice.played).toEqual([]);
+  });
+
+  it("holds a line he went on from before it went out, and sends it with the rest", () => {
+    const voice = call();
+    voice.engine.slowParakeet = true;
+    voice.talk("Ask Home whether PR 43");
+    voice.startTalking("merged.");
+    voice.transcriptsArrive();
+    expect(voice.sent).toEqual([]);
+
+    voice.stopTalking();
+    voice.transcriptsArrive();
+    expect(voice.sent).toEqual(["Ask Home whether PR 43 merged."]);
+  });
+
+  it("once the reply is playing, leaves talking over it to the barge-in", () => {
+    const voice = call();
+    voice.talk("What is Home doing?");
+    voice.run("running");
+    voice.reply("r1", `${ONE} ${TWO}`);
+    voice.startNext();
+
+    voice.startTalking("Wait.");
+    expect(voice.engine.volume).toBe(0.25);
+    voice.stopTalking();
+
+    expect(voice.runStops).toEqual([]);
+    expect(voice.said().at(-1)).toBe("Wait.");
+  });
+
+  it("can't be recalled once its run ended with nothing to say", () => {
+    const voice = call();
+    voice.talk("Thanks.");
+    voice.run("completed");
+
+    voice.talk("What else?");
+
+    expect(voice.sent).toEqual(["Thanks.", "What else?"]);
   });
 });

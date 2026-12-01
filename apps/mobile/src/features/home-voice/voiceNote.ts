@@ -16,14 +16,16 @@ export function heardSplit(
 }
 
 /**
- * One line telling the agent which of its replies Amar missed, and what he said over it that
- * didn't stop it; null when there is neither.
+ * One line telling the agent which of its replies Amar missed, what he said over it that didn't
+ * stop it, and which tool calls a reply he talked over before it played had already made; null
+ * when there is none of these.
  */
 export function voiceNote(
   cuts: ReadonlyArray<{ readonly text: string; readonly heard: number }>,
   asides: ReadonlyArray<string> = [],
+  sentBefore: ReadonlyArray<string> = [],
 ): string | null {
-  if (cuts.length === 0 && asides.length === 0) return null;
+  if (cuts.length === 0 && asides.length === 0 && sentBefore.length === 0) return null;
   const missed = cuts.map((cut) => {
     const split = heardSplit(cut.text, cut.heard);
     const heard = words(split.heard);
@@ -37,7 +39,13 @@ export function voiceNote(
     return `Amar heard your reply only up to "…${end}"; the rest didn't play.`;
   });
   const said = asides.map((aside) => `While you talked, Amar said "${aside}" and you kept going.`);
-  return `${VOICE_NOTE} ${[...said, ...missed].join(" ")}`;
+  const stopped =
+    sentBefore.length === 0
+      ? []
+      : [
+          `Amar went on before your reply to his line played, so it was stopped, but it had already called ${sentBefore.join(", then ")}.`,
+        ];
+  return `${VOICE_NOTE} ${[...stopped, ...said, ...missed].join(" ")}`;
 }
 
 /** Amar's line as he said it, without a note the phone added for the agent. */

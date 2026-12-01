@@ -31,6 +31,7 @@ const VOICE_NAMES: Record<ParadeeVoiceId, string> = {
   bm_fable: "Fable",
 };
 
+/** A score slides as it is stored; a time is stored in ms and slides in seconds. */
 function TuningRow(props: {
   readonly tuning: VoiceTuning;
   readonly setting: keyof VoiceTuning;
@@ -40,22 +41,27 @@ function TuningRow(props: {
 }) {
   const gt = useGT();
   const [dragged, setDragged] = useState<number | null>(null);
+  const isScore = props.setting === "sendScore";
+  const scale = isScore ? 1 : 1000;
   const { min, max } = VOICE_TUNING_RANGE[props.setting];
-  const seconds = props.tuning[props.setting] / 1000;
+  const value = props.tuning[props.setting] / scale;
+  const shown = (dragged ?? value).toFixed(2);
   return (
     <View className="border-t border-border-subtle">
       <SliderRow
         icon={props.icon}
         label={props.label}
-        valueLabel={gt("{seconds} s", { seconds: (dragged ?? seconds).toFixed(2) })}
-        min={min / 1000}
-        max={max / 1000}
+        valueLabel={isScore ? shown : gt("{seconds} s", { seconds: shown })}
+        min={min / scale}
+        max={max / scale}
         step={props.step}
-        value={seconds}
+        value={value}
         onDrag={setDragged}
         onChange={(next) => {
           setDragged(null);
-          void saveVoiceSettings({ [props.setting]: Math.round(next * 1000) });
+          void saveVoiceSettings({
+            [props.setting]: isScore ? Math.round(next * 100) / 100 : Math.round(next * 1000),
+          });
         }}
       />
     </View>
@@ -153,6 +159,13 @@ export function VoiceSessionSheet() {
               label={gt("Wait when not done (dev)")}
               step={0.1}
             />
+            <TuningRow
+              tuning={settings.tuning}
+              setting="sendScore"
+              icon="checkmark"
+              label={gt("Send at Smart Turn score (dev)")}
+              step={0.01}
+            />
             <View className="border-t border-border-subtle">
               <ListActionRow
                 icon="arrow.uturn.backward"
@@ -162,6 +175,7 @@ export function VoiceSessionSheet() {
                     minSpeechMs: undefined,
                     minSilenceMs: undefined,
                     turnWaitMs: undefined,
+                    sendScore: undefined,
                   })
                 }
               />

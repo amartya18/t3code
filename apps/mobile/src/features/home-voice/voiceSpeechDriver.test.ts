@@ -67,6 +67,7 @@ function inputs(
     send,
     askGate: () => Promise.reject(new Error("no gate")),
     news: async () => {},
+    stopRun: async () => {},
   };
 }
 
@@ -183,6 +184,7 @@ it("ducks the voice in steps rather than one jump, and restores it the same way"
     type: "thread",
     replies: [{ id: "r1", text: "A long answer that keeps going.", streaming: false }],
     userMessageIds: new Set(),
+    runs: [],
     atMs: 0,
   });
 
@@ -224,6 +226,7 @@ it("stops the agent for words Parakeet hears over it, and plays on when the chec
       type: "thread",
       replies: [{ id: "r1", text: "A long answer that keeps going.", streaming: false }],
       userMessageIds: new Set(),
+      runs: [],
       atMs: 0,
     });
     listeners.get("vad")!({ speaking: true, atMs: 5_000 });
@@ -371,6 +374,7 @@ it("in development, stamps each line with the time since the session opened, on 
     type: "thread",
     replies: [{ id: "r1", text: "Hello there.", streaming: false }],
     userMessageIds: new Set(),
+    runs: [],
     atMs: clock,
   });
   clock = 5_400;
@@ -405,6 +409,7 @@ it("in development, logs how long Paradee took for each sentence, per second of 
     type: "thread",
     replies: [{ id: "r1", text: "Hello there.", streaming: false }],
     userMessageIds: new Set(),
+    runs: [],
     atMs: 0,
   });
   listeners.get("stage")!({ name: "synth.start:r1:0", atMs: 9_000 });
@@ -444,6 +449,7 @@ it("a sentence the engine couldn't voice reaches the call as a failed reply", as
     type: "thread",
     replies: [{ id: "r1", text: "Hello there.", streaming: false }],
     userMessageIds: new Set(),
+    runs: [],
     atMs: 0,
   });
   await settle();
@@ -500,7 +506,7 @@ it("in development, logs the tuning the engine starts with", async () => {
   await settle();
 
   expect(logs).toContain(
-    "+0.000s [voice] tuning: threshold 0.5, min speech 150ms, silence before scoring 200ms, wait when not done 2500ms",
+    "+0.000s [voice] tuning: threshold 0.5, min speech 150ms, silence before scoring 200ms, wait when not done 1000ms, send at score 0.85",
   );
   driver.dispose();
 });
@@ -608,6 +614,7 @@ it("ending the call with [end call] plays the end chime once, after the goodbye 
     type: "thread",
     replies: [{ id: "r1", text: "Bye for now. [end call]", streaming: false }],
     userMessageIds: new Set(),
+    runs: [],
     atMs: 0,
   });
   await settle();

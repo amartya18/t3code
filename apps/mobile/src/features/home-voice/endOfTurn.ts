@@ -1,5 +1,3 @@
-/** Smart Turn's score at or above which a pause ends the user's turn at once. */
-export const TURN_DONE_PROBABILITY = 0.85;
 export const RESCORE_MS = 500;
 /** Audio kept from before the detector's speech start, so the user's first word is whole. */
 export const PRE_ROLL_MS = 400;
@@ -9,6 +7,8 @@ export interface TurnConfig {
   readonly vad: { readonly minSpeechMs: number; readonly minSilenceMs: number };
   /** How long a pause Smart Turn calls unfinished waits for more speech before the turn ends anyway. */
   readonly unfinishedWaitMs: number;
+  /** Smart Turn's score at or above which a pause ends the user's turn at once. */
+  readonly sendScore: number;
 }
 
 /** What Parakeet heard in one piece of a turn. */
@@ -137,14 +137,17 @@ export function stepTurn(state: TurnState, event: TurnEvent, config: TurnConfig)
 }
 
 export function isTurnOpen(state: TurnState): boolean {
-  return state.live.kind === "speaking" || state.live.kind === "paused" || state.decided.length > 0;
+  return hasLiveTurn(state) || state.decided.length > 0;
+}
+
+/** The user is speaking, or has paused without the turn ending. */
+export function hasLiveTurn(state: TurnState): boolean {
+  return state.live.kind === "speaking" || state.live.kind === "paused";
 }
 
 /** Drops the turn in progress; ended turns still finish. */
 export function dropLiveTurn(state: TurnState): TurnState {
-  return state.live.kind === "speaking" || state.live.kind === "paused"
-    ? { ...state, live: IDLE }
-    : state;
+  return hasLiveTurn(state) ? { ...state, live: IDLE } : state;
 }
 
 function onVad(state: TurnState, event: Extract<TurnEvent, { type: "vad" }>): TurnStep {
@@ -207,7 +210,7 @@ function onScored(
     };
   }
   const scored = { ...live, probability, scoringToMs: null };
-  const done = probability >= TURN_DONE_PROBABILITY;
+  const done = probability >= config.sendScore;
   const logged: TurnEffect = {
     type: "score",
     turn: state.count + 1,

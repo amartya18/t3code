@@ -84,7 +84,10 @@ export function grade(voiceCase: VoiceCase, sample: Sample) {
     checks.brief = speech.length <= BRIEF_NEWS_CHARS;
     checks.offersMore = OFFERS_MORE.test(speech);
   }
-  if (voiceCase.missed) checks.noMetaTalk = !META_TALK.test(speech);
+  if (voiceCase.missed || voiceCase.wentOut) checks.noMetaTalk = !META_TALK.test(speech);
+  if (voiceCase.sends) {
+    checks.sends = voiceCase.sends.test(String(sample.calls[0]?.input.message ?? ""));
+  }
   if (voiceCase.answer) checks.answer = voiceCase.answer.test(spoken);
   if (voiceCase.keeps && !voiceCase.answer) checks.keeps = voiceCase.keeps.test(spoken);
   if (voiceCase.answer && voiceCase.keeps) {

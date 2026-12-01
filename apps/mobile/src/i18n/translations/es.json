@@ -2481,6 +2481,7 @@
   "f53067e7d3f642bb": "Duración mínima del habla (dev)",
   "030782a4e91d426e": "Silencio antes de evaluar (dev)",
   "1a2b9e59a43cecc0": "Espera si no ha terminado (dev)",
+  "5c47c7aa4b7c286e": "Enviar con puntuación de Smart Turn (dev)",
   "4e46d93e383d27fa": "Restablecer valores predeterminados",
   "e61531a5d8f55061": "No hay proyecto Voice",
   "19d05acdd376b7d2": "El modo de voz necesita un proyecto llamado Voice en la máquina de Home. Añade uno o elige otro proyecto en los ajustes de Voice.",

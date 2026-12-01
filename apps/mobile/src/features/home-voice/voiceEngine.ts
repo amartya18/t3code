@@ -29,18 +29,22 @@ export interface VoiceTuning {
   readonly minSpeechMs: number;
   readonly minSilenceMs: number;
   readonly turnWaitMs: number;
+  /** Smart Turn's score at or above which a pause ends the turn at once. */
+  readonly sendScore: number;
 }
 
 export const DEFAULT_VOICE_TUNING: VoiceTuning = {
   minSpeechMs: 150,
   minSilenceMs: 200,
-  turnWaitMs: 2_500,
+  turnWaitMs: 1_000,
+  sendScore: 0.85,
 };
 
 export const VOICE_TUNING_RANGE: Record<keyof VoiceTuning, { min: number; max: number }> = {
   minSpeechMs: { min: 0, max: 1_000 },
   minSilenceMs: { min: 200, max: 1_500 },
-  turnWaitMs: { min: 1_500, max: 4_000 },
+  turnWaitMs: { min: 1_000, max: 4_000 },
+  sendScore: { min: 0.5, max: 0.95 },
 };
 
 export function voiceTuning(stored: Partial<VoiceTuning>): VoiceTuning {
@@ -52,11 +56,15 @@ export function voiceTuning(stored: Partial<VoiceTuning>): VoiceTuning {
     minSpeechMs: clamped("minSpeechMs"),
     minSilenceMs: clamped("minSilenceMs"),
     turnWaitMs: clamped("turnWaitMs"),
+    sendScore: clamped("sendScore"),
   };
 }
 
 /** Tuning for the native engine; it holds no policy, so all of this ships over the air. */
-export function voiceEngineConfig(voiceId: string, tuning: VoiceTuning): VoiceEngineConfig {
+export function voiceEngineConfig(
+  voiceId: string,
+  tuning: Pick<VoiceTuning, "minSpeechMs" | "minSilenceMs">,
+): VoiceEngineConfig {
   return {
     vad: { threshold: 0.5, minSpeechMs: tuning.minSpeechMs, minSilenceMs: tuning.minSilenceMs },
     tts: { voiceId, speed: 1 },
@@ -69,6 +77,7 @@ export function voiceSpeechConfig(tuning: VoiceTuning): VoiceSpeechConfig {
   return {
     vad: { minSpeechMs: tuning.minSpeechMs, minSilenceMs: tuning.minSilenceMs },
     unfinishedWaitMs: tuning.turnWaitMs,
+    sendScore: tuning.sendScore,
     voiceBargeIn: ECHO_CANCELLATION,
   };
 }

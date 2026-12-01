@@ -7,9 +7,10 @@ import { useEnvironmentThread } from "../../state/threads";
 import { goodbyeReply } from "./endCall";
 import { readHomeView } from "./homeView";
 import { useVoiceConnection, useVoiceThread } from "./useVoiceCall";
-import { threadEvent, useVoiceSpeech, voiceCue, voiceNews } from "./useVoiceSpeech";
+import { useVoiceSpeech, voiceCue, voiceNews } from "./useVoiceSpeech";
 import { VoiceRenderProfiler } from "./voiceRenderProfiler";
 import { isVoiceEngineAvailable } from "./voiceEngine";
+import { voiceReplies } from "./voiceThreadEvent";
 import {
   endVoiceSession,
   ensureVoiceTag,
@@ -46,8 +47,7 @@ function TypedVoiceSession(props: { readonly session: VoiceSession }) {
   const state = useVoiceThread(props.session);
   const { queued } = useVoiceConnection(props.session.thread);
   const messages = Option.getOrNull(Option.map(state.data, (data) => data.messages));
-  const { replies } = threadEvent(messages ?? [], 0);
-  const goodbye = queued.length === 0 && goodbyeReply(replies) !== null;
+  const goodbye = queued.length === 0 && goodbyeReply(voiceReplies(messages ?? [])) !== null;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the session lives in an atom outside React
   useEffect(() => {

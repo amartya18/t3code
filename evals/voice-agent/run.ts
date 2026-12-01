@@ -47,6 +47,8 @@ const voiceNoteModule = new URL(
 const { voiceNote } = (await import(voiceNoteModule)) as {
   readonly voiceNote: (
     cuts: ReadonlyArray<{ readonly text: string; readonly heard: number }>,
+    asides: ReadonlyArray<string>,
+    sentBefore: ReadonlyArray<string>,
   ) => string | null;
 };
 
@@ -140,9 +142,12 @@ async function runSample(voiceCase: VoiceCase, cwd: string): Promise<Sample> {
     for (const [index, line] of lines.entries()) {
       await ready;
       ready = turnDone();
-      const missed = index === lines.length - 1 ? (voiceCase.missed ?? []) : [];
+      const last = index === lines.length - 1;
+      const missed = last ? (voiceCase.missed ?? []) : [];
       const note = voiceNote(
         missed.map((heard, at) => ({ text: replies.at(at - missed.length) ?? "", heard })),
+        [],
+        last ? (voiceCase.wentOut ?? []) : [],
       );
       blocks.length = 0;
       calls.length = 0;

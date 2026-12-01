@@ -43,6 +43,7 @@ const StoredVoiceSettings = Schema.Struct({
   minSpeechMs: Schema.optional(Schema.Number),
   minSilenceMs: Schema.optional(Schema.Number),
   turnWaitMs: Schema.optional(Schema.Number),
+  sendScore: Schema.optional(Schema.Number),
 });
 type StoredVoiceSettings = typeof StoredVoiceSettings.Type;
 const StoredVoiceSettingsJson = Schema.fromJsonString(StoredVoiceSettings);

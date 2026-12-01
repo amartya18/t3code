@@ -102,7 +102,7 @@ function VoiceDownloadRow(props: { readonly voiceId: string; readonly tuning: Vo
   const gt = useGT();
   const sessionLive = useAtomValue(voiceSessionAtom) !== null;
   const [bytes, setBytes] = useState<number | null>(null);
-  const { minSpeechMs, minSilenceMs, turnWaitMs } = props.tuning;
+  const { minSpeechMs, minSilenceMs } = props.tuning;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the models live on disk, measured by the native engine
   useEffect(() => {
@@ -110,7 +110,7 @@ function VoiceDownloadRow(props: { readonly voiceId: string; readonly tuning: Vo
     const engine = voiceEngine;
     let current = true;
     void engine
-      .configure(voiceEngineConfig(props.voiceId, { minSpeechMs, minSilenceMs, turnWaitMs }))
+      .configure(voiceEngineConfig(props.voiceId, { minSpeechMs, minSilenceMs }))
       .then(() => engine.modelStatus())
       .then((status) => {
         if (current) setBytes(status.bytesOnDisk);
@@ -119,7 +119,7 @@ function VoiceDownloadRow(props: { readonly voiceId: string; readonly tuning: Vo
     return () => {
       current = false;
     };
-  }, [props.voiceId, minSpeechMs, minSilenceMs, turnWaitMs]);
+  }, [props.voiceId, minSpeechMs, minSilenceMs]);
 
   const label = gt("Voice download");
   const size = bytes === null ? "" : bytes === 0 ? gt("None") : formatBytes(bytes);

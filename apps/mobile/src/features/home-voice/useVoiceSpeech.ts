@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
-import type { OrchestrationV2ConversationMessage, ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import * as Haptics from "expo-haptics";
@@ -21,15 +21,16 @@ import {
   markVoiceLive,
   sendHomeNews,
   sendVoiceMessage,
+  stopVoiceRun,
   type VoiceSession,
 } from "./voiceSession";
 import { useVoiceModeSettings } from "./voiceSettings";
+import { threadEvent } from "./voiceThreadEvent";
 import {
   type OwnLine,
   type ReplyShown,
   type VoiceCue,
   type VoiceEngineStatus,
-  type VoiceSpeechEvent,
   type VoiceSpeechState,
 } from "./voiceSpeech";
 import {
@@ -94,7 +95,10 @@ export function useVoiceSpeech(session: VoiceSession) {
   const runtime = useRemoteEnvironmentRuntime(thread.environmentId);
   const online = runtime === null || runtime.connectionState === "connected";
   const working = threadRuntimeIsActive(useQuietThreadShell(thread)?.runtime);
-  const messages = Option.getOrNull(Option.map(threadState.data, (data) => data.messages));
+  const projection = Option.getOrNull(threadState.data);
+  const messages = projection?.messages;
+  const runs = projection?.runs;
+  const turnItems = projection?.turnItems;
   const gate = useAtomValue(
     voiceGateAtom({ environmentId: thread.environmentId, input: { callId: thread.threadId } }),
   );
@@ -110,6 +114,7 @@ export function useVoiceSpeech(session: VoiceSession) {
         : sendVoiceMessage(thread, settings, text, messageId),
     askGate: (question) => askVoiceGate(thread, question),
     news: (text) => sendHomeNews(thread, text),
+    stopRun: (runId, queued) => stopVoiceRun(thread, runId, queued),
   };
   const latest = useRef(inputs);
   const key = `${thread.environmentId}:${thread.threadId}`;
@@ -173,24 +178,13 @@ export function useVoiceSpeech(session: VoiceSession) {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- streamed replies go out through the native voice
   useEffect(() => {
-    live?.dispatch(threadEvent(messages ?? [], Date.now()));
-  }, [messages]);
-}
-
-export function threadEvent(
-  messages: ReadonlyArray<OrchestrationV2ConversationMessage>,
-  atMs: number,
-): Extract<VoiceSpeechEvent, { type: "thread" }> {
-  return {
-    type: "thread",
-    replies: messages
-      .filter((message) => message.role === "assistant" && message.notification === undefined)
-      .map((message) => ({ id: message.id, text: message.text, streaming: message.streaming })),
-    userMessageIds: new Set(
-      messages.filter((message) => message.role === "user").map((message) => message.id),
-    ),
-    atMs,
-  };
+    live?.dispatch(
+      threadEvent(
+        { messages: messages ?? [], runs: runs ?? [], turnItems: turnItems ?? [] },
+        Date.now(),
+      ),
+    );
+  }, [messages, runs, turnItems]);
 }
 
 function publish(state: VoiceSpeechState) {

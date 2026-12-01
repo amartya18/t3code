@@ -40,6 +40,7 @@ export interface VoiceSpeechInputs {
   }) => Promise<VoiceGateAnswer>;
   /** Queues Home's news for the voice agent. */
   readonly news: (text: string) => Promise<unknown>;
+  readonly stopRun: (runId: string, queued: boolean) => Promise<unknown>;
 }
 
 export interface VoiceSpeechDriver {
@@ -165,7 +166,8 @@ export function createVoiceSpeechDriver(options: {
             const { vad } = inputs.engineConfig;
             devLog(
               `[voice] tuning: threshold ${vad.threshold}, min speech ${vad.minSpeechMs}ms, ` +
-                `silence before scoring ${vad.minSilenceMs}ms, wait when not done ${inputs.config.unfinishedWaitMs}ms`,
+                `silence before scoring ${vad.minSilenceMs}ms, wait when not done ${inputs.config.unfinishedWaitMs}ms, ` +
+                `send at score ${inputs.config.sendScore}`,
             );
             return engine.start();
           })
@@ -270,6 +272,12 @@ export function createVoiceSpeechDriver(options: {
         devLog(`[voice] send ran ${Math.round(now() - startedAt)}ms before returning`);
         return;
       }
+      case "stopRun":
+        inputs.stopRun(effect.runId, effect.queued).then(
+          () => devLog(`[voice] run ${effect.runId} stop accepted`),
+          (error) => devLog(`[voice] run ${effect.runId} stop refused: ${errorText(error)}`),
+        );
+        return;
       case "news":
         inputs
           .news(effect.text)
