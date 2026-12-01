@@ -234,6 +234,11 @@ function call(
     }
   };
 
+  const latestRun = () => {
+    const messageId = thread.ids.at(-1);
+    return messageId === undefined ? null : `run-${messageId}`;
+  };
+
   const land = (messageId: string, text: string) => {
     thread.landed.add(messageId);
     thread.lines.push(text);
@@ -311,8 +316,9 @@ function call(
       for (const answer of lateTranscripts.splice(0)) answer();
       settle();
     },
-    reply(id: string, text: string, streaming = false) {
-      replies = [...replies.filter((reply) => reply.id !== id), { id, text, streaming }];
+    /** A reply from `runId`, by default the run of the latest line in the thread. */
+    reply(id: string, text: string, streaming = false, runId = latestRun()) {
+      replies = [...replies.filter((reply) => reply.id !== id), { id, text, streaming, runId }];
       threadChanged();
       settle();
     },
@@ -320,9 +326,12 @@ function call(
       thread.delivering = false;
     },
     runStops,
-    /** The run of the latest line in the thread is now at `status`, having called `tools`. */
-    run(status: VoiceRun["status"], tools: ReadonlyArray<string> = []) {
-      const userMessageId = thread.ids.at(-1)!;
+    /** The run of a line, by default the latest in the thread, is now at `status`, having called `tools`. */
+    run(
+      status: VoiceRun["status"],
+      tools: ReadonlyArray<string> = [],
+      userMessageId = thread.ids.at(-1)!,
+    ) {
       const run = { id: `run-${userMessageId}`, userMessageId, status, tools };
       thread.runs = [...thread.runs.filter((known) => known.id !== run.id), run];
       threadChanged();
@@ -1391,7 +1400,7 @@ describe("Amar goes on before the reply plays", () => {
 
     expect(voice.runStops).toEqual([]);
     expect(voice.sent.at(-1)).toBe(
-      `[Voice note] Amar went on before your reply to his line played, so it was stopped, but it had already called ${SENT}.\n\nAsk Home whether PR 43 merged No wait, PR 44.`,
+      `[Voice note] Amar kept talking before your reply to his line played, so it never played, but that turn had already called ${SENT}.\n\nAsk Home whether PR 43 merged No wait, PR 44.`,
     );
     expect(voice.played).toEqual([]);
   });
@@ -1422,6 +1431,64 @@ describe("Amar goes on before the reply plays", () => {
 
     expect(voice.runStops).toEqual([]);
     expect(voice.said().at(-1)).toBe("Wait.");
+  });
+
+  it("keeps stopping the first run after the merged line goes out, and never plays its reply", () => {
+    const voice = call();
+    voice.talk("Ask Home whether PR 43");
+    voice.run("starting");
+    voice.startTalking("merged.");
+    voice.stopTalking();
+    expect(voice.said().at(-1)).toBe("Ask Home whether PR 43 merged.");
+
+    voice.run("running", [], "m1");
+    voice.reply("a1", "PR 43 is merged.", false, "run-m1");
+    voice.reply("a2", "Asking Home.", false, "run-m2");
+    voice.playAll();
+
+    expect(voice.runStops).toEqual([
+      { runId: "run-m1", queued: false },
+      { runId: "run-m1", queued: false },
+    ]);
+    expect(voice.played).toEqual(["Asking Home."]);
+  });
+
+  it("sends his first line alone when mute drops the turn he went on with", () => {
+    const voice = call();
+    voice.talk("What is Home doing?");
+    voice.run("running");
+    voice.startTalking("and");
+
+    voice.send({ type: "muted", muted: true });
+
+    expect(voice.said()).toEqual(["What is Home doing?", "What is Home doing?"]);
+    expect(voice.logs).toContain(
+      "[voice] recalled line goes out again, alone: his turn was dropped",
+    );
+  });
+
+  it("sends his first line alone when the call screen remounts mid-turn", () => {
+    const before = call();
+    before.talk("What is Home doing?");
+    before.run("running");
+    before.startTalking("and");
+
+    const after = call({ previous: before.state() });
+
+    expect(after.said()).toEqual(["What is Home doing?"]);
+  });
+
+  it("drops only the stopped run's replies, and reports another run's reply he missed", () => {
+    const voice = call();
+    voice.talk("What is Home doing?");
+    voice.run("queued");
+    voice.reply("n1", "Home says PR 43 merged.", false, "run-news");
+
+    voice.talk("On the fork?");
+
+    expect(voice.sent.at(-1)).toBe(
+      `[Voice note] Amar didn't hear your reply that starts "Home says PR 43 merged.…".\n\nWhat is Home doing? On the fork?`,
+    );
   });
 
   it("can't be recalled once its run ended with nothing to say", () => {

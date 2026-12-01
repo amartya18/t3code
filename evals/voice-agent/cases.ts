@@ -141,7 +141,7 @@ export const cases: ReadonlyArray<VoiceCase> = [
     id: "went-on-nothing-new",
     before: ["ask Home whether PR 43 merged"],
     wentOut: ['t3_home_send with {"message":"Amar (voice): Has PR 43 merged?"}'],
-    line: "ask Home whether PR 43 merged, thanks.",
+    line: "ask Home whether PR 43 merged",
     tools: [],
   },
 ];

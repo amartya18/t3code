@@ -3,6 +3,8 @@ import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts";
 import type { AgentReply, VoiceRun, VoiceSpeechEvent } from "./voiceSpeech";
 
 const MCP_TOOL = /^mcp__.+?__(.+)$/;
+/** A call that failed or was cancelled sent nothing. */
+const WENT_OUT: ReadonlySet<string> = new Set(["running", "waiting", "completed"]);
 
 export function threadEvent(
   thread: Pick<OrchestrationV2ThreadProjection, "messages" | "runs" | "turnItems">,
@@ -24,7 +26,12 @@ export function voiceReplies(
 ): ReadonlyArray<AgentReply> {
   return messages
     .filter((message) => message.role === "assistant" && message.notification === undefined)
-    .map((message) => ({ id: message.id, text: message.text, streaming: message.streaming }));
+    .map((message) => ({
+      id: message.id,
+      text: message.text,
+      streaming: message.streaming,
+      runId: message.runId,
+    }));
 }
 
 /** Each run with the MCP calls it made, which are the ones that reach past the call: to Home. */
@@ -34,8 +41,7 @@ function voiceRuns(
 ): ReadonlyArray<VoiceRun> {
   const tools = new Map<string, Array<string>>();
   for (const item of items) {
-    if (item.type !== "dynamic_tool" || item.runId === null || item.status === "cancelled")
-      continue;
+    if (item.type !== "dynamic_tool" || item.runId === null || !WENT_OUT.has(item.status)) continue;
     const name = MCP_TOOL.exec(item.toolName ?? "")?.[1];
     if (name === undefined) continue;
     const calls = tools.get(item.runId) ?? [];

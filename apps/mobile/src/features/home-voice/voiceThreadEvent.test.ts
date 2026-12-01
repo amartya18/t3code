@@ -13,7 +13,7 @@ const tool = (runId: string, toolName: string, input: unknown, status = "complet
   status,
 });
 
-it("names each run's calls to Home with what they sent, leaving out its own lookups and cancelled calls", () => {
+it("names each run's calls to Home with what they sent, leaving out its own lookups and calls that sent nothing", () => {
   const thread = {
     messages: [],
     runs: [
@@ -24,6 +24,7 @@ it("names each run's calls to Home with what they sent, leaving out its own look
       tool("run-1", "mcp__t3-code__t3_home_send", { message: "Amar (voice): Has PR 43 merged?" }),
       tool("run-1", "Read", { file_path: "AGENTS.md" }),
       tool("run-1", "mcp__t3-code__t3_home_read", {}, "cancelled"),
+      tool("run-1", "mcp__t3-code__t3_home_send", { message: "Amar (voice): Hi" }, "failed"),
       { type: "assistant_message", runId: "run-1", text: "Asking Home." },
     ],
   } as unknown as Thread;

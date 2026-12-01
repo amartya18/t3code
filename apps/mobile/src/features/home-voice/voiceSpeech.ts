@@ -51,6 +51,7 @@ export interface AgentReply {
   readonly id: string;
   readonly text: string;
   readonly streaming: boolean;
+  readonly runId: string | null;
 }
 
 /** A run of the voice agent, from the line that started it. */
@@ -66,18 +67,19 @@ interface Line {
   /** What Amar said, without the voice note the phone put before it. */
   readonly words: string;
   readonly messageId: string;
-  /** Replies already in the thread when it went out; any other reply answers it. */
-  readonly repliesBefore: ReadonlySet<string>;
 }
 
 /**
  * His last line until the voice first plays something. Speech before then recalls it: the
  * agent's run stops, and the line goes out again with his next words, or alone if they had none.
  */
-type Pending =
-  | ({ readonly kind: "sent" } & Line)
-  /** `stopAsked` is the run's status when the phone last asked the server to stop it. */
-  | ({ readonly kind: "recalled"; readonly stopAsked: OrchestrationV2RunStatus | null } & Line);
+type Pending = { readonly kind: "sent" | "recalled" } & Line;
+
+/** The run a recalled line started, stopped until it ends; `asked` is its status at the last ask. */
+interface Stop {
+  readonly messageId: string;
+  readonly asked: OrchestrationV2RunStatus | null;
+}
 
 /** Kept until the thread has it. */
 export interface OwnLine {
@@ -175,6 +177,7 @@ export interface VoiceSpeechState {
   /** What Amar said that the gate let the agent talk over, for the agent's next turn. */
   readonly asides: ReadonlyArray<string>;
   readonly pending: Pending | null;
+  readonly stopped: ReadonlyArray<Stop>;
   readonly runs: ReadonlyArray<VoiceRun>;
 }
 
@@ -307,6 +310,7 @@ const INITIAL: VoiceSpeechState = {
   gate: false,
   asides: [],
   pending: null,
+  stopped: [],
   runs: [],
 };
 
@@ -352,8 +356,11 @@ export function openVoiceSpeech(previous: VoiceSpeechState | null): VoiceSpeechS
           ),
           reported: previous.reported,
           news: previous.news,
+          pending: previous.pending,
+          stopped: previous.stopped,
+          runs: previous.runs,
         };
-  return { state: showUnheard(state), effects: [{ type: "checkModels" }] };
+  return resendStranded({ state: showUnheard(state), effects: [{ type: "checkModels" }] });
 }
 
 export function stepVoiceSpeech(
@@ -361,7 +368,7 @@ export function stepVoiceSpeech(
   event: VoiceSpeechEvent,
   config: VoiceSpeechConfig,
 ): VoiceSpeechStep {
-  const step = stepWatched(state, event, config);
+  const step = resendStranded(stepWatched(state, event, config));
   const shown = speechOff(step.state.engine) ? showAll(step.state) : showUnheard(step.state);
   return hangUpAfterGoodbye(shown === step.state ? step : { ...step, state: shown });
 }
@@ -569,16 +576,18 @@ function stepSpeech(
       return onSent(state, event);
     case "thread":
       return then(
-        stopRecalledRun(
-          settlePending({
-            ...state,
-            replies: event.replies,
-            runs: event.runs,
-            own:
-              state.own !== null && event.userMessageIds.has(state.own.messageId)
-                ? null
-                : state.own,
-          }),
+        stopRuns(
+          dropStoppedReplies(
+            settlePending({
+              ...state,
+              replies: event.replies,
+              runs: event.runs,
+              own:
+                state.own !== null && event.userMessageIds.has(state.own.messageId)
+                  ? null
+                  : state.own,
+            }),
+          ),
         ),
         (next) => speakReplies(noteGoodbye(noteFirstText(next, event.atMs))),
       );
@@ -988,52 +997,67 @@ function onTurnEffect(
         };
       }
       if (hasLiveTurn(state.turn)) {
-        const held: Pending = recalled ?? {
-          kind: "recalled",
-          words,
-          messageId: effect.messageId,
-          repliesBefore: replyIds(state),
-          stopAsked: null,
-        };
+        const messageId = recalled?.messageId ?? effect.messageId;
         return {
-          state: { ...state, timing, pending: { ...held, words } },
+          state: { ...state, timing, pending: { kind: "recalled", words, messageId } },
           effects: [
             { type: "log", line: "[voice] Amar went on before his line went out: held it" },
           ],
         };
       }
-      const sentBefore = recalled === null ? [] : (runOf(state, recalled)?.tools ?? []);
-      const { state: told, note } = takeVoiceNote(withHeldRepliesUnheard(state), sentBefore);
-      return {
-        state: {
-          ...told,
-          own: { text: words, messageId: effect.messageId },
-          timing,
-          pending: {
-            kind: "sent",
-            words,
-            messageId: effect.messageId,
-            repliesBefore: replyIds(told),
-          },
-        },
-        effects: [
-          {
-            type: "send",
-            text: note === null ? words : `${note}\n\n${words}`,
-            messageId: effect.messageId,
-          },
-          ...(recalled === null
-            ? []
-            : [
-                {
-                  type: "log",
-                  line: `[voice] recalled line goes out again${effect.text === "" ? ", alone: no new words" : " with his new words"}`,
-                } as const,
-              ]),
-        ],
-      };
+      return sendLine(
+        { ...state, timing },
+        { words, messageId: effect.messageId },
+        recalled,
+        effect.text === "" ? ", alone: no new words" : " with his new words",
+      );
     }
   }
+}
+
+/** Sends Amar's line; one he went on from carries what its stopped run had already sent. */
+function sendLine(
+  state: VoiceSpeechState,
+  line: Line,
+  recalled: Line | null,
+  how: string,
+): VoiceSpeechStep {
+  const sentBefore = recalled === null ? [] : (runOf(state, recalled.messageId)?.tools ?? []);
+  const { state: told, note } = takeVoiceNote(withHeldRepliesUnheard(state), sentBefore);
+  return {
+    state: {
+      ...told,
+      own: { text: line.words, messageId: line.messageId },
+      pending: { kind: "sent", ...line },
+    },
+    effects: [
+      {
+        type: "send",
+        text: note === null ? line.words : `${note}\n\n${line.words}`,
+        messageId: line.messageId,
+      },
+      ...(recalled === null
+        ? []
+        : [{ type: "log", line: `[voice] recalled line goes out again${how}` } as const]),
+    ],
+  };
+}
+
+/**
+ * A recalled line waits for the turn he went on with. Mute, an audio interruption or a remount
+ * drops that turn, so the line goes out alone.
+ */
+function resendStranded(step: VoiceSpeechStep): VoiceSpeechStep {
+  const { pending, turn } = step.state;
+  if (pending?.kind !== "recalled" || isTurnOpen(turn)) return step;
+  return then(step, (state) =>
+    sendLine(
+      state,
+      { words: pending.words, messageId: `${pending.messageId}:again` },
+      pending,
+      ", alone: his turn was dropped",
+    ),
+  );
 }
 
 /** What Amar missed or said over the agent that it hasn't been told, as one voice note, now told. */
@@ -1280,34 +1304,33 @@ function recall(state: VoiceSpeechState, line: Line): VoiceSpeechStep {
   return then(quiet, (next) =>
     then(
       {
-        state: dropRecalledReplies({
+        state: dropStoppedReplies({
           ...next,
-          pending: { ...line, kind: "recalled", stopAsked: null },
+          pending: { kind: "recalled", words: line.words, messageId: line.messageId },
+          stopped: [...next.stopped, { messageId: line.messageId, asked: null }],
         }),
         effects: [
           { type: "log", line: "[voice] Amar went on before the reply played: recalled his line" },
         ],
       },
-      stopRecalledRun,
+      stopRuns,
     ),
   );
 }
 
-/** Asks again whenever the run's status moves, since a run that is still starting can't be stopped yet. */
-function stopRecalledRun(state: VoiceSpeechState): VoiceSpeechStep {
-  const { pending } = state;
-  if (pending?.kind !== "recalled") return stay(state);
-  const run = runOf(state, pending);
-  if (run === undefined || !OPEN_RUN.has(run.status) || run.status === pending.stopAsked) {
-    return stay(state);
-  }
-  return {
-    state: { ...state, pending: { ...pending, stopAsked: run.status } },
-    effects: [
+/** Asks again whenever a stopped run's status moves, since a run that is still starting can't be stopped yet. */
+function stopRuns(state: VoiceSpeechState): VoiceSpeechStep {
+  const effects: VoiceSpeechEffect[] = [];
+  const stopped = state.stopped.map((stop) => {
+    const run = runOf(state, stop.messageId);
+    if (run === undefined || !OPEN_RUN.has(run.status) || run.status === stop.asked) return stop;
+    effects.push(
       { type: "stopRun", runId: run.id, queued: run.status === "queued" },
       { type: "log", line: `[voice] stopping the recalled line's run (${run.status})` },
-    ],
-  };
+    );
+    return { ...stop, asked: run.status };
+  });
+  return effects.length === 0 ? stay(state) : { state: { ...state, stopped }, effects };
 }
 
 const OPEN_RUN: ReadonlySet<OrchestrationV2RunStatus> = new Set([
@@ -1321,23 +1344,20 @@ const OPEN_RUN: ReadonlySet<OrchestrationV2RunStatus> = new Set([
 /** A sent line whose run ended with nothing to say can no longer be recalled. */
 function settlePending(state: VoiceSpeechState): VoiceSpeechState {
   const { pending } = state;
-  if (pending?.kind === "recalled") return dropRecalledReplies(state);
-  if (pending === null) return state;
-  const run = runOf(state, pending);
-  const silent = state.replies.every(
-    (reply) => pending.repliesBefore.has(reply.id) || !/\w/.test(withoutEndCall(reply.text)),
+  if (pending?.kind !== "sent") return state;
+  const run = runOf(state, pending.messageId);
+  if (run === undefined || OPEN_RUN.has(run.status)) return state;
+  const spoke = state.replies.some(
+    (reply) => reply.runId === run.id && /\w/.test(withoutEndCall(reply.text)),
   );
-  return run !== undefined && !OPEN_RUN.has(run.status) && silent
-    ? { ...state, pending: null }
-    : state;
+  return spoke ? state : { ...state, pending: null };
 }
 
-/** Replies to a recalled line never play, and the agent isn't told they didn't. */
-function dropRecalledReplies(state: VoiceSpeechState): VoiceSpeechState {
-  const { pending } = state;
-  if (pending?.kind !== "recalled") return state;
+/** Replies of a stopped run never play, and the agent isn't told they didn't. */
+function dropStoppedReplies(state: VoiceSpeechState): VoiceSpeechState {
+  const runIds = new Set(state.stopped.flatMap((stop) => runOf(state, stop.messageId)?.id ?? []));
   const dropped = state.replies.filter(
-    (reply) => !pending.repliesBefore.has(reply.id) && !state.reported.has(reply.id),
+    (reply) => reply.runId !== null && runIds.has(reply.runId) && !state.reported.has(reply.id),
   );
   if (dropped.length === 0) return state;
   return {
@@ -1346,12 +1366,8 @@ function dropRecalledReplies(state: VoiceSpeechState): VoiceSpeechState {
   };
 }
 
-function runOf(state: VoiceSpeechState, line: Line): VoiceRun | undefined {
-  return state.runs.find((run) => run.userMessageId === line.messageId);
-}
-
-function replyIds(state: VoiceSpeechState): ReadonlySet<string> {
-  return new Set(state.replies.map((reply) => reply.id));
+function runOf(state: VoiceSpeechState, messageId: string): VoiceRun | undefined {
+  return state.runs.find((run) => run.userMessageId === messageId);
 }
 
 /** Queues replies in thread order once Amar's turn is over; one he talked over waits, then plays. */

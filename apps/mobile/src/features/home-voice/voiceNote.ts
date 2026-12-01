@@ -43,7 +43,7 @@ export function voiceNote(
     sentBefore.length === 0
       ? []
       : [
-          `Amar went on before your reply to his line played, so it was stopped, but it had already called ${sentBefore.join(", then ")}.`,
+          `Amar kept talking before your reply to his line played, so it never played, but that turn had already called ${sentBefore.join(", then ")}.`,
         ];
   return `${VOICE_NOTE} ${[...stopped, ...said, ...missed].join(" ")}`;
 }

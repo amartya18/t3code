@@ -182,7 +182,7 @@ it("ducks the voice in steps rather than one jump, and restores it the same way"
   await settle();
   driver.dispatch({
     type: "thread",
-    replies: [{ id: "r1", text: "A long answer that keeps going.", streaming: false }],
+    replies: [{ id: "r1", text: "A long answer that keeps going.", streaming: false, runId: null }],
     userMessageIds: new Set(),
     runs: [],
     atMs: 0,
@@ -224,7 +224,9 @@ it("stops the agent for words Parakeet hears over it, and plays on when the chec
     await settle();
     driver.dispatch({
       type: "thread",
-      replies: [{ id: "r1", text: "A long answer that keeps going.", streaming: false }],
+      replies: [
+        { id: "r1", text: "A long answer that keeps going.", streaming: false, runId: null },
+      ],
       userMessageIds: new Set(),
       runs: [],
       atMs: 0,
@@ -372,7 +374,7 @@ it("in development, stamps each line with the time since the session opened, on 
   clock = 5_250;
   driver.dispatch({
     type: "thread",
-    replies: [{ id: "r1", text: "Hello there.", streaming: false }],
+    replies: [{ id: "r1", text: "Hello there.", streaming: false, runId: null }],
     userMessageIds: new Set(),
     runs: [],
     atMs: clock,
@@ -407,7 +409,7 @@ it("in development, logs how long Paradee took for each sentence, per second of 
   await settle();
   driver.dispatch({
     type: "thread",
-    replies: [{ id: "r1", text: "Hello there.", streaming: false }],
+    replies: [{ id: "r1", text: "Hello there.", streaming: false, runId: null }],
     userMessageIds: new Set(),
     runs: [],
     atMs: 0,
@@ -447,7 +449,7 @@ it("a sentence the engine couldn't voice reaches the call as a failed reply", as
   await settle();
   driver.dispatch({
     type: "thread",
-    replies: [{ id: "r1", text: "Hello there.", streaming: false }],
+    replies: [{ id: "r1", text: "Hello there.", streaming: false, runId: null }],
     userMessageIds: new Set(),
     runs: [],
     atMs: 0,
@@ -612,7 +614,7 @@ it("ending the call with [end call] plays the end chime once, after the goodbye 
 
   driver.dispatch({
     type: "thread",
-    replies: [{ id: "r1", text: "Bye for now. [end call]", streaming: false }],
+    replies: [{ id: "r1", text: "Bye for now. [end call]", streaming: false, runId: null }],
     userMessageIds: new Set(),
     runs: [],
     atMs: 0,
