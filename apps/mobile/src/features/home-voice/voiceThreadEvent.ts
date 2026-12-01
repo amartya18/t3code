@@ -3,8 +3,8 @@ import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts";
 import type { AgentReply, VoiceRun, VoiceSpeechEvent } from "./voiceSpeech";
 
 const MCP_TOOL = /^mcp__.+?__(.+)$/;
-/** A call that failed or was cancelled sent nothing. */
-const WENT_OUT: ReadonlySet<string> = new Set(["running", "waiting", "completed"]);
+/** A call that failed or was cancelled sent nothing; one the stop cut off may have. */
+const WENT_OUT: ReadonlySet<string> = new Set(["running", "waiting", "completed", "interrupted"]);
 
 export function threadEvent(
   thread: Pick<OrchestrationV2ThreadProjection, "messages" | "runs" | "turnItems">,
@@ -45,7 +45,8 @@ function voiceRuns(
     const name = MCP_TOOL.exec(item.toolName ?? "")?.[1];
     if (name === undefined) continue;
     const calls = tools.get(item.runId) ?? [];
-    calls.push(`${name} with ${JSON.stringify(item.input)}`);
+    const cut = item.status === "interrupted" ? " (cut off, so it may not have gone through)" : "";
+    calls.push(`${name} with ${JSON.stringify(item.input)}${cut}`);
     tools.set(item.runId, calls);
   }
   return runs.map((run) => ({

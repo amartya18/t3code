@@ -1453,6 +1453,19 @@ describe("Amar goes on before the reply plays", () => {
     expect(voice.played).toEqual(["Asking Home."]);
   });
 
+  it("never plays a stopped run's reply that streamed in empty first", () => {
+    const voice = call();
+    voice.talk("Ask Home whether PR 43");
+    voice.run("running");
+    voice.reply("a1", "", true);
+    voice.talk("merged.");
+
+    voice.reply("a1", "PR 43 is merged.", false, "run-m1");
+    voice.playAll();
+
+    expect(voice.played).toEqual([]);
+  });
+
   it("sends his first line alone when mute drops the turn he went on with", () => {
     const voice = call();
     voice.talk("What is Home doing?");

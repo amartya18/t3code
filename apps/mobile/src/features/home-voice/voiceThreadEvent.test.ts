@@ -25,6 +25,7 @@ it("names each run's calls to Home with what they sent, leaving out its own look
       tool("run-1", "Read", { file_path: "AGENTS.md" }),
       tool("run-1", "mcp__t3-code__t3_home_read", {}, "cancelled"),
       tool("run-1", "mcp__t3-code__t3_home_send", { message: "Amar (voice): Hi" }, "failed"),
+      tool("run-2", "mcp__t3-code__t3_home_send", { message: "Amar (voice): Yo" }, "interrupted"),
       { type: "assistant_message", runId: "run-1", text: "Asking Home." },
     ],
   } as unknown as Thread;
@@ -36,6 +37,13 @@ it("names each run's calls to Home with what they sent, leaving out its own look
       status: "interrupted",
       tools: ['t3_home_send with {"message":"Amar (voice): Has PR 43 merged?"}'],
     },
-    { id: "run-2", userMessageId: "m2", status: "running", tools: [] },
+    {
+      id: "run-2",
+      userMessageId: "m2",
+      status: "running",
+      tools: [
+        't3_home_send with {"message":"Amar (voice): Yo"} (cut off, so it may not have gone through)',
+      ],
+    },
   ]);
 });

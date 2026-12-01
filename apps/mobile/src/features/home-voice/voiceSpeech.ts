@@ -356,7 +356,7 @@ export function openVoiceSpeech(previous: VoiceSpeechState | null): VoiceSpeechS
           ),
           reported: previous.reported,
           news: previous.news,
-          pending: previous.pending,
+          pending: previous.pending?.kind === "recalled" ? previous.pending : null,
           stopped: previous.stopped,
           runs: previous.runs,
         };
@@ -1353,11 +1353,18 @@ function settlePending(state: VoiceSpeechState): VoiceSpeechState {
   return spoke ? state : { ...state, pending: null };
 }
 
-/** Replies of a stopped run never play, and the agent isn't told they didn't. */
+/**
+ * Replies of a stopped run never play, and the agent isn't told they didn't. One with no words
+ * yet waits, since a stream can start empty.
+ */
 function dropStoppedReplies(state: VoiceSpeechState): VoiceSpeechState {
   const runIds = new Set(state.stopped.flatMap((stop) => runOf(state, stop.messageId)?.id ?? []));
   const dropped = state.replies.filter(
-    (reply) => reply.runId !== null && runIds.has(reply.runId) && !state.reported.has(reply.id),
+    (reply) =>
+      reply.runId !== null &&
+      runIds.has(reply.runId) &&
+      !state.reported.has(reply.id) &&
+      /\w/.test(withoutEndCall(reply.text)),
   );
   if (dropped.length === 0) return state;
   return {
