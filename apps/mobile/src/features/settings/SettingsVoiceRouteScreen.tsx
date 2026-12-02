@@ -33,7 +33,10 @@ import {
   hasEnvironmentVoiceCapture,
 } from "../voice-input/voiceDestination";
 import { LocalModelChoice } from "./VoiceModelSection";
-import { HomeVoiceSettingsSection } from "../home-voice/HomeVoiceSettingsSection";
+import {
+  HomeVoiceSettingsSection,
+  VoiceDiagnosticsSection,
+} from "../home-voice/HomeVoiceSettingsSection";
 import { CloudVoiceChoice } from "./CloudVoiceSection";
 import type { VoiceGrant } from "../voice-input/voiceGrantStorage";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -408,6 +411,7 @@ export function SettingsVoiceRouteScreen() {
               )}
         </Text>
         <HomeVoiceSettingsSection />
+        <VoiceDiagnosticsSection />
       </ScrollView>
     </SettingsScreen>
   );

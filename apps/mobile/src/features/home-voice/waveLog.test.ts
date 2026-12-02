@@ -3,7 +3,7 @@ import { expect, it, vi } from "vite-plus/test";
 
 vi.stubGlobal("__DEV__", true);
 const lines = vi.hoisted(() => [] as string[]);
-vi.mock("./voiceLogUpload", () => ({ voiceDevLog: (line: string) => lines.push(line) }));
+vi.mock("./voiceDiagnostics", () => ({ voiceLog: (line: string) => lines.push(line) }));
 vi.mock("./useVoiceSpeech", () => ({
   voiceSpeechAtom: Atom.make({ engine: { kind: "listening" } }),
 }));

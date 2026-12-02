@@ -5,7 +5,7 @@ import {
   type VoiceModelPart,
 } from "../../../modules/t3-voice-mode";
 import { isVoiceEngineAvailable, voiceEngineConfig } from "./voiceEngine";
-import { voiceDevLog } from "./voiceLogUpload";
+import { voiceLog } from "./voiceDiagnostics";
 import type { VoiceModeSettings } from "./voiceSettings";
 
 const PARTS: ReadonlyArray<VoiceModelPart> = ["vad", "asr", "turn", "tts"];
@@ -59,7 +59,7 @@ export function prepareVoiceOnce(settings: VoiceModeSettings | null) {
   void prepareVoice(
     voiceEngine,
     voiceEngineConfig(settings.voiceId, settings.tuning),
-    voiceDevLog,
+    voiceLog,
     Date.now,
   );
 }

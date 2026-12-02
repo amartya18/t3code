@@ -9,16 +9,27 @@ import { voiceEngine } from "../../../modules/t3-voice-mode";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import * as Dialog from "../../components/ui/Dialog";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
+import { ListToggleRow } from "../../components/ui/ListToggleRow";
 import { formatBytes } from "../../lib/formatBytes";
 import { groupByProvider, type ModelOption } from "../../lib/modelOptions";
 import { useProjects } from "../../state/entities";
 import { userHomeAtom } from "../../state/home";
 import { SettingsSection } from "../settings/components/SettingsSection";
-import { DEFAULT_VOICE_TUNING, voiceEngineConfig, type VoiceTuning } from "./voiceEngine";
+import {
+  DEFAULT_VOICE_TUNING,
+  isVoiceEngineAvailable,
+  voiceEngineConfig,
+  type VoiceTuning,
+} from "./voiceEngine";
 import { splitOlderModels, useVoiceModelOptions, withLowEffort } from "./voiceModels";
+import { setVoiceDiagnostics } from "./voiceDiagnostics";
 import { VoiceMenuRow, VoiceReasoningRow } from "./VoiceMenuRow";
 import { voiceSessionAtom } from "./voiceSession";
-import { saveVoiceSettings, useVoiceModeSettings } from "./voiceSettings";
+import {
+  saveVoiceSettings,
+  useVoiceModeSettings,
+  voiceDiagnosticsSettingsAtom,
+} from "./voiceSettings";
 
 /** Fork: the project and model a voice session starts with, on this device. */
 export function HomeVoiceSettingsSection() {
@@ -93,6 +104,39 @@ export function HomeVoiceSettingsSection() {
           tuning={settings?.tuning ?? DEFAULT_VOICE_TUNING}
         />
       )}
+    </SettingsSection>
+  );
+}
+
+export function VoiceDiagnosticsSection() {
+  const gt = useGT();
+  const { diagnostics, audio } = useAtomValue(voiceDiagnosticsSettingsAtom);
+  const canRecord = isVoiceEngineAvailable() && voiceEngine?.startRecording !== undefined;
+  return (
+    <SettingsSection
+      title={gt("Voice diagnostics")}
+      footer={gt(
+        "After each voice call, sends what the phone heard and did to your T3 server, to help fix voice problems. This includes words it heard but didn't send. The server keeps it for a limited time, and nothing goes anywhere else.",
+      )}
+    >
+      <ListToggleRow
+        icon="stethoscope"
+        label={gt("Voice diagnostics")}
+        value={diagnostics}
+        onValueChange={(on) => void setVoiceDiagnostics({ diagnostics: on })}
+      />
+      <ListToggleRow
+        icon="mic"
+        label={gt("Include call audio")}
+        description={
+          canRecord
+            ? gt("Also sends a recording of your side of the call.")
+            : gt("Call audio needs on-device voice, which this phone doesn't have.")
+        }
+        disabled={!diagnostics || !canRecord}
+        value={diagnostics && canRecord && audio}
+        onValueChange={(on) => void setVoiceDiagnostics({ diagnosticsAudio: on })}
+      />
     </SettingsSection>
   );
 }

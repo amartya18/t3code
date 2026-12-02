@@ -2479,7 +2479,6 @@
   "d399fd774a249937": "Utvecklaralternativ. De gäller direkt för det pågående samtalet.",
   "e6ea926d122bbdc1": "Tänkande (dev)",
   "f70f9dc4defadfd4": "Avbrytningsmodell (dev)",
-  "7b1afd55742511f3": "Spela in samtal (dev)",
   "f53067e7d3f642bb": "Minsta taltid (dev)",
   "030782a4e91d426e": "Tystnad före bedömning (dev)",
   "1a2b9e59a43cecc0": "Vänta när inte klar (dev)",
@@ -5797,5 +5796,10 @@
   "070e8d2523890f69": "{count, plural, one {{count} thread} other {{count} threads}}",
   "e582dfe7c7b22e94": "Collapses the threads.",
   "2806e8f9f589e169": "Expands the threads.",
-  "772462a327c7dbd1": "Schemalagda"
+  "772462a327c7dbd1": "Schemalagda",
+  "943b62e853361e92": "Röstdiagnostik",
+  "e7b83bfbae700ae0": "Efter varje röstsamtal skickas det telefonen hörde och gjorde till din T3-server, för att hjälpa till att åtgärda röstproblem. Det inkluderar ord den hörde men inte skickade. Servern sparar det under en begränsad tid, och inget skickas någon annanstans.",
+  "2576782c40a5355b": "Inkludera samtalsljud",
+  "fe7736108a189873": "Skickar också en inspelning av din sida av samtalet.",
+  "04678de09058b131": "Samtalsljud kräver röst på enheten, vilket den här telefonen inte har."
 }

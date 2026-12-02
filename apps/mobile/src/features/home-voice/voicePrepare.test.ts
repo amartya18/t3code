@@ -6,7 +6,7 @@ import { prepareVoice, shouldPrepareVoice } from "./voicePrepare";
 
 vi.mock("react-native", () => ({ Platform: { OS: "ios", Version: "26.0" } }));
 vi.mock("../../../modules/t3-voice-mode", () => ({ voiceEngine: null }));
-vi.mock("./voiceLogUpload", () => ({ voiceDevLog: () => {} }));
+vi.mock("./voiceDiagnostics", () => ({ voiceLog: () => {} }));
 vi.stubGlobal("__DEV__", true);
 
 it("warms the voice up once, only on a build with speech and with a Voice project", () => {

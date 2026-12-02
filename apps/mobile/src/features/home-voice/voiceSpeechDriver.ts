@@ -76,7 +76,7 @@ export function createVoiceSpeechDriver(options: {
   let inputs = options.inputs;
   const openedAt = now();
   const devLog = (line: string) => {
-    if (inputs.engineConfig.logStages) options.log(`${sinceOpen(now() - openedAt)} ${line}`);
+    options.log(`${sinceOpen(now() - openedAt)} ${line}`);
   };
   let lastStep = { name: "open", atMs: now() };
   let state: VoiceSpeechState;

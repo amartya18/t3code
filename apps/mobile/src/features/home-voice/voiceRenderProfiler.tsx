@@ -1,7 +1,7 @@
 import { Profiler, type ReactNode } from "react";
 
 import { appAtomRegistry } from "../../state/atom-registry";
-import { voiceDevLog } from "./voiceLogUpload";
+import { voiceLog } from "./voiceDiagnostics";
 import { describeSlowCommit, type ProfiledRender } from "./voiceRenderLog";
 import { voiceSessionAtom } from "./voiceSession";
 
@@ -36,6 +36,6 @@ function recordRender(
   queueMicrotask(() => {
     const line = describeSlowCommit(commits.get(commitTime) ?? []);
     commits.delete(commitTime);
-    if (line !== null) voiceDevLog(line);
+    if (line !== null) voiceLog(line);
   });
 }

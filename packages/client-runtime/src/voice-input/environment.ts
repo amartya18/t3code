@@ -160,9 +160,23 @@ export const transcribeCloudPcm = (
   );
 };
 
-export const uploadVoiceCallRecording = (
+export const uploadVoiceCallLog = (
   prepared: PreparedConnection,
-  callId: string,
+  threadId: string,
+  log: Uint8Array,
+) =>
+  request({
+    group: "voice",
+    prepared,
+    method: "POST",
+    path: (urls) => urls.uploadCallLog({ params: { threadId } }),
+    run: ({ client, headers }) =>
+      client.uploadCallLog({ headers, params: { threadId }, payload: log }),
+  });
+
+export const uploadVoiceCallAudio = (
+  prepared: PreparedConnection,
+  threadId: string,
   startedAtMs: number,
   flac: Uint8Array,
 ) =>
@@ -171,11 +185,11 @@ export const uploadVoiceCallRecording = (
     prepared,
     method: "POST",
     timeoutMs: 5 * 60_000,
-    path: (urls) => urls.uploadCallRecording({ params: { callId }, query: { startedAtMs } }),
+    path: (urls) => urls.uploadCallAudio({ params: { threadId }, query: { startedAtMs } }),
     run: ({ client, headers }) =>
-      client.uploadCallRecording({
+      client.uploadCallAudio({
         headers,
-        params: { callId },
+        params: { threadId },
         query: { startedAtMs },
         payload: flac,
       }),

@@ -25,8 +25,6 @@ export interface VoiceModeSettings {
   readonly voiceId: ParadeeVoiceId;
   /** Dev only: Claude turns run with extended thinking, to compare reply latency. */
   readonly thinking: boolean;
-  /** Dev only: each call's mic audio goes to the server at hang-up. */
-  readonly recordCalls: boolean;
   readonly gateModel: VoiceGateModel;
   readonly tuning: VoiceTuning;
 }
@@ -45,8 +43,9 @@ const StoredVoiceSettings = Schema.Struct({
   modelSelection: Schema.optional(ModelSelection),
   voiceId: Schema.optional(Schema.String),
   thinking: Schema.optional(Schema.Boolean),
-  recordCalls: Schema.optional(Schema.Boolean),
   gateModel: Schema.optional(Schema.String),
+  diagnostics: Schema.optional(Schema.Boolean),
+  diagnosticsAudio: Schema.optional(Schema.Boolean),
   minSpeechMs: Schema.optional(Schema.Number),
   minSilenceMs: Schema.optional(Schema.Number),
   turnWaitMs: Schema.optional(Schema.Number),
@@ -107,6 +106,12 @@ export const voiceModeSettingsAtom = Atom.make((get): VoiceModeSettings | null =
   return project === undefined ? null : voiceModeSettings(stored, project);
 }).pipe(Atom.withLabel("home-voice:mode-settings"));
 
+/** Per device and independent of the voice project, so a phone without one still cleans up. */
+export const voiceDiagnosticsSettingsAtom = Atom.make((get) => {
+  const stored = get(storedVoiceSettingsAtom);
+  return { diagnostics: stored.diagnostics ?? false, audio: stored.diagnosticsAudio ?? false };
+}).pipe(Atom.withLabel("home-voice:diagnostics-settings"));
+
 export function useVoiceModeSettings(): VoiceModeSettings | null {
   return useAtomValue(voiceModeSettingsAtom);
 }
@@ -121,7 +126,6 @@ export function voiceModeSettings(
     modelSelection: stored.modelSelection ?? DEFAULT_VOICE_MODEL,
     voiceId: paradeeVoice(stored.voiceId),
     thinking: stored.thinking ?? false,
-    recordCalls: stored.recordCalls ?? true,
     gateModel: isVoiceGateModel(stored.gateModel) ? stored.gateModel : DEFAULT_VOICE_GATE_MODEL,
     tuning: voiceTuning(stored),
   };
