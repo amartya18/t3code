@@ -1202,27 +1202,21 @@ describe("Home's news", () => {
     expect(voice.news).toEqual([NEWS]);
   });
 
-  it("stops the agent at the end of its sentence, and goes with what Amar didn't hear", () => {
+  it("waits for the agent's reply to play to the end, then goes on its own", () => {
     const voice = call();
     voice.reply("r1", `${ONE} ${TWO} ${THREE}`);
     voice.startNext();
     voice.send({ type: "news", text: NEWS });
+    voice.playNext();
     expect(voice.news).toEqual([]);
 
-    voice.playNext();
     voice.playAll();
-    expect(voice.played).toEqual([ONE]);
-    expect(voice.engine.stops).toEqual([80]);
-    expect(voice.news).toEqual([
-      `[Voice note] Amar heard your reply only up to "…Sure, I am checking on that."; the rest didn't play.\n\n${NEWS}`,
-    ]);
-    expect(voice.state().shown.get("r1")).toEqual({ kind: "cut", heard: 1 });
-
-    voice.talk("And PR 44?");
-    expect(voice.sent).toEqual(["And PR 44?"]);
+    expect(voice.played).toEqual([ONE, `${TWO} ${THREE}`]);
+    expect(voice.engine.stops).toEqual([]);
+    expect(voice.news).toEqual([NEWS]);
   });
 
-  it("waits while Amar talks and while the agent answers him, then cuts in after its first sentence", () => {
+  it("waits while Amar talks and while the agent answers him, then goes once the answer has played", () => {
     const voice = call();
     voice.startTalking("What about PR 44?");
     voice.send({ type: "news", text: NEWS });
@@ -1235,12 +1229,12 @@ describe("Home's news", () => {
     expect(voice.news).toEqual([]);
 
     voice.reply("r1", `${ONE} ${TWO}`);
+    voice.send({ type: "working", working: false });
+    voice.playNext();
+    expect(voice.news).toEqual([]);
     voice.playAll();
-    expect(voice.played).toEqual([ONE]);
-    expect(voice.news).toHaveLength(1);
-    expect(voice.news[0]).toMatch(
-      /^\[Voice note\] Amar heard your reply only up to .*\n\n\[Home update\]/s,
-    );
+    expect(voice.played).toEqual([ONE, TWO]);
+    expect(voice.news).toEqual([NEWS]);
   });
 
   it("waits out an agent turn that says nothing, such as a send to Home", () => {
@@ -1259,7 +1253,7 @@ describe("Home's news", () => {
     voice.startNext();
     voice.send({ type: "news", text: NEWS });
     voice.send({ type: "news", text: '[Home update] "Fix CI" failed.' });
-    voice.playNext();
+    voice.playAll();
     expect(voice.news).toHaveLength(1);
     expect(voice.news[0]).toContain(`${NEWS}\n\n[Home update] "Fix CI" failed.`);
   });

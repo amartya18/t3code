@@ -165,7 +165,7 @@ export interface VoiceSpeechState {
   readonly link: VoiceLink;
   /** Notices waiting, like replies, for Amar's turn to end. */
   readonly notices: ReadonlyArray<Notice>;
-  /** Home's news waiting for the agent to be idle, or for the sentence it is saying to end. */
+  /** Home's news waiting for the agent to be idle. */
   readonly news: ReadonlyArray<string>;
   /** The voice agent's turn is running on the server. */
   readonly agentWorking: boolean;
@@ -1291,14 +1291,6 @@ function onPlaybackEvent(
         }
       : state;
   const revealed = item === undefined ? heard : reveal(heard, item, event.state);
-  if (
-    event.state === "finished" &&
-    item !== undefined &&
-    revealed.news.length > 0 &&
-    revealed.interrupt === null
-  ) {
-    return then(stopSpeaking(revealed, STOP_FADE_MS), (next) => sendNews(showUnheard(next)));
-  }
   const timing = revealed.timing;
   if (
     event.state === "started" &&
