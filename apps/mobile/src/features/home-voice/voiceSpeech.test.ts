@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import { callPhase } from "./callPhase";
 import { createNoiseFloor } from "./noiseFloor";
 import { speechChunks } from "./speakable";
 import { withoutVoiceNote } from "./voiceNote";
@@ -1952,5 +1953,30 @@ describe("Amar goes on before the reply plays or its run ends", () => {
     voice.talk("What else?");
 
     expect(voice.sent).toEqual(["Thanks.", "What else?"]);
+  });
+});
+
+describe("the call's phase", () => {
+  it("follows the floor from his line through the agent's reply, a talk-over and the goodbye", () => {
+    const voice = call();
+    const phase = () => callPhase(voice.state());
+    expect(phase()).toBe("listening");
+
+    voice.startTalking("Is PR 43 merged?");
+    expect(phase()).toBe("hearing");
+    voice.stopTalking();
+    expect(phase()).toBe("thinking");
+
+    voice.reply("r1", `${ONE} ${TWO}`);
+    voice.startNext();
+    expect(phase()).toBe("speaking");
+    voice.startTalking("Wait.");
+    expect(phase()).toBe("ducked");
+    voice.wait(300);
+    expect(phase()).toBe("hearing");
+    voice.stopTalking();
+
+    voice.reply("r2", "Bye, Amar. [end call]");
+    expect(phase()).toBe("ending");
   });
 });

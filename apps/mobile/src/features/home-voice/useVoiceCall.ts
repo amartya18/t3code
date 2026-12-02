@@ -1,8 +1,10 @@
+import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useEffect, useState } from "react";
 
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { useRetryEnvironment } from "../connection/useRetryEnvironment";
+import { useQuietThreadShell } from "../../state/entities";
 import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-registry";
 import { useEnvironmentThread } from "../../state/threads";
 import { useQueuedThreadMessages } from "../../state/use-thread-outbox";
@@ -42,4 +44,9 @@ export function useVoiceThread(session: VoiceSession) {
     threadCreated ? thread.environmentId : null,
     threadCreated ? thread.threadId : null,
   );
+}
+
+/** Home's own run is going, such as on a question the voice agent relayed. */
+export function useHomeWorking(session: VoiceSession): boolean {
+  return threadRuntimeIsActive(useQuietThreadShell(session.home)?.runtime);
 }

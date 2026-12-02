@@ -11,6 +11,7 @@ import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useQuietThreadShell } from "../../state/entities";
 import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-registry";
+import { callPhase, type CallPhase } from "./callPhase";
 import { useVoiceThread } from "./useVoiceCall";
 import { recordCallOnPhone } from "./phoneCallRecording";
 import { playVoiceChime } from "./voiceChime";
@@ -45,6 +46,7 @@ import { VOICE_VOCABULARY } from "./voiceVocabulary";
 /** What the call screen draws of the speech session. */
 export interface VoiceSpeechView {
   readonly engine: VoiceEngineStatus;
+  readonly phase: CallPhase;
   readonly own: OwnLine | null;
   readonly shown: ReadonlyMap<string, ReplyShown>;
 }
@@ -53,6 +55,11 @@ export const voiceSpeechAtom = Atom.make<VoiceSpeechView | null>(null).pipe(
   Atom.keepAlive,
   Atom.withLabel("home-voice:speech"),
 );
+
+/** Who has the call's floor; null without on-device speech. */
+export const voicePhaseAtom = Atom.make(
+  (get): CallPhase | null => get(voiceSpeechAtom)?.phase ?? null,
+).pipe(Atom.withLabel("home-voice:phase"));
 
 /** The id of Amar's latest line sent by voice; changes once per sent line. */
 export const voiceSentAtom = Atom.make(
@@ -196,6 +203,7 @@ export function useVoiceSpeech(session: VoiceSession) {
 function publish(state: VoiceSpeechState) {
   const next: VoiceSpeechView = {
     engine: state.engine,
+    phase: callPhase(state),
     own: state.own,
     shown: state.shown,
   };
@@ -205,5 +213,10 @@ function publish(state: VoiceSpeechState) {
 }
 
 function sameView(left: VoiceSpeechView, right: VoiceSpeechView): boolean {
-  return left.engine === right.engine && left.own === right.own && left.shown === right.shown;
+  return (
+    left.engine === right.engine &&
+    left.phase === right.phase &&
+    left.own === right.own &&
+    left.shown === right.shown
+  );
 }
