@@ -43,6 +43,7 @@ export interface VoiceSpeechInputs {
     readonly agentSaid: string;
     readonly micLevel: VoiceGateMicLevel | null;
     readonly speakingPeak: number | null;
+    readonly endsCall: boolean;
   }) => Promise<VoiceGateAnswer>;
   readonly holdSends: (held: boolean) => Promise<void>;
   /** Queues Home's news for the voice agent. */
@@ -267,12 +268,18 @@ export function createVoiceSpeechDriver(options: {
             micLevel === null
               ? "unknown"
               : `median ${micLevel.median.toFixed(3)}, peak ${micLevel.peak.toFixed(3)} over ${levels.length} windows`
-          }, his usual peak ${speakingPeak?.toFixed(3) ?? "unknown"}`,
+          }, his usual peak ${speakingPeak?.toFixed(3) ?? "unknown"}${effect.endsCall ? ", over the goodbye" : ""}`,
         );
         const gated = (verdict: "stop" | "go" | null, detail: string) =>
           dispatch({ type: "gated", id: effect.id, verdict, detail, atMs: now() });
         inputs
-          .askGate({ heard: effect.heard, agentSaid: effect.agentSaid, micLevel, speakingPeak })
+          .askGate({
+            heard: effect.heard,
+            agentSaid: effect.agentSaid,
+            endsCall: effect.endsCall,
+            micLevel,
+            speakingPeak,
+          })
           .then(
             (answer) => gated(answer.verdict, `model ${Math.round(answer.modelMs)}ms`),
             (error) => gated(null, errorText(error)),

@@ -31,6 +31,8 @@ export const VoiceGateAskInput = Schema.Struct({
   micLevel: Schema.NullOr(VoiceGateMicLevel),
   /** The typical peak of his own turns this call, null until he has spoken. */
   speakingPeak: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+  /** The line the agent is saying ends the call once it has played. */
+  endsCall: Schema.optionalKey(Schema.Boolean),
 });
 export type VoiceGateAskInput = typeof VoiceGateAskInput.Type;
 

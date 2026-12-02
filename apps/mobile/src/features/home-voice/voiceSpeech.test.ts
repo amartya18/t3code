@@ -97,7 +97,7 @@ function call(
   };
   /** Questions the gate was asked and has not answered. */
   const gate = {
-    asks: [] as Array<{ id: string; heard: string; agentSaid: string }>,
+    asks: [] as Array<{ id: string; heard: string; agentSaid: string; endsCall: boolean }>,
     asked: [] as string[],
   };
   const sent: string[] = [];
@@ -167,7 +167,12 @@ function call(
         return;
       }
       case "askGate":
-        gate.asks.push({ id: effect.id, heard: effect.heard, agentSaid: effect.agentSaid });
+        gate.asks.push({
+          id: effect.id,
+          heard: effect.heard,
+          agentSaid: effect.agentSaid,
+          endsCall: effect.endsCall,
+        });
         gate.asked.push(effect.heard);
         return;
       case "send":
@@ -872,7 +877,7 @@ describe("the barge-in gate", () => {
 
     voice.wait(200);
     expect(voice.gate.asks).toEqual([
-      { id: expect.any(String), heard: "Wait, ask", agentSaid: CHUNKS[0] },
+      { id: expect.any(String), heard: "Wait, ask", agentSaid: CHUNKS[0], endsCall: false },
     ]);
     voice.wait(300);
     expect(voice.gate.asked).toEqual(["Wait, ask"]);
@@ -885,6 +890,24 @@ describe("the barge-in gate", () => {
     expect(voice.logs).toContain(
       '[voice] gate stop on "Wait, ask" from speech onset: duck +250ms, first words +550ms, asked +650ms, answer +1050ms (400ms)',
     );
+  });
+
+  it("tells the gate when the line he talks over is the goodbye, and a go still hangs up after it", () => {
+    const voice = call({ gate: true });
+    voice.engine.wordMs = 300;
+    voice.talk("Can you close the call?");
+    voice.reply("r1", `${ONE} Talk soon. [end call]`);
+    voice.startNext();
+    voice.startTalking("That's funny.");
+    voice.wait(500);
+    expect(voice.gate.asks).toEqual([
+      { id: expect.any(String), heard: "That's funny.", agentSaid: ONE, endsCall: true },
+    ]);
+
+    voice.verdict("go");
+    voice.stopTalking();
+    voice.playAll();
+    expect(voice.engine.hangUps).toBe(1);
   });
 
   it("on go keeps the agent ducked until his voice ends, then plays on and tells the agent next turn", () => {
@@ -1028,6 +1051,17 @@ describe("ending the call", () => {
     voice.playAll();
     expect(voice.played).toEqual(["Bye, Amar."]);
     expect(voice.engine.hangUps).toBe(1);
+  });
+
+  it("hangs up after the goodbye without passing on Home's news that came during it", () => {
+    const voice = call();
+    voice.talk("Okay, that's all, bye.");
+    voice.reply("r1", "Bye, Amar. [end call]");
+    voice.send({ type: "news", text: "[Home update] Home replied: PR 43 merged." });
+
+    voice.playAll();
+    expect(voice.engine.hangUps).toBe(1);
+    expect(voice.news).toEqual([]);
   });
 
   it("hangs up at once when the voice can't speak the goodbye", () => {

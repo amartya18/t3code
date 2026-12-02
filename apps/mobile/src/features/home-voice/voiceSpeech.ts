@@ -277,6 +277,7 @@ export type VoiceSpeechEffect =
       readonly id: string;
       readonly heard: string;
       readonly agentSaid: string;
+      readonly endsCall: boolean;
       readonly fromMs: number;
     }
   | { readonly type: "send"; readonly text: string; readonly messageId: string }
@@ -392,7 +393,7 @@ export function stepVoiceSpeech(
   const step = resumeAfterHold(resendStranded(stepWatched(state, event, config)), state);
   const shown = speechOff(step.state.engine) ? showAll(step.state) : showUnheard(step.state);
   return syncHold(
-    hangUpAfterGoodbye(shown === step.state ? step : { ...step, state: shown }),
+    then(hangUpAfterGoodbye(shown === step.state ? step : { ...step, state: shown }), deliverNews),
     state,
   );
 }
@@ -518,8 +519,8 @@ function stepWatched(
   if (event.type === "tick" && isSpeaking(state.queue)) {
     if (state.speechMovedAtMs === null) {
       return then(
-        then(stepSpeech({ ...state, speechMovedAtMs: event.atMs }, event, config), speakNotices),
-        deliverNews,
+        stepSpeech({ ...state, speechMovedAtMs: event.atMs }, event, config),
+        speakNotices,
       );
     }
     if (event.atMs - state.speechMovedAtMs > SPEECH_STALL_MS) {
@@ -531,7 +532,7 @@ function stepWatched(
       }));
     }
   }
-  const step = then(then(stepSpeech(state, event, config), speakNotices), deliverNews);
+  const step = then(stepSpeech(state, event, config), speakNotices);
   if (step.state.queue.sent === state.queue.sent) return step;
   const movedAt = "atMs" in event ? event.atMs : null;
   return { ...step, state: { ...step.state, speechMovedAtMs: movedAt } };
@@ -889,6 +890,7 @@ function judge(state: VoiceSpeechState, atMs: number, config: VoiceSpeechConfig)
         id: ask.id,
         heard: ask.heard,
         agentSaid: agentSaying(state),
+        endsCall: state.ending.kind === "goodbye",
         fromMs: interrupt.speechMs,
       },
     ],
@@ -1177,6 +1179,7 @@ function takeVoiceNote(
 
 /** Home's news waits until the agent is idle, so it answers with the news once. */
 function deliverNews(state: VoiceSpeechState): VoiceSpeechStep {
+  if (state.ending.kind === "ended") return stay(state);
   const busy =
     isTurnOpen(state.turn) ||
     state.interrupt !== null ||

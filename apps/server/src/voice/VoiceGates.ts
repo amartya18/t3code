@@ -28,13 +28,16 @@ Answer "stop" (the user is taking the turn) for anything else: a question, an ob
 
 You may also see the mic's loudness while it heard the words (RMS from 0 to 1, median and peak) and the user's usual peak when talking to the assistant. Words said to the assistant usually come in near that usual peak. Sound far quieter than that may be the assistant's own echo, a mutter to someone else, or noise the transcriber turned into words. Loudness doesn't make words a stop: a loud "yeah" is still a listening sound.
 
+You may also be told the assistant's line ends the call: once it finishes playing, the call hangs up. Then "stop" keeps the call open, so judge whether the user wants that, or is only talking over the goodbye.
+
 Output exactly one word, stop or go, and nothing else.`;
 
 export function voiceGateQuestion(
-  input: Pick<VoiceGateAskInput, "heard" | "agentSaid" | "micLevel" | "speakingPeak">,
+  input: Pick<VoiceGateAskInput, "heard" | "agentSaid" | "micLevel" | "speakingPeak" | "endsCall">,
 ): string {
   const lines = [
     `Assistant was saying: "${input.agentSaid}"`,
+    ...(input.endsCall === true ? ["This line ends the call once it has played."] : []),
     `Mic heard so far: "${input.heard}"`,
   ];
   if (input.micLevel !== null) {
@@ -120,6 +123,7 @@ export const makeVoiceGates = Effect.fn("VoiceGates.make")(function* () {
       agentSaid: input.agentSaid,
       micLevel: input.micLevel,
       speakingPeak: input.speakingPeak,
+      endsCall: input.endsCall,
       answer: answer.text,
       verdict,
       modelMs: answer.modelMs,

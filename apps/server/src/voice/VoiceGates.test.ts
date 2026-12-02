@@ -58,6 +58,13 @@ it("asks with the agent's words, his words, and how loud they were against his u
       "User's usual peak: 0.310",
     ].join("\n"),
   );
+  expect(voiceGateQuestion({ ...QUESTION, micLevel: null, endsCall: true })).toBe(
+    [
+      'Assistant was saying: "One more thing: the new"',
+      "This line ends the call once it has played.",
+      'Mic heard so far: "Okay, wait."',
+    ].join("\n"),
+  );
   expect(voiceGateQuestion({ ...QUESTION, micLevel: null, speakingPeak: null })).toBe(
     'Assistant was saying: "One more thing: the new"\nMic heard so far: "Okay, wait."',
   );
