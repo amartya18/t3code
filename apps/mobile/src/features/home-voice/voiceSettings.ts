@@ -1,11 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import { userHomeThreadRef } from "@t3tools/client-runtime/state/home";
 import {
+  DEFAULT_VOICE_GATE_MODEL,
   EnvironmentId,
   ModelSelection,
   ProjectId,
   ProviderInstanceId,
   type ModelSelection as ModelSelectionType,
+  VoiceGateModel,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
@@ -25,6 +27,8 @@ export interface VoiceModeSettings {
   readonly thinking: boolean;
   /** Dev only: each call's mic audio goes to the server at hang-up. */
   readonly recordCalls: boolean;
+  /** Dev only: the model the server's barge-in gate runs. */
+  readonly gateModel: VoiceGateModel;
   readonly tuning: VoiceTuning;
 }
 
@@ -43,12 +47,14 @@ const StoredVoiceSettings = Schema.Struct({
   voiceId: Schema.optional(Schema.String),
   thinking: Schema.optional(Schema.Boolean),
   recordCalls: Schema.optional(Schema.Boolean),
+  gateModel: Schema.optional(Schema.String),
   minSpeechMs: Schema.optional(Schema.Number),
   minSilenceMs: Schema.optional(Schema.Number),
   turnWaitMs: Schema.optional(Schema.Number),
   sendScore: Schema.optional(Schema.Number),
 });
 type StoredVoiceSettings = typeof StoredVoiceSettings.Type;
+const isVoiceGateModel = Schema.is(VoiceGateModel);
 const StoredVoiceSettingsJson = Schema.fromJsonString(StoredVoiceSettings);
 const decodeStoredVoiceSettings = Schema.decodeSync(StoredVoiceSettingsJson);
 const encodeStoredVoiceSettings = Schema.encodeSync(StoredVoiceSettingsJson);
@@ -117,6 +123,7 @@ export function voiceModeSettings(
     voiceId: paradeeVoice(stored.voiceId),
     thinking: stored.thinking ?? false,
     recordCalls: stored.recordCalls ?? true,
+    gateModel: isVoiceGateModel(stored.gateModel) ? stored.gateModel : DEFAULT_VOICE_GATE_MODEL,
     tuning: voiceTuning(stored),
   };
 }

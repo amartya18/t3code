@@ -6,9 +6,19 @@ import * as Schema from "effect/Schema";
 
 import { TrimmedNonEmptyString } from "./baseSchemas.ts";
 
+/** The models the gate may run; decoding is the allow-list the server passes to the CLI. */
+export const VoiceGateModel = Schema.Literals([
+  "claude-sonnet-5-5",
+  "claude-haiku-4-5",
+  "claude-haiku-5-5",
+]);
+export type VoiceGateModel = typeof VoiceGateModel.Type;
+export const DEFAULT_VOICE_GATE_MODEL: VoiceGateModel = "claude-sonnet-5-5";
+
 /** One gate session per call; it lives exactly as long as this subscription. */
 export const VoiceGateOpenInput = Schema.Struct({
   callId: TrimmedNonEmptyString,
+  model: Schema.optionalKey(VoiceGateModel),
 });
 export type VoiceGateOpenInput = typeof VoiceGateOpenInput.Type;
 

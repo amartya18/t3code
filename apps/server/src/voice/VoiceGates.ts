@@ -1,8 +1,9 @@
 /**
- * Fork: the voice call's barge-in gate. One warm Haiku session per call, held open by the
+ * Fork: the voice call's barge-in gate. One warm Claude session per call, held open by the
  * phone's `voiceGate.open` subscription, so a hang-up or a dropped socket ends it.
  */
 import {
+  DEFAULT_VOICE_GATE_MODEL,
   ProviderInstanceId,
   type VoiceGateAskInput,
   VoiceGateError,
@@ -18,7 +19,6 @@ import * as Stream from "effect/Stream";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 
 const GATE_INSTANCE = ProviderInstanceId.make("claudeAgent");
-const GATE_MODEL = "claude-haiku-4-5";
 const REOPEN_AFTER = "5 seconds";
 
 const VOICE_GATE_PROMPT = `You gate barge-ins for a voice assistant. While the assistant was talking aloud, the phone's mic picked up words, and its voice is ducked. You see the last few seconds the assistant said and the words the mic heard so far. The mic text may be only the first word or two of what the user is saying.
@@ -74,9 +74,10 @@ export const makeVoiceGates = Effect.fn("VoiceGates.make")(function* () {
             message: "This server has no Claude instance for the voice gate.",
           });
         }
+        const model = input.model ?? DEFAULT_VOICE_GATE_MODEL;
         const startedAt = yield* Clock.currentTimeMillis;
         const gate = yield* instance.openVoiceGate({
-          model: GATE_MODEL,
+          model,
           systemPrompt: VOICE_GATE_PROMPT,
         });
         gates.set(input.callId, gate);
@@ -88,6 +89,7 @@ export const makeVoiceGates = Effect.fn("VoiceGates.make")(function* () {
         );
         yield* Effect.logInfo("voice gate ready", {
           callId: input.callId,
+          model,
           warmMs: (yield* Clock.currentTimeMillis) - startedAt,
         });
         return Stream.concat(
