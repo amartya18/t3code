@@ -3,13 +3,12 @@ import { useNavigation } from "@react-navigation/native";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { Pressable, View } from "react-native";
-import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 
 import { ProviderIcon } from "../../components/ProviderIcon";
-import { useCoveredByCall } from "./callCover";
+import { LiveRegistry, useCoveredByCall } from "./callCover";
 import type { CallPhase } from "./callPhase";
 import { callStatus } from "./callStatus";
-import { STATUS_ENTERING, StatusWord, useStatusWord, useSteadyStatus } from "./CallStatusLine";
+import { StatusCrossfade, useStatusWord, useSteadyStatus } from "./CallStatusLine";
 import { PILL_WAVE } from "./callWave";
 import { useVoiceConnection } from "./useVoiceCall";
 import { voicePhaseAtom } from "./useVoiceSpeech";
@@ -26,16 +25,27 @@ import { VoiceRenderProfiler } from "./voiceRenderProfiler";
 import { voiceSessionAtom, type VoiceSession } from "./voiceSession";
 import { useVoiceModeSettings } from "./voiceSettings";
 
-/** Fork hook on Home's thread: the minimized call, below the header. Tap returns to the call. */
-export function HomeVoicePill(props: {
+interface PillProps {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly top: number;
-}) {
+}
+
+/**
+ * Fork hook on Home's thread: the minimized call, below the header. Tap returns to the call. It
+ * keeps up while the call covers Home, so it is already current when the call is minimized.
+ */
+export function HomeVoicePill(props: PillProps) {
+  return (
+    <LiveRegistry>
+      <Pill {...props} />
+    </LiveRegistry>
+  );
+}
+
+function Pill(props: PillProps) {
   const session = useAtomValue(voiceSessionAtom);
-  const covered = useCoveredByCall();
   if (
-    covered ||
     session === null ||
     session.home.environmentId !== props.environmentId ||
     session.home.threadId !== props.threadId
@@ -44,9 +54,7 @@ export function HomeVoicePill(props: {
   }
   return (
     <VoiceRenderProfiler id="pill">
-      <LayoutAnimationConfig skipEntering>
-        <MinimizedCall session={session} top={props.top} />
-      </LayoutAnimationConfig>
+      <MinimizedCall session={session} top={props.top} />
     </VoiceRenderProfiler>
   );
 }
@@ -86,9 +94,7 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
           <View className="h-[17px] flex-row items-center gap-2">
             {status === "muted" || status === "reconnecting" ? null : <PillWave phase={phase} />}
             {status === null ? null : (
-              <Animated.View key={status} entering={STATUS_ENTERING} className="min-w-0 shrink">
-                <StatusWord status={status} size="pill" />
-              </Animated.View>
+              <StatusCrossfade status={status} size="pill" firstFades={false} />
             )}
           </View>
         </View>
@@ -101,5 +107,6 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
 }
 
 function PillWave(props: { readonly phase: CallPhase | null }) {
-  return <VoiceWaveform heights={PILL_WAVE} wave={useVoiceWave("pill", props.phase, false)} />;
+  const covered = useCoveredByCall();
+  return <VoiceWaveform heights={PILL_WAVE} wave={useVoiceWave("pill", props.phase, covered)} />;
 }

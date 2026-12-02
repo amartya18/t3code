@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
-import { coveredByCall, HeldRegistry, holdRegistry, useCoveredByCall } from "./callCover";
+import { coveredByCall, HeldRegistry, holdRegistry, LiveRegistry } from "./callCover";
 
 describe("coveredByCall", () => {
   const routes = [
@@ -128,26 +128,36 @@ describe("HeldRegistry", () => {
     expect(container.textContent).toBe("3");
   });
 
-  it("tells a held screen it is covered, so it can draw nothing stale under the call", () => {
+  it("keeps a live part of a held screen current, so it drops a call that ends while covered", () => {
     Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+    const registry = AtomRegistry.make();
+    const call = Atom.make<string | null>("Listening");
     function Pill() {
-      return useCoveredByCall() ? null : <span>pill</span>;
+      const status = useAtomValue(call);
+      return status === null ? null : <b>{status}</b>;
+    }
+    function Screen() {
+      return <i>{useAtomValue(call)}</i>;
     }
     const container = document.createElement("div");
     const root = createRoot(container);
     roots.push(() => root.unmount());
-    const show = (held: boolean) =>
-      act(() =>
-        root.render(
-          <HeldRegistry held={held}>
-            <Pill />
-          </HeldRegistry>,
-        ),
-      );
+    act(() =>
+      root.render(
+        <RegistryContext value={registry}>
+          <HeldRegistry held>
+            <Screen />
+            <LiveRegistry>
+              <Pill />
+            </LiveRegistry>
+          </HeldRegistry>
+        </RegistryContext>,
+      ),
+    );
 
-    show(true);
-    expect(container.textContent).toBe("");
-    show(false);
-    expect(container.textContent).toBe("pill");
+    act(() => registry.set(call, "Speaking"));
+    expect(container.innerHTML).toBe("<i>Listening</i><b>Speaking</b>");
+    act(() => registry.set(call, null));
+    expect(container.innerHTML).toBe("<i>Listening</i>");
   });
 });

@@ -20,8 +20,14 @@ import { cn } from "../../lib/cn";
 import type { CallStatus } from "./callStatus";
 
 const STATUS_HOLD_MS = 400;
+const STATUS_FADE_MS = 180;
 const THINKING_BEAT_MS = 1200;
-export const STATUS_ENTERING = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
+const STATUS_ENTERING = FadeIn.duration(STATUS_FADE_MS).reduceMotion(ReduceMotion.System);
+const STATUS_FADE = { duration: STATUS_FADE_MS, reduceMotion: ReduceMotion.System };
+const LEAVING_WORD = {
+  call: "absolute inset-y-0 -inset-x-40 items-center justify-center",
+  pill: "absolute inset-y-0 left-0 -right-40 items-start justify-center",
+};
 
 const LOOK: Record<CallStatus, { readonly dot: string; readonly word: string }> = {
   listening: { dot: "bg-foreground-muted", word: "text-foreground-muted" },
@@ -75,7 +81,85 @@ export function useStatusWord(): (status: CallStatus) => string {
   };
 }
 
-export function StatusWord(props: { readonly status: CallStatus; readonly size: "call" | "pill" }) {
+interface ShownWord {
+  readonly status: CallStatus;
+  readonly id: number;
+}
+
+/** A new word fades in as the old one fades out, drawn over the new word's place. */
+export function StatusCrossfade(props: {
+  readonly status: CallStatus;
+  readonly size: "call" | "pill";
+  readonly firstFades: boolean;
+}) {
+  const [words, setWords] = useState<{
+    readonly current: ShownWord;
+    readonly leaving: ShownWord | null;
+  }>({ current: { status: props.status, id: 0 }, leaving: null });
+  if (props.status !== words.current.status) {
+    setWords({
+      current: { status: props.status, id: words.current.id + 1 },
+      leaving: words.current,
+    });
+  }
+  const { leaving } = words;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a timer: the old word goes once it has faded out
+  useEffect(() => {
+    if (leaving === null) return;
+    const timer = setTimeout(
+      () => setWords((shown) => (shown.leaving === leaving ? { ...shown, leaving: null } : shown)),
+      STATUS_FADE_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [leaving]);
+  return (
+    <View className="min-w-0 shrink">
+      {leaving === null ? null : (
+        <FadingWord
+          key={leaving.id}
+          status={leaving.status}
+          size={props.size}
+          leaving
+          fadeIn={false}
+        />
+      )}
+      <FadingWord
+        key={words.current.id}
+        status={words.current.status}
+        size={props.size}
+        leaving={false}
+        fadeIn={props.firstFades || words.current.id > 0}
+      />
+    </View>
+  );
+}
+
+function FadingWord(props: {
+  readonly status: CallStatus;
+  readonly size: "call" | "pill";
+  readonly leaving: boolean;
+  readonly fadeIn: boolean;
+}) {
+  const opacity = useSharedValue(props.fadeIn ? 0 : 1);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a UI-thread fade that runs when the word comes or goes
+  useEffect(() => {
+    opacity.set(withTiming(props.leaving ? 0 : 1, STATUS_FADE));
+  }, [opacity, props.leaving]);
+  const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
+  return (
+    <Animated.View
+      style={style}
+      className={props.leaving ? LEAVING_WORD[props.size] : undefined}
+      pointerEvents="none"
+      accessibilityElementsHidden={props.leaving}
+      importantForAccessibility={props.leaving ? "no-hide-descendants" : "auto"}
+    >
+      <StatusWord status={props.status} size={props.size} />
+    </Animated.View>
+  );
+}
+
+function StatusWord(props: { readonly status: CallStatus; readonly size: "call" | "pill" }) {
   const word = useStatusWord();
   const look = LOOK[props.status];
   const call = props.size === "call";
@@ -109,15 +193,9 @@ export function CallStatusLine(props: {
     <View className="gap-1 px-4">
       <View className="min-h-7 flex-row items-center gap-3">
         <View className="min-w-0 flex-1" />
-        <Animated.View
-          key={props.status}
-          entering={STATUS_ENTERING}
-          className="min-w-0 shrink"
-          accessible
-          accessibilityLabel={label}
-        >
-          <StatusWord status={props.status} size="call" />
-        </Animated.View>
+        <View className="min-w-0 shrink" accessible accessibilityLabel={label}>
+          <StatusCrossfade status={props.status} size="call" firstFades />
+        </View>
         <View className="min-w-0 flex-1 items-start">
           {homeWorking ? <HomeChip afterDots={props.status === "thinking"} /> : null}
         </View>

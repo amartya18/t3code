@@ -214,10 +214,10 @@ export interface VoiceWave {
 export function useVoiceWave(
   where: "call" | "pill",
   callPhase: CallPhase | null,
-  offline: boolean,
+  resting: boolean,
 ): VoiceWave {
   const reducedMotion = useReducedMotion();
-  const { mic, agent: agentTarget } = waveVoices(callPhase, offline);
+  const { mic, agent: agentTarget } = waveVoices(callPhase, resting);
   const level = useSharedValue(0);
   const energy = useSharedValue(0);
   const ripple = useSharedValue(0);
@@ -226,13 +226,15 @@ export function useVoiceWave(
   const sweep = useSharedValue(SWEEPS);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the native mic's level feeds the wave
   useEffect(() => {
+    if (resting) return;
     if (WAVE_LOG) logWave(where, "shown");
     const stop = voiceEngine === null ? undefined : followMicLevel(voiceEngine, level);
     return () => {
       stop?.();
+      level.set(0);
       if (WAVE_LOG) logWave(where, "hidden");
     };
-  }, [level, where]);
+  }, [level, where, resting]);
   useAnimatedReaction(
     () => micWaveEnergy(level.get()) * mic,
     (target, previous) => {

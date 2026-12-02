@@ -70,9 +70,17 @@ export function holdRegistry(registry: AtomRegistry.AtomRegistry): Hold {
 }
 
 const CoveredContext = createContext(false);
+const LiveRegistryContext = createContext<AtomRegistry.AtomRegistry | null>(null);
 
 export function useCoveredByCall(): boolean {
   return useContext(CoveredContext);
+}
+
+/** Lets a part of a covered screen keep up with the call while the rest of the screen is held. */
+export function LiveRegistry(props: { readonly children: ReactNode }) {
+  const current = useContext(RegistryContext);
+  const live = useContext(LiveRegistryContext) ?? current;
+  return <RegistryContext value={live}>{props.children}</RegistryContext>;
 }
 
 /**
@@ -88,7 +96,9 @@ export function HeldRegistry(props: { readonly held: boolean; readonly children:
   useEffect(() => (hold === null ? undefined : hold.release), [hold]);
   return (
     <CoveredContext value={props.held}>
-      <RegistryContext value={hold?.registry ?? registry}>{props.children}</RegistryContext>
+      <LiveRegistryContext value={registry}>
+        <RegistryContext value={hold?.registry ?? registry}>{props.children}</RegistryContext>
+      </LiveRegistryContext>
     </CoveredContext>
   );
 }
