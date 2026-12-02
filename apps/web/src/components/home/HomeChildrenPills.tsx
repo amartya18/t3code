@@ -7,7 +7,7 @@ import type {
 } from "@t3tools/client-runtime/state/home-children";
 import { resolveEnvironmentMachineKind, type ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { msg, T, useGT, useMessages, plural, part } from "gt-react";
+import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
 import {
   CircleAlertIcon,
   CircleCheckIcon,
@@ -44,7 +44,7 @@ function startOfMinute(iso: string) {
 
 const STATUS_LOOK: Record<
   Exclude<HomeChildState, "needs-you"> | "approval" | "question",
-  { readonly label: string; readonly Icon: LucideIcon; readonly className: string }
+  { readonly label: string | Msg; readonly Icon: LucideIcon; readonly className: string }
 > = {
   approval: {
     label: msg({ context: "thread status" })`Approval`,

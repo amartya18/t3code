@@ -1,5 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { msg, T, useGT, useMessages, plural, part } from "gt-react";
+import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
 import { attachSidebarTree } from "../lib/sidebarTree";
 import {
@@ -986,7 +986,7 @@ function useSidebarLookups() {
 
 const HOME_ROW_STATUS: Record<
   Exclude<SidebarThreadStatus, "ready"> | "done",
-  { readonly label: string; readonly Icon: LucideIcon; readonly className: string }
+  { readonly label: string | Msg; readonly Icon: LucideIcon; readonly className: string }
 > = {
   preparing: {
     label: msg({ context: "thread status" })`Preparing`,
