@@ -139,7 +139,7 @@ extension VoiceEngine {
       report["vadChanges"] = changes
       report["vadSpeechFromMs"] = lead.count / 16
       if let voiced {
-        // The mic's default floor plus active level in micLevel.ts.
+        // The wave's default floor plus active level in callWave.ts.
         let activeRms = 0.008
         let chunk = 1_600
         let lit = stride(from: 0, to: heard.count, by: chunk).first { start in

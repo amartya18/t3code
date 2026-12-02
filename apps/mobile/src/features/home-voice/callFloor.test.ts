@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { callStatus, FLOOR_SHAPES, floorCaption, lastSentence } from "./callFloor";
+import { callStatus, FLOOR_SHAPES, floorCaption, floorPhase, lastSentence } from "./callFloor";
 import type { CallPhase } from "./callPhase";
 import type { TranscriptLine } from "./voiceTranscript";
 
@@ -53,6 +53,22 @@ describe("FLOOR_SHAPES", () => {
     const phases = Object.keys(FLOOR_SHAPES) as CallPhase[];
     expect(phases.filter((phase) => FLOOR_SHAPES[phase].breathes)).toEqual(["speaking"]);
     expect(phases.filter((phase) => FLOOR_SHAPES[phase].followsMic)).toEqual(["hearing"]);
+  });
+});
+
+describe("floorPhase", () => {
+  it("draws the still, dim starting ring while offline, even mid-sentence", () => {
+    for (const phase of [null, "hearing", "speaking"] as const) {
+      expect(floorPhase("offline", phase)).toBe("starting");
+    }
+    expect(FLOOR_SHAPES.starting).toMatchObject({ breathes: false, followsMic: false });
+    expect(FLOOR_SHAPES.starting.opacity).toBeLessThan(FLOOR_SHAPES.listening.opacity);
+  });
+
+  it("draws the voice's own phase otherwise", () => {
+    expect(floorPhase("hearing", "hearing")).toBe("hearing");
+    expect(floorPhase("muted", "listening")).toBe("listening");
+    expect(floorPhase(null, null)).toBeNull();
   });
 });
 

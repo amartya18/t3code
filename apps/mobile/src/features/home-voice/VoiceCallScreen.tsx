@@ -4,7 +4,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { useGT, useLocale, useMessages } from "gt-react-native";
-import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import {
   Linking,
   Pressable,
@@ -35,7 +35,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { voiceEngine } from "../../../modules/t3-voice-mode";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
-import { SymbolView } from "../../components/ui/AppSymbol";
+import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
 import { cn } from "../../lib/cn";
@@ -48,7 +48,7 @@ import {
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { ThreadWorkLogRow } from "../threads/thread-work-log";
 import { serverEnvironment } from "../../state/server";
-import { FLOOR_SHAPES, floorCaption, type CallStatus } from "./callFloor";
+import { FLOOR_SHAPES, floorCaption, floorPhase, type CallStatus } from "./callFloor";
 import type { CallPhase } from "./callPhase";
 import { followMicLevel, micEnergy } from "./micLevel";
 import { useHomeWorking, useVoiceConnection, useVoiceThread } from "./useVoiceCall";
@@ -138,22 +138,12 @@ function VoiceCall(props: { readonly session: VoiceSession }) {
         )}
         {SPEECH ? null : <TypedMessageField session={props.session} />}
         {SPEECH ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded: transcriptOpen }}
+          <PillButton
+            icon="text.bubble"
+            label={transcriptOpen ? gt("Hide transcript") : gt("Transcript")}
+            expanded={transcriptOpen}
             onPress={() => setTranscriptOpen((open) => !open)}
-            className="min-h-11 flex-row items-center gap-2 self-center rounded-full border border-foreground/20 px-5 active:opacity-70"
-          >
-            <SymbolView
-              name="text.bubble"
-              size={16}
-              tintColorClassName="accent-foreground"
-              type="monochrome"
-            />
-            <Text className="font-t3-medium text-sm text-foreground">
-              {transcriptOpen ? gt("Hide transcript") : gt("Transcript")}
-            </Text>
-          </Pressable>
+          />
         ) : null}
         <CallControls
           muted={props.session.muted}
@@ -162,6 +152,32 @@ function VoiceCall(props: { readonly session: VoiceSession }) {
         />
       </View>
     </KeyboardAvoidingView>
+  );
+}
+
+function PillButton(props: {
+  readonly label: string;
+  readonly onPress: () => void;
+  readonly icon?: AppSymbolName;
+  readonly expanded?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={props.expanded === undefined ? undefined : { expanded: props.expanded }}
+      onPress={props.onPress}
+      className="min-h-[44px] flex-row items-center gap-2 self-center rounded-full border border-foreground/20 px-5 active:opacity-70 android:min-h-[48px]"
+    >
+      {props.icon === undefined ? null : (
+        <SymbolView
+          name={props.icon}
+          size={16}
+          tintColorClassName="accent-foreground"
+          type="monochrome"
+        />
+      )}
+      <Text className="font-t3-medium text-sm text-foreground">{props.label}</Text>
+    </Pressable>
   );
 }
 
@@ -193,21 +209,22 @@ function CallFloor(props: {
   readonly phase: CallPhase | null;
 }) {
   const livePhase = useAtomValue(voicePhaseAtom);
+  const phase = floorPhase(props.status, props.phase);
   return (
     <View className="flex-1 items-center justify-center px-8">
       <View
         className="items-center justify-center"
         style={{ width: FLOOR_SIZE, height: FLOOR_SIZE }}
       >
-        {props.phase === null ? null : (
-          <FloorCircle phase={props.phase} hearing={livePhase === "hearing"} />
-        )}
-        {props.status === null ? null : (
-          <StatusWord session={props.session} status={props.status} />
-        )}
+        {phase === null ? null : <FloorCircle phase={phase} hearing={livePhase === "hearing"} />}
+        {props.status === null ? null : <StatusWord status={props.status} />}
       </View>
       <View className="min-h-24 items-center gap-3 pt-2">
-        {props.status === "engineNote" || props.status === "offline" ? null : (
+        {props.status === "offline" ? (
+          <ReconnectingNote session={props.session} />
+        ) : props.status === "engineNote" ? (
+          <EngineAction />
+        ) : (
           <FloorCaptionText session={props.session} phase={props.phase} />
         )}
         <HomeWorkingLine session={props.session} />
@@ -220,15 +237,11 @@ const WORD_FADE_OUT_MS = 120;
 const WORD_FADE_IN = FadeIn.duration(220).delay(WORD_FADE_OUT_MS);
 const WORD_FADE_OUT = FadeOut.duration(WORD_FADE_OUT_MS);
 
-function StatusWord(props: { readonly session: VoiceSession; readonly status: CallStatus }) {
+function StatusWord(props: { readonly status: CallStatus }) {
   const engine = useAtomValue(voiceEngineAtom);
   const label = useCallStatusLabel(props.status);
   if (props.status === "engineNote") {
-    return engine === null ? null : (
-      <View className="w-full px-2">
-        <EngineNote engine={engine} />
-      </View>
-    );
+    return engine === null ? null : <FloorEngineNote engine={engine} />;
   }
   return (
     <View className="h-14" style={{ width: WORD_WIDTH }}>
@@ -253,7 +266,6 @@ function StatusWord(props: { readonly session: VoiceSession; readonly status: Ca
           </Text>
         </Animated.View>
       </LayoutAnimationConfig>
-      {props.status === "offline" ? <ReconnectingNote session={props.session} /> : null}
     </View>
   );
 }
@@ -262,18 +274,38 @@ function ReconnectingNote(props: { readonly session: VoiceSession }) {
   const gt = useGT();
   const connection = useVoiceConnection(props.session.thread);
   return (
-    <Text className="absolute -bottom-6 self-center text-xs text-foreground-muted">
-      {connection.queued.length > 0
-        ? `${gt("{count} waiting to send", { count: connection.queued.length })} · `
-        : ""}
-      <Text
-        accessibilityRole="button"
-        className="text-xs text-primary-text"
-        onPress={connection.retry}
-      >
-        {gt("Retry")}
+    <>
+      {connection.queued.length > 0 ? (
+        <Text className="text-sm text-foreground-muted">
+          {gt("{count} waiting to send", { count: connection.queued.length })}
+        </Text>
+      ) : null}
+      <PillButton label={gt("Retry")} onPress={connection.retry} />
+    </>
+  );
+}
+
+function EngineAction() {
+  const gt = useGT();
+  const engine = useAtomValue(voiceEngineAtom);
+  const action = engine === null ? null : engineAction(gt, engine);
+  return action === null ? null : <PillButton label={action.label} onPress={action.onPress} />;
+}
+
+function FloorEngineNote(props: { readonly engine: VoiceSpeechView["engine"] }) {
+  const gt = useGT();
+  const title = engineTitle(gt, props.engine);
+  if (title === null) return null;
+  return (
+    <View className="w-full items-center gap-2 px-4">
+      {engineLoading(props.engine) ? (
+        <AppActivityIndicator size="small" colorClassName="accent-icon" />
+      ) : null}
+      <Text className="text-center font-t3-bold text-[26px] leading-[32px] text-foreground">
+        {title}
       </Text>
-    </Text>
+      <EngineDetail engine={props.engine} className="text-center text-sm text-foreground-muted" />
+    </View>
   );
 }
 
@@ -350,7 +382,7 @@ function FloorCircle(props: { readonly phase: CallPhase; readonly hearing: boole
       style={[StyleSheet.absoluteFill, style]}
       className={cn(
         "rounded-full",
-        shape.fill === "ring" && "border-2 border-border",
+        shape.fill === "ring" && "border-2 border-foreground/20",
         shape.fill === "primary" && "bg-primary/25",
         shape.fill === "neutral" && "bg-foreground/12",
       )}
@@ -371,13 +403,7 @@ function FloorCaptionText(props: {
       : floorCaption(props.phase, voiceTranscript(sent, [], [], speech), speech.shown);
   if (caption === null) return null;
   return (
-    <Text
-      numberOfLines={2}
-      className={cn(
-        "text-center text-sm text-foreground-muted",
-        caption.kind === "user" && "opacity-70",
-      )}
-    >
+    <Text numberOfLines={2} className="text-center text-sm text-foreground-muted">
       {caption.text}
       {caption.kind === "agent" && caption.unheard !== "" ? (
         <Text className="opacity-50">
@@ -579,14 +605,24 @@ function SpeechNotes() {
 function EngineNote(props: { readonly engine: VoiceSpeechView["engine"] }) {
   const gt = useGT();
   const { engine } = props;
-  const title = engineTitle(gt, engine) ?? "";
-  const note = (
-    text: string,
-    action?: { readonly label: string; readonly onPress: () => void },
-  ) => (
+  const title = engineTitle(gt, engine);
+  if (title === null) return null;
+  if (engineLoading(engine)) {
+    return (
+      <View className="flex-row items-start gap-2">
+        <AppActivityIndicator size="small" colorClassName="accent-icon" />
+        <View className="min-w-0 flex-1 gap-0.5">
+          <Text className="text-xs text-foreground">{title}</Text>
+          <EngineDetail engine={engine} className="text-xs text-foreground-muted" />
+        </View>
+      </View>
+    );
+  }
+  const action = engineAction(gt, engine);
+  return (
     <Text className="text-xs text-foreground-muted">
-      {text}
-      {action === undefined ? null : (
+      {title}
+      {action === null ? null : (
         <>
           {" · "}
           <Text
@@ -600,51 +636,53 @@ function EngineNote(props: { readonly engine: VoiceSpeechView["engine"] }) {
       )}
     </Text>
   );
+}
+
+function engineLoading(engine: VoiceSpeechView["engine"]): boolean {
+  return engine.kind === "downloading" || engine.kind === "checking" || engine.kind === "starting";
+}
+
+function engineAction(gt: ReturnType<typeof useGT>, engine: VoiceSpeechView["engine"]) {
   switch (engine.kind) {
-    case "downloading":
-      return (
-        <LoadingNote title={title}>
-          {note(gt("About 700 MB, once. Use Wi-Fi if you can."))}
-        </LoadingNote>
-      );
     case "downloadFailed":
-      return note(title, { label: gt("Retry"), onPress: retryVoiceEngine });
-    case "micDenied":
-      return note(title, {
-        label: gt("Open Settings"),
-        onPress: () => void Linking.openSettings(),
-      });
-    case "interrupted":
-      return note(title);
     case "failed":
-      return note(title, { label: gt("Retry"), onPress: retryVoiceEngine });
+      return { label: gt("Retry"), onPress: retryVoiceEngine };
+    case "micDenied":
+      return { label: gt("Open Settings"), onPress: () => void Linking.openSettings() };
+    case "downloading":
+    case "interrupted":
     case "checking":
     case "starting":
-      return (
-        <LoadingNote title={title}>
-          <SlowLoadNote />
-        </LoadingNote>
-      );
     case "listening":
       return null;
   }
 }
 
-function LoadingNote(props: { readonly title: string; readonly children: ReactNode }) {
-  return (
-    <View className="flex-row items-start gap-2">
-      <AppActivityIndicator size="small" colorClassName="accent-icon" />
-      <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="text-xs text-foreground">{props.title}</Text>
-        {props.children}
-      </View>
-    </View>
-  );
+function EngineDetail(props: {
+  readonly engine: VoiceSpeechView["engine"];
+  readonly className: string;
+}) {
+  const gt = useGT();
+  switch (props.engine.kind) {
+    case "downloading":
+      return (
+        <Text className={props.className}>{gt("About 700 MB, once. Use Wi-Fi if you can.")}</Text>
+      );
+    case "checking":
+    case "starting":
+      return <SlowLoadNote className={props.className} />;
+    case "downloadFailed":
+    case "micDenied":
+    case "interrupted":
+    case "failed":
+    case "listening":
+      return null;
+  }
 }
 
 const SLOW_LOAD_NOTE_MS = 3_000;
 
-function SlowLoadNote() {
+function SlowLoadNote(props: { readonly className: string }) {
   const gt = useGT();
   const [slow, setSlow] = useState(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a timer: the note shows only once loading runs long
@@ -654,7 +692,7 @@ function SlowLoadNote() {
   }, []);
   if (!slow) return null;
   return (
-    <Text className="text-xs text-foreground-muted">
+    <Text className={props.className}>
       {gt("The first call after an update can take up to a minute.")}
     </Text>
   );

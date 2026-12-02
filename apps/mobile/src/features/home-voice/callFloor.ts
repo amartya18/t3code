@@ -34,8 +34,12 @@ export const FLOOR_SHAPES: Readonly<Record<CallPhase, FloorShape>> = {
   thinking: { fill: "neutral", scale: 0.8, opacity: 0.75, breathes: false, followsMic: false },
   speaking: { fill: "neutral", scale: 1, opacity: 1, breathes: true, followsMic: false },
   ducked: { fill: "neutral", scale: 0.9, opacity: 0.5, breathes: false, followsMic: false },
-  ending: { fill: "neutral", scale: 1, opacity: 0.3, breathes: false, followsMic: false },
+  ending: { fill: "neutral", scale: 1, opacity: 0.4, breathes: false, followsMic: false },
 };
+
+export function floorPhase(status: CallStatus | null, phase: CallPhase | null): CallPhase | null {
+  return status === "offline" ? "starting" : phase;
+}
 
 export type FloorCaption =
   | { readonly kind: "agent"; readonly text: string; readonly unheard: string }
