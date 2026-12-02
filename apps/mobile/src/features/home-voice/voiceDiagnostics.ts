@@ -259,14 +259,13 @@ let retryAttempt = 0;
 async function drainOnce(signal: AbortSignal): Promise<"done" | "retry" | "aborted"> {
   await storedVoiceSettingsLoaded;
   await closing;
+  if (signal.aborted) return "aborted";
   const legacy = new Directory(Paths.document, "voice-recordings");
   if (legacy.exists) legacy.delete();
+  const calls = await listOutbox();
+  if (signal.aborted) return "aborted";
   const { diagnostics, audio } = appAtomRegistry.get(voiceDiagnosticsSettingsAtom);
-  const plan = planDrain(await listOutbox(), {
-    nowMs: Date.now(),
-    diagnostics,
-    audio: diagnostics && audio,
-  });
+  const plan = planDrain(calls, { nowMs: Date.now(), diagnostics, audio: diagnostics && audio });
   plan.drop.forEach(deleteFile);
   const failed = new Set<string>();
   for (const kind of ["log", "audio"] as const) {
