@@ -89,8 +89,10 @@ export function createDemoEngine(): VoiceEngine {
     while (!check() && now() < deadline) await wait(100);
   };
 
-  const say = async (text: string) => {
+  let mutedMidLine = false;
+  const say = async (text: string): Promise<void> => {
     await until(() => !muted);
+    mutedMidLine = false;
     const fromMs = now();
     talking = { fromMs, text };
     await wait(DETECT_MS);
@@ -101,6 +103,10 @@ export function createDemoEngine(): VoiceEngine {
     segments.push({ fromMs, toMs, text });
     await wait(SILENCE_MS);
     emit("vad", { speaking: false, probability: 0.05, level: ROOM, atMs: toMs });
+    if (mutedMidLine) {
+      await wait(1_500);
+      return say(text);
+    }
   };
 
   const script = async () => {
@@ -128,6 +134,7 @@ export function createDemoEngine(): VoiceEngine {
     },
     setMuted: (next) => {
       muted = next;
+      if (next && talking !== null) mutedMidLine = true;
       if (next) emit("micLevel", { level: 0, atMs: now() });
     },
     setSpeaker: () => {},
