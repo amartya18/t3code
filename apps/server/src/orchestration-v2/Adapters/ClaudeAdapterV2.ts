@@ -403,7 +403,6 @@ const WORKFLOW_MEMBER_TRANSCRIPT_FLUSH_MS = 500;
 // A steer waits at most this long, from its request, for its foreground
 // subagents to move to the background before it is sent.
 const BACKGROUND_MOVE_TIMEOUT_MS = 5_000;
-// How long a Stop waits for the CLI to exit before the user is offered Force stop.
 const CLAUDE_STOP_CONFIRM_TIMEOUT_MS = 10_000;
 // Matches the stderr tail the SDK keeps for a CLI it spawns itself.
 const CLAUDE_STDERR_TAIL_LENGTH = 2_048;
@@ -5719,6 +5718,7 @@ interface ActiveClaudeTurnContext {
   heldResult: SDKResultMessage | undefined;
   // Claude can run another model than requested, such as when an organization disallows it.
   executedModel: string | undefined;
+  readonly settledWithWorkLeft: Deferred.Deferred<boolean>;
 }
 
 interface ActiveClaudeProviderRetry {
@@ -10228,6 +10228,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             requested.status === "interrupted" && retryBudgetFailure !== undefined
               ? { ...requested, status: "failed" as const, failure: retryBudgetFailure }
               : requested;
+          const stoppedProcess =
+            input.status === "interrupted" ? yield* Ref.get(queryContext) : null;
+          const workLeft =
+            stoppedProcess?.lastTurn === input.context &&
+            !stoppedProcess.stopping &&
+            (input.context.pendingSteers.size > 0 ||
+              scheduledWakeupsByNativeThread.has(stoppedProcess.nativeThreadId) ||
+              (yield* liveProcessRunsBackgroundWork(stoppedProcess)));
           input.context.steersClosed = true;
           if (connectingTurn === input.context) {
             connectingTurn = undefined;
@@ -10618,6 +10626,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             next.delete(input.context.providerTurnId);
             return next;
           });
+          yield* Deferred.succeed(input.context.settledWithWorkLeft, workLeft);
         });
 
         const emitAssistantTextArtifacts = Effect.fnUntraced(function* (input: {
@@ -14661,6 +14670,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               steerUuids: new Set(),
               heldResult: undefined,
               executedModel: undefined,
+              settledWithWorkLeft: yield* Deferred.make<boolean>(),
             };
             const attachTurn = Effect.gen(function* () {
               // Set before claiming: a query that exits after the claim finalizes this turn; one that exits before it fails the start.
@@ -14957,15 +14967,27 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               return next;
             });
             if (!(yield* Deferred.isDone(existing.closed))) {
-              yield* existing.query.interrupt.pipe(
+              const acknowledged = yield* existing.query.interrupt.pipe(
                 Effect.timeoutOption("10 seconds"),
                 // Teardown can close the CLI between the check and the write.
                 Effect.catch((error) =>
                   Deferred.isDone(existing.closed).pipe(
-                    Effect.flatMap((closed) => (closed ? Effect.void : Effect.fail(error))),
+                    Effect.flatMap((closed) => (closed ? Effect.succeedNone : Effect.fail(error))),
                   ),
                 ),
               );
+              // Only a prompt Claude echoed is surely running: an idle CLI never answers the interrupt,
+              // and one that has not started the prompt can still run it after.
+              if (
+                Option.isSome(acknowledged) &&
+                currentTurn.promptUuid !== null &&
+                currentTurn.promptEcho === "confirmed"
+              ) {
+                const workLeft = yield* Deferred.await(currentTurn.settledWithWorkLeft).pipe(
+                  Effect.timeoutOption(CLAUDE_STOP_CONFIRM_TIMEOUT_MS),
+                );
+                if (Option.isSome(workLeft) && !workLeft.value) return;
+              }
               yield* existing.query.close.pipe(Effect.ignore);
             }
             const closed = yield* Deferred.await(existing.closed).pipe(
