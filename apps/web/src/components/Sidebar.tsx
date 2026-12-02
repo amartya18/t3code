@@ -989,47 +989,47 @@ const HOME_ROW_STATUS: Record<
   { readonly label: string; readonly Icon: LucideIcon; readonly className: string }
 > = {
   preparing: {
-    label: msg("Preparing", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Preparing`,
     Icon: CircleDashedIcon,
     className: "text-info-foreground",
   },
   working: {
-    label: msg("Working", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Working`,
     Icon: CircleDashedIcon,
     className: "text-info-foreground",
   },
   waiting: {
-    label: msg("Waiting", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Waiting`,
     Icon: CircleDotDashedIcon,
     className: "text-muted-foreground",
   },
   approval: {
-    label: msg("Approval", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Approval`,
     Icon: ShieldQuestionIcon,
     className: "text-warning-foreground",
   },
   input: {
-    label: msg("Input", { $context: "thread status, waiting for user input" }),
+    label: msg({ context: "thread status, waiting for user input" })`Input`,
     Icon: MessageCircleQuestionIcon,
     className: "text-indigo-600 dark:text-indigo-300",
   },
   request: {
-    label: msg("Request", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Request`,
     Icon: UserRoundIcon,
     className: "text-guest-foreground",
   },
   limited: {
-    label: msg("Limited", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Limited`,
     Icon: CircleAlertIcon,
     className: "text-warning-foreground",
   },
   failed: {
-    label: msg("Failed", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Failed`,
     Icon: CircleAlertIcon,
     className: "text-error-foreground",
   },
   done: {
-    label: msg("Done", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Done`,
     Icon: CircleCheckIcon,
     className: "text-success-foreground",
   },
@@ -1069,7 +1069,7 @@ function SidebarHomeRow(props: {
       : props.onAnotherEnvironment
         ? {
             kind: "elsewhere",
-            label: environment?.label ?? gt("another environment"),
+            label: environment?.label ?? gt`another environment`,
             machine: resolveEnvironmentMachineKind(environment?.serverConfig ?? null),
             reachable: !UNREACHABLE_PHASES.has(environment?.connection.phase ?? "connected"),
           }
@@ -1134,7 +1134,7 @@ function homePlaceLabel(place: HomePlace, resolve: MessageResolver = m) {
   return place.kind === "here"
     ? resolve(msg("This device"))
     : place.kind === "conflict"
-      ? resolve(msg("On in {count} places"), { count: place.labels.length })
+      ? resolve(msg`On in ${{ count: place.labels.length }} places`)
       : place.label;
 }
 
@@ -1142,13 +1142,12 @@ function homePlaceDescription(place: HomePlace, resolve: MessageResolver = m) {
   return place.kind === "here"
     ? resolve(msg("Runs on this device"))
     : place.kind === "conflict"
-      ? resolve(msg("Home is on in {count} places: {places}"), {
-          count: place.labels.length,
-          places: place.labels.join(", "),
-        })
+      ? resolve(
+          msg`Home is on in ${{ count: place.labels.length }} places: ${{ places: place.labels.join(", ") }}`,
+        )
       : place.reachable
-        ? resolve(msg("Runs on {environment}"), { environment: place.label })
-        : resolve(msg("{environment} is offline"), { environment: place.label });
+        ? resolve(msg`Runs on ${{ environment: place.label }}`)
+        : resolve(msg`${{ environment: place.label }} is offline`);
 }
 
 function HomePlaceLine(props: { place: HomePlace }) {
@@ -4162,7 +4161,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             <SidebarSectionHeader
                               key="threads-shelf-header"
                               marker="threads-header"
-                              label={gt("Threads", { $context: "thread list section" })}
+                              label={gt({ context: "thread list section" })`Threads`}
                               count={pinnedThreads.length + activeThreads.length}
                               toggle={{
                                 expanded: threadsShelfExpanded,

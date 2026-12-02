@@ -199,7 +199,7 @@ const CommandRow = memo(function CommandRow(props: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityHint={props.onLongPress ? gt("Long press to keep it on as a mode") : undefined}
+      accessibilityHint={props.onLongPress ? gt`Long press to keep it on as a mode` : undefined}
       onPress={props.onPress}
       onLongPress={props.onLongPress}
       className="flex-row items-center gap-2.5 border-border px-3.5 py-2.5 active:opacity-60"

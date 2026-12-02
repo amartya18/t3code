@@ -845,7 +845,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
               size="small"
               selected
               disabled={!props.canOperateThread}
-              accessibilityLabel={gt("Turn off custom mode {skill}", { skill: customMode.skill })}
+              accessibilityLabel={gt`Turn off custom mode ${{ skill: customMode.skill }}`}
               onPress={() => customMode.setSkill(null)}
             />
           </View>

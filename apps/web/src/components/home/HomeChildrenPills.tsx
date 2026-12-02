@@ -7,7 +7,7 @@ import type {
 } from "@t3tools/client-runtime/state/home-children";
 import { resolveEnvironmentMachineKind, type ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import {
   CircleAlertIcon,
   CircleCheckIcon,
@@ -47,27 +47,27 @@ const STATUS_LOOK: Record<
   { readonly label: string; readonly Icon: LucideIcon; readonly className: string }
 > = {
   approval: {
-    label: msg("Approval", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Approval`,
     Icon: ShieldQuestionIcon,
     className: "text-warning-foreground",
   },
   question: {
-    label: msg("Question", { $context: "thread status, waiting for an answer" }),
+    label: msg({ context: "thread status, waiting for an answer" })`Question`,
     Icon: MessageCircleQuestionIcon,
     className: "text-warning-foreground",
   },
   running: {
-    label: msg("Working", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Working`,
     Icon: CircleDashedIcon,
     className: "text-info-foreground",
   },
   done: {
-    label: msg("Done", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Done`,
     Icon: CircleCheckIcon,
     className: "text-success-foreground",
   },
   failed: {
-    label: msg("Failed", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Failed`,
     Icon: CircleAlertIcon,
     className: "text-error-foreground",
   },
@@ -93,7 +93,7 @@ export function HomeChildrenPills(props: { threadRef: ScopedThreadRef }) {
                   render={<Button variant="warning-outline" size="sm-pill" />}
                 >
                   <MessageCircleQuestionIcon aria-hidden />
-                  {gt("Needs you")}
+                  {gt`Needs you`}
                   <span className="tabular-nums">{needsYou}</span>
                 </PopoverTrigger>
               </OpaqueBacking>
@@ -106,11 +106,11 @@ export function HomeChildrenPills(props: { threadRef: ScopedThreadRef }) {
                 {running > 0 ? (
                   <>
                     <CircleDashedIcon aria-hidden className="text-info-foreground" />
-                    {gt("Working", { $context: "thread status" })}
+                    {gt({ context: "thread status" })`Working`}
                     <span className="tabular-nums">{running}</span>
                   </>
                 ) : (
-                  gt("Threads")
+                  gt`Threads`
                 )}
               </PopoverTrigger>
             </OpaqueBacking>
@@ -121,7 +121,7 @@ export function HomeChildrenPills(props: { threadRef: ScopedThreadRef }) {
                   render={<Button variant="outline" size="sm-pill" />}
                 >
                   <PullRequestGlyph.pullRequest aria-hidden />
-                  {gt("PRs", { $context: "pull requests" })}
+                  {gt({ context: "pull requests" })`PRs`}
                   <span className="tabular-nums">{pullRequests}</span>
                 </PopoverTrigger>
               </OpaqueBacking>
@@ -163,7 +163,7 @@ function PanelShell(props: { heading: string; children: ReactNode }) {
         <span className="text-sm text-muted-foreground">{props.heading}</span>
         <div className="ml-auto">
           <PopoverClose
-            aria-label={gt("Minimize")}
+            aria-label={gt`Minimize`}
             render={<Button variant="ghost-muted" size="icon-xs" />}
           >
             <MinusIcon aria-hidden />
@@ -185,9 +185,7 @@ function ThreadsPanel(props: { home: HomeChildren }) {
   const active = [...home.needsYou, ...home.running];
   return (
     <PanelShell
-      heading={gt("{count, plural, one {{count} thread} other {{count} threads}}", {
-        count: home.total,
-      })}
+      heading={gt`${plural({ count: home.total }, { one: part`${{ count: home.total }} thread`, other: part`${{ count: home.total }} threads` })}`}
     >
       {active.map((child) => (
         <ChildRow key={scopedThreadKey(child.ref)} child={child} now={now} />
@@ -248,7 +246,7 @@ function ChildRow(props: { child: HomeChild; now: number }) {
 function RemoteMachine(props: { environmentId: HomeChild["ref"]["environmentId"] }) {
   const gt = useGT();
   const environment = useEnvironment(props.environmentId);
-  const label = environment?.label ?? gt("another environment");
+  const label = environment?.label ?? gt`another environment`;
   return (
     <SharedTooltipTrigger
       render={
@@ -278,9 +276,7 @@ function PullRequestsPanel(props: { home: HomeChildren; threadRef: ScopedThreadR
   const pullRequests = props.home.openPullRequests;
   return (
     <PanelShell
-      heading={gt("{count, plural, one {{count} open PR} other {{count} open PRs}}", {
-        count: pullRequests.length,
-      })}
+      heading={gt`${plural({ count: pullRequests.length }, { one: part`${{ count: pullRequests.length }} open PR`, other: part`${{ count: pullRequests.length }} open PRs` })}`}
     >
       {pullRequests.map((pullRequest) => (
         <PopoverClose

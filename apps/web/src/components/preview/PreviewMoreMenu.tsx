@@ -126,7 +126,7 @@ export function PreviewMoreMenu({
         ) : null}
         {actions.toggleWindow ? (
           <MenuItem onClick={actions.toggleWindow} disabled={disabled || (recording && !inWindow)}>
-            {inWindow ? gt("Bring back to panel") : gt("Open in window")}
+            {inWindow ? gt`Bring back to panel` : gt`Open in window`}
           </MenuItem>
         ) : null}
         {move ? <MenuItem onClick={move.onMove}>{move.label}</MenuItem> : null}

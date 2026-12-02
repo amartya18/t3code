@@ -453,8 +453,15 @@ const TRIAGE_MENU_ACTION_IDS = new Set(["settle", "snooze", "unsettle", "unsnooz
 
 const SHELF_COPY = {
   threads: {
-    label: msg("Threads", { $context: "thread list section" }),
-    count: msg("{count, plural, one {{count} thread} other {{count} threads}}"),
+    label: msg({ context: "thread list section" })`Threads`,
+    count: ({ count }: { count: number }) =>
+      msg`${plural(
+        { count },
+        {
+          one: part`${{ count }} thread`,
+          other: part`${{ count }} threads`,
+        },
+      )}`,
     collapse: msg("Collapses the threads."),
     expand: msg("Expands the threads."),
   },
