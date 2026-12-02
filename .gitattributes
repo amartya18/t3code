@@ -8,3 +8,5 @@ packages/source-control-github/schema/** linguist-generated
 packages/issue-tracker-linear/schema/** linguist-generated
 apps/server/schema/** linguist-generated
 **/*.graphql.ts linguist-generated
+# Fork: catalogs take upstream's side; scripts/fork/sync-catalogs.ts regenerates them and ports the fork's translations.
+apps/*/src/i18n/translations/*.json merge=gt-catalog
