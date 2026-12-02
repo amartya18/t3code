@@ -3,7 +3,7 @@ import { m } from "~/i18n/messages";
 import { FILL_PREVIEW_VIEWPORT, type ScopedThreadRef } from "@t3tools/contracts";
 import { previewPdfAssetUrl } from "@t3tools/shared/preview";
 import { useEnvironmentHttpBaseUrl } from "~/state/environments";
-import { AppWindow, PanelRightIcon, PictureInPicture2, XIcon } from "lucide-react";
+import { PanelRightIcon, PictureInPicture2, XIcon } from "lucide-react";
 import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -60,7 +60,7 @@ import { deviceScreenKey, deviceStreamScreenAtom } from "../device/deviceStreamS
 import type { PreviewStreamViewport } from "@t3tools/client-runtime/preview/server-browser-stream";
 import { previewBridge } from "./previewBridge";
 import { PreviewUnreachable } from "./PreviewUnreachable";
-import { PreviewWindowPlaceholder, usePreviewWindowActions } from "./PreviewWindowPlaceholder";
+import { PreviewWindowPillButton, PreviewWindowPlaceholder } from "./PreviewWindowPlaceholder";
 import { showPreviewPopup } from "./showPreviewPopup";
 import {
   type PreviewMiniPlayerGesture,
@@ -239,7 +239,6 @@ function BrowserMiniPlayer({ threadRef, tabId, miniPlayer }: Props & { readonly 
     previewMiniPlayerSourceKey(browserMiniPlayerSource(tabId)),
   );
   const inWindow = !serverTab && Boolean(desktopOverlay?.inWindow);
-  const windowActions = usePreviewWindowActions(runtimeTabId);
 
   const openInPanel = () => {
     usePreviewMiniPlayerStore.getState().close(threadRef);
@@ -292,48 +291,37 @@ function BrowserMiniPlayer({ threadRef, tabId, miniPlayer }: Props & { readonly 
       label={gt("Floating browser preview")}
       recording={recording}
       onOpenInPanel={openInPanel}
+      windowAction={
+        serverTab ? null : (
+          <PreviewWindowPillButton
+            runtimeTabId={runtimeTabId}
+            inWindow={inWindow}
+            disabled={!desktopOverlay?.hasWebContents || (recording && !inWindow)}
+          />
+        )
+      }
       pillActions={
-        <>
-          {!serverTab && previewBridge ? (
-            <SharedTooltipTrigger
-              render={
-                <Button
-                  variant={inWindow ? "secondary" : "ghost"}
-                  size="icon-xs"
-                  aria-label={inWindow ? gt("Bring back") : gt("Open in window")}
-                  aria-pressed={inWindow ? "true" : "false"}
-                  disabled={!desktopOverlay?.hasWebContents || (recording && !inWindow)}
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onClick={inWindow ? windowActions.close : windowActions.open}
-                />
-              }
-              label={inWindow ? gt("Bring back") : gt("Open in window")}
-            >
-              <AppWindow />
-            </SharedTooltipTrigger>
-          ) : null}
-          {canPopOut ? (
-            <SharedTooltipTrigger
-              render={
-                <Button
-                  variant={poppedOut ? "secondary" : "ghost"}
-                  size="icon-xs"
-                  aria-label={
-                    poppedOut
-                      ? gt("Close popped-out preview")
-                      : gt("Pop preview into separate window")
-                  }
-                  disabled={!serverTab && !desktopOverlay?.hasWebContents}
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onClick={toggleNativePictureInPicture}
-                />
-              }
-              label={poppedOut ? gt("Close separate window") : gt("Pop into separate window")}
-            >
-              <PictureInPicture2 />
-            </SharedTooltipTrigger>
-          ) : null}
-        </>
+        canPopOut ? (
+          <SharedTooltipTrigger
+            render={
+              <Button
+                variant={poppedOut ? "secondary" : "ghost"}
+                size="icon-xs"
+                aria-label={
+                  poppedOut
+                    ? gt("Close popped-out preview")
+                    : gt("Pop preview into separate window")
+                }
+                disabled={!serverTab && !desktopOverlay?.hasWebContents}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={toggleNativePictureInPicture}
+              />
+            }
+            label={poppedOut ? gt("Close separate window") : gt("Pop into separate window")}
+          >
+            <PictureInPicture2 />
+          </SharedTooltipTrigger>
+        ) : null
       }
     >
       {(frame) =>
@@ -469,6 +457,7 @@ function MiniPlayerShell({
   sourceSize,
   label,
   onOpenInPanel,
+  windowAction,
   pillActions,
   recording = false,
   cornerRadius = frameCornerRadius,
@@ -479,6 +468,7 @@ function MiniPlayerShell({
   readonly sourceSize: PreviewMiniPlayerSize;
   readonly label: string;
   readonly onOpenInPanel: () => void;
+  readonly windowAction?: ReactNode;
   readonly pillActions?: ReactNode;
   readonly recording?: boolean;
   readonly cornerRadius?: (frame: PreviewMiniPlayerSize) => number;
@@ -689,6 +679,7 @@ function MiniPlayerShell({
               >
                 <PanelRightIcon />
               </SharedTooltipTrigger>
+              {windowAction}
               {pillActions}
               <SharedTooltipTrigger
                 render={

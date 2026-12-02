@@ -3,6 +3,7 @@ import { T, useGT } from "gt-react";
 import { AppWindow } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
+import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { toastManager } from "~/components/ui/toast";
 import { m } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
@@ -56,5 +57,33 @@ export function PreviewWindowPlaceholder(props: {
         </Button>
       </div>
     </div>
+  );
+}
+
+export function PreviewWindowPillButton(props: {
+  readonly runtimeTabId: string;
+  readonly inWindow: boolean;
+  readonly disabled: boolean;
+}) {
+  const gt = useGT();
+  const { open, close } = usePreviewWindowActions(props.runtimeTabId);
+  if (!previewBridge) return null;
+  return (
+    <SharedTooltipTrigger
+      render={
+        <Button
+          variant={props.inWindow ? "secondary" : "ghost"}
+          size="icon-xs"
+          aria-label={props.inWindow ? gt("Bring back") : gt("Open in window")}
+          aria-pressed={props.inWindow ? "true" : "false"}
+          disabled={props.disabled}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={props.inWindow ? close : open}
+        />
+      }
+      label={props.inWindow ? gt("Bring back") : gt("Open in window")}
+    >
+      <AppWindow />
+    </SharedTooltipTrigger>
   );
 }

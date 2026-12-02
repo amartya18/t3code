@@ -5,8 +5,6 @@ import {
   DesktopPreviewAnnotationVoiceEventSchema,
   DesktopPreviewRecordingInputSchema,
   DESKTOP_PREVIEW_RECORDING_CAPTURE_TRIGGER,
-  DESKTOP_PREVIEW_WINDOW_BAR_HEIGHT,
-  desktopPreviewWindowTabId,
 } from "@t3tools/contracts";
 import type {
   DesktopPreviewAnnotationTheme,
@@ -37,11 +35,8 @@ import {
   app,
   type Session,
   clipboard,
-  dialog,
   nativeImage,
-  nativeTheme,
   shell,
-  WebContentsView,
   webContents,
 } from "electron";
 import * as Cause from "effect/Cause";
@@ -68,17 +63,13 @@ import * as Scope from "effect/Scope";
 import * as SynchronizedRef from "effect/SynchronizedRef";
 import { msg } from "gt-i18n";
 
-import * as DesktopAssets from "../app/DesktopAssets.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
-import * as DesktopPrimaryPaste from "../app/DesktopPrimaryPaste.ts";
-import { getInitialWindowBackgroundColor } from "../electron/ElectronTheme.ts";
 import { m } from "../i18n/messages.ts";
 import * as DesktopRendererHistory from "../telemetry/DesktopRendererHistory.ts";
 import {
   MENU_ACTION_CHANNEL,
   PREVIEW_ANNOTATION_VOICE_EVENT_CHANNEL,
   PREVIEW_PICTURE_IN_PICTURE_FRAME_CHANNEL,
-  PREVIEW_WINDOW_FOCUS_URL_CHANNEL,
 } from "../ipc/channels.ts";
 import * as DesktopBrowserHost from "./DesktopBrowserHost.ts";
 import * as PreviewPasskeys from "./Passkeys.ts";
@@ -103,7 +94,7 @@ import {
 import { isPreviewAnnotationPayload } from "./PickedElementPayload.ts";
 import { captureFavicon, safeHttpOrigin, selectFaviconCandidates } from "./FaviconCapture.ts";
 import { DEFAULT_RECORDING_INPUT_OPTIONS, type RecordingInputOptions } from "./RecordingInput.ts";
-import { hardenPreviewGuestPreferences } from "./WebviewPreferences.ts";
+import * as PreviewWindow from "./PreviewWindow.ts";
 
 export type PreviewNavStatus =
   | { kind: "Idle" }
@@ -157,8 +148,6 @@ const PICTURE_IN_PICTURE_INITIAL_HEIGHT = 320;
 const PICTURE_IN_PICTURE_MIN_WIDTH = 240;
 const PICTURE_IN_PICTURE_MIN_HEIGHT = 160;
 const PICTURE_IN_PICTURE_ASPECT_RATIO_EPSILON = 0.002;
-const WINDOW_INITIAL_WIDTH = 1280;
-const WINDOW_INITIAL_HEIGHT = 800;
 const MAX_ARTIFACT_SITE_SLUG_LENGTH = 80;
 const requestRecordingCaptureExpression = (tabId: string): string =>
   `globalThis[${JSON.stringify(DESKTOP_PREVIEW_RECORDING_CAPTURE_TRIGGER)}]?.(${JSON.stringify(tabId)}) === true`;
@@ -422,24 +411,6 @@ interface PictureInPictureSession {
   readonly initializationScope: Scope.Closeable;
 }
 
-interface WindowSession {
-  readonly window: BrowserWindow;
-  readonly pageView: WebContentsView;
-  readonly barView: WebContentsView;
-  // Held directly: a view's contents can't be reached through it once the page is gone.
-  readonly page: Electron.WebContents;
-  readonly bar: Electron.WebContents;
-  readonly webContentsId: number;
-  overlay: boolean;
-}
-
-interface NavigationSnapshot {
-  readonly entries: Electron.NavigationEntry[];
-  readonly index: number;
-}
-
-type GuestContextMenu = (window: BrowserWindow, contents: Electron.WebContents) => void;
-
 interface PendingRecording {
   readonly tabId: string;
   readonly webContents: Electron.WebContents;
@@ -541,6 +512,13 @@ export const previewWindowOpenAction = (details: {
     : "navigate";
 };
 
+const isPreviewRefreshShortcut = (input: Electron.Input, platform: NodeJS.Platform): boolean =>
+  input.type === "keyDown" &&
+  input.key.toLowerCase() === "r" &&
+  (platform === "darwin" ? input.meta && !input.control : input.control && !input.meta) &&
+  !input.shift &&
+  !input.alt;
+
 const inputKeys = (input: Electron.Input) => ({
   key: input.key,
   code: input.code,
@@ -549,18 +527,6 @@ const inputKeys = (input: Electron.Input) => ({
   shiftKey: input.shift,
   altKey: input.alt,
 });
-
-const isPrimaryModifierShortcut = (
-  input: Electron.Input,
-  platform: NodeJS.Platform,
-  key: string,
-  shift = false,
-): boolean =>
-  input.type === "keyDown" &&
-  input.key.toLowerCase() === key &&
-  (platform === "darwin" ? input.meta && !input.control : input.control && !input.meta) &&
-  input.shift === shift &&
-  !input.alt;
 
 export const isPreviewEditingShortcut = (
   input: Electron.Input,
@@ -612,8 +578,6 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   guestPreloadPath: string,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
-  const assets = yield* DesktopAssets.DesktopAssets;
-  const primaryPaste = yield* DesktopPrimaryPaste.DesktopPrimaryPaste;
   const rendererHistory = yield* DesktopRendererHistory.DesktopRendererHistory;
   const hostPlatform = yield* HostProcess.Platform;
   const path = yield* Path.Path;
@@ -672,21 +636,12 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   const pictureInPictureAspectRatiosRef = yield* Ref.make<ReadonlyMap<string, number>>(new Map());
   const pictureInPictureMutationSemaphore = yield* Semaphore.make(1);
   const closingTabIdsRef = yield* Ref.make<ReadonlySet<string>>(new Set());
-  const windowIcon = DesktopAssets.windowIconOption(yield* assets.iconPaths, hostPlatform);
-  // Changed only under the tab's lifecycle lock.
-  const windowSessions = new Map<string, WindowSession>();
-  // History the tab's next contents restore, moving into its window or back to the panel.
-  // A window's close event also records it, outside the lock.
-  const pendingNavigations = new Map<string, NavigationSnapshot>();
-  // Chromium drops the debugger while a closing window unloads; reattaching restarts the close.
-  const closingWindowContentsIds = new Set<number>();
   // Electron reports every drop as "target closed", and a closing guest can still look alive after
   // one, so only a cap tells a dying guest from one that lost its debugger once.
   const reattachTimes = new WeakMap<Electron.WebContents, readonly number[]>();
   // Frame capture and each tab's window need the main renderer painting while it is hidden:
   // captured guests render through it, and Base UI unmounts a bar's closed menu on its next frame.
   let mainRendererHolds = 0;
-  let guestContextMenu: GuestContextMenu = () => {};
   // Legacy tab capture is unsupported (electron/electron#44618); recording uses setDisplayMediaRequestHandler.
   let pendingRecording: PendingRecording | null = null;
   const displayMediaHandlerSessions = new WeakSet<Session>();
@@ -1155,7 +1110,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       > => {
         const existing = sessions.get(wc.id);
         if (existing) return Effect.succeed([existing, sessions] as const);
-        if (wc.isDestroyed() || closingWindowContentsIds.has(wc.id)) {
+        if (wc.isDestroyed() || windows.closingContentsIds.has(wc.id)) {
           return Effect.fail(
             new PreviewOperationError({
               operation: "ensureControlSession",
@@ -1702,7 +1657,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         }
         return;
       }
-      if (isPrimaryModifierShortcut(input, hostPlatform, "r")) {
+      if (isPreviewRefreshShortcut(input, hostPlatform)) {
         event.preventDefault();
         runFork(
           attempt({ operation: "shortcut.refresh", tabId, webContentsId: wc.id }, () =>
@@ -1833,10 +1788,13 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
           currentMainWindow = undefined;
           frameCaptureWindowOpen = false;
           mainWindowCleanupFiber = runFork(
-            Effect.all([closeAllPictureInPicture(), stopAllRecordings(), closeAllWindows()], {
-              concurrency: "unbounded",
-              discard: true,
-            }).pipe(Effect.ignore),
+            Effect.all(
+              [closeAllPictureInPicture(), stopAllRecordings(), windows.closeAllWindows()],
+              {
+                concurrency: "unbounded",
+                discard: true,
+              },
+            ).pipe(Effect.ignore),
           );
         });
         return [undefined, sessions] as const;
@@ -1902,9 +1860,9 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     if (!(yield* SynchronizedRef.get(tabsRef)).has(tabId)) return;
     clearPendingRecording(tabId);
     annotationSendEnabled.delete(tabId);
-    const windowSession = windowSessions.get(tabId);
-    windowSessions.delete(tabId);
-    pendingNavigations.delete(tabId);
+    const windowSession = windows.sessions.get(tabId);
+    windows.sessions.delete(tabId);
+    windows.pendingNavigations.delete(tabId);
     yield* Effect.all(
       [
         cancelPickElement(tabId),
@@ -1942,7 +1900,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       );
     }
     if (windowSession) {
-      yield* destroyWindow(tabId, windowSession);
+      yield* windows.destroyWindow(tabId, windowSession);
       yield* releaseMainRenderer();
     }
     const updatedAt = yield* currentIso;
@@ -2012,7 +1970,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       wc.getType() !== "webview" ||
       (Option.isSome(mainWindow) && wc.hostWebContents !== mainWindow.value.webContents) ||
       // The panel's guest keeps reporting until the renderer unmounts it.
-      windowSessions.has(tabId)
+      windows.sessions.has(tabId)
     ) {
       return yield* new PreviewWebContentsNotFoundError({ tabId, webContentsId });
     }
@@ -2071,7 +2029,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     ).pipe(Effect.orElseSucceed(() => false));
     const attachedAudible = yield* readAudible;
     const registeredAt = yield* currentIso;
-    const navigation = pendingNavigations.get(tabId);
+    const navigation = windows.pendingNavigations.get(tabId);
     const registration = yield* SynchronizedRef.modifyEffect(tabsRef, (tabs) =>
       Effect.gen(function* () {
         const current = tabs.get(tabId);
@@ -2104,7 +2062,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
                 : current.navStatus,
           canGoBack: navigation ? current.canGoBack : wc.navigationHistory.canGoBack(),
           canGoForward: navigation ? current.canGoForward : wc.navigationHistory.canGoForward(),
-          inWindow: windowSessions.get(tabId)?.webContentsId === webContentsId,
+          inWindow: windows.sessions.get(tabId)?.webContentsId === webContentsId,
           audible: attachedAudible,
           updatedAt: registeredAt,
         };
@@ -2139,7 +2097,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       wc.send(ANNOTATION_SEND_ENABLED_CHANNEL, annotationSendEnabled.get(tabId) === true);
     });
     if (navigation) {
-      pendingNavigations.delete(tabId);
+      windows.pendingNavigations.delete(tabId);
       runFork(
         attemptPromise({ operation: "restoreNavigation", tabId, webContentsId }, () =>
           wc.navigationHistory.restore(navigation),
@@ -2170,399 +2128,6 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     return yield* withTabLifecycleLock(
       tabId,
       registerWebviewUnlocked(tabId, webContentsId, expectedGeneration),
-    );
-  });
-
-  // The renderer reads a guest's id only once it is ready, which the empty guest a tab returns
-  // to from its window never is; the main window registers it as it attaches.
-  const registerReturningWebview = Effect.fn("PreviewManager.registerReturningWebview")(
-    function* (tabId: string, wc: Electron.WebContents) {
-      yield* registerWebview(tabId, wc.id);
-    },
-    (effect) =>
-      effect.pipe(
-        Effect.catch((error) =>
-          Effect.logWarning("Preview tab's returning guest was not registered.", { error }),
-        ),
-      ),
-  );
-
-  const readNavigation = (wc: Electron.WebContents): NavigationSnapshot => ({
-    entries: wc.navigationHistory.getAllEntries(),
-    index: wc.navigationHistory.getActiveIndex(),
-  });
-
-  const destroyWindow = (tabId: string, session: WindowSession) =>
-    attempt({ operation: "window.destroy", tabId, webContentsId: session.webContentsId }, () => {
-      if (!session.window.isDestroyed()) session.window.destroy();
-      // A destroyed window leaves its views' contents alive.
-      for (const contents of [session.bar, session.page]) {
-        if (!contents.isDestroyed()) contents.close();
-      }
-    }).pipe(Effect.ignore);
-
-  const layoutWindow = (session: WindowSession): void => {
-    const { window, pageView, barView, bar: barContents } = session;
-    if (window.isDestroyed()) return;
-    // X11 updates getContentSize only after `maximize` and `resize`; the root view is laid out first.
-    const { width, height } = window.contentView.getBounds();
-    const bar = barContents.isDestroyed()
-      ? 0
-      : Math.round(DESKTOP_PREVIEW_WINDOW_BAR_HEIGHT * barContents.getZoomFactor());
-    pageView.setBounds({ x: 0, y: bar, width, height: Math.max(0, height - bar) });
-    barView.setBounds({ x: 0, y: 0, width, height: session.overlay ? height : bar });
-  };
-
-  const releaseWindowUnlocked = Effect.fn("PreviewManager.releaseWindowUnlocked")(function* (
-    tabId: string,
-    session: WindowSession,
-  ) {
-    if (windowSessions.get(tabId) !== session) return;
-    windowSessions.delete(tabId);
-    const tab = (yield* SynchronizedRef.get(tabsRef)).get(tabId);
-    const owned = tab?.webContentsId === session.webContentsId;
-    if (owned) {
-      clearPendingRecording(tabId);
-      yield* Effect.all(
-        [
-          detachControlSession(session.webContentsId),
-          detachListeners(session.webContentsId),
-          cancelPickElement(tabId),
-        ],
-        { concurrency: 3, discard: true },
-      );
-    }
-    if (tab)
-      yield* update(tabId, owned ? { webContentsId: null, inWindow: false } : { inWindow: false });
-    yield* destroyWindow(tabId, session);
-    yield* releaseMainRenderer();
-    closingWindowContentsIds.delete(session.webContentsId);
-  });
-
-  // Synchronous for setWindowOpenHandler, so a refused open returns null to the renderer.
-  const canOpenWindow = (tabId: string): boolean => {
-    const tab = SynchronizedRef.getUnsafe(tabsRef).get(tabId);
-    return (
-      tab !== undefined &&
-      tab.webContentsId !== null &&
-      !windowSessions.has(tabId) &&
-      // The display-media stream is bound to the current contents, so moving them ends the video.
-      SynchronizedRef.getUnsafe(frameCaptureSessionsRef).get(tabId)?.consumers.has("recording") !==
-        true
-    );
-  };
-
-  const windowOpenResponse = (
-    { frameName, url }: Pick<Electron.HandlerDetails, "frameName" | "url">,
-    appFrame: Electron.WebFrameMain,
-  ): Electron.WindowOpenHandlerResponse | null => {
-    const tabId = desktopPreviewWindowTabId(frameName);
-    if (tabId === null) return null;
-    // The app opens it empty; a link aimed at the name would load its page as the app's bar.
-    if (url !== "about:blank" || !canOpenWindow(tabId)) return { action: "deny" };
-    return {
-      action: "allow",
-      // A popup in its own window would sit under the page's view, and so would the bar's menus.
-      createWindow: (options) => {
-        // Electron passes the popup's contents for the caller to host.
-        const bar = (options as { readonly webContents: Electron.WebContents }).webContents;
-        runFork(
-          openWindow(tabId, bar, appFrame).pipe(
-            Effect.catch((error) => Effect.logWarning("Preview window did not open.", { error })),
-          ),
-        );
-        return bar;
-      },
-    };
-  };
-
-  const openWindow = Effect.fn("PreviewManager.openWindow")(
-    function* (tabId: string, bar: Electron.WebContents, appFrame: Electron.WebFrameMain) {
-      // The handler is told no opener, and the app's sandboxed frames, such as an agent's
-      // visual, may open popups too.
-      if (bar.opener?.frameTreeNodeId !== appFrame.frameTreeNodeId) {
-        return yield* new PreviewOperationError({
-          operation: "window.open",
-          tabId,
-          cause: new Error("Only the app's own document opens a tab's window"),
-        });
-      }
-      const expectedGeneration = tabLifecycleGenerations.get(tabId);
-      yield* withTabLifecycleLock(
-        tabId,
-        Effect.gen(function* () {
-          const tab = yield* requireOpenTab(tabId, expectedGeneration);
-          if (windowSessions.has(tabId)) {
-            return yield* new PreviewOperationError({
-              operation: "window.open",
-              tabId,
-              cause: new Error("The tab already has its own window"),
-            });
-          }
-          if (
-            (yield* SynchronizedRef.get(frameCaptureSessionsRef))
-              .get(tabId)
-              ?.consumers.has("recording")
-          ) {
-            return yield* new PreviewWindowRecordingError({ tabId });
-          }
-          const wc = yield* requireWebContents(tabId);
-          yield* closePictureInPicture(tabId);
-          const { navigation, title } = yield* attempt(
-            { operation: "window.readNavigation", tabId, webContentsId: wc.id },
-            () => ({ navigation: readNavigation(wc), title: wc.getTitle().trim() }),
-          );
-          const fallbackTitle = m(msg("Browser preview"));
-          const session = yield* attempt(
-            { operation: "window.create", tabId, webContentsId: wc.id },
-            (): WindowSession => {
-              const background = getInitialWindowBackgroundColor(nativeTheme.shouldUseDarkColors);
-              const window = new BrowserWindow({
-                width: WINDOW_INITIAL_WIDTH,
-                height: WINDOW_INITIAL_HEIGHT,
-                title: title.length > 0 ? title : fallbackTitle,
-                show: false,
-                autoHideMenuBar: true,
-                backgroundColor: background,
-                ...windowIcon,
-              });
-              let pageView: WebContentsView | undefined;
-              try {
-                pageView = new WebContentsView({
-                  webPreferences: hardenPreviewGuestPreferences(
-                    { session: wc.session, preload: guestPreloadPath },
-                    { passkeyBridge: passkeys.bridgeEnabled, primaryPaste: primaryPaste.enabled },
-                  ),
-                });
-                // The page reloads in a fresh view, which shows this until its first frame.
-                pageView.setBackgroundColor(background);
-                const barView = new WebContentsView({ webContents: bar });
-                // Clear, so the page shows through while the bar covers it for a menu.
-                barView.setBackgroundColor("#00000000");
-                window.contentView.addChildView(pageView);
-                window.contentView.addChildView(barView);
-                return {
-                  window,
-                  pageView,
-                  barView,
-                  page: pageView.webContents,
-                  bar,
-                  webContentsId: pageView.webContents.id,
-                  overlay: false,
-                };
-              } catch (error) {
-                // Nothing else holds the hidden window or the page yet; the refusal closes the bar.
-                window.destroy();
-                if (pageView && !pageView.webContents.isDestroyed()) pageView.webContents.close();
-                throw error;
-              }
-            },
-          );
-          yield* holdMainRenderer().pipe(Effect.onError(() => destroyWindow(tabId, session)));
-          const { window } = session;
-          const contents = session.page;
-          windowSessions.set(tabId, session);
-          pendingNavigations.set(tabId, navigation);
-          yield* Effect.gen(function* () {
-            yield* attempt(
-              { operation: "window.configure", tabId, webContentsId: contents.id },
-              () => {
-                const layout = () => layoutWindow(session);
-                layout();
-                window.contentView.on("bounds-changed", layout);
-                // The view's color is also the page's default canvas, which is white in a browser.
-                contents.once("dom-ready", () => session.pageView.setBackgroundColor("#ffffff"));
-                contents.on("page-title-updated", (_event, pageTitle) => {
-                  if (!window.isDestroyed()) window.setTitle(pageTitle.trim() || fallbackTitle);
-                });
-                // Electron closes a window without asking its views, so the page's beforeunload
-                // decides here; `closed` is too late to read history.
-                window.on("close", (event) => {
-                  if (windowSessions.get(tabId) !== session || contents.isDestroyed()) return;
-                  event.preventDefault();
-                  if (closingWindowContentsIds.has(contents.id)) return;
-                  closingWindowContentsIds.add(contents.id);
-                  pendingNavigations.set(tabId, readNavigation(contents));
-                  // Chromium can wait up to 500 ms on the page's unload before it lets go,
-                  // and the window would sit on screen for it.
-                  window.hide();
-                  contents.close({ waitForBeforeUnload: true });
-                });
-                contents.once("destroyed", () => {
-                  if (!window.isDestroyed()) window.destroy();
-                });
-                // Gone without the renderer's say, as when its window.close() reaches the popup.
-                bar.once("destroyed", () => {
-                  if (!window.isDestroyed()) window.close();
-                });
-                window.once("closed", () => {
-                  runFork(withTabLifecycleLock(tabId, releaseWindowUnlocked(tabId, session)));
-                });
-                // The window's own contents are empty and take focus on activation off macOS.
-                let focused = contents;
-                contents.on("focus", () => {
-                  focused = contents;
-                });
-                bar.on("focus", () => {
-                  focused = bar;
-                });
-                window.on("focus", () => {
-                  if (!focused.isDestroyed()) focused.focus();
-                });
-                const windowShortcuts =
-                  (reloads: boolean) => (event: Electron.Event, input: Electron.Input) => {
-                    if (isPrimaryModifierShortcut(input, hostPlatform, "w")) {
-                      event.preventDefault();
-                      window.close();
-                    } else if (isPrimaryModifierShortcut(input, hostPlatform, "r", true)) {
-                      // The app menu's Force Reload would reload the app, not this page.
-                      event.preventDefault();
-                      runFork(hardReload(tabId).pipe(Effect.ignore));
-                    } else if (reloads && isPrimaryModifierShortcut(input, hostPlatform, "r")) {
-                      event.preventDefault();
-                      runFork(refresh(tabId).pipe(Effect.ignore));
-                    } else if (focusesUrl(input)) {
-                      // No panel hears this window's keys, so its own bar takes the address focus.
-                      event.preventDefault();
-                      if (input.isAutoRepeat || bar.isDestroyed()) return;
-                      bar.focus();
-                      runFork(
-                        attempt(
-                          { operation: "window.focusUrl", tabId, webContentsId: bar.id },
-                          () => appFrame.send(PREVIEW_WINDOW_FOCUS_URL_CHANNEL, tabId),
-                        ).pipe(Effect.ignore),
-                      );
-                    }
-                  };
-                // The page's own listeners already reload it.
-                contents.on("before-input-event", windowShortcuts(false));
-                bar.on("before-input-event", windowShortcuts(true));
-                // The bar is the app's own document: nothing may navigate it or open from it.
-                bar.on("will-navigate", (event) => event.preventDefault());
-                bar.setWindowOpenHandler(() => ({ action: "deny" }));
-                // Without an answer a page's beforeunload silently cancels every close and navigation.
-                contents.on("will-prevent-unload", (event) => {
-                  const closing = closingWindowContentsIds.has(contents.id);
-                  if (closing) window.show();
-                  const options: Electron.MessageBoxOptions = {
-                    type: "question",
-                    buttons: [m(msg("Leave")), m(msg("Stay"))],
-                    // Enter typed into the page must not discard its changes.
-                    defaultId: 1,
-                    cancelId: 1,
-                    noLink: true,
-                    message: m(msg("Leave site?")),
-                    detail: m(msg("Changes you made may not be saved.")),
-                  };
-                  // On Windows a box owned by its window can block that window's input until it closes.
-                  const response =
-                    hostPlatform === "win32"
-                      ? dialog.showMessageBoxSync(options)
-                      : dialog.showMessageBoxSync(window, options);
-                  if (response === 0) {
-                    event.preventDefault();
-                    if (closing) window.hide();
-                  } else if (closingWindowContentsIds.delete(contents.id)) {
-                    // The page stays open; give back a session Chromium may have dropped meanwhile.
-                    runFork(
-                      Effect.gen(function* () {
-                        if ((yield* SynchronizedRef.get(controlSessionsRef)).has(contents.id))
-                          return;
-                        yield* restoreControlSession(tabId, contents);
-                      }),
-                    );
-                  }
-                });
-                guestContextMenu(window, contents);
-                guestContextMenu(window, bar);
-              },
-            );
-            yield* prepareWebview(contents);
-            yield* adoptWebContentsUnlocked(tabId, tab, contents, expectedGeneration);
-            yield* attempt({ operation: "window.show", tabId, webContentsId: contents.id }, () => {
-              window.show();
-              contents.focus();
-            });
-          }).pipe(
-            Effect.onError(() => {
-              pendingNavigations.delete(tabId);
-              return releaseWindowUnlocked(tabId, session);
-            }),
-          );
-        }),
-      );
-    },
-    (effect, _tabId, bar) =>
-      effect.pipe(
-        Effect.onError(() =>
-          Effect.sync(() => {
-            // A refused open leaves the renderer's popup with nothing to host it.
-            if (!bar.isDestroyed()) bar.close();
-          }),
-        ),
-      ),
-  );
-
-  const focusWindow = Effect.fn("PreviewManager.focusWindow")(function* (tabId: string) {
-    const session = windowSessions.get(tabId);
-    if (!session) return;
-    yield* attempt(
-      { operation: "window.focus", tabId, webContentsId: session.webContentsId },
-      () => {
-        const { window, page } = session;
-        if (window.isDestroyed()) return;
-        if (window.isMinimized()) window.restore();
-        window.show();
-        window.focus();
-        if (!page.isDestroyed()) page.focus();
-      },
-    );
-  });
-
-  const closeWindow = Effect.fn("PreviewManager.closeWindow")(function* (tabId: string) {
-    const session = windowSessions.get(tabId);
-    if (!session) return;
-    yield* attempt(
-      { operation: "window.close", tabId, webContentsId: session.webContentsId },
-      () => {
-        if (!session.window.isDestroyed()) session.window.close();
-      },
-    );
-  });
-
-  const setWindowOverlay = Effect.fn("PreviewManager.setWindowOverlay")(function* (
-    tabId: string,
-    open: boolean,
-  ) {
-    const session = windowSessions.get(tabId);
-    if (!session || session.overlay === open) return;
-    session.overlay = open;
-    yield* attempt(
-      { operation: "window.layout", tabId, webContentsId: session.webContentsId },
-      () => layoutWindow(session),
-    );
-  });
-
-  const closeAllWindows = Effect.fn("PreviewManager.closeAllWindows")(function* () {
-    yield* Effect.forEach(
-      Array.from(windowSessions.keys()),
-      (tabId) =>
-        withTabLifecycleLock(
-          tabId,
-          Effect.gen(function* () {
-            const session = windowSessions.get(tabId);
-            if (!session) return;
-            const page = session.page;
-            yield* attempt(
-              { operation: "window.readNavigation", tabId, webContentsId: session.webContentsId },
-              () => {
-                if (!page.isDestroyed()) pendingNavigations.set(tabId, readNavigation(page));
-              },
-            ).pipe(Effect.ignore);
-            yield* releaseWindowUnlocked(tabId, session);
-          }),
-        ),
-      { concurrency: "unbounded", discard: true },
     );
   });
 
@@ -3048,15 +2613,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   const reapplyZoom = Effect.fn("PreviewManager.reapplyZoom")(function* () {
     const tabIds = Array.from((yield* SynchronizedRef.get(tabsRef)).keys());
     yield* Effect.forEach(tabIds, assertTabZoom, { discard: true });
-    // App zoom may reach a window's bar, which sets where its page starts.
-    yield* Effect.forEach(
-      windowSessions,
-      ([tabId, session]) =>
-        attempt({ operation: "window.layout", tabId, webContentsId: session.webContentsId }, () =>
-          layoutWindow(session),
-        ).pipe(Effect.ignore),
-      { discard: true },
-    );
+    yield* windows.relayoutAll();
   });
 
   const applyZoom = Effect.fn("PreviewManager.applyZoom")(function* (
@@ -4287,9 +3844,41 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     );
   });
 
+  const windows: PreviewWindow.PreviewWindows = yield* PreviewWindow.make({
+    guestPreloadPath,
+    runFork,
+    attempt,
+    tabsRef,
+    tabLifecycleGenerations,
+    withTabLifecycleLock,
+    requireOpenTab,
+    requireWebContents,
+    adoptWebContentsUnlocked,
+    prepareWebview,
+    registerWebview,
+    update,
+    clearPendingRecording,
+    detachControlSession,
+    detachListeners,
+    cancelPickElement,
+    closePictureInPicture,
+    holdMainRenderer,
+    releaseMainRenderer,
+    restoreControlSession,
+    refresh,
+    hardReload,
+    focusesUrl,
+    isRecording: (tabId) =>
+      SynchronizedRef.getUnsafe(frameCaptureSessionsRef).get(tabId)?.consumers.has("recording") ===
+      true,
+    hasControlSession: (webContentsId) =>
+      SynchronizedRef.getUnsafe(controlSessionsRef).has(webContentsId),
+  });
+
   yield* Effect.addFinalizer(() => destroy().pipe(Effect.ignore));
 
   return {
+    windowOperations: windows.operations,
     cancelPickElement,
     captureScreenshot,
     closeTab,
@@ -4301,11 +3890,6 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     hardReload,
     navigate,
     openPictureInPicture,
-    windowOpenResponse,
-    focusWindow,
-    closeWindow,
-    setWindowOverlay,
-    closeAllWindows,
     openDevTools,
     pickElement,
     updateAnnotationVoice,
@@ -4313,7 +3897,6 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     reapplyZoom,
     refresh,
     stopLoading,
-    registerReturningWebview,
     registerWebview,
     resetZoom: (tabId: string) => applyZoom(tabId, () => DEFAULT_ZOOM_FACTOR),
     setZoomFactor: (tabId: string, zoomFactor: number) =>
@@ -4330,10 +3913,6 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     setForwardedShortcuts: (shortcuts: ReadonlyArray<PreviewForwardedShortcut>) =>
       Effect.sync(() => {
         forwardedShortcuts = shortcuts;
-      }),
-    setGuestContextMenu: (install: GuestContextMenu) =>
-      Effect.sync(() => {
-        guestContextMenu = install;
       }),
     startRecording,
     closePictureInPicture,
@@ -4525,11 +4104,6 @@ export class PreviewManager extends Context.Service<
       tabId: string,
       webContentsId: number,
     ) => Effect.Effect<void, PreviewManagerError>;
-    /** Registers the empty guest a tab returns to from its window, as the main window attaches it. */
-    readonly registerReturningWebview: (
-      tabId: string,
-      webContents: Electron.WebContents,
-    ) => Effect.Effect<void>;
     readonly prepareWebview: (webContents: Electron.WebContents) => Effect.Effect<void>;
     readonly navigate: (tabId: string, url: string) => Effect.Effect<void, PreviewManagerError>;
     readonly goBack: (tabId: string) => Effect.Effect<void, PreviewManagerError>;
@@ -4595,25 +4169,6 @@ export class PreviewManager extends Context.Service<
     readonly copyArtifactToClipboard: (path: string) => Effect.Effect<void, PreviewManagerError>;
     readonly openPictureInPicture: (tabId: string) => Effect.Effect<void, PreviewManagerError>;
     readonly closePictureInPicture: (tabId: string) => Effect.Effect<void, PreviewManagerError>;
-    /**
-     * Answers the main renderer's `window.open` for a tab's own window, or null for any other
-     * frame. An allowed popup hosts the browser bar above the tab's page in a normal window, and
-     * only when `appFrame`, the main window's main frame, opened it.
-     */
-    readonly windowOpenResponse: (
-      details: Pick<Electron.HandlerDetails, "frameName" | "url">,
-      appFrame: Electron.WebFrameMain,
-    ) => Electron.WindowOpenHandlerResponse | null;
-    readonly focusWindow: (tabId: string) => Effect.Effect<void, PreviewManagerError>;
-    /** Closes as the window's close button does, so the page's beforeunload can keep it open. */
-    readonly closeWindow: (tabId: string) => Effect.Effect<void, PreviewManagerError>;
-    readonly setWindowOverlay: (
-      tabId: string,
-      open: boolean,
-    ) => Effect.Effect<void, PreviewManagerError>;
-    /** Brings every page back to the panel without asking it, as when the renderer reloads. */
-    readonly closeAllWindows: () => Effect.Effect<void>;
-    readonly setGuestContextMenu: (install: GuestContextMenu) => Effect.Effect<void>;
     readonly startRecording: (
       tabId: string,
       options?: RecordingInputOptions,
@@ -4637,7 +4192,7 @@ export class PreviewManager extends Context.Service<
     readonly subscribeRecordingInputs: (
       listener: RecordingInputListener,
     ) => Effect.Effect<void, never, Scope.Scope>;
-  }
+  } & PreviewWindow.PreviewWindowOperations
 >()("@t3tools/desktop/preview/Manager/PreviewManager") {}
 
 /** @public */
@@ -4706,6 +4261,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
   );
 
   return PreviewManager.of({
+    ...operations.windowOperations,
     setMainWindow: operations.setMainWindow,
     setForwardedShortcuts: operations.setForwardedShortcuts,
     getBrowserSession: Effect.fn("PreviewManager.getBrowserSession")(
@@ -4725,7 +4281,6 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     isBrowserPartition: browserSession.isPartition,
     createTab: operations.createTab,
     closeTab: operations.closeTab,
-    registerReturningWebview: operations.registerReturningWebview,
     registerWebview: operations.registerWebview,
     prepareWebview: operations.prepareWebview,
     navigate: operations.navigate,
@@ -4783,12 +4338,6 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     copyArtifactToClipboard: operations.copyArtifactToClipboard,
     openPictureInPicture: operations.openPictureInPicture,
     closePictureInPicture: operations.closePictureInPicture,
-    windowOpenResponse: operations.windowOpenResponse,
-    focusWindow: operations.focusWindow,
-    closeWindow: operations.closeWindow,
-    setWindowOverlay: operations.setWindowOverlay,
-    closeAllWindows: operations.closeAllWindows,
-    setGuestContextMenu: operations.setGuestContextMenu,
     startRecording: operations.startRecording,
     stopRecording: operations.stopRecording,
     saveRecording: operations.saveRecording,
