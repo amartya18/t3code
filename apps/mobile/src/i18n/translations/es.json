@@ -5761,6 +5761,7 @@
   "6e5333e2ae0c75fd": "Apariencia",
   "236a3358c0e50ed0": "General",
   "4289aa2fe13992f5": "Idioma",
+  "bbf9419b8e6f5802": "Home",
   "ecba5df38e97ffdd": "Proyectos",
   "fabf341453338782": "Teclado",
   "c9fdb65e43b1029c": "Voz",
@@ -6591,25 +6592,11 @@
   "04c97ae61f290b83": "Los chats laterales empiezan después del primer mensaje.",
   "48b6684ebd5e0190": "Disponible cuando el worktree del hilo esté configurado.",
   "dda9fdfd76d93cca": ["En ejecución desde hace ", ["elapsed"], " s"],
+  "2c00ce15f5e18da7": "Home está trabajando",
   "222febaf80bd2401": "Desactualizado",
   "8f29268b15b0a3c9": "Con errores",
   "23690dc2752c51ab": "Terminado",
-  "4489e5aa60e36321": "El trabajo del agente falló",
-  "1e214b4c22f50149": "El trabajo del agente terminó",
-  "6b2f7deb47aa1b0f": "Estado del agente desactualizado",
-  "12e4510bcfeef6b2": "Aprobación",
-  "7d9704d50fa99df2": "Respuesta",
   "9a26c77caf8469e4": "No hay agentes activos",
-  "63765670d612e2c0": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " agente activo"],
-        "other": [["count"], " agentes activos"]
-      }
-    ]
-  ],
   "7ab883f5e0a44930": [
     [
       "count",
@@ -6637,6 +6624,26 @@
       {
         "one": [["count"], " te necesita"],
         "other": [["count"], " te necesitan"]
+      }
+    ]
+  ],
+  "7db112f8f5a1dd46": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " en curso"],
+        "other": [["count"], " en curso"]
+      }
+    ]
+  ],
+  "77b072c232cf7402": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " PR abierta"],
+        "other": [["count"], " PR abiertas"]
       }
     ]
   ],
@@ -7422,6 +7429,19 @@
       }
     ]
   ],
+  "9842880493c5d4b3": "Esperando",
+  "a64bf8a49e0b84ca": "Trabajando",
+  "a23ba2b147788f9e": ["On in ", ["count"], " places"],
+  "6091e0fc8b143816": "another environment",
+  "4b4347a583a51a97": "Te necesita",
+  "0e9eced709acdd60": "PRs",
+  "b601fac372db0858": "Hilos de Home",
+  "efe2bbd413d7506e": "Aprobación",
+  "cff58aac3d247c1b": "Pregunta",
+  "5b179de458c6939b": "Home aún no ha iniciado ningún hilo.",
+  "37e8aca9f358a91f": "Recientes",
+  "191733cdbbea0571": "Más",
+  "313bb3a551f808da": "No hay PRs abiertos de los hilos de Home.",
   "8b479a8cc85ec5d8": "Buscar hilos",
   "265b5694c307f960": "Buscando en los mensajes de los hilos…",
   "0a92a01bc45dbf9e": ["Buscando \"", ["query"], "\" en los mensajes."],
@@ -7740,6 +7760,7 @@
   "e5303c69b96c06dc": "Revisar cambios",
   "d06b4f34bb41ab30": "Copiar enlace de la PR o hilo",
   "ee6c5844f9bfa854": "Compartir con un invitado",
+  "37217296b2d03faf": "Mover a un proyecto…",
   "338147cdb95ab166": "Continuar en otra máquina",
   "4e5476e3ca5fb3ab": ["Nuevo hilo · ", ["environment"]],
   "f101ed3586e8039c": "Cerrar paleta de comandos",
@@ -7782,6 +7803,7 @@
   "b7dc7d87177ab427": "El proyecto se creó, pero aún no ha llegado a este dispositivo. Aparecerá en la lista de proyectos cuando la conexión se ponga al día.",
   "f547f83be0bbe900": "Creado sin un primer commit",
   "9311d191093f2b50": ["No se pudo crear el repositorio de ", ["provider"]],
+  "3b89afbe41e33667": "Ruta de la carpeta",
   "ea5758af01cd62b9": "Inicia o vuelve a conectar un entorno antes de añadir un proyecto.",
   "e0d8f72e5eb2c0a9": ["Repositorio de ", ["provider"]],
   "50202720d8a9c7b6": "Clonar desde una URL remota",
@@ -7805,6 +7827,9 @@
   "47d6ff1f1ce9259b": "Crear proyecto",
   "773b27e0db18f18e": "Añadir proyecto existente",
   "ba013365eeb16a3c": "Abre una carpeta o clona un repositorio",
+  "a2b6a9bf7a33afb7": "Cambiar la carpeta del proyecto",
+  "e7bd97e7e42f893c": "Elegir una carpeta de trabajo",
+  "39db243430e8a76e": "Usar esta carpeta",
   "a0f6a0dbc5d114e1": "Todavía hay un mensaje pendiente de envío en este dispositivo. Envíalo o descártalo primero.",
   "36ece9a6a959f73c": "No se pudo iniciar la clonación.",
   "314c0ce228e82d6e": "Destino del clon",
@@ -9529,6 +9554,25 @@
     },
     " al enviar."
   ],
+  "5bdadf7bd41f4453": "Could not turn on Home",
+  "7d5b626fff81c91c": "Could not start a fresh Home",
+  "6141dfafc6d28703": "Turn off Home?",
+  "c39185397046ab68": "Home stops and its thread is archived. Turning Home on again brings it back.",
+  "688280f8a1e75025": "Turn off",
+  "f961dbea004d092f": "Could not turn off Home",
+  "703e28665bab0da3": ["Could not turn off Home on ", ["environment"]],
+  "54a91ff60df73f67": "Se ejecuta en",
+  "6bc001fd1aeafa4e": "No connected environment can run Home.",
+  "fa19ff26999f84fc": "One agent that acts across your projects on the environment it runs on and the environments it links to. Home always runs in full access.",
+  "28cd04cf99816bda": "This environment has no default model. Set one there, or turn Home on from desktop or web to pick a model.",
+  "11fc45862967a9ea": ["Starts with ", ["model"], ", the environment's default model."],
+  "1b5b6ecf4c10827a": "Turn on Home",
+  "36e1cfdafc412290": "To move Home to another environment, use Settings → Home on desktop or web. It copies Home's notes along.",
+  "e5568d33b1c3986c": "Open Home",
+  "f414a262d92484df": "Start fresh",
+  "759a7bd79bf4a718": "Keep one Home",
+  "39f90f2ec6b6d691": "Home is on in more than one place. The others turn off and their threads are archived.",
+  "3efa2f927cefaf25": ["Keep ", ["environment"]],
   "6ed1f6ebea9e3f63": "Enviar mensaje",
   "8470a9e904d9ecd6": [
     ["returnKey"],
@@ -9789,7 +9833,6 @@
   "8291edd601f8134e": "Proyecto no disponible",
   "064fe3bf831fc9ef": "Elige un proyecto de este entorno.",
   "aed7d9326b2354d5": "No se pudo guardar la tarea",
-  "54a91ff60df73f67": "Se ejecuta en",
   "d4edf5fdae30568c": "Tarea",
   "1381f649a54865d2": "Nombre",
   "fcfef3208e148d3c": "Revisar incidencias",
@@ -10512,6 +10555,8 @@
   "9202658afc17a39b": "No se encontraron skills.",
   "4381c94345c4140e": "No hay comandos coincidentes.",
   "3a850760ba5ca0fb": "Sin resultados.",
+  "8535009615a654ab": "Long press to keep it on as a mode",
+  "8294ede3f18728a0": "Hold to use as mode",
   "eb14f029220a1981": "Descartar error",
   "faa445c38ffaeb3f": "Descartar aviso de comentarios",
   "134dda79db45a126": "Copiar ID",
@@ -11034,6 +11079,7 @@
   "efecdbff3e0124d7": "Compacta primero",
   "7ad36fe589384935": "Conserva el historial completo",
   "13f7bdd4cffdd47c": "Modelo no disponible. Abre los ajustes del modelo.",
+  "4cef55ae442675eb": ["Turn off custom mode ", ["skill"]],
   "7761fa9716fb211b": "El texto pegado es demasiado grande para este mensaje",
   "9b670a4e1fb62e4a": "Quita algo de texto o un adjunto y vuelve a pegar.",
   "3731005840e1f431": "Detener agente",
@@ -11087,6 +11133,7 @@
   "2d70e3b344c65591": "No se pudo mostrar la conversación",
   "84f4cf2931251360": "Envía comentarios para rechazar esta solicitud",
   "071b8c1c6ac06f60": "Envía un mensaje para rechazar y redirigir al agente",
+  "4cf9f622f256004d": "Falta la carpeta de trabajo",
   "3931dd33281646aa": "Iniciando la tarea…",
   "1e4799a24780496c": "Copiar enlace del prompt",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " tokens"],
@@ -11129,6 +11176,7 @@
   "4409a0724b5312d6": "No se pudo copiar el contexto",
   "980ec2f26bf88a09": "Prueba a copiar este contexto de nuevo.",
   "0cd2f28e806054ac": "Copiar skill",
+  "9a44e0e9333d5ca8": "Context reset. Home doesn't remember anything above this line.",
   "173bb3a942561a0e": "Sesión nueva",
   "e068ab7312d3a55a": "Traspaso de contexto pendiente",
   "6852a074969dc277": "Aún no hay conversación",
@@ -11447,6 +11495,16 @@
   ],
   "ad759f5617a56aad": "Su hilo aún no está disponible",
   "2a61b633ec5035a5": "Aún no hay agentes",
+  "16b4c53c12aac779": "Elegir carpeta",
+  "73ec94623d406aa9": "Continuar sin proyecto",
+  "82bae19370780d87": "Volver a comprobar",
+  "498701a5b08b60f0": "Mover el hilo a un proyecto",
+  "fcd156036dc2d6e9": "No se pudo cambiar el espacio de trabajo.",
+  "6984eaf8ef935d1e": "Mover hilo",
+  "0ee67c40e79362f8": "Falta la carpeta de trabajo",
+  "2df76011417604dd": "Este hilo continuará en una carpeta vacía. La conversación se queda aquí.",
+  "9ed416604a3e6a5f": "La conversación sigue en el hilo. Los archivos se quedan en su carpeta actual.",
+  "6837963e9a802a65": "Carpeta actual",
   "d78f456d2f703d4b": ["Se reanuda ", ["date"], "."],
   "d9bd02973d2041d5": ["Se restableció ", ["date"], "."],
   "08dda9f2f412fd4b": ["Se restablece ", ["date"], "."],
@@ -11570,6 +11628,19 @@
   "52bae2226f9ab016": "Eliminar",
   "b4ed06cfd051c3f4": "Reactivar hilo",
   "d49a2e7210b8429e": "Archivar",
+  "6b00c17d6dec5238": "Threads",
+  "d95855c349d15cb6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " thread"],
+        "other": [["count"], " threads"]
+      }
+    ]
+  ],
+  "04110825b18ccc90": "Collapses the threads.",
+  "3043a2adea5b33c2": "Expands the threads.",
   "d5b0e09ba936e07b": "En curso",
   "d6b473a058bd2034": [
     [
@@ -11616,8 +11687,6 @@
   "6ca37631ec036fbf": "Abre el borrador en el cuadro de mensaje de la tarea nueva. Desliza a la izquierda para descartarlo.",
   "2e185af8a72e4ed3": "Se envía cuando el entorno se vuelve a conectar. Abre la tarea para editarla. Desliza a la izquierda para eliminarla.",
   "9391c14f43d2300f": "Esperando sincronización",
-  "9842880493c5d4b3": "Esperando",
-  "a64bf8a49e0b84ca": "Trabajando",
   "9b51a3499fc09585": "Personalizado…",
   "44cce1ae2a0c6181": "Organizar hilos…",
   "08a29ac62ed7b44d": "Desfijar",
@@ -12365,6 +12434,7 @@
   "266afba0a5935799": "PR",
   "307416b42698c471": "Issues",
   "7fff1526d95995cd": "Flujos de trabajo",
+  "503a0f8ebe0fd145": "Programadas",
   "3230b4dad06dff84": "Uso",
   "d203713c8ff65b1e": "PR",
   "3abbdc3094b1008f": "Guía de revisión",
@@ -12801,21 +12871,5 @@
   "729aee320c60dae6": "Ocultar todo",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Llamadas a herramientas en el chat",
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
-  "37217296b2d03faf": "Mover a un proyecto…",
-  "3b89afbe41e33667": "Ruta de la carpeta",
-  "a2b6a9bf7a33afb7": "Cambiar la carpeta del proyecto",
-  "e7bd97e7e42f893c": "Elegir una carpeta de trabajo",
-  "39db243430e8a76e": "Usar esta carpeta",
-  "4cf9f622f256004d": "Falta la carpeta de trabajo",
-  "16b4c53c12aac779": "Elegir carpeta",
-  "73ec94623d406aa9": "Continuar sin proyecto",
-  "82bae19370780d87": "Volver a comprobar",
-  "498701a5b08b60f0": "Mover el hilo a un proyecto",
-  "fcd156036dc2d6e9": "No se pudo cambiar el espacio de trabajo.",
-  "6984eaf8ef935d1e": "Mover hilo",
-  "0ee67c40e79362f8": "Falta la carpeta de trabajo",
-  "2df76011417604dd": "Este hilo continuará en una carpeta vacía. La conversación se queda aquí.",
-  "9ed416604a3e6a5f": "La conversación sigue en el hilo. Los archivos se quedan en su carpeta actual.",
-  "6837963e9a802a65": "Carpeta actual"
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
 }

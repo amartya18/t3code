@@ -6402,6 +6402,7 @@
   "6e5333e2ae0c75fd": "Wygląd",
   "236a3358c0e50ed0": "Ogólne",
   "4289aa2fe13992f5": "Język",
+  "bbf9419b8e6f5802": "Home",
   "ecba5df38e97ffdd": "Projekty",
   "fabf341453338782": "Klawiatura",
   "c9fdb65e43b1029c": "Głos",
@@ -7435,27 +7436,11 @@
   "04c97ae61f290b83": "Czaty boczne rozpoczynają się po pierwszej wiadomości.",
   "48b6684ebd5e0190": "Dostępne po skonfigurowaniu worktree wątku.",
   "dda9fdfd76d93cca": ["Działa od ", ["elapsed"], "s"],
+  "2c00ce15f5e18da7": "Home is working",
   "222febaf80bd2401": "Nieaktualne",
   "8f29268b15b0a3c9": "Nieudane",
   "23690dc2752c51ab": "Dokończone",
-  "4489e5aa60e36321": "Praca agenta nie powiodła się",
-  "1e214b4c22f50149": "Praca agenta ukończona",
-  "6b2f7deb47aa1b0f": "Status agenta nieaktualny",
-  "12e4510bcfeef6b2": "Zatwierdzenie",
-  "7d9704d50fa99df2": "Wkład",
   "9a26c77caf8469e4": "Brak aktywnych agentów",
-  "63765670d612e2c0": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " aktywne agenty"],
-        "many": [["count"], " aktywnych agentów"],
-        "one": [["count"], " aktywny agent"],
-        "other": [["count"], " aktywnych agentów"]
-      }
-    ]
-  ],
   "7ab883f5e0a44930": [
     [
       "count",
@@ -7489,6 +7474,26 @@
         "many": [["count"], " potrzebuje Ciebie"],
         "one": [["count"], " potrzebuje Ciebie"],
         "other": [["count"], " potrzebuje Ciebie"]
+      }
+    ]
+  ],
+  "7db112f8f5a1dd46": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " working"],
+        "other": [["count"], " working"]
+      }
+    ]
+  ],
+  "77b072c232cf7402": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " open PR"],
+        "other": [["count"], " open PRs"]
       }
     ]
   ],
@@ -8281,6 +8286,19 @@
       }
     ]
   ],
+  "9842880493c5d4b3": "Oczekujące",
+  "a64bf8a49e0b84ca": "Działające",
+  "a23ba2b147788f9e": ["On in ", ["count"], " places"],
+  "6091e0fc8b143816": "another environment",
+  "4b4347a583a51a97": "Needs you",
+  "0e9eced709acdd60": "PRs",
+  "b601fac372db0858": "Home's threads",
+  "efe2bbd413d7506e": "Approval",
+  "cff58aac3d247c1b": "Question",
+  "5b179de458c6939b": "Home hasn't started any threads yet.",
+  "37e8aca9f358a91f": "Recent",
+  "191733cdbbea0571": "More",
+  "313bb3a551f808da": "No open PRs from Home's threads.",
   "8b479a8cc85ec5d8": "Szukaj wątków",
   "265b5694c307f960": "Przeszukiwanie wiadomości wątków…",
   "0a92a01bc45dbf9e": ["Szukanie „", ["query"], "” w wiadomościach."],
@@ -8649,6 +8667,7 @@
   "e5303c69b96c06dc": "Przejrzyj zmiany",
   "d06b4f34bb41ab30": "Skopiuj link PR lub wątek",
   "ee6c5844f9bfa854": "Udostępnij gościowi",
+  "37217296b2d03faf": "Przenieś do projektu…",
   "338147cdb95ab166": "Kontynuuj na innym komputerze",
   "4e5476e3ca5fb3ab": ["Nowy wątek · ", ["environment"]],
   "f101ed3586e8039c": "Zamknij paletę poleceń",
@@ -8691,6 +8710,7 @@
   "b7dc7d87177ab427": "Projekt został utworzony, ale jeszcze nie dotarł na to urządzenie. Pojawi się na liście projektów, gdy połączenie nadgoni.",
   "f547f83be0bbe900": "Utworzono bez pierwszego commita",
   "9311d191093f2b50": ["Nie udało się utworzyć repozytorium ", ["provider"]],
+  "3b89afbe41e33667": "Ścieżka folderu",
   "ea5758af01cd62b9": "Uruchom albo połącz ponownie środowisko przed dodaniem projektu.",
   "e0d8f72e5eb2c0a9": ["Repozytorium ", ["provider"]],
   "50202720d8a9c7b6": "Klonuj ze zdalnego adresu URL",
@@ -8714,6 +8734,9 @@
   "47d6ff1f1ce9259b": "Utwórz projekt",
   "773b27e0db18f18e": "Dodaj istniejący projekt",
   "ba013365eeb16a3c": "Otwórz folder albo sklonuj repozytorium",
+  "a2b6a9bf7a33afb7": "Zmień folder projektu",
+  "e7bd97e7e42f893c": "Wybierz folder roboczy",
+  "39db243430e8a76e": "Użyj folderu",
   "a0f6a0dbc5d114e1": "Wiadomość z tego urządzenia nadal czeka na wysłanie. Najpierw ją wyślij lub odrzuć.",
   "36ece9a6a959f73c": "Nie udało się rozpocząć klonowania.",
   "314c0ce228e82d6e": "Miejsce docelowe klonowania",
@@ -10494,6 +10517,25 @@
     },
     " podczas wysyłania."
   ],
+  "5bdadf7bd41f4453": "Could not turn on Home",
+  "7d5b626fff81c91c": "Could not start a fresh Home",
+  "6141dfafc6d28703": "Turn off Home?",
+  "c39185397046ab68": "Home stops and its thread is archived. Turning Home on again brings it back.",
+  "688280f8a1e75025": "Turn off",
+  "f961dbea004d092f": "Could not turn off Home",
+  "703e28665bab0da3": ["Could not turn off Home on ", ["environment"]],
+  "54a91ff60df73f67": "Uruchamia się",
+  "6bc001fd1aeafa4e": "No connected environment can run Home.",
+  "fa19ff26999f84fc": "One agent that acts across your projects on the environment it runs on and the environments it links to. Home always runs in full access.",
+  "28cd04cf99816bda": "This environment has no default model. Set one there, or turn Home on from desktop or web to pick a model.",
+  "11fc45862967a9ea": ["Starts with ", ["model"], ", the environment's default model."],
+  "1b5b6ecf4c10827a": "Turn on Home",
+  "36e1cfdafc412290": "To move Home to another environment, use Settings → Home on desktop or web. It copies Home's notes along.",
+  "e5568d33b1c3986c": "Open Home",
+  "f414a262d92484df": "Start fresh",
+  "759a7bd79bf4a718": "Keep one Home",
+  "39f90f2ec6b6d691": "Home is on in more than one place. The others turn off and their threads are archived.",
+  "3efa2f927cefaf25": ["Keep ", ["environment"]],
   "6ed1f6ebea9e3f63": "Wyślij wiadomość",
   "8470a9e904d9ecd6": [
     ["returnKey"],
@@ -10756,7 +10798,6 @@
   "8291edd601f8134e": "Projekt niedostępny",
   "064fe3bf831fc9ef": "Wybierz projekt w tym środowisku.",
   "aed7d9326b2354d5": "Nie udało się zapisać zadania",
-  "54a91ff60df73f67": "Uruchamia się",
   "d4edf5fdae30568c": "Zadanie",
   "1381f649a54865d2": "Nazwa",
   "fcfef3208e148d3c": "Sprawdź problemy",
@@ -11488,6 +11529,8 @@
   "9202658afc17a39b": "Nie znaleziono umiejętności.",
   "4381c94345c4140e": "Brak pasujących poleceń.",
   "3a850760ba5ca0fb": "Brak wyników.",
+  "8535009615a654ab": "Long press to keep it on as a mode",
+  "8294ede3f18728a0": "Hold to use as mode",
   "eb14f029220a1981": "Odrzuć błąd",
   "faa445c38ffaeb3f": "Odrzuć powiadomienie o feedbacku",
   "134dda79db45a126": "Kopiuj ID",
@@ -12021,6 +12064,7 @@
   "efecdbff3e0124d7": "Najpierw kompaktuje",
   "7ad36fe589384935": "Zachowuje pełną historię",
   "13f7bdd4cffdd47c": "Model niedostępny. Otwórz ustawienia modelu.",
+  "4cef55ae442675eb": ["Turn off custom mode ", ["skill"]],
   "7761fa9716fb211b": "Wklejony tekst jest za duży dla tej wiadomości",
   "9b670a4e1fb62e4a": "Usuń trochę tekstu lub załącznik, a następnie wklej ponownie.",
   "3731005840e1f431": "Zatrzymaj agenta",
@@ -12092,6 +12136,7 @@
   "2d70e3b344c65591": "Nie udało się wyświetlić rozmowy",
   "84f4cf2931251360": "Wyślij feedback, aby odrzucić to żądanie",
   "071b8c1c6ac06f60": "Wyślij wiadomość, aby odrzucić i przekierować agenta",
+  "4cf9f622f256004d": "Brak folderu roboczego",
   "3931dd33281646aa": "Uruchamianie zadania…",
   "1e4799a24780496c": "Kopiuj link do promptu",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " tokenów"],
@@ -12134,6 +12179,7 @@
   "4409a0724b5312d6": "Nie udało się skopiować kontekstu",
   "980ec2f26bf88a09": "Spróbuj skopiować ten kontekst ponownie.",
   "0cd2f28e806054ac": "Kopiuj umiejętność",
+  "9a44e0e9333d5ca8": "Context reset. Home doesn't remember anything above this line.",
   "173bb3a942561a0e": "Nowa sesja",
   "e068ab7312d3a55a": "Oczekuje na przekazanie kontekstu",
   "6852a074969dc277": "Brak rozmowy",
@@ -12456,6 +12502,16 @@
   ],
   "ad759f5617a56aad": "Jego wątek nie jest jeszcze dostępny",
   "2a61b633ec5035a5": "Brak agentów",
+  "16b4c53c12aac779": "Wybierz folder",
+  "73ec94623d406aa9": "Kontynuuj bez projektu",
+  "82bae19370780d87": "Sprawdź ponownie",
+  "498701a5b08b60f0": "Przenieś wątek do projektu",
+  "fcd156036dc2d6e9": "Nie udało się zmienić obszaru roboczego.",
+  "6984eaf8ef935d1e": "Przenieś wątek",
+  "0ee67c40e79362f8": "Brak folderu roboczego",
+  "2df76011417604dd": "Ten wątek będzie kontynuowany w pustym folderze. Historia rozmowy zostanie tutaj.",
+  "9ed416604a3e6a5f": "Historia rozmowy zostanie w wątku. Pliki pozostaną w bieżącym folderze.",
+  "6837963e9a802a65": "Bieżący folder",
   "d78f456d2f703d4b": ["Wznawia ", ["date"], "."],
   "d9bd02973d2041d5": ["Resetuj ", ["date"], "."],
   "08dda9f2f412fd4b": ["Resetuje ", ["date"], "."],
@@ -12588,6 +12644,19 @@
   "52bae2226f9ab016": "Usuń",
   "b4ed06cfd051c3f4": "Obudź wątek",
   "d49a2e7210b8429e": "Zarchiwizuj",
+  "6b00c17d6dec5238": "Threads",
+  "d95855c349d15cb6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " thread"],
+        "other": [["count"], " threads"]
+      }
+    ]
+  ],
+  "04110825b18ccc90": "Collapses the threads.",
+  "3043a2adea5b33c2": "Expands the threads.",
   "d5b0e09ba936e07b": "Działające",
   "d6b473a058bd2034": [
     [
@@ -12640,8 +12709,6 @@
   "6ca37631ec036fbf": "Otwiera szkic w composerze nowego zadania. Przesuń w lewo, aby porzucić.",
   "2e185af8a72e4ed3": "Wyśle po ponownym połączeniu środowiska. Otwiera zadanie do edycji. Przesuń w lewo, aby usunąć.",
   "9391c14f43d2300f": "Oczekiwanie na synchronizację",
-  "9842880493c5d4b3": "Oczekujące",
-  "a64bf8a49e0b84ca": "Działające",
   "9b51a3499fc09585": "Niestandardowe…",
   "44cce1ae2a0c6181": "Uporządkuj wątki…",
   "08a29ac62ed7b44d": "Odepnij",
@@ -13391,6 +13458,7 @@
   "266afba0a5935799": "Pulle",
   "307416b42698c471": "Zgłoszenia",
   "7fff1526d95995cd": "Workflows",
+  "503a0f8ebe0fd145": "Scheduled",
   "3230b4dad06dff84": "Użycie",
   "d203713c8ff65b1e": "PR-y",
   "3abbdc3094b1008f": "Przewodnik przeglądu",
@@ -13837,21 +13905,5 @@
   "729aee320c60dae6": "Ukryj wszystko",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Wywołania narzędzi na czacie",
-  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne.",
-  "37217296b2d03faf": "Przenieś do projektu…",
-  "3b89afbe41e33667": "Ścieżka folderu",
-  "a2b6a9bf7a33afb7": "Zmień folder projektu",
-  "e7bd97e7e42f893c": "Wybierz folder roboczy",
-  "39db243430e8a76e": "Użyj folderu",
-  "4cf9f622f256004d": "Brak folderu roboczego",
-  "16b4c53c12aac779": "Wybierz folder",
-  "73ec94623d406aa9": "Kontynuuj bez projektu",
-  "82bae19370780d87": "Sprawdź ponownie",
-  "498701a5b08b60f0": "Przenieś wątek do projektu",
-  "fcd156036dc2d6e9": "Nie udało się zmienić obszaru roboczego.",
-  "6984eaf8ef935d1e": "Przenieś wątek",
-  "0ee67c40e79362f8": "Brak folderu roboczego",
-  "2df76011417604dd": "Ten wątek będzie kontynuowany w pustym folderze. Historia rozmowy zostanie tutaj.",
-  "9ed416604a3e6a5f": "Historia rozmowy zostanie w wątku. Pliki pozostaną w bieżącym folderze.",
-  "6837963e9a802a65": "Bieżący folder"
+  "8d545d54c0a9e950": "Ukrywa polecenia, edycje i wyszukiwania uruchamiane przez agentów. Ukryj udane zachowuje niepowodzenia. Zen pokazuje tylko końcowe odpowiedzi. Zatwierdzenia, pytania i błędy są zawsze widoczne."
 }

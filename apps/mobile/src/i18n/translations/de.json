@@ -5817,6 +5817,7 @@
   "6e5333e2ae0c75fd": "Darstellung",
   "236a3358c0e50ed0": "Allgemein",
   "4289aa2fe13992f5": "Sprache",
+  "bbf9419b8e6f5802": "Home",
   "ecba5df38e97ffdd": "Projekte",
   "fabf341453338782": "Tastatur",
   "c9fdb65e43b1029c": "Spracheingabe",
@@ -6648,25 +6649,11 @@
   "04c97ae61f290b83": "Nebenchats sind nach der ersten Nachricht verfügbar.",
   "48b6684ebd5e0190": "Verfügbar, sobald der Worktree des Threads eingerichtet ist.",
   "dda9fdfd76d93cca": ["Läuft seit ", ["elapsed"], " s"],
+  "2c00ce15f5e18da7": "Home arbeitet",
   "222febaf80bd2401": "Veraltet",
   "8f29268b15b0a3c9": "Fehlgeschlagen",
   "23690dc2752c51ab": "Fertig",
-  "4489e5aa60e36321": "Agentenarbeit fehlgeschlagen",
-  "1e214b4c22f50149": "Agentenarbeit abgeschlossen",
-  "6b2f7deb47aa1b0f": "Agentenstatus veraltet",
-  "12e4510bcfeef6b2": "Genehmigung",
-  "7d9704d50fa99df2": "Eingabe",
   "9a26c77caf8469e4": "Keine aktiven Agenten",
-  "63765670d612e2c0": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " aktiver Agent"],
-        "other": [["count"], " aktive Agenten"]
-      }
-    ]
-  ],
   "7ab883f5e0a44930": [
     [
       "count",
@@ -6694,6 +6681,26 @@
       {
         "one": [["count"], " braucht dich"],
         "other": [["count"], " brauchen dich"]
+      }
+    ]
+  ],
+  "7db112f8f5a1dd46": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " in Arbeit"],
+        "other": [["count"], " in Arbeit"]
+      }
+    ]
+  ],
+  "77b072c232cf7402": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " offener PR"],
+        "other": [["count"], " offene PRs"]
       }
     ]
   ],
@@ -7486,6 +7493,19 @@
       }
     ]
   ],
+  "9842880493c5d4b3": "Wartet",
+  "a64bf8a49e0b84ca": "Arbeitet",
+  "a23ba2b147788f9e": ["On in ", ["count"], " places"],
+  "6091e0fc8b143816": "another environment",
+  "4b4347a583a51a97": "Braucht dich",
+  "0e9eced709acdd60": "PRs",
+  "b601fac372db0858": "Threads von Home",
+  "efe2bbd413d7506e": "Freigabe",
+  "cff58aac3d247c1b": "Frage",
+  "5b179de458c6939b": "Home hat noch keine Threads gestartet.",
+  "37e8aca9f358a91f": "Zuletzt",
+  "191733cdbbea0571": "Mehr",
+  "313bb3a551f808da": "Keine offenen PRs aus den Threads von Home.",
   "8b479a8cc85ec5d8": "Threads durchsuchen",
   "265b5694c307f960": "Thread-Nachrichten werden durchsucht…",
   "0a92a01bc45dbf9e": ["Suche nach „", ["query"], "“ in Nachrichten."],
@@ -7808,6 +7828,7 @@
   "e5303c69b96c06dc": "Änderungen prüfen",
   "d06b4f34bb41ab30": "PR-Link oder Thread kopieren",
   "ee6c5844f9bfa854": "Mit Gast teilen",
+  "37217296b2d03faf": "In ein Projekt verschieben…",
   "338147cdb95ab166": "Auf einem anderen Rechner fortsetzen",
   "4e5476e3ca5fb3ab": ["Neuer Thread · ", ["environment"]],
   "f101ed3586e8039c": "Befehlspalette schließen",
@@ -7850,6 +7871,7 @@
   "b7dc7d87177ab427": "Das Projekt wurde erstellt, ist aber noch nicht auf diesem Gerät angekommen. Es erscheint in der Projektliste, sobald die Verbindung aufgeholt hat.",
   "f547f83be0bbe900": "Ohne ersten Commit erstellt",
   "9311d191093f2b50": ["Das ", ["provider"], "-Repository konnte nicht erstellt werden"],
+  "3b89afbe41e33667": "Ordnerpfad",
   "ea5758af01cd62b9": "Starte eine Umgebung oder verbinde sie erneut, bevor du ein Projekt hinzufügst.",
   "e0d8f72e5eb2c0a9": [["provider"], "-Repository"],
   "50202720d8a9c7b6": "Von einer Remote-URL klonen",
@@ -7873,6 +7895,9 @@
   "47d6ff1f1ce9259b": "Projekt erstellen",
   "773b27e0db18f18e": "Vorhandenes Projekt hinzufügen",
   "ba013365eeb16a3c": "Einen Ordner öffnen oder ein Repository klonen",
+  "a2b6a9bf7a33afb7": "Projektordner ändern",
+  "e7bd97e7e42f893c": "Arbeitsordner auswählen",
+  "39db243430e8a76e": "Ordner verwenden",
   "a0f6a0dbc5d114e1": "Auf diesem Gerät wartet noch eine Nachricht auf den Versand. Sende oder verwirf sie zuerst.",
   "36ece9a6a959f73c": "Das Klonen konnte nicht gestartet werden.",
   "314c0ce228e82d6e": "Klonziel",
@@ -9543,6 +9568,25 @@
     },
     " gedrückt."
   ],
+  "5bdadf7bd41f4453": "Could not turn on Home",
+  "7d5b626fff81c91c": "Could not start a fresh Home",
+  "6141dfafc6d28703": "Turn off Home?",
+  "c39185397046ab68": "Home stops and its thread is archived. Turning Home on again brings it back.",
+  "688280f8a1e75025": "Turn off",
+  "f961dbea004d092f": "Could not turn off Home",
+  "703e28665bab0da3": ["Could not turn off Home on ", ["environment"]],
+  "54a91ff60df73f67": "Läuft auf",
+  "6bc001fd1aeafa4e": "No connected environment can run Home.",
+  "fa19ff26999f84fc": "One agent that acts across your projects on the environment it runs on and the environments it links to. Home always runs in full access.",
+  "28cd04cf99816bda": "This environment has no default model. Set one there, or turn Home on from desktop or web to pick a model.",
+  "11fc45862967a9ea": ["Starts with ", ["model"], ", the environment's default model."],
+  "1b5b6ecf4c10827a": "Turn on Home",
+  "36e1cfdafc412290": "To move Home to another environment, use Settings → Home on desktop or web. It copies Home's notes along.",
+  "e5568d33b1c3986c": "Open Home",
+  "f414a262d92484df": "Start fresh",
+  "759a7bd79bf4a718": "Keep one Home",
+  "39f90f2ec6b6d691": "Home is on in more than one place. The others turn off and their threads are archived.",
+  "3efa2f927cefaf25": ["Keep ", ["environment"]],
   "6ed1f6ebea9e3f63": "Nachricht senden",
   "8470a9e904d9ecd6": [
     ["returnKey"],
@@ -9803,7 +9847,6 @@
   "8291edd601f8134e": "Projekt nicht verfügbar",
   "064fe3bf831fc9ef": "Wähle ein Projekt in dieser Umgebung.",
   "aed7d9326b2354d5": "Aufgabe konnte nicht gespeichert werden",
-  "54a91ff60df73f67": "Läuft auf",
   "d4edf5fdae30568c": "Aufgabe",
   "1381f649a54865d2": "Name",
   "fcfef3208e148d3c": "Nach Problemen suchen",
@@ -10531,6 +10574,8 @@
   "9202658afc17a39b": "Keine Skills gefunden.",
   "4381c94345c4140e": "Keine passenden Befehle.",
   "3a850760ba5ca0fb": "Keine Ergebnisse.",
+  "8535009615a654ab": "Long press to keep it on as a mode",
+  "8294ede3f18728a0": "Hold to use as mode",
   "eb14f029220a1981": "Fehler schließen",
   "faa445c38ffaeb3f": "Feedback-Hinweis schließen",
   "134dda79db45a126": "ID kopieren",
@@ -11065,6 +11110,7 @@
   "efecdbff3e0124d7": "Komprimiert zuerst",
   "7ad36fe589384935": "Behält den vollständigen Verlauf",
   "13f7bdd4cffdd47c": "Modell nicht verfügbar. Modelleinstellungen öffnen.",
+  "4cef55ae442675eb": ["Turn off custom mode ", ["skill"]],
   "7761fa9716fb211b": "Der eingefügte Text ist zu groß für diese Nachricht",
   "9b670a4e1fb62e4a": "Entferne etwas Text oder einen Anhang und füge dann erneut ein.",
   "3731005840e1f431": "Agent stoppen",
@@ -11126,6 +11172,7 @@
   "2d70e3b344c65591": "Die Unterhaltung konnte nicht angezeigt werden",
   "84f4cf2931251360": "Sende Feedback, um diese Anfrage abzulehnen",
   "071b8c1c6ac06f60": "Sende eine Nachricht, um abzulehnen und den Agenten umzulenken",
+  "4cf9f622f256004d": "Arbeitsordner fehlt",
   "3931dd33281646aa": "Aufgabe wird gestartet…",
   "1e4799a24780496c": "Prompt-Link kopieren",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " Tokens"],
@@ -11168,6 +11215,7 @@
   "4409a0724b5312d6": "Kontext konnte nicht kopiert werden",
   "980ec2f26bf88a09": "Versuch erneut, diesen Kontext zu kopieren.",
   "0cd2f28e806054ac": "Skill kopieren",
+  "9a44e0e9333d5ca8": "Context reset. Home doesn't remember anything above this line.",
   "173bb3a942561a0e": "Neue Sitzung",
   "e068ab7312d3a55a": "Kontextübergabe ausstehend",
   "6852a074969dc277": "Noch keine Unterhaltung",
@@ -11486,6 +11534,16 @@
   ],
   "ad759f5617a56aad": "Sein Thread ist noch nicht verfügbar",
   "2a61b633ec5035a5": "Noch keine Agenten",
+  "16b4c53c12aac779": "Ordner auswählen",
+  "73ec94623d406aa9": "Ohne Projekt fortfahren",
+  "82bae19370780d87": "Erneut prüfen",
+  "498701a5b08b60f0": "Thread in ein Projekt verschieben",
+  "fcd156036dc2d6e9": "Der Arbeitsordner konnte nicht geändert werden.",
+  "6984eaf8ef935d1e": "Thread verschieben",
+  "0ee67c40e79362f8": "Arbeitsordner fehlt",
+  "2df76011417604dd": "Dieser Thread wird in einem leeren Ordner fortgesetzt. Der Gesprächsverlauf bleibt erhalten.",
+  "9ed416604a3e6a5f": "Der Gesprächsverlauf bleibt im Thread. Die Dateien bleiben in ihrem aktuellen Ordner.",
+  "6837963e9a802a65": "Aktueller Ordner",
   "d78f456d2f703d4b": ["Wird am ", ["date"], " fortgesetzt."],
   "d9bd02973d2041d5": ["Wurde am ", ["date"], " zurückgesetzt."],
   "08dda9f2f412fd4b": ["Wird am ", ["date"], " zurückgesetzt."],
@@ -11612,6 +11670,19 @@
   "52bae2226f9ab016": "Löschen",
   "b4ed06cfd051c3f4": "Thread wecken",
   "d49a2e7210b8429e": "Archivieren",
+  "6b00c17d6dec5238": "Threads",
+  "d95855c349d15cb6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " thread"],
+        "other": [["count"], " threads"]
+      }
+    ]
+  ],
+  "04110825b18ccc90": "Collapses the threads.",
+  "3043a2adea5b33c2": "Expands the threads.",
   "d5b0e09ba936e07b": "In Arbeit",
   "d6b473a058bd2034": [
     [
@@ -11658,8 +11729,6 @@
   "6ca37631ec036fbf": "Öffnet den Entwurf im Eingabefeld für neue Aufgaben. Nach links wischen zum Verwerfen.",
   "2e185af8a72e4ed3": "Wird gesendet, sobald die Umgebung wieder verbunden ist. Öffnet die Aufgabe zum Bearbeiten. Nach links wischen zum Löschen.",
   "9391c14f43d2300f": "Wartet auf Synchronisierung",
-  "9842880493c5d4b3": "Wartet",
-  "a64bf8a49e0b84ca": "Arbeitet",
   "9b51a3499fc09585": "Benutzerdefiniert…",
   "44cce1ae2a0c6181": "Threads anordnen…",
   "08a29ac62ed7b44d": "Loslösen",
@@ -12399,6 +12468,7 @@
   "266afba0a5935799": "Pulls",
   "307416b42698c471": "Issues",
   "7fff1526d95995cd": "Workflows",
+  "503a0f8ebe0fd145": "Geplant",
   "3230b4dad06dff84": "Nutzung",
   "d203713c8ff65b1e": "PRs",
   "3abbdc3094b1008f": "Review-Leitfaden",
@@ -12838,21 +12908,5 @@
   "729aee320c60dae6": "Alle ausblenden",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Tool-Aufrufe im Chat",
-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
-  "37217296b2d03faf": "In ein Projekt verschieben…",
-  "3b89afbe41e33667": "Ordnerpfad",
-  "a2b6a9bf7a33afb7": "Projektordner ändern",
-  "e7bd97e7e42f893c": "Arbeitsordner auswählen",
-  "39db243430e8a76e": "Ordner verwenden",
-  "4cf9f622f256004d": "Arbeitsordner fehlt",
-  "16b4c53c12aac779": "Ordner auswählen",
-  "73ec94623d406aa9": "Ohne Projekt fortfahren",
-  "82bae19370780d87": "Erneut prüfen",
-  "498701a5b08b60f0": "Thread in ein Projekt verschieben",
-  "fcd156036dc2d6e9": "Der Arbeitsordner konnte nicht geändert werden.",
-  "6984eaf8ef935d1e": "Thread verschieben",
-  "0ee67c40e79362f8": "Arbeitsordner fehlt",
-  "2df76011417604dd": "Dieser Thread wird in einem leeren Ordner fortgesetzt. Der Gesprächsverlauf bleibt erhalten.",
-  "9ed416604a3e6a5f": "Der Gesprächsverlauf bleibt im Thread. Die Dateien bleiben in ihrem aktuellen Ordner.",
-  "6837963e9a802a65": "Aktueller Ordner"
+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
 }

@@ -5788,6 +5788,7 @@
   "6e5333e2ae0c75fd": "Apparence",
   "236a3358c0e50ed0": "Général",
   "4289aa2fe13992f5": "Langue",
+  "bbf9419b8e6f5802": "Home",
   "ecba5df38e97ffdd": "Projets",
   "fabf341453338782": "Clavier",
   "c9fdb65e43b1029c": "Voix",
@@ -6624,25 +6625,11 @@
   "04c97ae61f290b83": "Les discussions annexes sont disponibles après le premier message.",
   "48b6684ebd5e0190": "Disponible une fois le worktree du fil configuré.",
   "dda9fdfd76d93cca": ["En cours depuis ", ["elapsed"], " s"],
+  "2c00ce15f5e18da7": "Home travaille",
   "222febaf80bd2401": "Obsolète",
   "8f29268b15b0a3c9": "En échec",
   "23690dc2752c51ab": "Terminé",
-  "4489e5aa60e36321": "Échec du travail de l’agent",
-  "1e214b4c22f50149": "Travail de l’agent terminé",
-  "6b2f7deb47aa1b0f": "Statut de l’agent obsolète",
-  "12e4510bcfeef6b2": "Approbation",
-  "7d9704d50fa99df2": "Réponse",
   "9a26c77caf8469e4": "Aucun agent actif",
-  "63765670d612e2c0": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " agent actif"],
-        "other": [["count"], " agents actifs"]
-      }
-    ]
-  ],
   "7ab883f5e0a44930": [
     [
       "count",
@@ -6670,6 +6657,26 @@
       {
         "one": [["count"], " a besoin de vous"],
         "other": [["count"], " ont besoin de vous"]
+      }
+    ]
+  ],
+  "7db112f8f5a1dd46": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " en cours"],
+        "other": [["count"], " en cours"]
+      }
+    ]
+  ],
+  "77b072c232cf7402": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " PR ouverte"],
+        "other": [["count"], " PR ouvertes"]
       }
     ]
   ],
@@ -7463,6 +7470,19 @@
       }
     ]
   ],
+  "9842880493c5d4b3": "En attente",
+  "a64bf8a49e0b84ca": "En cours",
+  "a23ba2b147788f9e": ["On in ", ["count"], " places"],
+  "6091e0fc8b143816": "another environment",
+  "4b4347a583a51a97": "Vous attend",
+  "0e9eced709acdd60": "PR",
+  "b601fac372db0858": "Fils de Home",
+  "efe2bbd413d7506e": "Approbation",
+  "cff58aac3d247c1b": "Question",
+  "5b179de458c6939b": "Home n'a encore lancé aucun fil.",
+  "37e8aca9f358a91f": "Récents",
+  "191733cdbbea0571": "Plus",
+  "313bb3a551f808da": "Aucune PR ouverte dans les fils de Home.",
   "8b479a8cc85ec5d8": "Rechercher des fils",
   "265b5694c307f960": "Recherche dans les messages des fils…",
   "0a92a01bc45dbf9e": ["Recherche de « ", ["query"], " » dans les messages."],
@@ -7781,6 +7801,7 @@
   "e5303c69b96c06dc": "Vérifier les modifications",
   "d06b4f34bb41ab30": "Copier le lien de la PR ou le fil",
   "ee6c5844f9bfa854": "Partager avec un invité",
+  "37217296b2d03faf": "Déplacer vers un projet…",
   "338147cdb95ab166": "Continuer sur une autre machine",
   "4e5476e3ca5fb3ab": ["Nouveau fil · ", ["environment"]],
   "f101ed3586e8039c": "Fermer la palette de commandes",
@@ -7823,6 +7844,7 @@
   "b7dc7d87177ab427": "Le projet a été créé mais n’est pas encore arrivé sur cet appareil. Il apparaîtra dans la liste des projets dès que la connexion aura rattrapé son retard.",
   "f547f83be0bbe900": "Créé sans premier commit",
   "9311d191093f2b50": ["Impossible de créer le dépôt ", ["provider"]],
+  "3b89afbe41e33667": "Chemin du dossier",
   "ea5758af01cd62b9": "Démarrez ou reconnectez un environnement avant d’ajouter un projet.",
   "e0d8f72e5eb2c0a9": ["Dépôt ", ["provider"]],
   "50202720d8a9c7b6": "Cloner depuis une URL distante",
@@ -7846,6 +7868,9 @@
   "47d6ff1f1ce9259b": "Créer le projet",
   "773b27e0db18f18e": "Ajouter un projet existant",
   "ba013365eeb16a3c": "Ouvrir un dossier ou cloner un dépôt",
+  "a2b6a9bf7a33afb7": "Changer le dossier du projet",
+  "e7bd97e7e42f893c": "Choisir un dossier de travail",
+  "39db243430e8a76e": "Utiliser ce dossier",
   "a0f6a0dbc5d114e1": "Un message attend encore d’être envoyé depuis cet appareil. Envoyez-le ou supprimez-le d’abord.",
   "36ece9a6a959f73c": "Impossible de lancer le clonage.",
   "314c0ce228e82d6e": "Destination du clone",
@@ -9570,6 +9595,25 @@
     },
     " pendant l’envoi."
   ],
+  "5bdadf7bd41f4453": "Could not turn on Home",
+  "7d5b626fff81c91c": "Could not start a fresh Home",
+  "6141dfafc6d28703": "Turn off Home?",
+  "c39185397046ab68": "Home stops and its thread is archived. Turning Home on again brings it back.",
+  "688280f8a1e75025": "Turn off",
+  "f961dbea004d092f": "Could not turn off Home",
+  "703e28665bab0da3": ["Could not turn off Home on ", ["environment"]],
+  "54a91ff60df73f67": "S’exécute sur",
+  "6bc001fd1aeafa4e": "No connected environment can run Home.",
+  "fa19ff26999f84fc": "One agent that acts across your projects on the environment it runs on and the environments it links to. Home always runs in full access.",
+  "28cd04cf99816bda": "This environment has no default model. Set one there, or turn Home on from desktop or web to pick a model.",
+  "11fc45862967a9ea": ["Starts with ", ["model"], ", the environment's default model."],
+  "1b5b6ecf4c10827a": "Turn on Home",
+  "36e1cfdafc412290": "To move Home to another environment, use Settings → Home on desktop or web. It copies Home's notes along.",
+  "e5568d33b1c3986c": "Open Home",
+  "f414a262d92484df": "Start fresh",
+  "759a7bd79bf4a718": "Keep one Home",
+  "39f90f2ec6b6d691": "Home is on in more than one place. The others turn off and their threads are archived.",
+  "3efa2f927cefaf25": ["Keep ", ["environment"]],
   "6ed1f6ebea9e3f63": "Envoyer le message",
   "8470a9e904d9ecd6": [
     ["returnKey"],
@@ -9834,7 +9878,6 @@
   "8291edd601f8134e": "Projet indisponible",
   "064fe3bf831fc9ef": "Choisissez un projet dans cet environnement.",
   "aed7d9326b2354d5": "Impossible d’enregistrer la tâche",
-  "54a91ff60df73f67": "S’exécute sur",
   "d4edf5fdae30568c": "Tâche",
   "1381f649a54865d2": "Nom",
   "fcfef3208e148d3c": "Vérifier les problèmes",
@@ -10557,6 +10600,8 @@
   "9202658afc17a39b": "Aucun skill trouvé.",
   "4381c94345c4140e": "Aucune commande correspondante.",
   "3a850760ba5ca0fb": "Aucun résultat.",
+  "8535009615a654ab": "Long press to keep it on as a mode",
+  "8294ede3f18728a0": "Hold to use as mode",
   "eb14f029220a1981": "Ignorer l’erreur",
   "faa445c38ffaeb3f": "Ignorer l’avis de commentaires",
   "134dda79db45a126": "Copier l’ID",
@@ -11080,6 +11125,7 @@
   "efecdbff3e0124d7": "Compacte d’abord",
   "7ad36fe589384935": "Conserve tout l’historique",
   "13f7bdd4cffdd47c": "Modèle indisponible. Ouvrez les paramètres du modèle.",
+  "4cef55ae442675eb": ["Turn off custom mode ", ["skill"]],
   "7761fa9716fb211b": "Le texte collé est trop long pour ce message",
   "9b670a4e1fb62e4a": "Retirez du texte ou une pièce jointe, puis collez à nouveau.",
   "3731005840e1f431": "Arrêter l’agent",
@@ -11133,6 +11179,7 @@
   "2d70e3b344c65591": "La conversation n’a pas pu être affichée",
   "84f4cf2931251360": "Envoyez un commentaire pour refuser cette demande",
   "071b8c1c6ac06f60": "Envoyez un message pour refuser et réorienter l’agent",
+  "4cf9f622f256004d": "Dossier de travail introuvable",
   "3931dd33281646aa": "Démarrage de la tâche…",
   "1e4799a24780496c": "Copier le lien du prompt",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " jetons"],
@@ -11175,6 +11222,7 @@
   "4409a0724b5312d6": "Impossible de copier le contexte",
   "980ec2f26bf88a09": "Essayez de copier à nouveau ce contexte.",
   "0cd2f28e806054ac": "Copier le skill",
+  "9a44e0e9333d5ca8": "Context reset. Home doesn't remember anything above this line.",
   "173bb3a942561a0e": "Nouvelle session",
   "e068ab7312d3a55a": "Transfert de contexte en attente",
   "6852a074969dc277": "Aucune conversation pour l’instant",
@@ -11493,6 +11541,16 @@
   ],
   "ad759f5617a56aad": "Son fil n’est pas encore disponible",
   "2a61b633ec5035a5": "Pas encore d’agent",
+  "16b4c53c12aac779": "Choisir un dossier",
+  "73ec94623d406aa9": "Continuer sans projet",
+  "82bae19370780d87": "Vérifier à nouveau",
+  "498701a5b08b60f0": "Déplacer la conversation vers un projet",
+  "fcd156036dc2d6e9": "Impossible de changer l’espace de travail.",
+  "6984eaf8ef935d1e": "Déplacer la conversation",
+  "0ee67c40e79362f8": "Dossier de travail introuvable",
+  "2df76011417604dd": "Cette conversation continuera dans un dossier vide. Son historique reste ici.",
+  "9ed416604a3e6a5f": "L’historique de la conversation est conservé. Les fichiers restent dans leur dossier actuel.",
+  "6837963e9a802a65": "Dossier actuel",
   "d78f456d2f703d4b": ["Reprise le ", ["date"], "."],
   "d9bd02973d2041d5": ["Réinitialisé le ", ["date"], "."],
   "08dda9f2f412fd4b": ["Réinitialisation le ", ["date"], "."],
@@ -11619,6 +11677,19 @@
   "52bae2226f9ab016": "Supprimer",
   "b4ed06cfd051c3f4": "Réveiller le fil",
   "d49a2e7210b8429e": "Archiver",
+  "6b00c17d6dec5238": "Threads",
+  "d95855c349d15cb6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " thread"],
+        "other": [["count"], " threads"]
+      }
+    ]
+  ],
+  "04110825b18ccc90": "Collapses the threads.",
+  "3043a2adea5b33c2": "Expands the threads.",
   "d5b0e09ba936e07b": "En cours",
   "d6b473a058bd2034": [
     [
@@ -11665,8 +11736,6 @@
   "6ca37631ec036fbf": "Ouvre le brouillon dans la zone de saisie de nouvelle tâche. Balayez vers la gauche pour le supprimer.",
   "2e185af8a72e4ed3": "Envoyée dès que l’environnement se reconnecte. Ouvre la tâche pour la modifier. Balayez vers la gauche pour la supprimer.",
   "9391c14f43d2300f": "En attente de synchronisation",
-  "9842880493c5d4b3": "En attente",
-  "a64bf8a49e0b84ca": "En cours",
   "9b51a3499fc09585": "Personnalisé…",
   "44cce1ae2a0c6181": "Organiser les fils…",
   "08a29ac62ed7b44d": "Désépingler",
@@ -12406,6 +12475,7 @@
   "266afba0a5935799": "PR",
   "307416b42698c471": "Tickets",
   "7fff1526d95995cd": "Workflows",
+  "503a0f8ebe0fd145": "Planifiées",
   "3230b4dad06dff84": "Utilisation",
   "d203713c8ff65b1e": "PR",
   "3abbdc3094b1008f": "Guide de revue",
@@ -12846,21 +12916,5 @@
   "729aee320c60dae6": "Tout masquer",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Appels d’outils dans la discussion",
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
-  "37217296b2d03faf": "Déplacer vers un projet…",
-  "3b89afbe41e33667": "Chemin du dossier",
-  "a2b6a9bf7a33afb7": "Changer le dossier du projet",
-  "e7bd97e7e42f893c": "Choisir un dossier de travail",
-  "39db243430e8a76e": "Utiliser ce dossier",
-  "4cf9f622f256004d": "Dossier de travail introuvable",
-  "16b4c53c12aac779": "Choisir un dossier",
-  "73ec94623d406aa9": "Continuer sans projet",
-  "82bae19370780d87": "Vérifier à nouveau",
-  "498701a5b08b60f0": "Déplacer la conversation vers un projet",
-  "fcd156036dc2d6e9": "Impossible de changer l’espace de travail.",
-  "6984eaf8ef935d1e": "Déplacer la conversation",
-  "0ee67c40e79362f8": "Dossier de travail introuvable",
-  "2df76011417604dd": "Cette conversation continuera dans un dossier vide. Son historique reste ici.",
-  "9ed416604a3e6a5f": "L’historique de la conversation est conservé. Les fichiers restent dans leur dossier actuel.",
-  "6837963e9a802a65": "Dossier actuel"
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
 }

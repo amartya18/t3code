@@ -5193,6 +5193,7 @@
   "6e5333e2ae0c75fd": "外观",
   "236a3358c0e50ed0": "通用",
   "4289aa2fe13992f5": "语言",
+  "bbf9419b8e6f5802": "Home",
   "ecba5df38e97ffdd": "项目",
   "fabf341453338782": "键盘",
   "c9fdb65e43b1029c": "语音",
@@ -5885,24 +5886,11 @@
   "04c97ae61f290b83": "发送第一条消息后才能开始侧聊。",
   "48b6684ebd5e0190": "会话的工作树设置完成后可用。",
   "dda9fdfd76d93cca": ["已运行 ", ["elapsed"], " 秒"],
+  "2c00ce15f5e18da7": "Home 正在工作",
   "222febaf80bd2401": "已过时",
   "8f29268b15b0a3c9": "失败",
   "23690dc2752c51ab": "完成",
-  "4489e5aa60e36321": "智能体工作失败",
-  "1e214b4c22f50149": "智能体工作已完成",
-  "6b2f7deb47aa1b0f": "智能体状态已过期",
-  "12e4510bcfeef6b2": "待批准",
-  "7d9704d50fa99df2": "待输入",
   "9a26c77caf8469e4": "没有活跃的智能体",
-  "63765670d612e2c0": [
-    [
-      "count",
-      "plural",
-      {
-        "other": [["count"], " 个活跃智能体"]
-      }
-    ]
-  ],
   "7ab883f5e0a44930": [
     [
       "count",
@@ -5927,6 +5915,24 @@
       "plural",
       {
         "other": [["count"], " 个需要你处理"]
+      }
+    ]
+  ],
+  "7db112f8f5a1dd46": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 个运行中"]
+      }
+    ]
+  ],
+  "77b072c232cf7402": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 个开放的 PR"]
       }
     ]
   ],
@@ -6658,6 +6664,19 @@
       }
     ]
   ],
+  "9842880493c5d4b3": "等待中",
+  "a64bf8a49e0b84ca": "运行中",
+  "a23ba2b147788f9e": ["On in ", ["count"], " places"],
+  "6091e0fc8b143816": "another environment",
+  "4b4347a583a51a97": "需要你处理",
+  "0e9eced709acdd60": "PR",
+  "b601fac372db0858": "Home 的线程",
+  "efe2bbd413d7506e": "审批",
+  "cff58aac3d247c1b": "问题",
+  "5b179de458c6939b": "Home 还没有启动任何线程。",
+  "37e8aca9f358a91f": "最近",
+  "191733cdbbea0571": "更多",
+  "313bb3a551f808da": "Home 的线程没有打开的 PR。",
   "8b479a8cc85ec5d8": "搜索会话",
   "265b5694c307f960": "正在搜索会话消息…",
   "0a92a01bc45dbf9e": ["正在消息中查找“", ["query"], "”。"],
@@ -6950,6 +6969,7 @@
   "e5303c69b96c06dc": "查看更改",
   "d06b4f34bb41ab30": "复制 PR 链接或会话",
   "ee6c5844f9bfa854": "与访客分享",
+  "37217296b2d03faf": "移至项目…",
   "338147cdb95ab166": "在另一台机器上继续",
   "4e5476e3ca5fb3ab": ["新建会话 · ", ["environment"]],
   "f101ed3586e8039c": "关闭命令面板",
@@ -6988,6 +7008,7 @@
   "b7dc7d87177ab427": "项目已创建，但尚未同步到此设备。连接同步后，它会出现在项目列表中。",
   "f547f83be0bbe900": "已创建，但没有首个提交",
   "9311d191093f2b50": ["无法创建 ", ["provider"], " 仓库"],
+  "3b89afbe41e33667": "文件夹路径",
   "ea5758af01cd62b9": "添加项目前，请先启动或重新连接一个环境。",
   "e0d8f72e5eb2c0a9": [["provider"], " 仓库"],
   "50202720d8a9c7b6": "从远程 URL 克隆",
@@ -7011,6 +7032,9 @@
   "47d6ff1f1ce9259b": "创建项目",
   "773b27e0db18f18e": "添加现有项目",
   "ba013365eeb16a3c": "打开文件夹或克隆仓库",
+  "a2b6a9bf7a33afb7": "更改项目文件夹",
+  "e7bd97e7e42f893c": "选择工作区文件夹",
+  "39db243430e8a76e": "使用此文件夹",
   "a0f6a0dbc5d114e1": "此设备上仍有一条消息等待发送。请先发送或丢弃它。",
   "36ece9a6a959f73c": "无法开始克隆。",
   "314c0ce228e82d6e": "克隆目标位置",
@@ -8635,6 +8659,25 @@
     },
     "。"
   ],
+  "5bdadf7bd41f4453": "Could not turn on Home",
+  "7d5b626fff81c91c": "Could not start a fresh Home",
+  "6141dfafc6d28703": "Turn off Home?",
+  "c39185397046ab68": "Home stops and its thread is archived. Turning Home on again brings it back.",
+  "688280f8a1e75025": "Turn off",
+  "f961dbea004d092f": "Could not turn off Home",
+  "703e28665bab0da3": ["Could not turn off Home on ", ["environment"]],
+  "54a91ff60df73f67": "运行环境",
+  "6bc001fd1aeafa4e": "No connected environment can run Home.",
+  "fa19ff26999f84fc": "One agent that acts across your projects on the environment it runs on and the environments it links to. Home always runs in full access.",
+  "28cd04cf99816bda": "This environment has no default model. Set one there, or turn Home on from desktop or web to pick a model.",
+  "11fc45862967a9ea": ["Starts with ", ["model"], ", the environment's default model."],
+  "1b5b6ecf4c10827a": "Turn on Home",
+  "36e1cfdafc412290": "To move Home to another environment, use Settings → Home on desktop or web. It copies Home's notes along.",
+  "e5568d33b1c3986c": "Open Home",
+  "f414a262d92484df": "Start fresh",
+  "759a7bd79bf4a718": "Keep one Home",
+  "39f90f2ec6b6d691": "Home is on in more than one place. The others turn off and their threads are archived.",
+  "3efa2f927cefaf25": ["Keep ", ["environment"]],
   "6ed1f6ebea9e3f63": "发送消息",
   "8470a9e904d9ecd6": [["returnKey"], " 发送消息。", ["shiftReturn"], " 插入新行。"],
   "0302492a8e7eef53": "插入新行",
@@ -8855,7 +8898,6 @@
   "8291edd601f8134e": "项目不可用",
   "064fe3bf831fc9ef": "请在此环境中选择一个项目。",
   "aed7d9326b2354d5": "无法保存任务",
-  "54a91ff60df73f67": "运行环境",
   "d4edf5fdae30568c": "任务",
   "1381f649a54865d2": "名称",
   "fcfef3208e148d3c": "检查问题",
@@ -9538,6 +9580,8 @@
   "9202658afc17a39b": "未找到技能。",
   "4381c94345c4140e": "没有匹配的命令。",
   "3a850760ba5ca0fb": "无结果。",
+  "8535009615a654ab": "Long press to keep it on as a mode",
+  "8294ede3f18728a0": "Hold to use as mode",
   "eb14f029220a1981": "关闭错误",
   "faa445c38ffaeb3f": "关闭反馈提示",
   "134dda79db45a126": "复制 ID",
@@ -10039,6 +10083,7 @@
   "efecdbff3e0124d7": "先压缩",
   "7ad36fe589384935": "保留完整历史",
   "13f7bdd4cffdd47c": "模型不可用。打开模型设置。",
+  "4cef55ae442675eb": ["Turn off custom mode ", ["skill"]],
   "7761fa9716fb211b": "粘贴的文字对这条消息来说太长了",
   "9b670a4e1fb62e4a": "请删除部分文字或附件后再粘贴。",
   "3731005840e1f431": "停止智能体",
@@ -10091,6 +10136,7 @@
   "2d70e3b344c65591": "无法显示对话",
   "84f4cf2931251360": "发送反馈以拒绝这个请求",
   "071b8c1c6ac06f60": "发送消息以拒绝，并给智能体新的指示",
+  "4cf9f622f256004d": "找不到工作区文件夹",
   "3931dd33281646aa": "正在启动任务…",
   "1e4799a24780496c": "复制提示词链接",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " token"],
@@ -10133,6 +10179,7 @@
   "4409a0724b5312d6": "无法复制上下文",
   "980ec2f26bf88a09": "请尝试重新复制此上下文。",
   "0cd2f28e806054ac": "复制技能",
+  "9a44e0e9333d5ca8": "Context reset. Home doesn't remember anything above this line.",
   "173bb3a942561a0e": "全新上下文",
   "e068ab7312d3a55a": "上下文交接待处理",
   "6852a074969dc277": "尚无对话",
@@ -10441,6 +10488,16 @@
   ],
   "ad759f5617a56aad": "其会话尚不可用",
   "2a61b633ec5035a5": "还没有智能体",
+  "16b4c53c12aac779": "选择文件夹",
+  "73ec94623d406aa9": "不使用项目继续",
+  "82bae19370780d87": "再次检查",
+  "498701a5b08b60f0": "将对话移至项目",
+  "fcd156036dc2d6e9": "无法更改工作区。",
+  "6984eaf8ef935d1e": "移动对话",
+  "0ee67c40e79362f8": "找不到工作区文件夹",
+  "2df76011417604dd": "此对话将在空文件夹中继续，对话记录会保留在这里。",
+  "9ed416604a3e6a5f": "对话记录会随对话保留，文件仍留在原文件夹中。",
+  "6837963e9a802a65": "当前文件夹",
   "d78f456d2f703d4b": [["date"], " 继续。"],
   "d9bd02973d2041d5": ["已于 ", ["date"], " 重置。"],
   "08dda9f2f412fd4b": [["date"], " 重置。"],
@@ -10553,6 +10610,19 @@
   "52bae2226f9ab016": "删除",
   "b4ed06cfd051c3f4": "唤醒会话",
   "d49a2e7210b8429e": "归档",
+  "6b00c17d6dec5238": "Threads",
+  "d95855c349d15cb6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " thread"],
+        "other": [["count"], " threads"]
+      }
+    ]
+  ],
+  "04110825b18ccc90": "Collapses the threads.",
+  "3043a2adea5b33c2": "Expands the threads.",
   "d5b0e09ba936e07b": "运行中",
   "d6b473a058bd2034": [
     [
@@ -10596,8 +10666,6 @@
   "6ca37631ec036fbf": "在新任务输入框中打开草稿。向左滑动可丢弃。",
   "2e185af8a72e4ed3": "环境重新连接后发送。打开任务进行编辑。向左滑动可删除。",
   "9391c14f43d2300f": "等待同步",
-  "9842880493c5d4b3": "等待中",
-  "a64bf8a49e0b84ca": "运行中",
   "9b51a3499fc09585": "自定义…",
   "44cce1ae2a0c6181": "整理会话…",
   "08a29ac62ed7b44d": "取消置顶",
@@ -11285,6 +11353,7 @@
   "266afba0a5935799": "PR",
   "307416b42698c471": "issue",
   "7fff1526d95995cd": "工作流",
+  "503a0f8ebe0fd145": "定时任务",
   "3230b4dad06dff84": "用量",
   "d203713c8ff65b1e": "PR",
   "3abbdc3094b1008f": "审查导览",
@@ -11705,21 +11774,5 @@
   "729aee320c60dae6": "全部隐藏",
   "85e05be6a9ae3c23": "专注模式",
   "9ef3a733ac26bb62": "聊天中的工具调用",
-  "8d545d54c0a9e950": "隐藏智能体执行的命令、编辑和搜索。“隐藏成功的调用”仍保留失败项；“专注模式”仅显示最终回答。审批、提问和错误始终显示。",
-  "37217296b2d03faf": "移至项目…",
-  "3b89afbe41e33667": "文件夹路径",
-  "a2b6a9bf7a33afb7": "更改项目文件夹",
-  "e7bd97e7e42f893c": "选择工作区文件夹",
-  "39db243430e8a76e": "使用此文件夹",
-  "4cf9f622f256004d": "找不到工作区文件夹",
-  "16b4c53c12aac779": "选择文件夹",
-  "73ec94623d406aa9": "不使用项目继续",
-  "82bae19370780d87": "再次检查",
-  "498701a5b08b60f0": "将对话移至项目",
-  "fcd156036dc2d6e9": "无法更改工作区。",
-  "6984eaf8ef935d1e": "移动对话",
-  "0ee67c40e79362f8": "找不到工作区文件夹",
-  "2df76011417604dd": "此对话将在空文件夹中继续，对话记录会保留在这里。",
-  "9ed416604a3e6a5f": "对话记录会随对话保留，文件仍留在原文件夹中。",
-  "6837963e9a802a65": "当前文件夹"
+  "8d545d54c0a9e950": "隐藏智能体执行的命令、编辑和搜索。“隐藏成功的调用”仍保留失败项；“专注模式”仅显示最终回答。审批、提问和错误始终显示。"
 }
