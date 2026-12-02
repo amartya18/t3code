@@ -11,8 +11,8 @@ export const RETRY_DELAYS_MS = [30_000, 2 * 60_000, 10 * 60_000, 30 * 60_000] as
 
 export interface OutboxCall {
   readonly threadId: string;
+  readonly sidecarUri: string | null;
   readonly sidecar: {
-    readonly uri: string;
     readonly environmentId: EnvironmentId;
     readonly openedAtMs: number;
     readonly audioStartedAtMs: number | null;
@@ -50,7 +50,7 @@ export interface DrainPlan {
 }
 
 const filesOf = (call: OutboxCall) =>
-  [call.log?.uri, call.audio?.uri, call.sidecar?.uri].filter((uri) => uri !== undefined);
+  [call.log?.uri, call.audio?.uri, call.sidecarUri ?? undefined].filter((uri) => uri !== undefined);
 
 /** Decides what a drain uploads and what it deletes unsent. `calls` is oldest first. */
 export function planDrain(calls: ReadonlyArray<OutboxCall>, context: DrainContext): DrainPlan {
@@ -59,10 +59,11 @@ export function planDrain(calls: ReadonlyArray<OutboxCall>, context: DrainContex
   let bytes = 0;
   let full = false;
   for (const call of [...calls].reverse()) {
-    const { sidecar } = call;
+    const { sidecar, sidecarUri } = call;
     if (
       !context.diagnostics ||
       sidecar === null ||
+      sidecarUri === null ||
       context.nowMs - sidecar.openedAtMs > OUTBOX_MAX_AGE_MS
     ) {
       drop.push(...filesOf(call));
@@ -90,7 +91,7 @@ export function planDrain(calls: ReadonlyArray<OutboxCall>, context: DrainContex
     kept.push({
       threadId: call.threadId,
       environmentId: sidecar.environmentId,
-      sidecarUri: sidecar.uri,
+      sidecarUri,
       log: call.log === null ? null : { kind: "log", uri: call.log.uri },
       audio,
     });

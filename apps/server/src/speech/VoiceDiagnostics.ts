@@ -117,6 +117,11 @@ export const make = Effect.fn("VoiceDiagnostics.make")(function* (
 
   const readCall = Effect.fnUntraced(function* (threadId: string) {
     const callDir = path.join(directory, threadId);
+    const kind = yield* fileSystem.stat(callDir).pipe(
+      Effect.map((info) => info.type),
+      Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null)),
+    );
+    if (kind !== "Directory") return null;
     const log = yield* fileInfo(path.join(callDir, LOG_FILE));
     const audio = yield* fileInfo(path.join(callDir, AUDIO_FILE));
     if (log === null && audio === null) return null;
@@ -200,7 +205,10 @@ export const make = Effect.fn("VoiceDiagnostics.make")(function* (
           for (const { partial, name } of staged) {
             yield* fileSystem.rename(partial, path.join(callDir, name));
           }
-          yield* sweepLocked(threadId);
+          // The upload is stored; a sweep failure only delays cleanup until the next one.
+          yield* sweepLocked(threadId).pipe(
+            Effect.catch((error) => Effect.logWarning("voice diagnostics sweep failed", error)),
+          );
         }),
       );
     }).pipe(storageError("write"));

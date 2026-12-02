@@ -54,12 +54,14 @@ interface OpenCall {
 }
 
 let open: OpenCall | null = null;
+let closing: Promise<void> = Promise.resolve();
 let lastSessionThreadId: string | null = null;
 const recording = new Set<string>();
 const recorded = new Set<string>();
 
 function outbox() {
-  const directory = new Directory(Paths.document, "voice-diagnostics");
+  // Caches, unlike Documents, stay out of device backups.
+  const directory = new Directory(Paths.cache, "voice-diagnostics");
   directory.create({ intermediates: true, idempotent: true });
   return directory;
 }
@@ -134,6 +136,7 @@ function closeCall() {
   open = null;
   clearInterval(call.timer);
   flush(call);
+  closing = call.writes;
   void call.writes.then(requestDrain);
 }
 
@@ -198,20 +201,15 @@ async function listOutbox(): Promise<Array<OutboxCall>> {
   }
   const calls = await Promise.all(
     [...files].map(async ([threadId, found]): Promise<OutboxCall> => {
-      const sidecarFile = found.sidecar;
       const sidecar =
-        sidecarFile === undefined
+        found.sidecar === undefined
           ? null
-          : Option.getOrNull(
-              Option.map(decodeSidecar(await sidecarFile.text()), (fields) => ({
-                uri: sidecarFile.uri,
-                ...fields,
-              })),
-            );
+          : Option.getOrNull(decodeSidecar(await found.sidecar.text()));
       const outboxFile = (file: File | undefined) =>
         file === undefined ? null : { uri: file.uri, bytes: file.size ?? 0 };
       return {
         threadId,
+        sidecarUri: found.sidecar?.uri ?? null,
         sidecar,
         log: outboxFile(found.log),
         audio: outboxFile(found.audio),
@@ -232,7 +230,8 @@ async function upload(
     appAtomRegistry.get(environmentSession.preparedConnectionValueAtom(call.environmentId)),
   );
   if (prepared === null) return "retry";
-  const bytes = await new File(item.uri).bytes();
+  const bytes = await new File(item.uri).bytes().catch(() => null);
+  if (bytes === null) return "retry";
   const request =
     item.kind === "log"
       ? uploadVoiceCallLog(prepared, call.threadId, bytes)
@@ -258,6 +257,8 @@ let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryAttempt = 0;
 
 async function drainOnce(signal: AbortSignal): Promise<"done" | "retry" | "aborted"> {
+  await storedVoiceSettingsLoaded;
+  await closing;
   const legacy = new Directory(Paths.document, "voice-recordings");
   if (legacy.exists) legacy.delete();
   const { diagnostics, audio } = appAtomRegistry.get(voiceDiagnosticsSettingsAtom);

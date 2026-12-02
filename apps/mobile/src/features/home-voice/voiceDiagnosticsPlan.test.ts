@@ -19,8 +19,8 @@ function call(
 ): OutboxCall {
   return {
     threadId,
+    sidecarUri: `${threadId}.json`,
     sidecar: {
-      uri: `${threadId}.json`,
       environmentId,
       openedAtMs: options.openedAtMs ?? NOW - 1000,
       audioStartedAtMs: options.audioStartedAtMs === undefined ? 5 : options.audioStartedAtMs,
@@ -57,11 +57,13 @@ describe("planDrain", () => {
   });
 
   it("deletes calls past the age bound, orphans, oversized audio and audio with no start", () => {
-    const orphan: OutboxCall = { ...call("orphan"), sidecar: null };
+    const orphan: OutboxCall = { ...call("orphan"), sidecarUri: null, sidecar: null };
+    const unreadable: OutboxCall = { ...call("unreadable"), sidecar: null };
     const plan = planDrain(
       [
         call("old", { openedAtMs: NOW - OUTBOX_MAX_AGE_MS - 1 }),
         orphan,
+        unreadable,
         call("huge", { audio: AUDIO_MAX_BYTES + 1 }),
         call("unstarted", { audioStartedAtMs: null }),
       ],
@@ -74,6 +76,9 @@ describe("planDrain", () => {
         "old.json",
         "orphan.log",
         "orphan.flac",
+        "unreadable.log",
+        "unreadable.flac",
+        "unreadable.json",
         "huge.flac",
         "unstarted.flac",
       ].toSorted(),

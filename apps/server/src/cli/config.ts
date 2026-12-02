@@ -44,37 +44,6 @@ const hostFlag = Flag.String("host").pipe(
   Flag.withDescription("Host/interface to bind (for example 127.0.0.1, 0.0.0.0, or a Tailnet IP)."),
   Flag.optional,
 );
-const envT3Home = Config.String("T3CODE_HOME").pipe(Config.option);
-const DEV_STATE_PLACEHOLDER_URL = new URL("http://localhost");
-
-const hasLiveServer = (statePath: string) =>
-  readPersistedServerRuntimeState(statePath).pipe(
-    Effect.map((state) => Option.isSome(state) && isProcessAlive(state.value.pid)),
-    Effect.orElseSucceed(() => false),
-  );
-
-/** Paths of the local server a CLI command reads, from `--base-dir`, `T3CODE_HOME` or the default. */
-export const resolveLocalServerPaths = Effect.fn(function* (
-  explicitBaseDir: Option.Option<string>,
-) {
-  const envHome = Option.filter(yield* envT3Home, (value) => value.trim().length > 0);
-  const configuredBaseDir = Option.orElse(explicitBaseDir, () => envHome);
-  const baseDir = yield* resolveBaseDir(Option.getOrUndefined(configuredBaseDir));
-  const userdataPaths = yield* ServerConfig.deriveServerPaths(baseDir, undefined, {
-    baseDirIsExplicit: Option.isSome(configuredBaseDir),
-  });
-  // A dev server with an implicit home keeps its state in `dev`; follow it unless a
-  // `userdata` server is running too, the same order `t3 pair` checks.
-  if (
-    Option.isNone(configuredBaseDir) &&
-    !(yield* hasLiveServer(userdataPaths.serverRuntimeStatePath))
-  ) {
-    const devPaths = yield* ServerConfig.deriveServerPaths(baseDir, DEV_STATE_PLACEHOLDER_URL);
-    if (yield* hasLiveServer(devPaths.serverRuntimeStatePath)) return devPaths;
-  }
-  return userdataPaths;
-});
-
 export const baseDirFlag = Flag.String("base-dir").pipe(
   Flag.withDescription(
     "Explicit T3 Code data directory; runtime state is stored under userdata (equivalent to T3CODE_HOME).",

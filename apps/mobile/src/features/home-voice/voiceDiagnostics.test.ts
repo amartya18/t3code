@@ -71,7 +71,11 @@ vi.mock("expo-file-system", () => {
         .map((uri) => new File(uri));
     }
   }
-  return { File, Directory, Paths: { document: { uri: "file:///docs" } } };
+  return {
+    File,
+    Directory,
+    Paths: { document: { uri: "file:///docs" }, cache: { uri: "file:///cache" } },
+  };
 });
 vi.mock("expo-application", () => ({ nativeApplicationVersion: "1.0", nativeBuildVersion: "7" }));
 vi.mock("react-native", () => ({
@@ -119,7 +123,7 @@ vi.mock("@t3tools/client-runtime/voice-input", () => {
 });
 
 const environmentId = EnvironmentId.make("env-1");
-const OUTBOX = "file:///docs/voice-diagnostics";
+const OUTBOX = "file:///cache/voice-diagnostics";
 
 let loaded: { readonly session: (threadId: string | null) => void } | null = null;
 

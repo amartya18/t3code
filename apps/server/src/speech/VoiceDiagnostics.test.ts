@@ -90,6 +90,19 @@ it.live("deletes every call older than the first that does not fit, however smal
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+it.live("ignores stray files beside the calls", () =>
+  Effect.gen(function* () {
+    const { diagnostics, directory, fileSystem } = yield* store();
+    yield* fileSystem.writeFileString(`${directory}/notes.txt`, "a reviewer's note");
+
+    yield* diagnostics.writeLog("call-1", bytes(5));
+    yield* diagnostics.sweep;
+
+    expect((yield* diagnostics.list).map((call) => call.threadId)).toEqual(["call-1"]);
+    expect(yield* fileSystem.exists(`${directory}/notes.txt`)).toBe(true);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
 it.live("rejects an upload larger than the whole cap and stores nothing", () =>
   Effect.gen(function* () {
     const { diagnostics } = yield* store({ maxBytes: 100 });

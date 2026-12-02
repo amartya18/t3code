@@ -5,7 +5,8 @@ import * as Path from "effect/Path";
 import { Command } from "effect/cli";
 
 import * as VoiceDiagnostics from "../speech/VoiceDiagnostics.ts";
-import { baseDirFlag, resolveLocalServerPaths } from "./config.ts";
+import { baseDirFlag } from "./config.ts";
+import { resolveLocalServerPaths } from "./theme.ts";
 import { jsonFlag, printJson } from "./thread.ts";
 
 const kib = (bytes: number) => `${Math.ceil(bytes / 1024)} KiB`;
