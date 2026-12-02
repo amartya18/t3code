@@ -323,6 +323,18 @@ export const make = Effect.gen(function* () {
   // Publishing opt-in and relay links change at runtime (also from the `t3 connect` CLI), so the
   // capability is read per request. The descriptor is the clients' liveness probe: when file I/O
   // stalls, answer with the last value read and keep one shared read in flight instead of hanging.
+  // Same gate as AgentAwarenessRelay: it publishes when either the relay or direct APNs is on.
+  const readPublishingActive = readAgentActivityPublishingActive(secrets).pipe(
+    Effect.flatMap((relayPublishing) =>
+      relayPublishing
+        ? Effect.succeed(true)
+        : readDirectApnsConfigured.pipe(
+            Effect.provideService(FileSystem.FileSystem, fileSystem),
+            Effect.provideService(ServerSecretStore.ServerSecretStore, secrets),
+            Effect.provideService(ConfigProvider.ConfigProvider, configProvider),
+          ),
+    ),
+  );
   const scope = yield* Effect.scope;
   let lastAgentActivityPublishing = false;
   let pendingRead: Deferred.Deferred<boolean> | undefined;
@@ -330,7 +342,7 @@ export const make = Effect.gen(function* () {
     if (pendingRead !== undefined) return Effect.succeed(pendingRead);
     const read = Deferred.makeUnsafe<boolean>();
     pendingRead = read;
-    return readAgentActivityPublishingActive(secrets).pipe(
+    return readPublishingActive.pipe(
       Effect.tap((active) =>
         Effect.sync(() => {
           lastAgentActivityPublishing = active;
@@ -353,22 +365,10 @@ export const make = Effect.gen(function* () {
 
   return ServerEnvironment.of({
     getEnvironmentId: Effect.succeed(environmentId),
-    // APNs credentials change at runtime; read them per request. Same gate as AgentAwarenessRelay:
-    // it publishes when either the relay or direct APNs is on.
-    getDescriptor: Effect.all([
-      agentActivityPublishing,
-      readDirectApnsConfigured.pipe(
-        Effect.provideService(FileSystem.FileSystem, fileSystem),
-        Effect.provideService(ServerSecretStore.ServerSecretStore, secrets),
-        Effect.provideService(ConfigProvider.ConfigProvider, configProvider),
-      ),
-    ]).pipe(
-      Effect.map(([relayPublishing, directApns]) => ({
+    getDescriptor: agentActivityPublishing.pipe(
+      Effect.map((agentActivityPublishing) => ({
         ...descriptor,
-        capabilities: {
-          ...descriptor.capabilities,
-          agentActivityPublishing: relayPublishing || directApns,
-        },
+        capabilities: { ...descriptor.capabilities, agentActivityPublishing },
       })),
     ),
   });
