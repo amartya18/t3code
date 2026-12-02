@@ -136,6 +136,10 @@ const clientLaunchHarness = (input: {
       capabilities: new Set(["orchestration" as const]),
     }),
     Layer.mock(ThreadManagement.ThreadManagementService)({
+      getThreadRecords: (threadId) =>
+        Effect.succeed({
+          thread: { ...input.callerThread, id: threadId, customMode: null },
+        } as never),
       // A thread exists once a launch started it.
       getThreadShell: (threadId) => {
         if (threadId === input.callerThread?.id) return Effect.succeed(input.callerThread);
