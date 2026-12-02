@@ -2,9 +2,9 @@
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off - A one-shot fork sync step; synchronous Node APIs keep it small.
 // Usage, mid-merge after the source conflicts are resolved and `vp i` ran:
 //   node scripts/fork/sync-catalogs.ts <pre-merge-fork-ref> [<upstream-ref>, default MERGE_HEAD]
-// Takes upstream's side of every conflicted GT catalog (the `gt-catalog` merge driver already did
-// if configured), regenerates the catalogs from the merged source, then copies the fork's
-// translations back, because a key is a hash of its English and a GT upgrade re-hashes every key.
+// Takes upstream's side of every conflicted GT catalog, regenerates the catalogs from the merged
+// source, then copies the fork's translations back, because a key is a hash of its English and a
+// GT upgrade re-hashes every key. Exits non-zero, before porting, when `gt generate` skipped source.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
@@ -100,45 +100,81 @@ export const portTranslations = (
   return { ported, ambiguous };
 };
 
-const syncApp = (app: string, forkRef: string, baseRef: string) => {
+// gt 3 warns and moves on when it cannot extract a message, which silently drops that string.
+const DROPPED_SOURCE = /Skipped a|Could not (follow|extract)|could not be parsed/;
+
+const appConfig = (app: string) => {
   const appDir = NodePath.join(root, app);
   const config = readJson(NodePath.join(appDir, "gt.config.json"));
   const output: string = config.files.gt.output;
-  const catalogPath = (locale: string) => output.replace("[locale]", locale);
-  const catalogDir = NodePath.join(app, NodePath.dirname(output));
+  return {
+    appDir,
+    defaultLocale: config.defaultLocale as string,
+    locales: config.locales as string[],
+    catalogPath: (locale: string) => output.replace("[locale]", locale),
+    catalogDir: NodePath.join(app, NodePath.dirname(output)),
+  };
+};
 
+const generate = (app: string) => {
+  const { appDir, catalogDir } = appConfig(app);
   const conflicted = git("diff", "--name-only", "--diff-filter=U", "--", catalogDir)
     .split("\n")
     .filter(Boolean);
   if (conflicted.length > 0) git("checkout", "--theirs", "--", ...conflicted);
 
-  NodeChildProcess.execFileSync(
+  const run = NodeChildProcess.spawnSync(
     process.execPath,
     // Ten 10k-key web catalogs outgrow V8's default heap under a memory-capped cgroup.
     ["--max-old-space-size=4096", "node_modules/gt/bin/main.js", "generate", "--quiet"],
-    { cwd: appDir, stdio: "inherit" },
+    { cwd: appDir, encoding: "utf8", maxBuffer: 1 << 28 },
   );
+  const output = `${run.stdout}${run.stderr}`;
+  process.stdout.write(output);
+  if (run.status !== 0) throw new Error(`${app}: gt generate exited ${run.status}`);
+  return output.split("\n").filter((line) => DROPPED_SOURCE.test(line));
+};
 
+const port = (app: string, forkRef: string, baseRef: string, upstreamRef: string) => {
+  const { appDir, defaultLocale, locales, catalogPath, catalogDir } = appConfig(app);
   const convert = converterFor(appDir, forkRef, app);
-  const forkEn = JSON.parse(showAt(forkRef, `${app}/${catalogPath(config.defaultLocale)}`) ?? "{}");
-  const nextEn: Catalog = readJson(NodePath.join(appDir, catalogPath(config.defaultLocale)));
-  for (const locale of config.locales as string[]) {
-    const forkLocale = showAt(forkRef, `${app}/${catalogPath(locale)}`);
-    if (forkLocale === undefined) continue;
-    const baseLocale = JSON.parse(showAt(baseRef, `${app}/${catalogPath(locale)}`) ?? "{}");
+  const forkEn = JSON.parse(showAt(forkRef, `${app}/${catalogPath(defaultLocale)}`) ?? "{}");
+  const upstreamEn = JSON.parse(
+    showAt(upstreamRef, `${app}/${catalogPath(defaultLocale)}`) ?? "{}",
+  );
+  const nextEn: Catalog = readJson(NodePath.join(appDir, catalogPath(defaultLocale)));
+  const forkKeys = Object.keys(nextEn).filter((key) => !Object.hasOwn(upstreamEn, key));
+  const stillEnglish = new Map<string, string[]>();
+  for (const locale of locales) {
     const path = NodePath.join(appDir, catalogPath(locale));
     const nextLocale: Catalog = readJson(path);
-    const authored = forkAuthoredTranslations(
-      { en: forkEn, locale: JSON.parse(forkLocale) },
-      baseLocale,
-      convert,
-    );
-    const report = portTranslations(authored, { en: nextEn, locale: nextLocale });
-    writeCatalog(path, nextLocale);
-    console.log(`${app} ${locale}: ported ${report.ported}`);
-    for (const english of report.ambiguous) {
-      console.log(`  left English: the fork translates ${english} more than one way`);
+    const forkLocale = showAt(forkRef, `${app}/${catalogPath(locale)}`);
+    let summary = "new upstream locale, nothing to port";
+    if (forkLocale !== undefined) {
+      const baseLocale = JSON.parse(showAt(baseRef, `${app}/${catalogPath(locale)}`) ?? "{}");
+      const authored = forkAuthoredTranslations(
+        { en: forkEn, locale: JSON.parse(forkLocale) },
+        baseLocale,
+        convert,
+      );
+      const report = portTranslations(authored, { en: nextEn, locale: nextLocale });
+      writeCatalog(path, nextLocale);
+      summary = `ported ${report.ported}`;
+      for (const english of report.ambiguous) {
+        console.log(`  ${locale}: the fork translates ${english} more than one way`);
+      }
     }
+    const english = forkKeys.filter(
+      (key) => JSON.stringify(nextLocale[key]) === JSON.stringify(nextEn[key]),
+    );
+    for (const key of english) {
+      const text = JSON.stringify(nextEn[key]);
+      stillEnglish.set(text, [...(stillEnglish.get(text) ?? []), locale]);
+    }
+    console.log(`${app} ${locale}: ${summary}, ${english.length} fork strings still English`);
+  }
+  for (const [text, inLocales] of stillEnglish) {
+    console.log(`  still English in ${inLocales.join(", ")}: ${text}`);
   }
   NodeChildProcess.execFileSync("vp", ["fmt", catalogDir], { cwd: root, stdio: "inherit" });
   git("add", "--", catalogDir);
@@ -153,5 +189,14 @@ if (import.meta.main) {
     process.exit(2);
   }
   const baseRef = git("merge-base", forkRef, upstreamRef).trim();
-  for (const app of APPS) syncApp(app, forkRef, baseRef);
+  const dropped = APPS.flatMap(generate);
+  if (dropped.length > 0) {
+    console.error(
+      `gt generate skipped ${dropped.length} source messages, so their strings would drop out of the catalogs:`,
+    );
+    for (const line of dropped) console.error(`  ${line.trim()}`);
+    console.error("Rewrite them (node scripts/fork/gt3-string-calls.ts), then rerun this step.");
+    process.exit(1);
+  }
+  for (const app of APPS) port(app, forkRef, baseRef, upstreamRef);
 }
