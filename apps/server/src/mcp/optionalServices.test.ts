@@ -22,8 +22,10 @@ import * as HomeFolder from "../home/HomeFolder.ts";
 import { HomeLayer } from "../home/HomeLayer.ts";
 import * as HomeService from "../home/HomeService.ts";
 import * as DefaultWorkspaceStrategy from "../orchestration-v2/DefaultWorkspaceStrategy.ts";
+import * as ThreadImportService from "../orchestration-v2/ThreadImportService.ts";
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import * as HandoffTestkit from "../peer/handoff/ThreadHandoff.testkit.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -71,6 +73,8 @@ const setup = () => {
 
   const layerRuntime = Layer.mergeAll(
     ServerSettings.layerTest({ defaultThreadEnvMode: "worktree" }),
+    Layer.mock(ThreadImportService.ThreadImportService)({}),
+    HandoffTestkit.layerUnused,
     Layer.mock(ThreadManagement.ThreadManagementService)({
       getThreadShell: (threadId) => Effect.succeed(liveThreadShell(threadId)),
       getThreadRecords: (threadId) =>
