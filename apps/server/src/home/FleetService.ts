@@ -17,6 +17,7 @@ import {
   type OrchestrationV2Command,
   type OrchestrationV2ThreadLaunchWorkspaceStrategy,
   OrchestratorMcpFailure,
+  type ServerProvider,
   ThreadId,
 } from "@t3tools/contracts";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
@@ -29,25 +30,63 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import {
+  capabilityModelOption,
+  listCapabilityModels,
   listItemFromShell,
   listedThreadStatus,
-  providerCapabilities,
+  providerConstraints,
   readThreadPage,
   threadManagementFailure,
   threadSettlement,
 } from "../mcp/OrchestratorMcpService.ts";
 import { resultFromThread } from "../mcp/ThreadMetadataMcpService.ts";
+import * as DefaultWorkspaceStrategy from "../orchestration-v2/DefaultWorkspaceStrategy.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
+import * as HomeFolder from "./HomeFolder.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerSettings from "../serverSettings.ts";
 
 const DEFAULT_LIST_LIMIT = 50;
+
+/** One provider as orchestrator_capabilities lists it, with no caller's preferences or pins. */
+const providerCapabilities = (
+  provider: ServerProvider,
+  orchestrationCapable: ReadonlySet<string>,
+) => {
+  const constraints = providerConstraints(provider, orchestrationCapable.has(provider.instanceId));
+  const { listed, omitted } = listCapabilityModels({
+    provider,
+    preferences: undefined,
+    searchTerms: [],
+    isPinned: (model) => model.isCustom,
+  });
+  return {
+    providerInstanceId: provider.instanceId,
+    driverKind: provider.driver,
+    displayName: provider.displayName ?? null,
+    models: listed.map((model) => {
+      const options = model.capabilities?.optionDescriptors ?? [];
+      return {
+        id: model.slug,
+        ...(model.name.toLowerCase() === model.slug.toLowerCase() ? {} : { label: model.name }),
+        ...(options.length === 0 ? {} : { options: options.map(capabilityModelOption) }),
+      };
+    }),
+    ...(omitted === 0 ? {} : { omittedModels: omitted }),
+    ...(provider.supportedRuntimeModes === undefined || provider.supportedRuntimeModes.length === 0
+      ? {}
+      : { runtimeModes: [...provider.supportedRuntimeModes] }),
+    canRunChildTask: constraints.length === 0,
+    canRunCrossProviderChildTask: constraints.length === 0,
+    constraints: [...constraints],
+  };
+};
 
 export class FleetService extends Context.Service<
   FleetService,
@@ -74,7 +113,7 @@ const orchestrationError = (error: unknown) =>
 export const refuseHomeFolder = Effect.fn("FleetService.refuseHomeFolder")(function* (
   services: {
     readonly projects: ProjectService.ProjectService["Service"];
-    readonly folders: ManagedProjectFolders.ManagedProjectFolders["Service"];
+    readonly homeFolder: Option.Option<HomeFolder.HomeFolder["Service"]>;
   },
   input: {
     readonly projectId: ProjectId;
@@ -91,7 +130,7 @@ export const refuseHomeFolder = Effect.fn("FleetService.refuseHomeFolder")(funct
       : []),
   ];
   for (const root of roots) {
-    if (yield* services.folders.isInHomeFolder(root)) {
+    if (Option.isSome(services.homeFolder) && services.homeFolder.value.contains(root)) {
       return yield* failure("invalid_request", "Threads never launch in Home's folder.");
     }
   }
@@ -108,6 +147,8 @@ const make = Effect.gen(function* () {
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const projects = yield* ProjectService.ProjectService;
   const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
+  const homeFolder = yield* HomeFolder.HomeFolder;
+  const defaultWorkspace = yield* DefaultWorkspaceStrategy.DefaultWorkspaceStrategy;
   const launches = yield* ThreadLaunchService.ThreadLaunchService;
   const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
   const adapters = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
@@ -163,7 +204,7 @@ const make = Effect.gen(function* () {
     capabilities: Effect.fn("FleetService.capabilities")(function* () {
       const providers = yield* providerRegistry.getProviders;
       const capable = new Set<string>(yield* adapters.list());
-      return { providers: providerCapabilities(providers, capable) };
+      return { providers: providers.map((provider) => providerCapabilities(provider, capable)) };
     }),
 
     "projects.list": Effect.fn("FleetService.projects.list")(function* (input) {
@@ -210,7 +251,9 @@ const make = Effect.gen(function* () {
         currentThreadId: filtered.some((thread) => thread.id === actor.threadId)
           ? actor.threadId
           : null,
-        threads: page.map((shell) => listItemFromShell(shell, { environmentId, nowMs })),
+        threads: page.map((shell) =>
+          listItemFromShell({ environmentId, client: undefined }, shell, nowMs),
+        ),
         nextCursor: next < filtered.length ? next : null,
         total: filtered.length,
       };
@@ -228,7 +271,8 @@ const make = Effect.gen(function* () {
       if (target.thread.deletedAt !== null) {
         return yield* failure("thread_not_found", `Thread ${input.threadId} was not found.`);
       }
-      return (yield* readThreadPage(threads, target, input, environmentId)).result;
+      return (yield* readThreadPage(threads, target, input, { environmentId, client: undefined }))
+        .result;
     }),
 
     "threads.launch": Effect.fn("FleetService.threads.launch")(function* (input, actor) {
@@ -254,7 +298,7 @@ const make = Effect.gen(function* () {
         return yield* failure("invalid_request", "Pass projectId or scratch:true.");
       }
       yield* refuseHomeFolder(
-        { projects, folders },
+        { projects, homeFolder: Option.some(homeFolder) },
         { projectId, workspaceStrategy: input.workspaceStrategy },
       );
       const current = yield* settings.getSettings.pipe(Effect.mapError(orchestrationError));
@@ -285,8 +329,8 @@ const make = Effect.gen(function* () {
           ...(input.customMode === undefined ? {} : { customMode: input.customMode }),
           workspaceStrategy:
             input.workspaceStrategy ??
-            (yield* launches
-              .defaultWorkspaceStrategy(projectId)
+            (yield* defaultWorkspace
+              .forProject(projectId)
               .pipe(Effect.mapError(orchestrationError))),
           ...(input.message === undefined
             ? {}

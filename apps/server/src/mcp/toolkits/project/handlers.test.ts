@@ -35,7 +35,6 @@ import * as TestClock from "effect/testing/TestClock";
 
 import * as FleetService from "../../../home/FleetService.ts";
 import * as HomeService from "../../../home/HomeService.ts";
-import { notHomeLayer } from "../../../home/HomeTestkit.ts";
 import * as DocumentText from "../../../provider/DocumentText.ts";
 import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
 import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
@@ -54,6 +53,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as ProjectHandlers from "./handlers.ts";
 import { ProjectToolkit } from "./tools.ts";
+import * as DefaultWorkspaceStrategy from "../../../orchestration-v2/DefaultWorkspaceStrategy.ts";
 
 const clientLaunchHarness = (input: {
   readonly runtimeModeCeiling: RuntimeMode;
@@ -184,8 +184,6 @@ const clientLaunchHarness = (input: {
     }),
     Layer.mock(ThreadLaunch.ThreadLaunchService)({
       checkWorktreeBase: input.checkWorktreeBase ?? (() => Effect.void),
-      defaultWorkspaceStrategy: () =>
-        Effect.succeed(input.defaultWorkspaceStrategy ?? { type: "root" }),
       launch: (launch) => {
         input.launched.push(launch);
         if (input.refusedByCeiling) {
@@ -246,7 +244,6 @@ const clientLaunchHarness = (input: {
     Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
       namedProjectsRoot: "/projects",
       isScratchProject: () => Effect.succeed(false),
-      isInHomeFolder: () => Effect.succeed(false),
     }),
     DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer)),
     input.caller?.home === true
@@ -263,7 +260,12 @@ const clientLaunchHarness = (input: {
             },
           }),
         )
-      : notHomeLayer,
+      : Layer.empty,
+    input.defaultWorkspaceStrategy === undefined
+      ? Layer.empty
+      : Layer.succeed(DefaultWorkspaceStrategy.DefaultWorkspaceStrategy, {
+          forProject: () => Effect.succeed(input.defaultWorkspaceStrategy!),
+        }),
   ).pipe(
     Layer.provideMerge(GitVcsDriver.layer),
     Layer.provideMerge(VcsProcess.layer),

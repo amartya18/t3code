@@ -38,8 +38,8 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import { readThreadPage } from "../mcp/OrchestratorMcpService.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
-import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as HomeFolder from "./HomeFolder.ts";
 import {
   attentionOf,
   groupAgentChildren,
@@ -155,7 +155,7 @@ function watchReportNotification(
 
 const make = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService;
-  const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
+  const homeFolder = yield* HomeFolder.HomeFolder;
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const launches = yield* ThreadLaunchService.ThreadLaunchService;
   const crypto = yield* SecureRandom.SecureRandom;
@@ -184,7 +184,7 @@ const make = Effect.gen(function* () {
   const launchHome = Effect.fn("HomeService.launchHome")(function* (
     modelSelection: ModelSelection,
   ) {
-    const { projectId } = yield* folders.ensureHomeProject.pipe(
+    const { projectId } = yield* homeFolder.ensureProject.pipe(
       Effect.mapError((error) => fail(error.message)),
     );
     const id = yield* crypto.uuidV4().pipe(Effect.orDie);
@@ -237,7 +237,7 @@ const make = Effect.gen(function* () {
     modelSelection: ModelSelection,
   ) {
     const threadId = shell.id;
-    yield* folders.ensureHomeProject.pipe(Effect.mapError((error) => fail(error.message)));
+    yield* homeFolder.ensureProject.pipe(Effect.mapError((error) => fail(error.message)));
     const restore = (command: OrchestrationV2ServerCommand) =>
       threads
         .dispatch(command)
@@ -287,7 +287,7 @@ const make = Effect.gen(function* () {
   // Home's instructions follow the app version, so an update reaches the
   // current Home in its next provider session, not only after a fresh start.
   if ((yield* readHome.pipe(Effect.orElseSucceed(() => null)))?.threadId != null) {
-    yield* folders.ensureHomeProject.pipe(Effect.ignore);
+    yield* homeFolder.ensureProject.pipe(Effect.ignore);
   }
 
   // A read failure fails the report, so the reporter retries the batch and
@@ -483,7 +483,7 @@ const make = Effect.gen(function* () {
           runLimit: 1,
           ...(beforePosition === undefined ? {} : { beforePosition }),
         },
-        environmentId,
+        { environmentId, client: undefined },
         { shell },
       ).pipe(Effect.mapError((error) => fail(error.message)));
       const ids = yield* launchedThreadIds;
