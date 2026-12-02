@@ -3,7 +3,7 @@ import { useNavigation } from "@react-navigation/native";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { Pressable, View } from "react-native";
-import Animated from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 
 import { ProviderIcon } from "../../components/ProviderIcon";
 import type { CallPhase } from "./callPhase";
@@ -47,7 +47,9 @@ export function HomeVoicePill(props: {
   }
   return (
     <VoiceRenderProfiler id="pill">
-      <MinimizedCall session={session} top={props.top} />
+      <LayoutAnimationConfig skipExiting>
+        <MinimizedCall session={session} top={props.top} />
+      </LayoutAnimationConfig>
     </VoiceRenderProfiler>
   );
 }

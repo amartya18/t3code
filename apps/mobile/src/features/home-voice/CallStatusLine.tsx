@@ -27,10 +27,10 @@ export const STATUS_EXITING = FadeOut.duration(180).reduceMotion(ReduceMotion.Sy
 
 const LOOK: Record<CallStatus, { readonly dot: string; readonly word: string }> = {
   listening: { dot: "bg-foreground-muted", word: "text-foreground-muted" },
-  hearing: { dot: "bg-primary", word: "text-foreground" },
+  hearing: { dot: "bg-primary-text", word: "text-foreground" },
   thinking: { dot: "bg-foreground-muted", word: "text-foreground-muted" },
   speaking: { dot: "bg-foreground", word: "text-foreground" },
-  ducked: { dot: "bg-primary", word: "text-foreground-muted" },
+  ducked: { dot: "bg-primary-text", word: "text-foreground-muted" },
   ending: { dot: "bg-foreground-muted", word: "text-foreground-muted" },
   muted: { dot: "bg-warning-foreground", word: "text-warning-foreground" },
   reconnecting: { dot: "bg-foreground-muted", word: "text-foreground-muted" },
@@ -84,10 +84,12 @@ export function StatusWord(props: { readonly status: CallStatus; readonly size: 
   return (
     <View className={cn("flex-row items-center", call ? "gap-2" : "gap-1.5")}>
       {call ? <View className={cn("size-2 rounded-full", look.dot)} /> : null}
-      <Text numberOfLines={1} className={cn(call ? "text-base" : "text-xs", look.word)}>
-        {word(props.status)}
-      </Text>
-      {props.status === "thinking" ? <ThinkingDots /> : null}
+      <View className="min-w-0 shrink">
+        <Text numberOfLines={1} className={cn(call ? "text-base" : "text-xs", look.word)}>
+          {word(props.status)}
+        </Text>
+        {props.status === "thinking" ? <ThinkingDots /> : null}
+      </View>
     </View>
   );
 }
@@ -129,26 +131,34 @@ export function CallStatusLine(props: {
             <Text className="text-xs text-primary-text">{gt("Retry")}</Text>
           </Pressable>
         ) : homeWorking ? (
-          <Animated.View
-            entering={STATUS_ENTERING}
-            exiting={STATUS_EXITING}
-            className="max-w-full flex-row items-center gap-1"
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          >
-            <SymbolView
-              name="house"
-              size={12}
-              tintColorClassName="accent-icon-muted"
-              type="monochrome"
-            />
-            <Text numberOfLines={1} className="shrink text-xs text-foreground-muted">
-              {gt("Home is working")}
-            </Text>
-          </Animated.View>
+          <HomeChip />
         ) : null}
       </View>
     </View>
+  );
+}
+
+function HomeChip() {
+  const gt = useGT();
+  const [fits, setFits] = useState(false);
+  return (
+    <Animated.View
+      entering={STATUS_ENTERING}
+      exiting={STATUS_EXITING}
+      className="flex-row items-center gap-1 self-stretch pl-6"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <SymbolView name="house" size={12} tintColorClassName="accent-icon-muted" type="monochrome" />
+      <View className="flex-1 justify-center self-stretch">
+        <Text
+          className={cn("absolute inset-x-0 text-xs text-foreground-muted", !fits && "opacity-0")}
+          onTextLayout={(event) => setFits(event.nativeEvent.lines.length === 1)}
+        >
+          {gt("Home is working")}
+        </Text>
+      </View>
+    </Animated.View>
   );
 }
 
@@ -162,7 +172,7 @@ function ThinkingDots() {
     return () => cancelAnimation(beat);
   }, [beat, reducedMotion]);
   return (
-    <View className="flex-row items-center gap-1 pt-1">
+    <View className="absolute inset-y-0 left-full ml-1 flex-row items-center gap-1 pt-1">
       {[0, 1, 2].map((index) => (
         <ThinkingDot key={index} index={index} beat={beat} still={reducedMotion} />
       ))}

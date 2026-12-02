@@ -90,32 +90,34 @@ function VoiceCall(props: { readonly session: VoiceSession }) {
   const { thread } = props.session;
 
   return (
-    <KeyboardAvoidingView automaticOffset behavior="padding" className="flex-1 bg-screen">
-      <View className="flex-1" style={{ paddingTop: insets.top + 8 }}>
-        <View className="flex-row items-center justify-between px-4">
-          <CircleButton
-            icon="chevron.down"
-            label={gt("Minimize")}
-            size={44}
-            raised
-            onPress={() => navigation.goBack()}
+    <LayoutAnimationConfig skipExiting>
+      <KeyboardAvoidingView automaticOffset behavior="padding" className="flex-1 bg-screen">
+        <View className="flex-1" style={{ paddingTop: insets.top + 8 }}>
+          <View className="flex-row items-center justify-between px-4">
+            <CircleButton
+              icon="chevron.down"
+              label={gt("Minimize")}
+              size={44}
+              raised
+              onPress={() => navigation.goBack()}
+            />
+            <VoiceClockTitle session={props.session} className="font-t3-bold text-lg" />
+            <SessionSettingsButton size={44} raised />
+          </View>
+          <HiddenThreadNotice environmentId={thread.environmentId} />
+          <VoiceTranscript session={props.session} />
+          <CallStatusSlot session={props.session} />
+          {VOICE_ENGINE_SUPPORT === "available" ? null : (
+            <TypedMessageField session={props.session} />
+          )}
+          <CallControls
+            muted={props.session.muted}
+            speaker={props.session.speaker}
+            paddingBottom={Math.max(insets.bottom, 16) + 8}
           />
-          <VoiceClockTitle session={props.session} className="font-t3-bold text-lg" />
-          <SessionSettingsButton size={44} raised />
         </View>
-        <HiddenThreadNotice environmentId={thread.environmentId} />
-        <VoiceTranscript session={props.session} />
-        <CallStatusSlot session={props.session} />
-        {VOICE_ENGINE_SUPPORT === "available" ? null : (
-          <TypedMessageField session={props.session} />
-        )}
-        <CallControls
-          muted={props.session.muted}
-          speaker={props.session.speaker}
-          paddingBottom={Math.max(insets.bottom, 16) + 8}
-        />
-      </View>
-    </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
+    </LayoutAnimationConfig>
   );
 }
 
@@ -318,14 +320,18 @@ function CallStatusSlot(props: { readonly session: VoiceSession }) {
       </Text>
     );
   }
-  if (status === null) return <SpeechNote />;
   return (
-    <CallStatusLine
-      status={status}
-      homeWorking={homeWorking}
-      queued={connection.queued.length}
-      onRetry={connection.retry}
-    />
+    <View className="gap-1">
+      {phase === "starting" ? <SpeechNote /> : null}
+      {status === null ? null : (
+        <CallStatusLine
+          status={status}
+          homeWorking={homeWorking}
+          queued={connection.queued.length}
+          onRetry={connection.retry}
+        />
+      )}
+    </View>
   );
 }
 
@@ -496,23 +502,10 @@ function TranscriptLineText(props: {
     );
   }
   if (props.kind === "agent") {
-    return (
-      <View className="-ml-3 flex-row gap-2.5" style={{ maxWidth: "88%" }}>
-        {props.lastAgent ? <SpokenRule /> : <View className="w-0.5" />}
-        <Text
-          className={cn(
-            "shrink text-base",
-            props.newest ? "text-foreground" : "text-foreground-muted",
-          )}
-        >
-          {props.text}
-          {props.unheard === "" ? null : (
-            <Text className="text-foreground-muted opacity-50">
-              {props.text === "" ? props.unheard : ` ${props.unheard}`}
-            </Text>
-          )}
-        </Text>
-      </View>
+    return props.lastAgent ? (
+      <SpokenAgentLine {...props} />
+    ) : (
+      <AgentLineText {...props} spoken={false} />
     );
   }
   return (
@@ -528,19 +521,47 @@ function TranscriptLineText(props: {
   );
 }
 
-function SpokenRule() {
+function SpokenAgentLine(props: {
+  readonly text: string;
+  readonly unheard: string;
+  readonly newest: boolean;
+}) {
   const phase = useAtomValue(voicePhaseAtom);
+  const spoken = phase === "speaking" || phase === "ending";
   return (
-    <View
+    <View>
+      <View
+        className={cn(
+          "absolute inset-y-0 -left-3 w-0.5 rounded-full",
+          spoken ? "bg-foreground" : phase === "ducked" ? "bg-foreground-muted" : "bg-transparent",
+        )}
+      />
+      <AgentLineText {...props} spoken={spoken} />
+    </View>
+  );
+}
+
+function AgentLineText(props: {
+  readonly text: string;
+  readonly unheard: string;
+  readonly newest: boolean;
+  readonly spoken: boolean;
+}) {
+  return (
+    <Text
       className={cn(
-        "w-0.5 rounded-full",
-        phase === "speaking" || phase === "ending"
-          ? "bg-foreground"
-          : phase === "ducked"
-            ? "bg-foreground-muted"
-            : "bg-transparent",
+        "text-base",
+        props.newest || props.spoken ? "text-foreground" : "text-foreground-muted",
       )}
-    />
+      style={{ maxWidth: "88%" }}
+    >
+      {props.text}
+      {props.unheard === "" ? null : (
+        <Text className="text-foreground-muted opacity-50">
+          {props.text === "" ? props.unheard : ` ${props.unheard}`}
+        </Text>
+      )}
+    </Text>
   );
 }
 
