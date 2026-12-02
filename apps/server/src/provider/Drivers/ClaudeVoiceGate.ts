@@ -59,9 +59,9 @@ interface Turn {
 
 const failed = (message: string) => new VoiceGateError({ reason: "failed", message });
 
-/** Past this a turn is stuck; the phone gave up at 1.5 s, and later questions would queue behind it. */
 const ANSWER_TIMEOUT = "3 seconds";
 const START_TIMEOUT = "30 seconds";
+const STALL_TIMEOUT = "30 seconds";
 
 /**
  * One Claude CLI process in stream-json mode, kept for the scope. Each question is followed by
@@ -220,6 +220,7 @@ export const openClaudeVoiceGate = Effect.fn("openClaudeVoiceGate")(function* (
     return turn.done;
   });
 
+  const gateScope = yield* Effect.scope;
   const one = yield* Semaphore.make(1);
   let clearing = yield* send("/clear");
   yield* Deferred.await(clearing).pipe(
@@ -227,6 +228,17 @@ export const openClaudeVoiceGate = Effect.fn("openClaudeVoiceGate")(function* (
       duration: START_TIMEOUT,
       orElse: () => Effect.fail(failed("claude did not start")),
     }),
+  );
+
+  const breakIfStalled = Effect.suspend(() =>
+    Deferred.await(clearing).pipe(
+      Effect.timeoutOrElse({
+        duration: STALL_TIMEOUT,
+        orElse: () => breakGate(failed(`no answer in ${STALL_TIMEOUT}`)),
+      }),
+      Effect.ignore,
+      Effect.forkIn(gateScope),
+    ),
   );
 
   const gate: ProviderVoiceGate = {
@@ -237,22 +249,23 @@ export const openClaudeVoiceGate = Effect.fn("openClaudeVoiceGate")(function* (
       )(
         Effect.gen(function* () {
           yield* Deferred.await(clearing).pipe(Effect.ignore);
-          const turn = yield* send(question);
-          return yield* Deferred.await(turn).pipe(
-            Effect.timeoutOrElse({
-              duration: ANSWER_TIMEOUT,
-              orElse: () =>
-                breakGate(failed(`no answer in ${ANSWER_TIMEOUT}`)).pipe(
-                  Effect.andThen(Effect.fail(broken!)),
-                ),
+          // Answers match questions by order, so a late answer still lands on its own turn.
+          const turn = yield* Effect.uninterruptible(
+            Effect.gen(function* () {
+              const answer = yield* send(question);
+              clearing = yield* send("/clear");
+              return answer;
             }),
-            Effect.ensuring(
-              send("/clear").pipe(
-                Effect.tap((next) => Effect.sync(() => (clearing = next))),
-                Effect.ignore,
-              ),
-            ),
           );
+          return yield* Deferred.await(turn);
+        }),
+      ).pipe(
+        Effect.timeoutOrElse({
+          duration: ANSWER_TIMEOUT,
+          orElse: () =>
+            breakIfStalled.pipe(
+              Effect.andThen(Effect.fail(failed(`no answer in ${ANSWER_TIMEOUT}`))),
+            ),
         }),
       ),
     closed: Deferred.await(closed),
