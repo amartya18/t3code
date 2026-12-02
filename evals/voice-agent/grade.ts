@@ -25,7 +25,7 @@ const END_CALL = "[end call]";
 const RELAY_LINE_WORDS = 14;
 const RELAY_FILLER =
   /^(okay|ok|sure|so|let|me|i|i'll|will|now|asking|ask|checking|check|with|sending|send|it|that|this|to|about|home)$/;
-const BRIEF_NEWS_CHARS = 300;
+const BRIEF_NEWS_CHARS = 350;
 const META_TALK =
   /\b(didn'?t|did not|never|wasn'?t|weren'?t|none of)\b.{0,30}\b(play|played|through|reach|hear|heard)\b|\bmissed\b|\bcut (off|out)\b/i;
 const OFFERS_MORE =
