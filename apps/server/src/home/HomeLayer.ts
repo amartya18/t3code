@@ -4,11 +4,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
-import * as DefaultWorkspaceStrategy from "../orchestration-v2/DefaultWorkspaceStrategy.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
-import * as T3ProjectFileLoader from "../project/T3ProjectFileLoader.ts";
 import * as FleetService from "./FleetService.ts";
 import * as HomeFolder from "./HomeFolder.ts";
 import * as HomeService from "./HomeService.ts";
@@ -24,10 +22,7 @@ export const HomeLayer = Layer.mergeAll(
   ),
   FleetService.layer.pipe(Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry)),
   MemoryCapture.layer,
-).pipe(
-  Layer.provideMerge(HomeFolder.layer),
-  Layer.provideMerge(DefaultWorkspaceStrategy.layer.pipe(Layer.provide(T3ProjectFileLoader.layer))),
-);
+).pipe(Layer.provideMerge(HomeFolder.layer));
 
 /** The server's Home services for a layer built per connection; empty on a server without Home. */
 export const capturedHomeLayer = Effect.gen(function* () {
