@@ -1,7 +1,3 @@
-/**
- * Fork: the voice call's barge-in gate. One warm Claude session per call, held open by the
- * phone's `voiceGate.open` subscription, so a hang-up or a dropped socket ends it.
- */
 import {
   DEFAULT_VOICE_GATE_MODEL,
   ProviderInstanceId,

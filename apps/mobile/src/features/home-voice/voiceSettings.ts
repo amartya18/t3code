@@ -27,7 +27,6 @@ export interface VoiceModeSettings {
   readonly thinking: boolean;
   /** Dev only: each call's mic audio goes to the server at hang-up. */
   readonly recordCalls: boolean;
-  /** Dev only: the model the server's barge-in gate runs. */
   readonly gateModel: VoiceGateModel;
   readonly tuning: VoiceTuning;
 }
