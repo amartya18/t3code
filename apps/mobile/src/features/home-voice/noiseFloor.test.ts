@@ -16,15 +16,15 @@ describe("noise floor", () => {
 
     expect(floor.judge(0.001)).toEqual({ kind: "warmingUp", heardMs: 1984 });
     floor.hear(0.002);
-    expect(floor.judge(0.001)).toEqual({ kind: "judged", floor: 0.002, wouldDrop: true });
+    expect(floor.judge(0.001)).toEqual({ kind: "judged", floor: 0.002, nearSilent: true });
   });
 
-  it("would drop a segment peaking under 3 times the floor, and keeps one at or above it", () => {
+  it("calls a segment near-silent when it peaks under 3 times the floor", () => {
     const floor = heard(Array(WARM).fill(0.002));
 
-    expect(floor.judge(0.0059)).toMatchObject({ wouldDrop: true });
-    expect(floor.judge(0.006)).toMatchObject({ wouldDrop: false });
-    expect(floor.judge(0.035)).toMatchObject({ wouldDrop: false });
+    expect(floor.judge(0.0059)).toMatchObject({ nearSilent: true });
+    expect(floor.judge(0.006)).toMatchObject({ nearSilent: false });
+    expect(floor.judge(0.035)).toMatchObject({ nearSilent: false });
   });
 
   it("takes the median, so a few loud windows don't lift it", () => {
@@ -47,18 +47,23 @@ describe("noise floor", () => {
     expect(floor.judge(0.001)).toEqual({ kind: "warmingUp", heardMs: 0 });
   });
 
-  it("never drops anything when the room reads as silent", () => {
+  it("calls nothing near-silent when the room reads as silent", () => {
     const floor = heard(Array(WARM).fill(0));
 
-    expect(floor.judge(0.0001)).toMatchObject({ wouldDrop: false });
+    expect(floor.judge(0.0001)).toMatchObject({ nearSilent: false });
   });
 
-  it("logs each segment in one line the next review can grep", () => {
-    expect(nearSilenceLine(0.005, { kind: "judged", floor: 0.002, wouldDrop: true }, false)).toBe(
-      "[voice] near-silence: peak 0.0050, floor 0.0020, ratio 2.5, would drop yes",
+  it("logs each segment in one line the next review can grep: its level, what it started, and whether it was dropped", () => {
+    const quiet = { kind: "judged", floor: 0.002, nearSilent: true } as const;
+
+    expect(nearSilenceLine(0.005, quiet, "turn", true)).toBe(
+      "[voice] near-silence: peak 0.0050, floor 0.0020, ratio 2.5, starts a turn, dropped",
     );
-    expect(nearSilenceLine(0.2, { kind: "warmingUp", heardMs: 1200 }, true)).toBe(
-      "[voice] near-silence: peak 0.2000, floor warming up (1.2 s of 2 s), over the agent, would drop no",
+    expect(nearSilenceLine(0.005, quiet, null, false)).toBe(
+      "[voice] near-silence: peak 0.0050, floor 0.0020, ratio 2.5, kept",
+    );
+    expect(nearSilenceLine(0.2, { kind: "warmingUp", heardMs: 1200 }, "talkOver", false)).toBe(
+      "[voice] near-silence: peak 0.2000, floor warming up (1.2 s of 2 s), over the agent, kept",
     );
   });
 });

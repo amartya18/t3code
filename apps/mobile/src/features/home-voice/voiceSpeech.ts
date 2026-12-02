@@ -14,6 +14,7 @@ import {
   type TurnEvent,
   type TurnState,
 } from "./endOfTurn";
+import { nearSilenceLine, type SegmentStart, type SegmentVerdict } from "./noiseFloor";
 import { nextSpeechChunks, speechChunks } from "./speakable";
 import {
   bargeIn,
@@ -225,6 +226,13 @@ export type VoiceSpeechEvent =
   | { readonly type: "connection"; readonly online: boolean; readonly atMs: number }
   | { readonly type: "error"; readonly code: string; readonly message: string }
   | TurnEvent
+  /** The peak of the voice that began at `fromMs`, judged against the room just before the detector reports its end. */
+  | {
+      readonly type: "segment";
+      readonly fromMs: number;
+      readonly peak: number;
+      readonly verdict: SegmentVerdict;
+    }
   | {
       readonly type: "probed";
       readonly speechMs: number;
@@ -606,6 +614,8 @@ function stepSpeech(
         ),
         (next) => stopRuns(next, event.atMs),
       );
+    case "segment":
+      return onSegment(state, event);
     case "vad":
       return state.interrupt !== null || isSpeaking(state.queue) || holdable(state, config)
         ? onVoiceOverAgent(state, event, config)
@@ -762,6 +772,35 @@ function onVoiceOverAgent(
   }
   if (interrupt === null || !interrupt.latest.speaking) return stay(state);
   return probe(state, { ...interrupt, latest }, event.speechMs);
+}
+
+function onSegment(
+  state: VoiceSpeechState,
+  event: Extract<VoiceSpeechEvent, { type: "segment" }>,
+): VoiceSpeechStep {
+  const { live } = state.turn;
+  const started: SegmentStart =
+    state.interrupt?.speechMs === event.fromMs
+      ? "talkOver"
+      : live.kind === "speaking" && live.startMs === event.fromMs
+        ? "turn"
+        : null;
+  const drop = started !== null && event.verdict.kind === "judged" && event.verdict.nearSilent;
+  const log: VoiceSpeechEffect = {
+    type: "log",
+    line: nearSilenceLine(event.peak, event.verdict, started, drop),
+  };
+  if (!drop) return { state, effects: [log] };
+  if (started === "talkOver") {
+    return {
+      state: { ...state, interrupt: null, volume: 1 },
+      effects: [log, { type: "duck", level: 1 }],
+    };
+  }
+  return then(
+    { state: { ...state, turn: dropLiveTurn(state.turn) }, effects: [log] },
+    speakReplies,
+  );
 }
 
 /** A voice still on at the confirm is checked for words in what it has said so far. */

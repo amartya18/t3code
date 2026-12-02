@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import { createNoiseFloor } from "./noiseFloor";
 import { speechChunks } from "./speakable";
 import { withoutVoiceNote } from "./voiceNote";
 import {
@@ -36,6 +37,10 @@ const { minSpeechMs, minSilenceMs } = CONFIG.vad;
 /** The engine keeps its own clock; times it reports must come back to it unchanged. */
 const ENGINE_CLOCK_AHEAD_MS = 7_000_000;
 
+const ROOM_LEVEL = 0.002;
+const MURMUR_PEAK = 0.0015;
+const SPEECH_PEAK = 0.3;
+
 /**
  * The speech state machine wired to a fake engine on a fake clock. Engine replies queue up
  * and run after every effect of a step, the way the native module answers asynchronously.
@@ -70,7 +75,10 @@ function call(
   const answers: Array<() => void> = [];
   const lateTranscripts: Array<() => void> = [];
   const lateScores: Array<() => void> = [];
-  let talking: { readonly fromMs: number; readonly text: string } | null = null;
+  let talking: { readonly fromMs: number; readonly text: string; readonly peak?: number } | null =
+    null;
+  const room = createNoiseFloor();
+  for (let window = 0; window < 100; window++) room.hear(ROOM_LEVEL);
   const engine = {
     muted: false,
     volume: 1,
@@ -268,9 +276,9 @@ function call(
     });
 
   /** He starts talking now; the detector reports it once the voice has held long enough. */
-  const startTalking = (text: string) => {
+  const startTalking = (text: string, peak?: number) => {
     const fromMs = engineNow();
-    talking = { fromMs, text };
+    talking = { fromMs, text, peak };
     wait(minSpeechMs);
     send({ type: "vad", speaking: true, speechMs: fromMs });
     settle();
@@ -284,6 +292,10 @@ function call(
     const toMs = engineNow();
     engine.audio.push({ fromMs: speech.fromMs, toMs, text: speech.text });
     wait(minSilenceMs);
+    if (speech.peak !== undefined) {
+      const { fromMs, peak } = speech;
+      send({ type: "segment", fromMs, peak, verdict: room.judge(peak) });
+    }
     send({ type: "vad", speaking: false, speechMs: toMs });
     settle();
     return toMs;
@@ -316,9 +328,10 @@ function call(
     wait,
     startTalking,
     stopTalking,
+    room,
     /** He says `text` for `ms`; returns when the speech really started and ended, on the engine's clock. */
-    talk(text: string, ms = 800) {
-      const fromMs = startTalking(text);
+    talk(text: string, ms = 800, peak?: number) {
+      const fromMs = startTalking(text, peak);
       wait(ms - minSpeechMs);
       return { fromMs, toMs: stopTalking() };
     },
@@ -1036,6 +1049,131 @@ describe("the barge-in gate", () => {
     voice.verdict("go");
     voice.stopTalking();
     expect(voice.said()).toEqual(["Sure, and then?"]);
+  });
+});
+
+describe("a voice at room level", () => {
+  const LONG = `${ONE} ${TWO} ${THREE} PR 43 merged an hour ago, and its checks are all green now.`;
+  const CHUNKS = speechChunks(LONG);
+
+  function playing() {
+    const voice = call({ gate: true });
+    voice.engine.wordMs = 300;
+    voice.reply("r1", LONG);
+    voice.startNext();
+    return voice;
+  }
+
+  it("never becomes a turn: nothing is scored, transcribed or sent, and the reply that waited plays", () => {
+    const voice = call();
+    voice.startTalking("Mm-hmm.", MURMUR_PEAK);
+    voice.reply("r1", "Home finished the deploy.");
+    expect(voice.engine.synthesizing).toEqual([]);
+
+    voice.stopTalking();
+    voice.wait(5_000);
+    expect(voice.engine.transcribed).toEqual([]);
+    expect(voice.sent).toEqual([]);
+    expect(voice.logs).toEqual([
+      "[voice] near-silence: peak 0.0015, floor 0.0020, ratio 0.8, starts a turn, dropped",
+    ]);
+    voice.playAll();
+    expect(voice.played).toEqual(["Home finished the deploy."]);
+  });
+
+  it("starts his turn as usual from three times the room's level, or before the room is known", () => {
+    const loud = call();
+    loud.talk("Okay.", 800, ROOM_LEVEL * 3);
+    const early = call();
+    early.room.reset();
+    early.talk("Next.", 800, MURMUR_PEAK);
+
+    expect(loud.said()).toEqual(["Okay."]);
+    expect(early.said()).toEqual(["Next."]);
+    expect(loud.logs).toContain(
+      "[voice] near-silence: peak 0.0060, floor 0.0020, ratio 3.0, starts a turn, kept",
+    );
+    expect(early.logs).toContain(
+      "[voice] near-silence: peak 0.0015, floor warming up (0.0 s of 2 s), starts a turn, kept",
+    );
+  });
+
+  it("stays part of his turn when it comes in one of his pauses", () => {
+    const voice = call();
+    voice.engine.smartTurn = () => 0.5;
+    voice.talk("Let me think", 800, SPEECH_PEAK);
+    voice.talk("um", 300, MURMUR_PEAK);
+    voice.wait(4_000);
+
+    expect(voice.said()).toEqual(["Let me think um"]);
+    expect(voice.logs).toContain(
+      "[voice] near-silence: peak 0.0015, floor 0.0020, ratio 0.8, kept",
+    );
+  });
+
+  it("over the agent, brings it back up without asking the gate, and the agent never hears of it", () => {
+    const voice = playing();
+    voice.startTalking("Mm-hmm.", MURMUR_PEAK);
+    voice.wait(300);
+    expect(voice.engine.volume).toBe(0.25);
+
+    voice.stopTalking();
+    voice.wait(1_000);
+    expect(voice.engine.volume).toBe(1);
+    expect(voice.gate.asked).toEqual([]);
+    expect(voice.engine.stops).toEqual([]);
+    expect(voice.logs).toContain(
+      "[voice] near-silence: peak 0.0015, floor 0.0020, ratio 0.8, over the agent, dropped",
+    );
+    voice.playAll();
+    expect(voice.played).toEqual(CHUNKS);
+
+    voice.talk("What about the deploy?", 800, SPEECH_PEAK);
+    expect(voice.sent).toEqual(["What about the deploy?"]);
+  });
+
+  it("over the agent, ignores the gate's stop when the voice ended before the gate answered", () => {
+    const voice = playing();
+    voice.startTalking("Yeah, yeah okay.", MURMUR_PEAK);
+    voice.wait(500);
+    expect(voice.gate.asked).toEqual(["Yeah, yeah"]);
+
+    voice.stopTalking();
+    voice.verdict("stop");
+    expect(voice.engine.stops).toEqual([]);
+    expect(voice.engine.volume).toBe(1);
+    voice.playAll();
+    expect(voice.played).toEqual(CHUNKS);
+    expect(voice.sent).toEqual([]);
+  });
+
+  it("over the agent, keeps a stop the gate gave while the voice went on, but never sends the voice", () => {
+    const voice = playing();
+    voice.startTalking("Yeah, yeah okay.", MURMUR_PEAK);
+    voice.wait(500);
+    voice.verdict("stop");
+    expect(voice.engine.stops).toEqual([80]);
+
+    voice.stopTalking();
+    voice.wait(5_000);
+    expect(voice.engine.transcribed).toEqual([]);
+    expect(voice.sent).toEqual([]);
+    expect(voice.state().shown.get("r1")).toEqual({ kind: "cut", heard: 0 });
+  });
+
+  it("just after his line went out, lets the run carry on and plays its reply", () => {
+    const voice = call({ gate: true });
+    voice.talk("What is Home doing?", 800, SPEECH_PEAK);
+    voice.run("running");
+    voice.reply("r1", "Home is idle.");
+
+    voice.talk("Mm-hmm.", 300, MURMUR_PEAK);
+    expect(voice.holds).toEqual([true, false]);
+    expect(voice.runStops).toEqual([]);
+    expect(voice.gate.asked).toEqual([]);
+    voice.playAll();
+    expect(voice.played).toEqual(["Home is idle."]);
+    expect(voice.sent).toEqual(["What is Home doing?"]);
   });
 });
 
