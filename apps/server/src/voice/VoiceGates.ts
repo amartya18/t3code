@@ -26,9 +26,9 @@ const VOICE_GATE_PROMPT = `You gate barge-ins for a voice assistant. While the a
 Answer "go" (keep talking) when the words take nothing from the assistant: a lone listening sound or acknowledgement with nothing after it, said while the assistant is mid-explanation; or the mic hearing the assistant's own voice, such as words that repeat or garble what it just said.
 Answer "stop" (the user is taking the turn) for anything else: a question, an objection or correction, an answer to something the assistant asked, a request to wait or stop, or the opening words of a new sentence, even if it is cut off after a word or two.
 
-You may also see the mic's loudness while it heard the words (RMS from 0 to 1, median and peak) and the user's usual peak when talking to the assistant. Words said to the assistant usually come in near that usual peak. Sound far quieter than that may be the assistant's own echo, a mutter to someone else, or noise the transcriber turned into words. Loudness doesn't make words a stop: a loud "yeah" is still a listening sound.
+You may also see how loud the mic was while it heard the words, against the user's usual peak when talking to the assistant. Sound far quieter than usual may be the assistant's own echo, a mutter to someone else, or noise the transcriber turned into words.
 
-You may also be told the assistant's line ends the call: once it finishes playing, the call hangs up. Then "stop" keeps the call open, so judge whether the user wants that, or is only talking over the goodbye.
+You may also be told the assistant's line ends the call. Then "go" lets it finish and hang up, and "stop" keeps the call open: judge which the user wants.
 
 Output exactly one word, stop or go, and nothing else.`;
 
@@ -40,16 +40,12 @@ export function voiceGateQuestion(
     ...(input.endsCall === true ? ["This line ends the call once it has played."] : []),
     `Mic heard so far: "${input.heard}"`,
   ];
-  if (input.micLevel !== null) {
-    lines.push(
-      `Mic level of these words: median ${level(input.micLevel.median)}, peak ${level(input.micLevel.peak)}`,
-    );
+  if (input.micLevel !== null && input.speakingPeak != null && input.speakingPeak > 0) {
+    const share = Math.round((input.micLevel.peak / input.speakingPeak) * 100);
+    lines.push(`Loudness: these words peaked at ${share}% of the user's usual peak.`);
   }
-  if (input.speakingPeak != null) lines.push(`User's usual peak: ${level(input.speakingPeak)}`);
   return lines.join("\n");
 }
-
-const level = (value: number) => value.toFixed(3);
 
 export function readVerdict(text: string): "stop" | "go" | null {
   const match = /^\W*(stop|go)\b/i.exec(text.trim());
