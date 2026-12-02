@@ -26,12 +26,27 @@ const VOICE_GATE_PROMPT = `You gate barge-ins for a voice assistant. While the a
 Answer "go" (keep talking) when the words take nothing from the assistant: a lone listening sound or acknowledgement with nothing after it, said while the assistant is mid-explanation; or the mic hearing the assistant's own voice, such as words that repeat or garble what it just said.
 Answer "stop" (the user is taking the turn) for anything else: a question, an objection or correction, an answer to something the assistant asked, a request to wait or stop, or the opening words of a new sentence, even if it is cut off after a word or two.
 
+You may also see the mic's loudness while it heard the words (RMS from 0 to 1, median and peak) and the user's usual peak when talking to the assistant. Words said to the assistant usually come in near that usual peak. Sound far quieter than that may be the assistant's own echo, a mutter to someone else, or noise the transcriber turned into words. Loudness doesn't make words a stop: a loud "yeah" is still a listening sound.
+
 Output exactly one word, stop or go, and nothing else.`;
 
-/** The mic level is logged, not asked about: in replays it turned loud backchannels into stops. */
-export function voiceGateQuestion(input: Pick<VoiceGateAskInput, "heard" | "agentSaid">): string {
-  return `Assistant was saying: "${input.agentSaid}"\nMic heard so far: "${input.heard}"`;
+export function voiceGateQuestion(
+  input: Pick<VoiceGateAskInput, "heard" | "agentSaid" | "micLevel" | "speakingPeak">,
+): string {
+  const lines = [
+    `Assistant was saying: "${input.agentSaid}"`,
+    `Mic heard so far: "${input.heard}"`,
+  ];
+  if (input.micLevel !== null) {
+    lines.push(
+      `Mic level of these words: median ${level(input.micLevel.median)}, peak ${level(input.micLevel.peak)}`,
+    );
+  }
+  if (input.speakingPeak != null) lines.push(`User's usual peak: ${level(input.speakingPeak)}`);
+  return lines.join("\n");
 }
+
+const level = (value: number) => value.toFixed(3);
 
 export function readVerdict(text: string): "stop" | "go" | null {
   const match = /^\W*(stop|go)\b/i.exec(text.trim());
@@ -104,6 +119,7 @@ export const makeVoiceGates = Effect.fn("VoiceGates.make")(function* () {
       heard: input.heard,
       agentSaid: input.agentSaid,
       micLevel: input.micLevel,
+      speakingPeak: input.speakingPeak,
       answer: answer.text,
       verdict,
       modelMs: answer.modelMs,

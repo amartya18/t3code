@@ -49,8 +49,16 @@ it("reads stop or go from the model's word, and nothing else", () => {
   expect(readVerdict("I think stop")).toBeNull();
 });
 
-it("asks with the agent's words and his words", () => {
-  expect(voiceGateQuestion(QUESTION)).toBe(
+it("asks with the agent's words, his words, and how loud they were against his usual peak", () => {
+  expect(voiceGateQuestion({ ...QUESTION, speakingPeak: 0.31 })).toBe(
+    [
+      'Assistant was saying: "One more thing: the new"',
+      'Mic heard so far: "Okay, wait."',
+      "Mic level of these words: median 0.059, peak 0.115",
+      "User's usual peak: 0.310",
+    ].join("\n"),
+  );
+  expect(voiceGateQuestion({ ...QUESTION, micLevel: null, speakingPeak: null })).toBe(
     'Assistant was saying: "One more thing: the new"\nMic heard so far: "Okay, wait."',
   );
 });

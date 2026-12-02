@@ -27,6 +27,7 @@ const STALL_CHECK_MS = 100;
 const STALL_LOG_MS = 250;
 const ECHO_TAIL_MS = 500;
 const FLOOR_LOG_MS = 10_000;
+const SPEAKING_PEAKS_KEPT = 10;
 
 // A hung-up session's stop must finish before the next session starts: native start does not wait for it.
 let stopping: Promise<unknown> = Promise.resolve();
@@ -41,6 +42,7 @@ export interface VoiceSpeechInputs {
     readonly heard: string;
     readonly agentSaid: string;
     readonly micLevel: VoiceGateMicLevel | null;
+    readonly speakingPeak: number | null;
   }) => Promise<VoiceGateAnswer>;
   readonly holdSends: (held: boolean) => Promise<void>;
   /** Queues Home's news for the voice agent. */
@@ -82,6 +84,8 @@ export function createVoiceSpeechDriver(options: {
   let disposed = false;
   let wentLive = false;
   let speechLevels: Array<number> | null = null;
+  let speechLevelSubscription: { remove: () => void } | null = null;
+  const speakingPeaks: Array<number> = [];
   const noiseFloor = createNoiseFloor();
   let voiceOn = false;
   let segmentOverAgent = false;
@@ -257,19 +261,22 @@ export function createVoiceSpeechDriver(options: {
           .filter((sample) => sample.atMs >= effect.fromMs)
           .map((sample) => sample.level);
         const micLevel = levels.length === 0 ? null : levelStats(levels);
+        const speakingPeak = speakingPeaks.length === 0 ? null : median(speakingPeaks);
         devLog(
           `[voice] gate ask ${effect.id}: "${effect.heard}" over "${effect.agentSaid}", mic ${
             micLevel === null
               ? "unknown"
               : `median ${micLevel.median.toFixed(3)}, peak ${micLevel.peak.toFixed(3)} over ${levels.length} windows`
-          }`,
+          }, his usual peak ${speakingPeak?.toFixed(3) ?? "unknown"}`,
         );
         const gated = (verdict: "stop" | "go" | null, detail: string) =>
           dispatch({ type: "gated", id: effect.id, verdict, detail, atMs: now() });
-        inputs.askGate({ heard: effect.heard, agentSaid: effect.agentSaid, micLevel }).then(
-          (answer) => gated(answer.verdict, `model ${Math.round(answer.modelMs)}ms`),
-          (error) => gated(null, errorText(error)),
-        );
+        inputs
+          .askGate({ heard: effect.heard, agentSaid: effect.agentSaid, micLevel, speakingPeak })
+          .then(
+            (answer) => gated(answer.verdict, `model ${Math.round(answer.modelMs)}ms`),
+            (error) => gated(null, errorText(error)),
+          );
         return;
       }
       case "send": {
@@ -347,10 +354,21 @@ export function createVoiceSpeechDriver(options: {
         );
         const peak = Math.max(...speechLevels);
         devLog(nearSilenceLine(peak, noiseFloor.judge(peak), segmentOverAgent));
+        if (!segmentOverAgent) {
+          speakingPeaks.push(peak);
+          if (speakingPeaks.length > SPEAKING_PEAKS_KEPT) speakingPeaks.shift();
+        }
       }
+      speechLevelSubscription?.remove();
+      speechLevelSubscription = null;
       voiceOn = event.speaking;
       if (event.speaking) segmentOverAgent = isSpeaking(state.queue);
-      speechLevels = event.speaking && inputs.engineConfig.logStages ? [] : null;
+      speechLevels = event.speaking ? [] : null;
+      if (event.speaking && !inputs.engineConfig.logStages) {
+        speechLevelSubscription = engine.addListener("micLevel", (level) =>
+          speechLevels?.push(level.level),
+        );
+      }
       dispatch({ type: "vad", speaking: event.speaking, speechMs: event.atMs, atMs: now() });
     }),
     // Dev only: with a listener, every level window crosses to JS, even with the call minimized.
@@ -456,6 +474,7 @@ export function createVoiceSpeechDriver(options: {
       if (ramp !== null) clearInterval(ramp);
       if (watchdog !== null) clearInterval(watchdog);
       interruptLevelSubscription?.remove();
+      speechLevelSubscription?.remove();
       for (const subscription of subscriptions) subscription.remove();
       engine.stopSpeech(0);
       // The end chime plays on the call's own route, so it goes before the engine stops.
@@ -473,8 +492,12 @@ function levelSummary(levels: ReadonlyArray<number>): string {
 }
 
 function levelStats(levels: ReadonlyArray<number>): VoiceGateMicLevel {
-  const sorted = [...levels].sort((left, right) => left - right);
-  return { median: sorted[Math.floor(sorted.length / 2)]!, peak: sorted.at(-1)! };
+  return { median: median(levels), peak: Math.max(...levels) };
+}
+
+function median(values: ReadonlyArray<number>): number {
+  const sorted = [...values].sort((left, right) => left - right);
+  return sorted[Math.floor(sorted.length / 2)]!;
 }
 
 function splitStage(name: string): readonly [string, string] {
