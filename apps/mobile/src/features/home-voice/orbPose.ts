@@ -83,7 +83,8 @@ export function callCaption(
   return {
     text: captionTail(line.text, chars),
     unheard: line.kind === "agent" ? line.unheard : "",
-    live: line.kind === "agent" && (phase === "speaking" || phase === "ducked"),
+    live:
+      line.kind === "agent" && (phase === "speaking" || phase === "ducked" || phase === "ending"),
   };
 }
 

@@ -5,7 +5,7 @@ import { useGT } from "gt-react-native";
 import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
-import { PillOrb } from "./CallOrb";
+import { PillOrb, useOrbLabel } from "./CallOrb";
 import { useVoiceConnection } from "./useVoiceCall";
 import { voicePhaseAtom } from "./useVoiceSpeech";
 import {
@@ -44,7 +44,7 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
   const connection = useVoiceConnection(props.session.thread);
   const phase = useAtomValue(voicePhaseAtom);
   const status = connection.offline ? gt("Reconnecting") : props.session.muted ? gt("Muted") : null;
-  const title = gt("Voice session");
+  const state = useOrbLabel(phase, connection.offline);
 
   return (
     <View
@@ -53,7 +53,9 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={status === null ? title : `${title}, ${status}`}
+        accessibilityLabel={[gt("Voice session"), state, props.session.muted ? gt("Muted") : null]
+          .filter((part) => part !== null)
+          .join(", ")}
         accessibilityHint={gt("Opens the voice session")}
         onPress={() => navigation.navigate("VoiceCall")}
         className="min-w-0 flex-1 flex-row items-center gap-2.5 active:opacity-70"

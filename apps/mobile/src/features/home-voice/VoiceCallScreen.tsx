@@ -111,11 +111,11 @@ function VoiceCall(props: { readonly session: VoiceSession }) {
         {VOICE_ENGINE_SUPPORT === "available" ? (
           <OrbStage session={props.session} />
         ) : (
-          <VoiceTranscript session={props.session} />
-        )}
-        <CallNotes thread={thread} />
-        {VOICE_ENGINE_SUPPORT === "available" ? null : (
-          <TypedMessageField session={props.session} />
+          <>
+            <VoiceTranscript session={props.session} />
+            <CallNotes thread={thread} />
+            <TypedMessageField session={props.session} />
+          </>
         )}
         <CallControls
           muted={props.session.muted}
@@ -156,13 +156,16 @@ function OrbStage(props: { readonly session: VoiceSession }) {
   const phase = useAtomValue(voicePhaseAtom) ?? "starting";
   if (transcriptOpen) {
     return (
-      <Animated.View
-        entering={SlideInDown.duration(220)}
-        className="mx-2 flex-1 rounded-t-3xl border border-b-0 border-border-subtle bg-card"
-      >
-        <TranscriptHandle open phase={phase} onOpenChange={setTranscriptOpen} />
-        <VoiceTranscript session={props.session} />
-      </Animated.View>
+      <>
+        <Animated.View
+          entering={SlideInDown.duration(220)}
+          className="mx-2 flex-1 rounded-t-3xl border-t border-border-subtle bg-card"
+        >
+          <TranscriptHandle open phase={phase} onOpenChange={setTranscriptOpen} />
+          <VoiceTranscript session={props.session} />
+        </Animated.View>
+        <CallNotes thread={props.session.thread} />
+      </>
     );
   }
   return (
@@ -172,7 +175,11 @@ function OrbStage(props: { readonly session: VoiceSession }) {
         style={{ paddingHorizontal: CAPTION_INSET }}
       >
         <LiveOrb session={props.session} phase={phase} />
-        <Caption session={props.session} phase={phase} />
+        <View className="min-h-[56px] w-full justify-start">
+          <CallNotes thread={props.session.thread}>
+            <Caption session={props.session} phase={phase} />
+          </CallNotes>
+        </View>
       </View>
       <TranscriptHandle open={false} phase={phase} onOpenChange={setTranscriptOpen} />
     </View>
@@ -201,23 +208,20 @@ function Caption(props: { readonly session: VoiceSession; readonly phase: CallPh
     props.phase,
     captionChars(width - 2 * CAPTION_INSET, CAPTION_FONT),
   );
+  if (caption === null) return null;
   return (
-    <View className="min-h-[56px] w-full justify-start">
-      {caption === null ? null : (
-        <Text
-          numberOfLines={2}
-          className={cn(
-            "text-center text-xl leading-7",
-            caption.live ? "text-foreground" : "text-foreground-muted",
-          )}
-        >
-          {caption.text}
-          {caption.unheard === "" ? null : (
-            <Text className="text-foreground-muted opacity-50">{` ${caption.unheard}`}</Text>
-          )}
-        </Text>
+    <Text
+      numberOfLines={2}
+      className={cn(
+        "text-center text-xl leading-7",
+        caption.live ? "text-foreground" : "text-foreground-muted",
       )}
-    </View>
+    >
+      {caption.text}
+      {caption.unheard === "" ? null : (
+        <Text className="text-foreground-muted opacity-50">{` ${caption.unheard}`}</Text>
+      )}
+    </Text>
   );
 }
 
@@ -409,44 +413,55 @@ function VoiceTranscript(props: { readonly session: VoiceSession }) {
   );
 }
 
-function CallNotes(props: { readonly thread: VoiceSession["thread"] }) {
+function CallNotes(props: {
+  readonly thread: VoiceSession["thread"];
+  readonly children?: ReactNode;
+}) {
   const gt = useGT();
   const connection = useVoiceConnection(props.thread);
+  const speech = useAtomValue(voiceSpeechAtom);
+  const engine = speech === null || speech.engine.kind === "listening" ? null : speech.engine;
+  const unsafeIos = VOICE_ENGINE_SUPPORT === "unsafeIos";
+  if (engine === null && !unsafeIos && !connection.offline) return props.children ?? null;
   return (
-    <View className="gap-1 px-6">
-      <SpeechNotes />
+    <View className="items-center gap-1 px-6">
+      {engine === null ? null : <EngineNote engine={engine} />}
+      {unsafeIos ? (
+        <NoteLine text={gt("Voice is off on iOS 26.4 and later, where it crashes for now")} />
+      ) : null}
       {connection.offline ? (
-        <Text className="text-xs text-foreground-muted">
-          {gt("Reconnecting")}
-          {connection.queued.length > 0
-            ? ` · ${gt("{count} waiting to send", { count: connection.queued.length })}`
-            : ""}
-          {" · "}
-          <Text
-            accessibilityRole="button"
-            className="text-xs text-primary-text"
-            onPress={connection.retry}
-          >
-            {gt("Retry")}
-          </Text>
-        </Text>
+        <NoteLine
+          text={
+            connection.queued.length > 0
+              ? `${gt("Reconnecting")} · ${gt("{count} waiting to send", { count: connection.queued.length })}`
+              : gt("Reconnecting")
+          }
+          action={{ label: gt("Retry"), onPress: connection.retry }}
+        />
       ) : null}
     </View>
   );
 }
 
-function SpeechNotes() {
-  const gt = useGT();
-  const speech = useAtomValue(voiceSpeechAtom);
+function NoteLine(props: {
+  readonly text: string;
+  readonly action?: { readonly label: string; readonly onPress: () => void };
+}) {
   return (
-    <>
-      {speech === null ? null : <EngineNote engine={speech.engine} />}
-      {VOICE_ENGINE_SUPPORT === "unsafeIos" ? (
-        <Text className="text-xs text-foreground-muted">
-          {gt("Voice is off on iOS 26.4 and later, where it crashes for now")}
-        </Text>
-      ) : null}
-    </>
+    <View className="flex-row items-center justify-center">
+      <Text className="shrink text-center text-base text-foreground-muted">
+        {props.action === undefined ? props.text : `${props.text} ·`}
+      </Text>
+      {props.action === undefined ? null : (
+        <Pressable
+          accessibilityRole="button"
+          onPress={props.action.onPress}
+          className="min-h-11 justify-center px-1.5 active:opacity-70"
+        >
+          <Text className="text-base font-t3-medium text-primary-text">{props.action.label}</Text>
+        </Pressable>
+      )}
+    </View>
   );
 }
 
@@ -454,26 +469,6 @@ function SpeechNotes() {
 function EngineNote(props: { readonly engine: VoiceSpeechView["engine"] }) {
   const gt = useGT();
   const { engine } = props;
-  const note = (
-    text: string,
-    action?: { readonly label: string; readonly onPress: () => void },
-  ) => (
-    <Text className="text-xs text-foreground-muted">
-      {text}
-      {action === undefined ? null : (
-        <>
-          {" · "}
-          <Text
-            accessibilityRole="button"
-            className="text-xs text-primary-text"
-            onPress={action.onPress}
-          >
-            {action.label}
-          </Text>
-        </>
-      )}
-    </Text>
-  );
   switch (engine.kind) {
     case "downloading":
       return (
@@ -482,20 +477,32 @@ function EngineNote(props: { readonly engine: VoiceSpeechView["engine"] }) {
             percent: Math.floor(engine.fraction * 100),
           })}
         >
-          {note(gt("About 700 MB, once. Use Wi-Fi if you can."))}
+          <NoteLine text={gt("About 700 MB, once. Use Wi-Fi if you can.")} />
         </LoadingNote>
       );
     case "downloadFailed":
-      return note(gt("Voice download failed"), { label: gt("Retry"), onPress: retryVoiceEngine });
+      return (
+        <NoteLine
+          text={gt("Voice download failed")}
+          action={{ label: gt("Retry"), onPress: retryVoiceEngine }}
+        />
+      );
     case "micDenied":
-      return note(gt("Microphone access is off"), {
-        label: gt("Open Settings"),
-        onPress: () => void Linking.openSettings(),
-      });
+      return (
+        <NoteLine
+          text={gt("Microphone access is off")}
+          action={{ label: gt("Open Settings"), onPress: () => void Linking.openSettings() }}
+        />
+      );
     case "interrupted":
-      return note(gt("Paused while another app uses audio"));
+      return <NoteLine text={gt("Paused while another app uses audio")} />;
     case "failed":
-      return note(gt("Voice stopped working"), { label: gt("Retry"), onPress: retryVoiceEngine });
+      return (
+        <NoteLine
+          text={gt("Voice stopped working")}
+          action={{ label: gt("Retry"), onPress: retryVoiceEngine }}
+        />
+      );
     case "checking":
     case "starting":
       return (
@@ -510,12 +517,12 @@ function EngineNote(props: { readonly engine: VoiceSpeechView["engine"] }) {
 
 function LoadingNote(props: { readonly title: string; readonly children: ReactNode }) {
   return (
-    <View className="flex-row items-start gap-2">
-      <AppActivityIndicator size="small" colorClassName="accent-icon" />
-      <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="text-xs text-foreground">{props.title}</Text>
-        {props.children}
+    <View className="items-center">
+      <View className="min-h-11 flex-row items-center justify-center gap-2">
+        <AppActivityIndicator size="small" colorClassName="accent-icon" />
+        <Text className="shrink text-center text-base text-foreground">{props.title}</Text>
       </View>
+      {props.children}
     </View>
   );
 }
@@ -531,11 +538,7 @@ function SlowLoadNote() {
     return () => clearTimeout(timer);
   }, []);
   if (!slow) return null;
-  return (
-    <Text className="text-xs text-foreground-muted">
-      {gt("The first call after an update can take up to a minute.")}
-    </Text>
-  );
+  return <NoteLine text={gt("The first call after an update can take up to a minute.")} />;
 }
 
 /** A tool call of the voice agent, drawn as the thread's work log draws it. */

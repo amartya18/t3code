@@ -71,7 +71,7 @@ export function CallOrb(props: {
       <Animated.View
         accessible
         accessibilityRole="image"
-        accessibilityLabel={label}
+        accessibilityLabel={label ?? undefined}
         style={[{ width: props.size, height: props.size }, orbStyle]}
       >
         <Animated.View style={bodyStyle}>
@@ -84,10 +84,12 @@ export function CallOrb(props: {
   );
 }
 
-function useOrbLabel(phase: CallPhase, offline: boolean): string {
+export function useOrbLabel(phase: CallPhase | null, offline: boolean): string | null {
   const gt = useGT();
   if (offline) return gt("Reconnecting");
   switch (phase) {
+    case null:
+      return null;
     case "starting":
       return gt("Getting ready", { $context: "voice call state" });
     case "listening":
@@ -210,7 +212,9 @@ function HomeSatellite(props: { readonly working: boolean; readonly at: number }
   return (
     <View
       accessible={props.working}
-      accessibilityLabel={gt("Home is working")}
+      accessibilityLabel={props.working ? gt("Home is working") : undefined}
+      accessibilityElementsHidden={!props.working}
+      importantForAccessibility={props.working ? "yes" : "no-hide-descendants"}
       pointerEvents="none"
       style={{
         position: "absolute",
@@ -221,11 +225,11 @@ function HomeSatellite(props: { readonly working: boolean; readonly at: number }
     >
       <Animated.View
         style={style}
-        className="size-full items-center justify-center rounded-full border border-border-subtle bg-card shadow-sm"
+        className="size-full items-center justify-center rounded-full border border-foreground-muted/40 bg-card shadow-sm"
       >
         <SymbolView
           name="house"
-          size={13}
+          size={15}
           tintColorClassName="accent-foreground"
           type="monochrome"
         />
@@ -297,6 +301,13 @@ export function PillOrb(props: { readonly phase: CallPhase | null }) {
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Svg width={PILL} height={PILL}>
+        <Defs>
+          <RadialGradient id="voice-pill-orb" cx="42%" cy="38%" r="62%">
+            <Stop offset="0" stopColor={foreground} stopOpacity={0.85} />
+            <Stop offset="0.6" stopColor={foreground} stopOpacity={0.5} />
+            <Stop offset="1" stopColor={foreground} stopOpacity={0.2} />
+          </RadialGradient>
+        </Defs>
         <Circle
           cx={c}
           cy={c}
@@ -310,8 +321,8 @@ export function PillOrb(props: { readonly phase: CallPhase | null }) {
           cx={c}
           cy={c}
           r={c - 4}
-          fill={foreground}
-          fillOpacity={pose === "speaking" ? 0.85 : 0.3}
+          fill="url(#voice-pill-orb)"
+          opacity={pose === "speaking" ? 1 : 0.6}
         />
       </Svg>
     </View>

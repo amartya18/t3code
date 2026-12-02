@@ -142,9 +142,18 @@ describe("callCaption", () => {
     const lines = [agent("Lunch at noon.")];
     expect(callCaption(lines, "speaking", CHARS)?.live).toBe(true);
     expect(callCaption(lines, "ducked", CHARS)?.live).toBe(true);
-    for (const phase of ["listening", "thinking", "starting", "ending"] as const) {
+    for (const phase of ["listening", "thinking", "starting"] as const) {
       expect(callCaption(lines, phase, CHARS)?.live).toBe(false);
     }
+  });
+
+  it("keeps the agent's goodbye live while the call ends", () => {
+    expect(callCaption([user("That's all, bye."), agent("Bye!")], "ending", CHARS)?.live).toBe(
+      true,
+    );
+    expect(callCaption([agent("Bye!"), user("That's all, bye.")], "ending", CHARS)?.live).toBe(
+      false,
+    );
   });
 
   it("keeps a cut reply's unheard rest apart", () => {
