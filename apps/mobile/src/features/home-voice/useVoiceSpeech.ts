@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import { DEFAULT_VOICE_GATE_MODEL, type ScopedThreadRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import * as Haptics from "expo-haptics";
@@ -100,8 +100,12 @@ export function useVoiceSpeech(session: VoiceSession) {
   const messages = projection?.messages;
   const runs = projection?.runs;
   const turnItems = projection?.turnItems;
+  const gateModel = settings?.gateModel ?? DEFAULT_VOICE_GATE_MODEL;
   const gate = useAtomValue(
-    voiceGateAtom({ environmentId: thread.environmentId, input: { callId: thread.threadId } }),
+    voiceGateAtom({
+      environmentId: thread.environmentId,
+      input: { callId: thread.threadId, model: gateModel },
+    }),
   );
   const gateReady = AsyncResult.isSuccess(gate) && gate.value.ready;
   const tuning = settings?.tuning ?? DEFAULT_VOICE_TUNING;
@@ -161,6 +165,11 @@ export function useVoiceSpeech(session: VoiceSession) {
       appAtomRegistry.set(voiceSpeechAtom, null);
     };
   }, [key, environmentId, threadId]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- call reviews tell gate models apart in the dev voice log
+  useEffect(() => {
+    voiceDevLog(`[voice] gate model ${gateModel}`);
+  }, [gateModel]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the gate lives on the server for as long as the call
   useEffect(() => {

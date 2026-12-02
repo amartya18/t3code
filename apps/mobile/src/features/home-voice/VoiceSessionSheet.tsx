@@ -1,4 +1,5 @@
 import { useNavigation } from "@react-navigation/native";
+import type { VoiceGateModel } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { Platform, ScrollView, View } from "react-native";
@@ -29,6 +30,12 @@ const VOICE_NAMES: Record<ParadeeVoiceId, string> = {
   bf_isabella: "Isabella",
   am_puck: "Puck",
   bm_fable: "Fable",
+};
+
+const GATE_MODEL_NAMES: Record<VoiceGateModel, string> = {
+  "claude-sonnet-5-5": "Sonnet 5.5",
+  "claude-haiku-4-5": "Haiku 4.5",
+  "claude-haiku-5-5": "Haiku 5.5 (slow)",
 };
 
 /** A score slides as it is stored; a time is stored in ms and slides in seconds. */
@@ -130,6 +137,19 @@ export function VoiceSessionSheet() {
           )}
           <VoiceReasoningRow model={selected} selection={settings.modelSelection} separated />
         </ListSection>
+        {__DEV__ ? (
+          <ListSection title={gt("Barge-in model (dev)")}>
+            {Object.entries(GATE_MODEL_NAMES).map(([gateModel, label], index) => (
+              <ListChoiceRow
+                key={gateModel}
+                label={label}
+                selected={gateModel === settings.gateModel}
+                separated={index > 0}
+                onPress={() => void saveVoiceSettings({ gateModel })}
+              />
+            ))}
+          </ListSection>
+        ) : null}
         {__DEV__ ? (
           <ListSection footer={gt("Developer options. They apply to the live call at once.")}>
             <ListToggleRow

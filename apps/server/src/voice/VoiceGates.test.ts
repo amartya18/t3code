@@ -16,12 +16,13 @@ const QUESTION = {
 };
 
 function fakeClaude(answer: string, closed: Effect.Effect<void> = Effect.never) {
-  const sessions = { opened: 0, closed: 0, questions: [] as string[] };
+  const sessions = { opened: 0, closed: 0, models: [] as string[], questions: [] as string[] };
   const instance = {
-    openVoiceGate: () =>
+    openVoiceGate: (options: { readonly model: string }) =>
       Effect.acquireRelease(
         Effect.sync(() => {
           sessions.opened += 1;
+          sessions.models.push(options.model);
           return {
             ask: (question: string) =>
               Effect.sync(() => {
@@ -88,6 +89,18 @@ it.effect("keeps one gate per call while its subscription lives, and closes it a
     expect(claude.sessions).toMatchObject({ opened: 2, closed: 2 });
     const after = yield* Effect.flip(gates.ask({ callId: "call-1", ...QUESTION }));
     expect(after.reason).toBe("notReady");
+  }).pipe(Effect.provide(claude.layer));
+});
+
+it.effect("runs the gate on the model the phone picked, else on Sonnet 5.5", () => {
+  const claude = fakeClaude("go");
+  return Effect.gen(function* () {
+    const gates = yield* makeVoiceGates();
+    yield* gates
+      .open({ callId: "call-1", model: "claude-haiku-4-5" })
+      .pipe(Stream.take(1), Stream.runDrain);
+    yield* gates.open({ callId: "call-2" }).pipe(Stream.take(1), Stream.runDrain);
+    expect(claude.sessions.models).toEqual(["claude-haiku-4-5", "claude-sonnet-5-5"]);
   }).pipe(Effect.provide(claude.layer));
 });
 
