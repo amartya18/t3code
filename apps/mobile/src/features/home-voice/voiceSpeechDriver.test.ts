@@ -557,48 +557,70 @@ it("in development, logs how loud the mic was while he spoke", async () => {
   driver.dispose();
 });
 
-it("in development, logs each segment's peak against the room's floor, heard only between his voices", async () => {
+it("in development, judges each voice against the room heard while he has no turn open, and drops one at room level", async () => {
   const logs: string[] = [];
-  const listeners = new Map<string, (event: unknown) => void>();
+  const scored: number[] = [];
+  const sent: string[] = [];
+  const listeners = new Map<string, Set<(event: unknown) => void>>();
   const engine: VoiceEngine = {
     ...fakeEngine().engine,
     stop: async () => {},
-    addListener: (name, listener) => {
-      listeners.set(name, listener as (event: unknown) => void);
-      return { remove: () => {} };
+    turnScore: async (fromMs) => {
+      scored.push(fromMs);
+      return { probability: 1 };
     },
+    transcribe: async () => ({ text: "Go on." }),
+    addListener: (name, listener) => {
+      const named = listeners.get(name) ?? new Set();
+      named.add(listener as (event: unknown) => void);
+      listeners.set(name, named);
+      return { remove: () => named.delete(listener as (event: unknown) => void) };
+    },
+  };
+  const emit = (name: string, event: unknown) => {
+    for (const listener of listeners.get(name) ?? []) listener(event);
   };
   const driver = open(
     engine,
     () => 0,
     (line) => logs.push(line),
+    async (text) => {
+      sent.push(text);
+    },
   );
   await settle();
-  const segment = (levels: ReadonlyArray<number>) => {
-    listeners.get("vad")!({ speaking: true, probability: 0.9, level: 0, atMs: 0 });
-    for (const level of levels) listeners.get("micLevel")!({ level, atMs: 0 });
-    listeners.get("vad")!({ speaking: false, probability: 0.9, level: 0, atMs: 0 });
+  const segment = (atMs: number, levels: ReadonlyArray<number>) => {
+    emit("vad", { speaking: true, atMs });
+    for (const level of levels) emit("micLevel", { level, atMs });
+    emit("vad", { speaking: false, atMs: atMs + 500 });
   };
-  const quiet = (windows: number) => {
+  const room = (windows: number, level: number) => {
     for (let index = 0; index < windows; index++) {
-      listeners.get("micLevel")!({ level: 0.002, atMs: 0 });
+      emit("micLevel", { level, atMs: 0 });
     }
   };
 
-  listeners.get("route")!({ output: "Speaker" });
-  quiet(30);
-  segment(Array(200).fill(0.3));
-  quiet(33);
-  segment([0.001, 0.005]);
-  segment([0.01, 0.04]);
-  listeners.get("route")!({ output: "Receiver" });
-  segment([0.005]);
+  emit("route", { output: "Speaker" });
+  room(70, 0.002);
+  segment(1_000, [0.001, 0.004]);
+  await settle();
+  expect(scored).toEqual([]);
+
+  segment(2_000, [0.3]);
+  room(400, 0.05);
+  segment(4_000, [0.2]);
+  await settle();
+  expect(scored).toEqual([2_000, 2_000]);
+  expect(sent).toEqual(["Go on."]);
+
+  emit("route", { output: "Receiver" });
+  segment(6_000, [0.004]);
 
   expect(logs.filter((line) => line.includes("near-silence"))).toEqual([
-    "+0.000s [voice] near-silence: peak 0.3000, floor warming up (1.0 s of 2 s), would drop no",
-    "+0.000s [voice] near-silence: peak 0.0050, floor 0.0020, ratio 2.5, would drop yes",
-    "+0.000s [voice] near-silence: peak 0.0400, floor 0.0020, ratio 20.0, would drop no",
-    "+0.000s [voice] near-silence: peak 0.0050, floor warming up (0.0 s of 2 s), would drop no",
+    "+0.000s [voice] near-silence: peak 0.0040, floor 0.0020, ratio 2.0, starts a turn, dropped",
+    "+0.000s [voice] near-silence: peak 0.3000, floor 0.0020, ratio 150.0, starts a turn, kept",
+    "+0.000s [voice] near-silence: peak 0.2000, floor 0.0020, ratio 100.0, kept",
+    "+0.000s [voice] near-silence: peak 0.0040, floor warming up (0.0 s of 2 s), over the agent, kept",
   ]);
   expect(logs).toContain("+0.000s [voice] noise floor 0.0020");
   driver.dispose();

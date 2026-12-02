@@ -5,7 +5,8 @@ import type {
 } from "../../../modules/t3-voice-mode";
 import type { VoiceGateAnswer, VoiceGateMicLevel } from "@t3tools/contracts";
 
-import { createNoiseFloor, nearSilenceLine } from "./noiseFloor";
+import { isTurnOpen } from "./endOfTurn";
+import { createNoiseFloor } from "./noiseFloor";
 import { isSpeaking } from "./speechQueue";
 import type { VoiceChime } from "./voiceChime";
 import {
@@ -88,6 +89,7 @@ export function createVoiceSpeechDriver(options: {
   const speakingPeaks: Array<number> = [];
   const noiseFloor = createNoiseFloor();
   let voiceOn = false;
+  let segmentFromMs = 0;
   let segmentOverAgent = false;
   let agentSoundAt = Number.NEGATIVE_INFINITY;
   let floorLoggedAt = Number.NEGATIVE_INFINITY;
@@ -353,7 +355,7 @@ export function createVoiceSpeechDriver(options: {
           `[voice] mic while speaking: ${levelSummary(speechLevels)}, on ${state.output ?? "unknown"}`,
         );
         const peak = Math.max(...speechLevels);
-        devLog(nearSilenceLine(peak, noiseFloor.judge(peak), segmentOverAgent));
+        dispatch({ type: "segment", fromMs: segmentFromMs, peak, verdict: noiseFloor.judge(peak) });
         if (!segmentOverAgent) {
           speakingPeaks.push(peak);
           if (speakingPeaks.length > SPEAKING_PEAKS_KEPT) speakingPeaks.shift();
@@ -362,7 +364,10 @@ export function createVoiceSpeechDriver(options: {
       speechLevelSubscription?.remove();
       speechLevelSubscription = null;
       voiceOn = event.speaking;
-      if (event.speaking) segmentOverAgent = isSpeaking(state.queue);
+      if (event.speaking) {
+        segmentFromMs = event.atMs;
+        segmentOverAgent = isSpeaking(state.queue);
+      }
       speechLevels = event.speaking ? [] : null;
       if (event.speaking && !inputs.engineConfig.logStages) {
         speechLevelSubscription = engine.addListener("micLevel", (level) =>
@@ -409,7 +414,8 @@ export function createVoiceSpeechDriver(options: {
       agentSoundAt = at;
       return;
     }
-    if (voiceOn || level === 0 || at - agentSoundAt < ECHO_TAIL_MS) return;
+    const amarTalking = voiceOn || isTurnOpen(state.turn) || state.interrupt !== null;
+    if (amarTalking || level === 0 || at - agentSoundAt < ECHO_TAIL_MS) return;
     noiseFloor.hear(level);
     if (at - floorLoggedAt < FLOOR_LOG_MS) return;
     const floor = noiseFloor.level();
