@@ -2,7 +2,8 @@
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off - A one-shot fork sync codemod; synchronous Node APIs keep it small.
 // gt 3 extracts only tagged templates, so `gt("…", { $context, …vars })` and `msg("…", { … })`
 // drop out of the catalogs. Rewrites them to `gt({ context })`…${{ var }}…``, and lists the
-// calls it cannot rewrite (aliases of gt or msg, non-literal messages, ICU it cannot print).
+// calls it cannot rewrite: aliases of gt or msg, non-literal messages, ICU it cannot print, and
+// `msg("…{var}…")`, whose variables gt 3 keeps as plain text.
 // Usage, after `vp i` installed gt 3:
 //   node scripts/fork/gt3-string-calls.ts [--check] [<file>...]
 // With no files it scans apps/*/src and packages/*/src. `--check` writes nothing and exits 1 on
@@ -76,7 +77,6 @@ export const rewriteSource = (fileName: string, text: string, icuToTree: (icu: s
     if (message === undefined || !ts.isStringLiteralLike(message) || rest.length > 0) {
       return "message is not a single string literal";
     }
-    if (fn === "msg" && options === undefined) return undefined;
     if (options !== undefined && !ts.isObjectLiteralExpression(options)) {
       return "options are not an object literal";
     }
@@ -122,6 +122,11 @@ export const rewriteSource = (fileName: string, text: string, icuToTree: (icu: s
       tree = icuToTree(message.text);
     } catch {
       return "message is not valid ICU";
+    }
+    if (fn === "msg" && options === undefined) {
+      return typeof tree === "string"
+        ? undefined
+        : "holds ICU variables, which gt 3 keeps as plain text; write msg`…${{ name: value }}…` where the values are known";
     }
     const unsupported = JSON.stringify(tree).match(/"(select|selectordinal|number|date|time)"/);
     if (unsupported) return `ICU ${unsupported[1]} has no rewrite here`;
@@ -181,7 +186,7 @@ export const rewriteSource = (fileName: string, text: string, icuToTree: (icu: s
 const sourceFiles = () =>
   NodeChildProcess.execFileSync(
     "git",
-    ["grep", "-lE", String.raw`\b(gt|msg)\(|from "gt-`, "--", "apps/*/src", "packages/*/src"],
+    ["grep", "-lE", String.raw`\b(gt|msg)\(|from "gt-`, "--", "apps/*/src/*", "packages/*/src/*"],
     { cwd: root, encoding: "utf8" },
   )
     .split("\n")

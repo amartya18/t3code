@@ -5,6 +5,7 @@ import { rewriteSource } from "./gt3-string-calls.ts";
 const trees: Record<string, unknown> = {
   Save: "Save",
   "Hi {name}": ["Hi ", ["name"]],
+  "On in {count} places": ["On in ", ["count"], " places"],
   "{count, plural, one {# file} other {# files}}": [
     ["count", "plural", { one: [["count"], " file"], other: [["count"], " files"] }],
   ],
@@ -49,7 +50,7 @@ describe("rewriteSource", () => {
 
   it("reports calls it cannot rewrite", () => {
     const result = rewrite(
-      'import { msg as m } from "gt-react";\nconst t = useGT();\nt("Save");\nm("Save", { x });\ngt(label);\ngt("Pick {choice, select, a {A} other {B}}", { choice });\n',
+      'import { msg as m } from "gt-react";\nconst t = useGT();\nt("Save");\nm("Save", { x });\ngt(label);\ngt("Pick {choice, select, a {A} other {B}}", { choice });\nresolve(msg("On in {count} places"), { count });\n',
     );
 
     expect(result.sites).toEqual([]);
@@ -58,6 +59,7 @@ describe("rewriteSource", () => {
       "x.tsx:4: m(...) is an alias of gt or msg, rewrite it by hand",
       "x.tsx:5: gt(...) message is not a single string literal",
       "x.tsx:6: gt(...) ICU select has no rewrite here",
+      "x.tsx:7: msg(...) holds ICU variables, which gt 3 keeps as plain text; write msg`…${{ name: value }}…` where the values are known",
     ]);
   });
 });
