@@ -102,6 +102,9 @@ export const openClaudeVoiceGate = Effect.fn("openClaudeVoiceGate")(function* (
       "",
       "--no-session-persistence",
       "--thinking=disabled",
+      // Haiku 4.5 has no effort levels; Claude Code ignores the flag for it.
+      "--effort",
+      "low",
       ...((yield* hasClaudeManagedMcpConfig()) ? [] : ["--strict-mcp-config"]),
       "--permission-mode",
       "dontAsk",

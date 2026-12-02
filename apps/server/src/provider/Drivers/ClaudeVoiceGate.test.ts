@@ -18,7 +18,7 @@ const GATE = { model: "claude-sonnet-5-5", systemPrompt: "Answer stop or go." };
 function fakeClaude(release: Deferred.Deferred<void>) {
   return Effect.gen(function* () {
     const stdout = yield* Queue.unbounded<string>();
-    const spawned = { count: 0 };
+    const spawned = { count: 0, args: [] as ReadonlyArray<string> };
     const emit = (line: object) => Queue.offer(stdout, `${JSON.stringify(line)}\n`);
     const answer = Effect.fnUntraced(function* (content: string) {
       if (content === "/clear") return yield* emit({ type: "result", result: "" });
@@ -30,6 +30,7 @@ function fakeClaude(release: Deferred.Deferred<void>) {
     const spawner = ChildProcessSpawner.make((command) =>
       Effect.gen(function* () {
         spawned.count += 1;
+        spawned.args = (command as unknown as { args: ReadonlyArray<string> }).args;
         const stdin = (
           command as unknown as { options: { stdin: { stream: Stream.Stream<Uint8Array> } } }
         ).options.stdin.stream;
@@ -73,6 +74,7 @@ it.effect("a late answer fails only its own ask, and the next ask gets its own v
     const next = yield* gate.ask("wait, stop");
     expect(next.text).toBe("stop");
     expect(claude.spawned.count).toBe(1);
+    expect(claude.spawned.args.join(" ")).toContain("--thinking=disabled --effort low");
     expect(yield* gate.closed.pipe(Effect.timeoutOption("0 millis"))).toStrictEqual(
       expect.objectContaining({ _tag: "None" }),
     );
