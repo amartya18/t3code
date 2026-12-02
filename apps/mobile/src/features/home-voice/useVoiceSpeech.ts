@@ -150,7 +150,10 @@ export function useVoiceSpeech(session: VoiceSession) {
       now: Date.now,
       newMessageId: uuidv4,
       log: voiceDevLog,
-      chime: (sound, soft) => playVoiceChime(engine, sound, soft),
+      chime: (sound, soft) => {
+        if (sound === "sent") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        return playVoiceChime(engine, sound, soft);
+      },
       onReady: () => {
         markVoiceLive(Date.now());
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

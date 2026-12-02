@@ -8,7 +8,7 @@ const CHIMES = {
   sent: require("./home-sent.wav"),
 } as const;
 
-/** About 9 dB down, for a ring over speech; the engine plays chimes at one fixed volume. */
+/** 5 dB down, for a tock over speech; the engine plays chimes at one fixed volume. */
 const SOFT_SENT = require("./home-sent-soft.wav");
 
 export type VoiceChime = keyof typeof CHIMES;

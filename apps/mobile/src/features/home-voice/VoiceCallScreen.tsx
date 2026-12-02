@@ -38,10 +38,13 @@ import {
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { ThreadWorkLogRow } from "../threads/thread-work-log";
 import { serverEnvironment } from "../../state/server";
+import { callStatus } from "./callStatus";
+import { CallStatusLine, useSteadyStatus } from "./CallStatusLine";
 import { callGlow, callWaveHeights } from "./callWave";
-import { useVoiceConnection, useVoiceThread } from "./useVoiceCall";
+import { useHomeWorking, useVoiceConnection, useVoiceThread } from "./useVoiceCall";
 import {
   retryVoiceEngine,
+  voicePhaseAtom,
   voiceSpeechAtom,
   voiceTranscriptSpeechAtom,
   type VoiceSpeechView,
@@ -49,7 +52,6 @@ import {
 import {
   CircleButton,
   HangUpButton,
-  MicWaveform,
   MuteButton,
   SessionSettingsButton,
   SpeakerButton,
@@ -57,6 +59,7 @@ import {
   useThemeColor,
   useVoiceWave,
   VoiceClockTitle,
+  VoiceWaveform,
   type VoiceWave,
 } from "./VoiceCallControls";
 import { VOICE_ENGINE_SUPPORT } from "./voiceEngine";
@@ -102,6 +105,7 @@ function VoiceCall(props: { readonly session: VoiceSession }) {
         </View>
         <HiddenThreadNotice environmentId={thread.environmentId} />
         <VoiceTranscript session={props.session} />
+        <CallStatusSlot session={props.session} />
         {VOICE_ENGINE_SUPPORT === "available" ? null : (
           <TypedMessageField session={props.session} />
         )}
@@ -124,7 +128,7 @@ function CallControls(props: {
   readonly speaker: boolean;
   readonly paddingBottom: number;
 }) {
-  const wave = useVoiceWave("call");
+  const wave = useVoiceWave("call", useAtomValue(voicePhaseAtom));
   useSendSweep(wave);
   return (
     <View className="pt-5" style={{ paddingBottom: props.paddingBottom }}>
@@ -134,7 +138,7 @@ function CallControls(props: {
           {SPEAKER ? <SpeakerButton on={props.speaker} size={58} /> : null}
           <MuteButton muted={props.muted} size={58} />
         </View>
-        <MicWaveform heights={CALL_WAVE} wave={wave} dot={3} />
+        <VoiceWaveform heights={CALL_WAVE} wave={wave} dot={3} />
         <HangUpButton size={58} />
       </View>
     </View>
@@ -228,7 +232,6 @@ function useFollowNewest() {
 
 /** Every line of the call, pinned to the newest; scrolling up to read stops the pinning. */
 function VoiceTranscript(props: { readonly session: VoiceSession }) {
-  const gt = useGT();
   const { thread } = props.session;
   const state = useVoiceThread(props.session);
   const connection = useVoiceConnection(thread);
@@ -269,70 +272,70 @@ function VoiceTranscript(props: { readonly session: VoiceSession }) {
     })),
     speech,
   );
+  const lastAgent = lines.findLastIndex((line) => line.kind === "agent");
 
   return (
-    <>
-      <ScrollView
-        {...follow}
-        className="flex-1"
-        contentContainerClassName="grow justify-end gap-3 px-6 pb-3 pt-4"
-        accessibilityLiveRegion="polite"
-      >
-        <LayoutAnimationConfig skipEntering>
-          {lines.map((line, index) =>
-            line.kind === "tool" ? (
-              <VoiceToolRow
-                key={line.id}
-                activity={line.activity}
-                environmentId={thread.environmentId}
-              />
-            ) : (
-              <TranscriptRow
-                key={line.id}
-                kind={line.kind}
-                text={line.kind === "homeReply" ? "" : line.text}
-                unheard={line.kind === "agent" ? line.unheard : ""}
-                newest={index === lines.length - 1}
-              />
-            ),
-          )}
-        </LayoutAnimationConfig>
-      </ScrollView>
-      <View className="gap-1 px-6">
-        <SpeechNotes />
-        {connection.offline ? (
-          <Text className="text-xs text-foreground-muted">
-            {gt("Reconnecting")}
-            {connection.queued.length > 0
-              ? ` · ${gt("{count} waiting to send", { count: connection.queued.length })}`
-              : ""}
-            {" · "}
-            <Text
-              accessibilityRole="button"
-              className="text-xs text-primary-text"
-              onPress={connection.retry}
-            >
-              {gt("Retry")}
-            </Text>
-          </Text>
-        ) : null}
-      </View>
-    </>
+    <ScrollView
+      {...follow}
+      className="flex-1"
+      contentContainerClassName="grow justify-end gap-3 px-6 pb-3 pt-4"
+      accessibilityLiveRegion="polite"
+    >
+      <LayoutAnimationConfig skipEntering>
+        {lines.map((line, index) =>
+          line.kind === "tool" ? (
+            <VoiceToolRow
+              key={line.id}
+              activity={line.activity}
+              environmentId={thread.environmentId}
+            />
+          ) : (
+            <TranscriptRow
+              key={line.id}
+              kind={line.kind}
+              text={line.kind === "homeReply" ? "" : line.text}
+              unheard={line.kind === "agent" ? line.unheard : ""}
+              newest={index === lines.length - 1}
+              lastAgent={index === lastAgent}
+            />
+          ),
+        )}
+      </LayoutAnimationConfig>
+    </ScrollView>
   );
 }
 
-function SpeechNotes() {
+function CallStatusSlot(props: { readonly session: VoiceSession }) {
   const gt = useGT();
-  const speech = useAtomValue(voiceSpeechAtom);
+  const connection = useVoiceConnection(props.session.thread);
+  const phase = useAtomValue(voicePhaseAtom);
+  const homeWorking = useHomeWorking(props.session);
+  const status = useSteadyStatus(callStatus(phase, props.session.muted, connection.offline));
+  if (VOICE_ENGINE_SUPPORT === "unsafeIos") {
+    return (
+      <Text className="px-6 text-xs text-foreground-muted">
+        {gt("Voice is off on iOS 26.4 and later, where it crashes for now")}
+      </Text>
+    );
+  }
+  if (status === null) return <SpeechNote />;
   return (
-    <>
-      {speech === null ? null : <EngineNote engine={speech.engine} />}
-      {VOICE_ENGINE_SUPPORT === "unsafeIos" ? (
-        <Text className="text-xs text-foreground-muted">
-          {gt("Voice is off on iOS 26.4 and later, where it crashes for now")}
-        </Text>
-      ) : null}
-    </>
+    <CallStatusLine
+      status={status}
+      homeWorking={homeWorking}
+      queued={connection.queued.length}
+      onRetry={connection.retry}
+    />
+  );
+}
+
+function SpeechNote() {
+  const speech = useAtomValue(voiceSpeechAtom);
+  if (speech === null) return null;
+  return (
+    <View className="px-6">
+      <EngineNote engine={speech.engine} />
+    </View>
   );
 }
 
@@ -460,6 +463,7 @@ const TranscriptRow = memo(function TranscriptRow(props: {
   readonly text: string;
   readonly unheard: string;
   readonly newest: boolean;
+  readonly lastAgent: boolean;
 }) {
   return (
     <Animated.View entering={ROW_ENTERING} layout={ROW_LAYOUT}>
@@ -473,6 +477,7 @@ function TranscriptLineText(props: {
   readonly text: string;
   readonly unheard: string;
   readonly newest: boolean;
+  readonly lastAgent: boolean;
 }) {
   const gt = useGT();
   if (props.kind === "homeReply" || props.kind === "homeNote") {
@@ -492,17 +497,22 @@ function TranscriptLineText(props: {
   }
   if (props.kind === "agent") {
     return (
-      <Text
-        className={cn("text-base", props.newest ? "text-foreground" : "text-foreground-muted")}
-        style={{ maxWidth: "88%" }}
-      >
-        {props.text}
-        {props.unheard === "" ? null : (
-          <Text className="text-foreground-muted opacity-50">
-            {props.text === "" ? props.unheard : ` ${props.unheard}`}
-          </Text>
-        )}
-      </Text>
+      <View className="-ml-3 flex-row gap-2.5" style={{ maxWidth: "88%" }}>
+        {props.lastAgent ? <SpokenRule /> : <View className="w-0.5" />}
+        <Text
+          className={cn(
+            "shrink text-base",
+            props.newest ? "text-foreground" : "text-foreground-muted",
+          )}
+        >
+          {props.text}
+          {props.unheard === "" ? null : (
+            <Text className="text-foreground-muted opacity-50">
+              {props.text === "" ? props.unheard : ` ${props.unheard}`}
+            </Text>
+          )}
+        </Text>
+      </View>
     );
   }
   return (
@@ -515,6 +525,22 @@ function TranscriptLineText(props: {
     >
       {props.text}
     </Text>
+  );
+}
+
+function SpokenRule() {
+  const phase = useAtomValue(voicePhaseAtom);
+  return (
+    <View
+      className={cn(
+        "w-0.5 rounded-full",
+        phase === "speaking" || phase === "ending"
+          ? "bg-foreground"
+          : phase === "ducked"
+            ? "bg-foreground-muted"
+            : "bg-transparent",
+      )}
+    />
   );
 }
 

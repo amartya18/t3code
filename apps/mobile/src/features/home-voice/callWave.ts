@@ -1,4 +1,5 @@
 import type { VoiceEngineEvents } from "../../../modules/t3-voice-mode";
+import type { CallPhase } from "./callPhase";
 
 /** The send highlight crosses the wave this many times, then the wave rests. */
 export const SWEEPS = 2;
@@ -19,12 +20,39 @@ export const MIC_LOUD_LEVEL = 0.25;
 /** The smallest swing of an active wave, so quiet speech still shows. */
 export const MIC_MIN_ENERGY = 0.1;
 
+export const DUCKED_AGENT = 1 / 3;
+
+/** Each 0 to 1. The mic is ignored on the agent's turn because the speaker's echo reaches it. */
+export function waveVoices(phase: CallPhase | null): {
+  readonly mic: number;
+  readonly agent: number;
+} {
+  switch (phase) {
+    case "speaking":
+    case "ending":
+      return { mic: 0, agent: 1 };
+    case "ducked":
+      return { mic: 1, agent: DUCKED_AGENT };
+    case "thinking":
+      return { mic: 0, agent: 0 };
+    case "starting":
+    case "listening":
+    case "hearing":
+    case null:
+      return { mic: 1, agent: 0 };
+  }
+}
+
 /** One moment of the call's wave and glow, read on the UI thread. */
 export interface WaveMoment {
   /** How much the wave swings, 0 to 1, from the mic's level. */
   readonly energy: number;
-  /** The ripple's position, in cycles. */
-  readonly phase: number;
+  /** The mic ripple's position, in cycles. */
+  readonly ripple: number;
+  /** How much the agent's swing shows, 0 to 1. */
+  readonly agent: number;
+  /** The agent swing's position, in cycles. */
+  readonly agentRipple: number;
   /** The send sweep's progress, 0 to SWEEPS; at SWEEPS it rests. */
   readonly sweep: number;
 }
@@ -86,9 +114,17 @@ function sweepHighlight(sweep: number, at: number): number {
   return Math.max(0, 1 - Math.abs(at - head) * 5);
 }
 
+function agentSwing(ripple: number, index: number): number {
+  "worklet";
+  const wave = 0.5 + 0.5 * Math.sin(2 * Math.PI * (2 * ripple - index * 0.09));
+  const syllables = 0.55 + 0.45 * Math.sin(2 * Math.PI * 3 * ripple + index * 0.5) ** 2;
+  return wave * syllables;
+}
+
 /**
- * One bar: its scale against its full height, and its tint from grey (0) to blue (1). It sits at
- * `rest`, swings toward `peak` while he talks, and bumps as the send sweep passes.
+ * One bar: its scale against its full height, and its tints, each 0 to 1: `mic` toward blue,
+ * `agent` from grey toward the foreground colour, with blue drawn over it. It sits at `rest`,
+ * swings toward `peak` with either voice, and bumps as the send sweep passes.
  */
 export function waveBar(
   moment: WaveMoment,
@@ -96,14 +132,16 @@ export function waveBar(
   count: number,
   rest: number,
   peak: number,
-): { readonly scale: number; readonly tint: number } {
+): { readonly scale: number; readonly mic: number; readonly agent: number } {
   "worklet";
-  const swing = 0.5 + 0.5 * Math.sin(2 * Math.PI * (moment.phase + index * 0.17));
-  const live = rest + (peak - rest) * moment.energy * swing;
+  const swing = 0.5 + 0.5 * Math.sin(2 * Math.PI * (moment.ripple + index * 0.17));
+  const mic = rest + (peak - rest) * moment.energy * swing;
+  const agent = rest + (peak - rest) * moment.agent * agentSwing(moment.agentRipple, index);
   const highlight = sweepHighlight(moment.sweep, index / Math.max(1, count - 1));
   return {
-    scale: Math.max(live, rest * (1 + 1.6 * highlight)),
-    tint: Math.max(moment.energy, highlight),
+    scale: Math.max(mic, agent, rest * (1 + 1.6 * highlight)),
+    mic: Math.max(moment.energy, highlight),
+    agent: moment.agent,
   };
 }
 

@@ -4,6 +4,7 @@ import type { VoiceEngineEvents } from "../../../modules/t3-voice-mode";
 import {
   callGlow,
   callWaveHeights,
+  DUCKED_AGENT,
   followMicLevel,
   MIC_FALL_MS,
   MIC_FLOOR,
@@ -13,19 +14,20 @@ import {
   smoothMicLevel,
   SWEEPS,
   waveBar,
+  waveVoices,
   type WaveMoment,
 } from "./callWave";
 
 const COUNT = 29;
 const REST = 0.1;
-const idle: WaveMoment = { energy: 0, phase: 0, sweep: SWEEPS };
+const idle: WaveMoment = { energy: 0, ripple: 0, agent: 0, agentRipple: 0, sweep: SWEEPS };
 
 function bars(moment: WaveMoment) {
   return Array.from({ length: COUNT }, (_, index) => waveBar(moment, index, COUNT, REST, 1));
 }
 
 function brightest(moment: WaveMoment): number {
-  const tints = bars(moment).map((bar) => bar.tint);
+  const tints = bars(moment).map((bar) => bar.mic);
   return tints.indexOf(Math.max(...tints));
 }
 
@@ -38,21 +40,57 @@ describe("callWaveHeights", () => {
   });
 });
 
+describe("waveVoices", () => {
+  it("shows the agent alone on its turn, so echo never paints his colour on it", () => {
+    expect(waveVoices("speaking")).toEqual({ mic: 0, agent: 1 });
+    expect(waveVoices("ending")).toEqual({ mic: 0, agent: 1 });
+  });
+
+  it("shows his mic over the agent dimmed to a third while he talks over it", () => {
+    expect(waveVoices("ducked")).toEqual({ mic: 1, agent: DUCKED_AGENT });
+  });
+
+  it("rests while the agent thinks and follows his mic otherwise", () => {
+    expect(waveVoices("thinking")).toEqual({ mic: 0, agent: 0 });
+    for (const phase of ["starting", "listening", "hearing", null] as const) {
+      expect(waveVoices(phase)).toEqual({ mic: 1, agent: 0 });
+    }
+  });
+});
+
 describe("waveBar", () => {
-  it("rests as grey dots when idle, whatever the phase", () => {
-    for (const phase of [0, 0.3, 7.25]) {
-      expect(bars({ ...idle, phase })).toEqual(
-        Array.from({ length: COUNT }, () => ({ scale: REST, tint: 0 })),
+  it("rests as grey dots when idle, whatever the ripple", () => {
+    for (const ripple of [0, 0.3, 7.25]) {
+      expect(bars({ ...idle, ripple, agentRipple: ripple })).toEqual(
+        Array.from({ length: COUNT }, () => ({ scale: REST, mic: 0, agent: 0 })),
       );
     }
   });
 
   it("turns blue and ripples while he talks", () => {
-    const live = { energy: 1, phase: 0.2, sweep: SWEEPS };
-    expect(bars(live).every((bar) => bar.tint === 1)).toBe(true);
-    const later = bars({ ...live, phase: 0.6 });
+    const live = { ...idle, energy: 1, ripple: 0.2 };
+    expect(bars(live).every((bar) => bar.mic === 1 && bar.agent === 0)).toBe(true);
+    const later = bars({ ...live, ripple: 0.6 });
     expect(bars(live).some((bar, index) => bar.scale !== later[index]!.scale)).toBe(true);
     expect(bars(live).every((bar) => bar.scale >= REST && bar.scale <= 1)).toBe(true);
+  });
+
+  it("swings in the agent's colour while it speaks, and repeats each cycle", () => {
+    const speaking = { ...idle, agent: 1, agentRipple: 0.3 };
+    expect(bars(speaking).every((bar) => bar.agent === 1 && bar.mic === 0)).toBe(true);
+    expect(Math.max(...bars(speaking).map((bar) => bar.scale))).toBeGreaterThan(0.5);
+    expect(bars(speaking).every((bar) => bar.scale >= REST && bar.scale <= 1)).toBe(true);
+    const later = bars({ ...speaking, agentRipple: 0.5 });
+    expect(bars(speaking).some((bar, index) => bar.scale !== later[index]!.scale)).toBe(true);
+    const next = bars({ ...speaking, agentRipple: 1.3 });
+    bars(speaking).forEach((bar, index) => expect(next[index]!.scale).toBeCloseTo(bar.scale, 9));
+  });
+
+  it("swings lower when ducked, with his voice drawn in blue over it", () => {
+    const tallest = (moment: WaveMoment) => Math.max(...bars(moment).map((bar) => bar.scale));
+    const ducked = { ...idle, agent: DUCKED_AGENT, agentRipple: 0.3 };
+    expect(tallest(ducked)).toBeLessThan(tallest({ ...ducked, agent: 1 }));
+    expect(bars({ ...ducked, energy: 1 }).every((bar) => bar.mic === 1)).toBe(true);
   });
 
   it("sweeps the highlight left to right twice, then rests", () => {

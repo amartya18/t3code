@@ -1,0 +1,185 @@
+import { useGT } from "gt-react-native";
+import { useEffect, useRef, useState } from "react";
+import { Pressable, View } from "react-native";
+import Animated, {
+  cancelAnimation,
+  Easing,
+  FadeIn,
+  FadeOut,
+  ReduceMotion,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
+
+import { SymbolView } from "../../components/ui/AppSymbol";
+import { AppText as Text } from "../../components/ui/AppText";
+import { cn } from "../../lib/cn";
+import type { CallStatus } from "./callStatus";
+
+const STATUS_HOLD_MS = 400;
+const THINKING_BEAT_MS = 1200;
+export const STATUS_ENTERING = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
+export const STATUS_EXITING = FadeOut.duration(180).reduceMotion(ReduceMotion.System);
+
+const LOOK: Record<CallStatus, { readonly dot: string; readonly word: string }> = {
+  listening: { dot: "bg-foreground-muted", word: "text-foreground-muted" },
+  hearing: { dot: "bg-primary", word: "text-foreground" },
+  thinking: { dot: "bg-foreground-muted", word: "text-foreground-muted" },
+  speaking: { dot: "bg-foreground", word: "text-foreground" },
+  ducked: { dot: "bg-primary", word: "text-foreground-muted" },
+  ending: { dot: "bg-foreground-muted", word: "text-foreground-muted" },
+  muted: { dot: "bg-warning-foreground", word: "text-warning-foreground" },
+  reconnecting: { dot: "bg-foreground-muted", word: "text-foreground-muted" },
+};
+
+export function useSteadyStatus(status: CallStatus | null): CallStatus | null {
+  const [shown, setShown] = useState(status);
+  const shownAtMs = useRef(0);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a timer: a word holds before the next replaces it
+  useEffect(() => {
+    if (status === shown) return;
+    const timer = setTimeout(
+      () => {
+        shownAtMs.current = Date.now();
+        setShown(status);
+      },
+      Math.max(0, shownAtMs.current + STATUS_HOLD_MS - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [status, shown]);
+  return shown;
+}
+
+export function useStatusWord(): (status: CallStatus) => string {
+  const gt = useGT();
+  return (status) => {
+    switch (status) {
+      case "listening":
+        return gt("Listening", { $context: "voice call status" });
+      case "hearing":
+        return gt("Hearing you");
+      case "thinking":
+        return gt("Thinking", { $context: "voice call status" });
+      case "speaking":
+      case "ducked":
+        return gt("Speaking", { $context: "voice call status" });
+      case "ending":
+        return gt("Ending", { $context: "voice call status" });
+      case "muted":
+        return gt("Muted");
+      case "reconnecting":
+        return gt("Reconnecting");
+    }
+  };
+}
+
+export function StatusWord(props: { readonly status: CallStatus; readonly size: "call" | "pill" }) {
+  const word = useStatusWord();
+  const look = LOOK[props.status];
+  const call = props.size === "call";
+  return (
+    <View className={cn("flex-row items-center", call ? "gap-2" : "gap-1.5")}>
+      {call ? <View className={cn("size-2 rounded-full", look.dot)} /> : null}
+      <Text numberOfLines={1} className={cn(call ? "text-base" : "text-xs", look.word)}>
+        {word(props.status)}
+      </Text>
+      {props.status === "thinking" ? <ThinkingDots /> : null}
+    </View>
+  );
+}
+
+export function CallStatusLine(props: {
+  readonly status: CallStatus;
+  readonly homeWorking: boolean;
+  readonly queued: number;
+  readonly onRetry: () => void;
+}) {
+  const gt = useGT();
+  const word = useStatusWord();
+  const reconnecting = props.status === "reconnecting";
+  const homeWorking = props.homeWorking && !reconnecting;
+  const label = homeWorking
+    ? gt("{status}, and Home is working", { status: word(props.status) })
+    : word(props.status);
+  return (
+    <View className="min-h-7 flex-row items-center gap-3 px-4">
+      <View className="min-w-0 flex-1 items-end">
+        {reconnecting && props.queued > 0 ? (
+          <Text numberOfLines={1} className="text-xs text-foreground-muted">
+            {gt("{count} waiting to send", { count: props.queued })}
+          </Text>
+        ) : null}
+      </View>
+      <Animated.View
+        key={props.status}
+        entering={STATUS_ENTERING}
+        exiting={STATUS_EXITING}
+        accessible
+        accessibilityLabel={label}
+      >
+        <StatusWord status={props.status} size="call" />
+      </Animated.View>
+      <View className="min-w-0 flex-1 items-start">
+        {reconnecting ? (
+          <Pressable accessibilityRole="button" hitSlop={8} onPress={props.onRetry}>
+            <Text className="text-xs text-primary-text">{gt("Retry")}</Text>
+          </Pressable>
+        ) : homeWorking ? (
+          <Animated.View
+            entering={STATUS_ENTERING}
+            exiting={STATUS_EXITING}
+            className="max-w-full flex-row items-center gap-1"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <SymbolView
+              name="house"
+              size={12}
+              tintColorClassName="accent-icon-muted"
+              type="monochrome"
+            />
+            <Text numberOfLines={1} className="shrink text-xs text-foreground-muted">
+              {gt("Home is working")}
+            </Text>
+          </Animated.View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+function ThinkingDots() {
+  const reducedMotion = useReducedMotion();
+  const beat = useSharedValue(0);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a UI-thread animation that runs only while thinking shows
+  useEffect(() => {
+    if (reducedMotion) return;
+    beat.set(withRepeat(withTiming(1, { duration: THINKING_BEAT_MS, easing: Easing.linear }), -1));
+    return () => cancelAnimation(beat);
+  }, [beat, reducedMotion]);
+  return (
+    <View className="flex-row items-center gap-1 pt-1">
+      {[0, 1, 2].map((index) => (
+        <ThinkingDot key={index} index={index} beat={beat} still={reducedMotion} />
+      ))}
+    </View>
+  );
+}
+
+function ThinkingDot(props: {
+  readonly index: number;
+  readonly beat: SharedValue<number>;
+  readonly still: boolean;
+}) {
+  const { index, beat, still } = props;
+  const style = useAnimatedStyle(() => {
+    if (still) return { opacity: 0.6 };
+    const at = (beat.value - index * 0.2 + 1) % 1;
+    return { opacity: 0.25 + 0.75 * (0.5 - 0.5 * Math.cos(2 * Math.PI * at)) };
+  });
+  return <Animated.View style={style} className="size-1 rounded-full bg-foreground-muted" />;
+}

@@ -3,18 +3,28 @@ import { useNavigation } from "@react-navigation/native";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { Pressable, View } from "react-native";
+import Animated from "react-native-reanimated";
 
 import { ProviderIcon } from "../../components/ProviderIcon";
-import { AppText as Text } from "../../components/ui/AppText";
+import type { CallPhase } from "./callPhase";
+import { callStatus } from "./callStatus";
+import {
+  STATUS_ENTERING,
+  STATUS_EXITING,
+  StatusWord,
+  useStatusWord,
+  useSteadyStatus,
+} from "./CallStatusLine";
 import { PILL_WAVE } from "./callWave";
 import { useVoiceConnection } from "./useVoiceCall";
+import { voicePhaseAtom } from "./useVoiceSpeech";
 import {
   HangUpButton,
   MuteButton,
-  MicWaveform,
   SessionSettingsButton,
   useVoiceWave,
   VoiceClockTitle,
+  VoiceWaveform,
 } from "./VoiceCallControls";
 import { useVoiceModelOptions } from "./voiceModels";
 import { VoiceRenderProfiler } from "./voiceRenderProfiler";
@@ -48,7 +58,9 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
   const connection = useVoiceConnection(props.session.thread);
   const settings = useVoiceModeSettings();
   const { selected } = useVoiceModelOptions(settings, settings?.environmentId ?? null);
-  const status = connection.offline ? gt("Reconnecting") : props.session.muted ? gt("Muted") : null;
+  const phase = useAtomValue(voicePhaseAtom);
+  const status = useSteadyStatus(callStatus(phase, props.session.muted, connection.offline));
+  const word = useStatusWord();
   const title = gt("Voice session");
 
   return (
@@ -58,7 +70,7 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={status === null ? title : `${title}, ${status}`}
+        accessibilityLabel={status === null ? title : `${title}, ${word(status)}`}
         accessibilityHint={gt("Opens the voice session")}
         onPress={() => navigation.navigate("VoiceCall")}
         className="min-w-0 flex-1 flex-row items-center gap-2.5 active:opacity-70"
@@ -72,13 +84,17 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
         </View>
         <View className="min-w-0 flex-1 gap-1">
           <VoiceClockTitle session={props.session} className="font-t3-bold text-base" />
-          <View className="h-[17px] justify-center">
-            {status === null ? (
-              <PillWave />
-            ) : (
-              <Text numberOfLines={1} className="text-xs text-foreground-muted">
-                {status}
-              </Text>
+          <View className="h-[17px] flex-row items-center gap-2">
+            {status === "muted" || status === "reconnecting" ? null : <PillWave phase={phase} />}
+            {status === null ? null : (
+              <Animated.View
+                key={status}
+                entering={STATUS_ENTERING}
+                exiting={STATUS_EXITING}
+                className="min-w-0 shrink"
+              >
+                <StatusWord status={status} size="pill" />
+              </Animated.View>
             )}
           </View>
         </View>
@@ -90,6 +106,6 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
   );
 }
 
-function PillWave() {
-  return <MicWaveform heights={PILL_WAVE} wave={useVoiceWave("pill")} />;
+function PillWave(props: { readonly phase: CallPhase | null }) {
+  return <VoiceWaveform heights={PILL_WAVE} wave={useVoiceWave("pill", props.phase)} />;
 }

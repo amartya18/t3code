@@ -23,7 +23,8 @@ import { voiceEngine } from "../../../modules/t3-voice-mode";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
-import { followMicLevel, micWaveEnergy, SWEEPS, waveBar } from "./callWave";
+import type { CallPhase } from "./callPhase";
+import { followMicLevel, micWaveEnergy, SWEEPS, waveBar, waveVoices } from "./callWave";
 import { useVoiceClock } from "./useVoiceCall";
 import { voiceSentAtom } from "./useVoiceSpeech";
 import { logWave, WAVE_LOG } from "./waveLog";
@@ -193,24 +194,31 @@ export function HangUpButton(props: { readonly size: number }) {
 }
 
 const WAVE_PERIOD_MS = 900;
+const AGENT_PERIOD_MS = 2400;
 const SWEEP_PASS_MS = 900;
 
 /** The wave's shared values, so the call's glow can follow the same voice. */
 export interface VoiceWave {
   readonly energy: SharedValue<number>;
-  readonly phase: SharedValue<number>;
+  readonly ripple: SharedValue<number>;
+  readonly agent: SharedValue<number>;
+  readonly agentRipple: SharedValue<number>;
   readonly sweep: SharedValue<number>;
 }
 
 /**
- * Moves the wave while the mic picks up sound and settles it when the sound stops. It follows the
- * engine's raw mic level, not voice detection, so it reacts within one tap buffer.
+ * Moves the wave with whoever has the floor. Amar's side follows the engine's raw mic level, not
+ * voice detection, so it reacts within one tap buffer; the agent's side is a synthetic swing, since
+ * the engine doesn't report the agent's level.
  */
-export function useVoiceWave(where: "call" | "pill"): VoiceWave {
+export function useVoiceWave(where: "call" | "pill", callPhase: CallPhase | null): VoiceWave {
   const reducedMotion = useReducedMotion();
+  const { mic, agent: agentTarget } = waveVoices(callPhase);
   const level = useSharedValue(0);
   const energy = useSharedValue(0);
-  const phase = useSharedValue(0);
+  const ripple = useSharedValue(0);
+  const agent = useSharedValue(0);
+  const agentRipple = useSharedValue(0);
   const sweep = useSharedValue(SWEEPS);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the native mic's level feeds the wave
   useEffect(() => {
@@ -222,7 +230,7 @@ export function useVoiceWave(where: "call" | "pill"): VoiceWave {
     };
   }, [level, where]);
   useAnimatedReaction(
-    () => micWaveEnergy(level.get()),
+    () => micWaveEnergy(level.get()) * mic,
     (target, previous) => {
       if (target === previous) return;
       if (WAVE_LOG && target > 0 !== (previous !== null && previous > 0)) {
@@ -232,20 +240,37 @@ export function useVoiceWave(where: "call" | "pill"): VoiceWave {
         cancelAnimation(sweep);
         sweep.set(SWEEPS);
         if (!reducedMotion) {
-          phase.set(
+          ripple.set(
             withRepeat(
-              withTiming(phase.get() + 1, { duration: WAVE_PERIOD_MS, easing: Easing.linear }),
+              withTiming(ripple.get() + 1, { duration: WAVE_PERIOD_MS, easing: Easing.linear }),
               -1,
             ),
           );
         }
       }
-      if (target === 0) cancelAnimation(phase);
+      if (target === 0) cancelAnimation(ripple);
       energy.set(reducedMotion ? target : withTiming(target, { duration: target > 0 ? 150 : 250 }));
     },
-    [reducedMotion, where],
+    [reducedMotion, where, mic],
   );
-  return { energy, phase, sweep };
+  useAnimatedReaction(
+    () => agentTarget,
+    (target, previous) => {
+      if (target === previous) return;
+      if (target > 0 && !previous && !reducedMotion) {
+        agentRipple.set(
+          withRepeat(
+            withTiming(agentRipple.get() + 1, { duration: AGENT_PERIOD_MS, easing: Easing.linear }),
+            -1,
+          ),
+        );
+      }
+      if (target === 0) cancelAnimation(agentRipple);
+      agent.set(reducedMotion ? target : withTiming(target, { duration: 250 }));
+    },
+    [reducedMotion, agentTarget],
+  );
+  return { energy, ripple, agent, agentRipple, sweep };
 }
 
 /** Runs the wave's highlight across it twice for each line Amar sends, then lets it rest. */
@@ -270,15 +295,16 @@ export function useSendSweep(wave: VoiceWave) {
 }
 
 /**
- * A dotted wave. Bars rest at their heights, or as dots `dot` tall when given, and swing up while
- * Amar talks.
+ * A dotted wave. Bars rest at their heights, or as dots `dot` tall when given, and swing up in blue
+ * while Amar talks and in the foreground colour while the agent speaks.
  */
-export function MicWaveform(props: {
+export function VoiceWaveform(props: {
   readonly heights: ReadonlyArray<number>;
   readonly wave: VoiceWave;
   readonly dot?: number;
 }) {
   const grey = useThemeColor("text-foreground-muted");
+  const neutral = useThemeColor("text-foreground");
   const blue = useThemeColor("text-primary");
   return (
     <View
@@ -297,6 +323,7 @@ export function MicWaveform(props: {
           peak={props.dot === undefined ? 1.8 : 1}
           wave={props.wave}
           grey={grey}
+          neutral={neutral}
           blue={blue}
         />
       ))}
@@ -318,21 +345,29 @@ function WaveBar(props: {
   readonly peak: number;
   readonly wave: VoiceWave;
   readonly grey: string;
+  readonly neutral: string;
   readonly blue: string;
 }) {
-  const { index, count, rest, peak, grey, blue } = props;
-  const { energy, phase, sweep } = props.wave;
+  const { index, count, rest, peak, grey, neutral, blue } = props;
+  const { energy, ripple, agent, agentRipple, sweep } = props.wave;
   const style = useAnimatedStyle(() => {
     const bar = waveBar(
-      { energy: energy.value, phase: phase.value, sweep: sweep.value },
+      {
+        energy: energy.value,
+        ripple: ripple.value,
+        agent: agent.value,
+        agentRipple: agentRipple.value,
+        sweep: sweep.value,
+      },
       index,
       count,
       rest,
       peak,
     );
+    const under = interpolateColor(bar.agent, [0, 1], [grey, neutral]);
     return {
       transform: [{ scaleY: bar.scale }],
-      backgroundColor: interpolateColor(bar.tint, [0, 1], [grey, blue]),
+      backgroundColor: interpolateColor(bar.mic, [0, 1], [under, blue]),
     };
   });
   return (
