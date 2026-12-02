@@ -79,45 +79,48 @@ export function VoiceCallScreen() {
   useEffect(() => {
     if (session === null && navigation.isFocused() && navigation.canGoBack()) navigation.goBack();
   }, [session, navigation]);
-  if (session === null) return null;
-  return <VoiceCall session={session} />;
+  // The sheet slides away after the call ends, so it keeps drawing the last call until it's gone.
+  const [last, setLast] = useState(session);
+  if (session !== null && session !== last) setLast(session);
+  const shown = session ?? last;
+  if (shown === null) return null;
+  return <VoiceCall session={shown} ended={session === null} />;
 }
 
-function VoiceCall(props: { readonly session: VoiceSession }) {
+function VoiceCall(props: { readonly session: VoiceSession; readonly ended: boolean }) {
   const gt = useGT();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { thread } = props.session;
 
   return (
-    <LayoutAnimationConfig skipExiting>
-      <KeyboardAvoidingView automaticOffset behavior="padding" className="flex-1 bg-screen">
-        <View className="flex-1" style={{ paddingTop: insets.top + 8 }}>
-          <View className="flex-row items-center justify-between px-4">
-            <CircleButton
-              icon="chevron.down"
-              label={gt("Minimize")}
-              size={44}
-              raised
-              onPress={() => navigation.goBack()}
-            />
-            <VoiceClockTitle session={props.session} className="font-t3-bold text-lg" />
-            <SessionSettingsButton size={44} raised />
-          </View>
-          <HiddenThreadNotice environmentId={thread.environmentId} />
-          <VoiceTranscript session={props.session} />
-          <CallStatusSlot session={props.session} />
-          {VOICE_ENGINE_SUPPORT === "available" ? null : (
-            <TypedMessageField session={props.session} />
-          )}
-          <CallControls
-            muted={props.session.muted}
-            speaker={props.session.speaker}
-            paddingBottom={Math.max(insets.bottom, 16) + 8}
+    <KeyboardAvoidingView automaticOffset behavior="padding" className="flex-1 bg-screen">
+      <View className="flex-1" style={{ paddingTop: insets.top + 8 }}>
+        <View className="flex-row items-center justify-between px-4">
+          <CircleButton
+            icon="chevron.down"
+            label={gt("Minimize")}
+            size={44}
+            raised
+            onPress={() => navigation.goBack()}
           />
+          <VoiceClockTitle session={props.session} className="font-t3-bold text-lg" />
+          <SessionSettingsButton size={44} raised />
         </View>
-      </KeyboardAvoidingView>
-    </LayoutAnimationConfig>
+        <HiddenThreadNotice environmentId={thread.environmentId} />
+        <VoiceTranscript session={props.session} />
+        <CallStatusSlot session={props.session} ended={props.ended} />
+        {VOICE_ENGINE_SUPPORT === "available" ? null : (
+          <TypedMessageField session={props.session} />
+        )}
+        <CallControls
+          session={props.session}
+          muted={props.session.muted}
+          speaker={props.session.speaker}
+          paddingBottom={Math.max(insets.bottom, 16) + 8}
+        />
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -126,11 +129,13 @@ const SPEAKER = VOICE_ENGINE_SUPPORT === "available";
 const CALL_WAVE = callWaveHeights(SPEAKER ? 19 : 29, 30);
 
 function CallControls(props: {
+  readonly session: VoiceSession;
   readonly muted: boolean;
   readonly speaker: boolean;
   readonly paddingBottom: number;
 }) {
-  const wave = useVoiceWave("call", useAtomValue(voicePhaseAtom));
+  const { offline } = useVoiceConnection(props.session.thread);
+  const wave = useVoiceWave("call", useAtomValue(voicePhaseAtom), offline);
   useSendSweep(wave);
   return (
     <View className="pt-5" style={{ paddingBottom: props.paddingBottom }}>
@@ -307,12 +312,14 @@ function VoiceTranscript(props: { readonly session: VoiceSession }) {
   );
 }
 
-function CallStatusSlot(props: { readonly session: VoiceSession }) {
+function CallStatusSlot(props: { readonly session: VoiceSession; readonly ended: boolean }) {
   const gt = useGT();
   const connection = useVoiceConnection(props.session.thread);
   const phase = useAtomValue(voicePhaseAtom);
   const homeWorking = useHomeWorking(props.session);
-  const status = useSteadyStatus(callStatus(phase, props.session.muted, connection.offline));
+  const status = useSteadyStatus(
+    callStatus(props.ended ? "ending" : phase, props.session.muted, connection.offline),
+  );
   if (VOICE_ENGINE_SUPPORT === "unsafeIos") {
     return (
       <Text className="px-6 text-xs text-foreground-muted">

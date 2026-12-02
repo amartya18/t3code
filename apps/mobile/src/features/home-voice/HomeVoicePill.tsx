@@ -3,18 +3,12 @@ import { useNavigation } from "@react-navigation/native";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { Pressable, View } from "react-native";
-import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 
 import { ProviderIcon } from "../../components/ProviderIcon";
 import type { CallPhase } from "./callPhase";
 import { callStatus } from "./callStatus";
-import {
-  STATUS_ENTERING,
-  STATUS_EXITING,
-  StatusWord,
-  useStatusWord,
-  useSteadyStatus,
-} from "./CallStatusLine";
+import { STATUS_ENTERING, StatusWord, useStatusWord, useSteadyStatus } from "./CallStatusLine";
 import { PILL_WAVE } from "./callWave";
 import { useVoiceConnection } from "./useVoiceCall";
 import { voicePhaseAtom } from "./useVoiceSpeech";
@@ -47,9 +41,7 @@ export function HomeVoicePill(props: {
   }
   return (
     <VoiceRenderProfiler id="pill">
-      <LayoutAnimationConfig skipExiting>
-        <MinimizedCall session={session} top={props.top} />
-      </LayoutAnimationConfig>
+      <MinimizedCall session={session} top={props.top} />
     </VoiceRenderProfiler>
   );
 }
@@ -89,12 +81,7 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
           <View className="h-[17px] flex-row items-center gap-2">
             {status === "muted" || status === "reconnecting" ? null : <PillWave phase={phase} />}
             {status === null ? null : (
-              <Animated.View
-                key={status}
-                entering={STATUS_ENTERING}
-                exiting={STATUS_EXITING}
-                className="min-w-0 shrink"
-              >
+              <Animated.View key={status} entering={STATUS_ENTERING} className="min-w-0 shrink">
                 <StatusWord status={status} size="pill" />
               </Animated.View>
             )}
@@ -109,5 +96,5 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
 }
 
 function PillWave(props: { readonly phase: CallPhase | null }) {
-  return <VoiceWaveform heights={PILL_WAVE} wave={useVoiceWave("pill", props.phase)} />;
+  return <VoiceWaveform heights={PILL_WAVE} wave={useVoiceWave("pill", props.phase, false)} />;
 }

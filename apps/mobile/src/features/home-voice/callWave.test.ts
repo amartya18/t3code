@@ -42,18 +42,24 @@ describe("callWaveHeights", () => {
 
 describe("waveVoices", () => {
   it("shows the agent alone on its turn, so echo never paints his colour on it", () => {
-    expect(waveVoices("speaking")).toEqual({ mic: 0, agent: 1 });
-    expect(waveVoices("ending")).toEqual({ mic: 0, agent: 1 });
+    expect(waveVoices("speaking", false)).toEqual({ mic: 0, agent: 1 });
+    expect(waveVoices("ending", false)).toEqual({ mic: 0, agent: 1 });
   });
 
   it("shows his mic over the agent dimmed to a third while he talks over it", () => {
-    expect(waveVoices("ducked")).toEqual({ mic: 1, agent: DUCKED_AGENT });
+    expect(waveVoices("ducked", false)).toEqual({ mic: 1, agent: DUCKED_AGENT });
   });
 
   it("rests while the agent thinks and follows his mic otherwise", () => {
-    expect(waveVoices("thinking")).toEqual({ mic: 0, agent: 0 });
+    expect(waveVoices("thinking", false)).toEqual({ mic: 0, agent: 0 });
     for (const phase of ["starting", "listening", "hearing", null] as const) {
-      expect(waveVoices(phase)).toEqual({ mic: 1, agent: 0 });
+      expect(waveVoices(phase, false)).toEqual({ mic: 1, agent: 0 });
+    }
+  });
+
+  it("rests while reconnecting, whoever had the floor", () => {
+    for (const phase of ["listening", "hearing", "speaking", "ducked", null] as const) {
+      expect(waveVoices(phase, true)).toEqual({ mic: 0, agent: 0 });
     }
   });
 });

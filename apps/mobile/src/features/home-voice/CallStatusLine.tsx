@@ -5,7 +5,6 @@ import Animated, {
   cancelAnimation,
   Easing,
   FadeIn,
-  FadeOut,
   ReduceMotion,
   useAnimatedStyle,
   useReducedMotion,
@@ -23,7 +22,6 @@ import type { CallStatus } from "./callStatus";
 const STATUS_HOLD_MS = 400;
 const THINKING_BEAT_MS = 1200;
 export const STATUS_ENTERING = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
-export const STATUS_EXITING = FadeOut.duration(180).reduceMotion(ReduceMotion.System);
 
 const LOOK: Record<CallStatus, { readonly dot: string; readonly word: string }> = {
   listening: { dot: "bg-foreground-muted", word: "text-foreground-muted" },
@@ -108,44 +106,45 @@ export function CallStatusLine(props: {
     ? gt("{status}, and Home is working", { status: word(props.status) })
     : word(props.status);
   return (
-    <View className="min-h-7 flex-row items-center gap-3 px-4">
-      <View className="min-w-0 flex-1 items-end">
-        {reconnecting && props.queued > 0 ? (
-          <Text numberOfLines={1} className="text-xs text-foreground-muted">
-            {gt("{count} waiting to send", { count: props.queued })}
-          </Text>
-        ) : null}
+    <View className="gap-1 px-4">
+      <View className="min-h-7 flex-row items-center gap-3">
+        <View className="min-w-0 flex-1" />
+        <Animated.View
+          key={props.status}
+          entering={STATUS_ENTERING}
+          className="min-w-0 shrink"
+          accessible
+          accessibilityLabel={label}
+        >
+          <StatusWord status={props.status} size="call" />
+        </Animated.View>
+        <View className="min-w-0 flex-1 items-start">
+          {homeWorking ? <HomeChip afterDots={props.status === "thinking"} /> : null}
+        </View>
       </View>
-      <Animated.View
-        key={props.status}
-        entering={STATUS_ENTERING}
-        exiting={STATUS_EXITING}
-        accessible
-        accessibilityLabel={label}
-      >
-        <StatusWord status={props.status} size="call" />
-      </Animated.View>
-      <View className="min-w-0 flex-1 items-start">
-        {reconnecting ? (
+      {reconnecting ? (
+        <View className="flex-row items-center gap-3 self-center">
+          {props.queued > 0 ? (
+            <Text numberOfLines={1} className="min-w-0 shrink text-xs text-foreground-muted">
+              {gt("{count} waiting to send", { count: props.queued })}
+            </Text>
+          ) : null}
           <Pressable accessibilityRole="button" hitSlop={8} onPress={props.onRetry}>
             <Text className="text-xs text-primary-text">{gt("Retry")}</Text>
           </Pressable>
-        ) : homeWorking ? (
-          <HomeChip />
-        ) : null}
-      </View>
+        </View>
+      ) : null}
     </View>
   );
 }
 
-function HomeChip() {
+function HomeChip(props: { readonly afterDots: boolean }) {
   const gt = useGT();
   const [fits, setFits] = useState(false);
   return (
     <Animated.View
       entering={STATUS_ENTERING}
-      exiting={STATUS_EXITING}
-      className="flex-row items-center gap-1 self-stretch pl-6"
+      className={cn("flex-row items-center gap-1 self-stretch", props.afterDots ? "pl-4" : "pl-3")}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >

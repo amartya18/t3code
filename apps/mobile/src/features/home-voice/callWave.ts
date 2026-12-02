@@ -22,11 +22,15 @@ export const MIC_MIN_ENERGY = 0.1;
 
 export const DUCKED_AGENT = 1 / 3;
 
-/** Each 0 to 1. The mic is ignored on the agent's turn because the speaker's echo reaches it. */
-export function waveVoices(phase: CallPhase | null): {
-  readonly mic: number;
-  readonly agent: number;
-} {
+/**
+ * Each 0 to 1. The mic is ignored on the agent's turn because the speaker's echo reaches it, and
+ * offline because nothing he says goes anywhere.
+ */
+export function waveVoices(
+  phase: CallPhase | null,
+  offline: boolean,
+): { readonly mic: number; readonly agent: number } {
+  if (offline) return { mic: 0, agent: 0 };
   switch (phase) {
     case "speaking":
     case "ending":

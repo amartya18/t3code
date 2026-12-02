@@ -211,9 +211,13 @@ export interface VoiceWave {
  * voice detection, so it reacts within one tap buffer; the agent's side is a synthetic swing, since
  * the engine doesn't report the agent's level.
  */
-export function useVoiceWave(where: "call" | "pill", callPhase: CallPhase | null): VoiceWave {
+export function useVoiceWave(
+  where: "call" | "pill",
+  callPhase: CallPhase | null,
+  offline: boolean,
+): VoiceWave {
   const reducedMotion = useReducedMotion();
-  const { mic, agent: agentTarget } = waveVoices(callPhase);
+  const { mic, agent: agentTarget } = waveVoices(callPhase, offline);
   const level = useSharedValue(0);
   const energy = useSharedValue(0);
   const ripple = useSharedValue(0);
