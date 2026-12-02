@@ -209,6 +209,9 @@ function publish(state: VoiceSpeechState) {
   };
   const shown = appAtomRegistry.get(voiceSpeechAtom);
   if (shown !== null && sameView(shown, next)) return;
+  if (process.env.EXPO_PUBLIC_VOICE_DEMO === "1" && shown?.phase !== next.phase) {
+    console.log(`[voice-demo] phase ${next.phase} at ${new Date().toISOString()}`);
+  }
   appAtomRegistry.set(voiceSpeechAtom, next);
 }
 

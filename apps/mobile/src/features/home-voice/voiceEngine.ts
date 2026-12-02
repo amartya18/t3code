@@ -4,11 +4,10 @@ import { voiceEngine, type VoiceEngineConfig } from "../../../modules/t3-voice-m
 import type { VoiceSpeechConfig } from "./voiceSpeech";
 import { voiceSupport } from "./voiceSupport";
 
-export const VOICE_ENGINE_SUPPORT = voiceSupport(
-  voiceEngine !== null,
-  Platform.OS,
-  Platform.Version,
-);
+export const VOICE_ENGINE_SUPPORT =
+  process.env.EXPO_PUBLIC_VOICE_DEMO === "1"
+    ? "available"
+    : voiceSupport(voiceEngine !== null, Platform.OS, Platform.Version);
 
 /** Whether this build and iOS version have on-device speech; otherwise the call takes typed messages. */
 export function isVoiceEngineAvailable(): boolean {

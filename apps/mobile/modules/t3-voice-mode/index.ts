@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule, type EventSubscription } from "expo";
+import { createDemoEngine } from "./demoEngine";
 
 /** `aec` applies on the next `start()`; the rest at once. */
 export interface VoiceEngineConfig {
@@ -122,8 +123,10 @@ let seq = 0;
 
 const startRecording = native?.startRecording?.bind(native);
 
+const demo = process.env.EXPO_PUBLIC_VOICE_DEMO === "1" ? createDemoEngine() : null;
+
 /** Null on builds without the native module, and on Android. */
-export const voiceEngine: VoiceEngine | null = native && {
+export const voiceEngine: VoiceEngine | null = demo ?? (native && {
   configure: (config) => native.configure(config),
   modelStatus: () => native.modelStatus(),
   downloadModels: () => native.downloadModels(),
@@ -143,4 +146,4 @@ export const voiceEngine: VoiceEngine | null = native && {
   selfTest: () => native.selfTest(),
   ...(startRecording && { startRecording }),
   addListener: (event, listener) => native.addListener(event, listener),
-};
+});
