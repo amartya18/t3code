@@ -75,6 +75,7 @@ export const describeElectronBrowserHostWindowTests = ({
         audioMuted: false,
         audible: false,
         controller: "none" as const,
+        viewerSize: null,
         favicon: null,
       });
       const registerGuest = (webContentsId: number) =>

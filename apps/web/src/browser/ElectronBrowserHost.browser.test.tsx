@@ -96,6 +96,7 @@ const overlay: DesktopPreviewOverlay = {
   loading: false,
   zoomFactor: 1,
   pictureInPicture: false,
+  inWindow: false,
   colorScheme: "system",
   audioMuted: false,
   audible: false,
