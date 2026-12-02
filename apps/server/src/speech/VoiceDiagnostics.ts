@@ -192,7 +192,7 @@ export const make = Effect.fn("VoiceDiagnostics.make")(function* (
     }
     yield* Effect.gen(function* () {
       yield* fileSystem.makeDirectory(incoming, { recursive: true });
-      const staged = [];
+      const staged: Array<{ readonly partial: string; readonly name: string }> = [];
       for (const file of files) {
         const partial = path.join(incoming, `${threadId}.${file.name}.${yield* Random.nextInt}`);
         yield* fileSystem.writeFile(partial, file.data);

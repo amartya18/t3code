@@ -1,6 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { expect } from "vite-plus/test";
@@ -21,7 +22,9 @@ const store = (limits: Partial<VoiceDiagnostics.VoiceDiagnosticsLimits> = {}) =>
     });
     const age = (threadId: string, days: number) =>
       Effect.gen(function* () {
-        const at = new Date((yield* Clock.currentTimeMillis) - days * DAY_MS);
+        const at = DateTime.toDateUtc(
+          DateTime.makeUnsafe((yield* Clock.currentTimeMillis) - days * DAY_MS),
+        );
         for (const name of yield* fileSystem.readDirectory(`${directory}/${threadId}`)) {
           yield* fileSystem.utimes(`${directory}/${threadId}/${name}`, at, at);
         }
