@@ -114,7 +114,7 @@ export function VoiceDiagnosticsSection() {
   const canRecord = isVoiceEngineAvailable() && voiceEngine?.startRecording !== undefined;
   return (
     <SettingsSection
-      title={gt("Voice diagnostics")}
+      title={gt("Diagnostics")}
       footer={gt(
         "After each voice call, sends what the phone heard and did to your T3 server, to help fix voice problems. This includes words it heard but didn't send. The server keeps it for a limited time, and nothing goes anywhere else.",
       )}
@@ -134,7 +134,7 @@ export function VoiceDiagnosticsSection() {
             : gt("Call audio needs on-device voice, which this phone doesn't have.")
         }
         disabled={!diagnostics || !canRecord}
-        value={diagnostics && canRecord && audio}
+        value={canRecord && audio}
         onValueChange={(on) => void setVoiceDiagnostics({ diagnosticsAudio: on })}
       />
     </SettingsSection>

@@ -66,6 +66,7 @@ describe("planDrain", () => {
         unreadable,
         call("huge", { audio: AUDIO_MAX_BYTES + 1 }),
         call("unstarted", { audioStartedAtMs: null }),
+        call("empty", { audio: 0 }),
       ],
       context,
     );
@@ -81,11 +82,13 @@ describe("planDrain", () => {
         "unreadable.json",
         "huge.flac",
         "unstarted.flac",
+        "empty.flac",
       ].toSorted(),
     );
     expect(plan.calls.map((planned) => [planned.threadId, planned.audio])).toEqual([
       ["huge", null],
       ["unstarted", null],
+      ["empty", null],
     ]);
   });
 

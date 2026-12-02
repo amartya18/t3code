@@ -133,6 +133,7 @@ function openCall(session: VoiceSession) {
 function closeCall() {
   const call = open;
   if (call === null) return;
+  voiceLog("[voice] diagnostics: call ended");
   open = null;
   clearInterval(call.timer);
   flush(call);

@@ -73,6 +73,7 @@ export function planDrain(calls: ReadonlyArray<OutboxCall>, context: DrainContex
     if (call.audio !== null) {
       if (
         context.audio &&
+        call.audio.bytes > 0 &&
         call.audio.bytes <= AUDIO_MAX_BYTES &&
         sidecar.audioStartedAtMs !== null
       ) {

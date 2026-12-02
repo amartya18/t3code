@@ -199,6 +199,7 @@ describe("voice diagnostics", () => {
     expect(log?.body).toContain("[voice] diagnostics: ios 26.1, app 1.0 (7");
     expect(log?.body).toContain("[voice] heard hello");
     expect(log?.body).not.toContain("before the call");
+    expect(log?.body.trimEnd().endsWith("[voice] diagnostics: call ended")).toBe(true);
     expect([...disk.keys()].filter((uri) => uri.startsWith(OUTBOX))).toEqual([]);
   });
 
