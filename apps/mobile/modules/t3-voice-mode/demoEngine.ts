@@ -90,6 +90,7 @@ export function createDemoEngine(): VoiceEngine {
   };
 
   const say = async (text: string) => {
+    await until(() => !muted);
     const fromMs = now();
     talking = { fromMs, text };
     await wait(DETECT_MS);
