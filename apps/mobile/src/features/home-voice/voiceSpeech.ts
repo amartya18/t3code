@@ -166,7 +166,6 @@ export interface VoiceSpeechState {
   readonly link: VoiceLink;
   /** Notices waiting, like replies, for Amar's turn to end. */
   readonly notices: ReadonlyArray<Notice>;
-  /** Home's news waiting for the agent to be idle. */
   readonly news: ReadonlyArray<string>;
   /** The voice agent's turn is running on the server. */
   readonly agentWorking: boolean;
