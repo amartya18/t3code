@@ -18,7 +18,7 @@ import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
 
 import { voiceEngine } from "../../../modules/t3-voice-mode";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { orbPose } from "./orbPose";
+import { ORB_REACH, orbPose } from "./orbPose";
 import type { CallPhase } from "./callPhase";
 import { followMicLevel, micEnergy } from "./micLevel";
 import { useThemeColor } from "./VoiceCallControls";
@@ -26,8 +26,9 @@ import { useThemeColor } from "./VoiceCallControls";
 const POSE_MS = 280;
 const SWELL_HALF_MS = 900;
 const ARC_TURN_MS = 1400;
-const RING_GAP = 14;
+const RING_GAP = 8;
 const RING_WIDTH = 6;
+const PILL = 20;
 const SATELLITE = 28;
 
 export function CallOrb(props: {
@@ -40,7 +41,7 @@ export function CallOrb(props: {
   const reducedMotion = useReducedMotion();
   const label = useOrbLabel(props.phase, props.offline);
   const pose = orbPose(props.phase, props);
-  const ring = props.size / 2 + RING_GAP;
+  const ring = (props.size / 2) * ORB_REACH + RING_GAP;
   const stage = 2 * (ring + RING_WIDTH + SATELLITE);
   const orbScale = usePoseValue(pose.orbScale, reducedMotion);
   const orbOpacity = usePoseValue(pose.orbOpacity, reducedMotion);
@@ -49,9 +50,9 @@ export function CallOrb(props: {
   const energy = useMicEnergy(pose.ringFollowsMic, reducedMotion);
 
   const orbStyle = useAnimatedStyle(() => ({
-    opacity: orbOpacity.value,
     transform: [{ scale: orbScale.value * swell.value }],
   }));
+  const bodyStyle = useAnimatedStyle(() => ({ opacity: orbOpacity.value }));
   const ringStyle = useAnimatedStyle(() => ({
     opacity: Math.min(1, ringRestOpacity.value + energy.value),
     transform: [{ scale: reducedMotion ? 1 : 1 + 0.06 * energy.value }],
@@ -73,7 +74,9 @@ export function CallOrb(props: {
         accessibilityLabel={label}
         style={[{ width: props.size, height: props.size }, orbStyle]}
       >
-        <OrbBody size={props.size} grey={pose.orbTone === "grey"} />
+        <Animated.View style={bodyStyle}>
+          <OrbBody size={props.size} grey={pose.orbTone === "grey"} />
+        </Animated.View>
         {pose.thinkingArc ? <ThinkingArc size={props.size} reducedMotion={reducedMotion} /> : null}
       </Animated.View>
       <HomeSatellite working={props.homeWorking} at={ring + RING_WIDTH + SATELLITE / 2 + 4} />
@@ -137,9 +140,9 @@ function OrbBody(props: { readonly size: number; readonly grey: boolean }) {
     <Svg width={props.size} height={props.size}>
       <Defs>
         <RadialGradient id="voice-orb" cx="42%" cy="38%" r="62%">
-          <Stop offset="0" stopColor={color} stopOpacity={0.55} />
-          <Stop offset="0.6" stopColor={color} stopOpacity={0.28} />
-          <Stop offset="1" stopColor={color} stopOpacity={0.12} />
+          <Stop offset="0" stopColor={color} stopOpacity={0.85} />
+          <Stop offset="0.6" stopColor={color} stopOpacity={0.5} />
+          <Stop offset="1" stopColor={color} stopOpacity={0.2} />
         </RadialGradient>
       </Defs>
       <Circle cx={r} cy={r} r={r} fill="url(#voice-orb)" />
@@ -167,8 +170,8 @@ function ThinkingArc(props: { readonly size: number; readonly reducedMotion: boo
           cy={props.size / 2}
           r={r}
           stroke={color}
-          strokeOpacity={0.7}
-          strokeWidth={3}
+          strokeOpacity={0.9}
+          strokeWidth={4}
           strokeLinecap="round"
           strokeDasharray={[circumference * 0.12, circumference]}
           fill="none"
@@ -205,29 +208,29 @@ function HomeSatellite(props: { readonly working: boolean; readonly at: number }
   }));
   const offset = props.at * Math.SQRT1_2;
   return (
-    <Animated.View
+    <View
       accessible={props.working}
       accessibilityLabel={gt("Home is working")}
       pointerEvents="none"
-      style={[
-        {
-          position: "absolute",
-          width: SATELLITE,
-          height: SATELLITE,
-          transform: [{ translateX: offset }, { translateY: -offset }],
-        },
-        style,
-      ]}
+      style={{
+        position: "absolute",
+        width: SATELLITE,
+        height: SATELLITE,
+        transform: [{ translateX: offset }, { translateY: -offset }],
+      }}
     >
-      <View className="size-full items-center justify-center rounded-full border border-border-subtle bg-card shadow-sm">
+      <Animated.View
+        style={style}
+        className="size-full items-center justify-center rounded-full border border-border-subtle bg-card shadow-sm"
+      >
         <SymbolView
           name="house"
           size={13}
           tintColorClassName="accent-foreground"
           type="monochrome"
         />
-      </View>
-    </Animated.View>
+      </Animated.View>
+    </View>
   );
 }
 
@@ -289,24 +292,26 @@ export function PillOrb(props: { readonly phase: CallPhase | null }) {
         : "dim";
   const foreground = useThemeColor("text-foreground");
   const blue = useThemeColor("text-primary");
-  const border = useThemeColor("text-border");
+  const muted = useThemeColor("text-foreground-muted");
+  const c = PILL / 2;
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Svg width={28} height={28}>
+      <Svg width={PILL} height={PILL}>
         <Circle
-          cx={14}
-          cy={14}
-          r={12.5}
-          stroke={pose === "heard" ? blue : border}
-          strokeWidth={pose === "heard" ? 2.5 : 1}
+          cx={c}
+          cy={c}
+          r={c - 1}
+          stroke={pose === "heard" ? blue : muted}
+          strokeOpacity={pose === "heard" ? 1 : 0.7}
+          strokeWidth={pose === "heard" ? 2 : 1}
           fill="none"
         />
         <Circle
-          cx={14}
-          cy={14}
-          r={10}
+          cx={c}
+          cy={c}
+          r={c - 4}
           fill={foreground}
-          fillOpacity={pose === "speaking" ? 0.85 : 0.25}
+          fillOpacity={pose === "speaking" ? 0.85 : 0.3}
         />
       </Svg>
     </View>

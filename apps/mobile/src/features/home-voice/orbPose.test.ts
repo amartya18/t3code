@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { CallPhase } from "./callPhase";
-import { callCaption, captionTail, orbPose, type OrbPose } from "./orbPose";
+import {
+  callCaption,
+  captionChars,
+  captionTail,
+  ORB_REACH,
+  orbPose,
+  type OrbPose,
+} from "./orbPose";
 import type { TranscriptLine } from "./voiceTranscript";
 
 const OPEN = { muted: false, offline: false };
@@ -39,6 +46,31 @@ describe("orbPose", () => {
     expect(reducedMotionFrame(ducked)).toBe(reducedMotionFrame(orbPose("hearing", OPEN)));
     expect(ducked.swellDepth).toBeGreaterThan(0);
     expect(ducked.swellDepth).toBeLessThan(orbPose("speaking", OPEN).swellDepth);
+  });
+
+  it("sets listening, thinking and speaking far enough apart to tell from one still frame", () => {
+    const listening = orbPose("listening", OPEN);
+    const thinking = orbPose("thinking", OPEN);
+    const speaking = orbPose("speaking", OPEN);
+    expect(speaking.orbOpacity - listening.orbOpacity).toBeGreaterThanOrEqual(0.5);
+    expect(speaking.orbScale - listening.orbScale).toBeGreaterThanOrEqual(0.1);
+    expect(listening.orbOpacity - thinking.orbOpacity).toBeGreaterThanOrEqual(0.15);
+  });
+
+  it("keeps every pose inside the ring, swell included", () => {
+    const phases: ReadonlyArray<CallPhase> = [
+      "starting",
+      "listening",
+      "hearing",
+      "ducked",
+      "thinking",
+      "speaking",
+      "ending",
+    ];
+    for (const phase of phases) {
+      const pose = orbPose(phase, OPEN);
+      expect(pose.orbScale * (1 + pose.swellDepth)).toBeLessThanOrEqual(ORB_REACH);
+    }
   });
 
   it("shows each of who-has-the-floor's poses differently when still", () => {
@@ -89,29 +121,45 @@ const agent = (text: string, unheard = ""): TranscriptLine => ({
 });
 
 describe("callCaption", () => {
+  const CHARS = 60;
+
   it("is empty while he talks", () => {
-    expect(callCaption([user("Hi"), agent("Hello")], "hearing")).toBeNull();
+    expect(callCaption([user("Hi"), agent("Hello")], "hearing", CHARS)).toBeNull();
   });
 
   it("shows his line once sent, then the agent's as it is spoken", () => {
-    expect(callCaption([agent("Hello"), user("What's next?")], "thinking")).toEqual({
-      kind: "user",
+    expect(callCaption([agent("Hello"), user("What's next?")], "thinking", CHARS)).toEqual({
       text: "What's next?",
       unheard: "",
+      live: false,
     });
-    expect(callCaption([user("What's next?"), agent("Lunch at noon.")], "speaking")).toEqual({
-      kind: "agent",
-      text: "Lunch at noon.",
-      unheard: "",
-    });
+    expect(callCaption([user("What's next?"), agent("Lunch at noon.")], "speaking", CHARS)).toEqual(
+      { text: "Lunch at noon.", unheard: "", live: true },
+    );
+  });
+
+  it("is live only while the agent's audio plays, so a finished line doesn't read as live", () => {
+    const lines = [agent("Lunch at noon.")];
+    expect(callCaption(lines, "speaking", CHARS)?.live).toBe(true);
+    expect(callCaption(lines, "ducked", CHARS)?.live).toBe(true);
+    for (const phase of ["listening", "thinking", "starting", "ending"] as const) {
+      expect(callCaption(lines, phase, CHARS)?.live).toBe(false);
+    }
   });
 
   it("keeps a cut reply's unheard rest apart", () => {
-    expect(callCaption([agent("First part.", "Second part.")], "listening")).toEqual({
-      kind: "agent",
+    expect(callCaption([agent("First part.", "Second part.")], "listening", CHARS)).toEqual({
       text: "First part.",
       unheard: "Second part.",
+      live: false,
     });
+  });
+
+  it("shows the end of a long spoken line", () => {
+    const line = "word ".repeat(40) + "and the newest words";
+    const caption = callCaption([agent(line)], "speaking", CHARS);
+    expect(caption?.text.endsWith("and the newest words")).toBe(true);
+    expect(caption?.text.length).toBeLessThanOrEqual(CHARS + 1);
   });
 
   it("skips Home notes and tool rows, which live in the transcript", () => {
@@ -120,11 +168,22 @@ describe("callCaption", () => {
       { id: "note", kind: "homeNote", text: "Deploy failed" },
       { id: "reply", kind: "homeReply" },
     ];
-    expect(callCaption(lines, "listening")?.text).toBe("Ask Home");
+    expect(callCaption(lines, "listening", CHARS)?.text).toBe("Ask Home");
   });
 
   it("is empty before anyone speaks", () => {
-    expect(callCaption([], "listening")).toBeNull();
+    expect(callCaption([], "listening", CHARS)).toBeNull();
+  });
+});
+
+describe("captionChars", () => {
+  it("holds about 60 characters across a 390 pt phone's caption", () => {
+    expect(captionChars(342, 21)).toBeGreaterThanOrEqual(50);
+    expect(captionChars(342, 21)).toBeLessThanOrEqual(64);
+  });
+
+  it("holds more on a wider screen", () => {
+    expect(captionChars(700, 21)).toBeGreaterThan(captionChars(342, 21));
   });
 });
 

@@ -47,7 +47,7 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import { ThreadWorkLogRow } from "../threads/thread-work-log";
 import { serverEnvironment } from "../../state/server";
 import { CallOrb, PillOrb } from "./CallOrb";
-import { callCaption } from "./orbPose";
+import { callCaption, captionChars } from "./orbPose";
 import type { CallPhase } from "./callPhase";
 import { useHomeWorking, useVoiceConnection, useVoiceThread } from "./useVoiceCall";
 import {
@@ -148,6 +148,8 @@ function CallControls(props: {
 
 const ORB_SHARE = 0.55;
 const ORB_MAX = 300;
+const CAPTION_INSET = 24;
+const CAPTION_FONT = 21;
 
 function OrbStage(props: { readonly session: VoiceSession }) {
   const [transcriptOpen, setTranscriptOpen] = useState(false);
@@ -165,7 +167,10 @@ function OrbStage(props: { readonly session: VoiceSession }) {
   }
   return (
     <View className="flex-1">
-      <View className="flex-1 items-center justify-center gap-4 px-6">
+      <View
+        className="flex-1 items-center justify-center gap-4"
+        style={{ paddingHorizontal: CAPTION_INSET }}
+      >
         <LiveOrb session={props.session} phase={phase} />
         <Caption session={props.session} phase={phase} />
       </View>
@@ -190,7 +195,12 @@ function LiveOrb(props: { readonly session: VoiceSession; readonly phase: CallPh
 }
 
 function Caption(props: { readonly session: VoiceSession; readonly phase: CallPhase }) {
-  const caption = callCaption(useCallLines(props.session, false), props.phase);
+  const { width } = useWindowDimensions();
+  const caption = callCaption(
+    useCallLines(props.session, false),
+    props.phase,
+    captionChars(width - 2 * CAPTION_INSET, CAPTION_FONT),
+  );
   return (
     <View className="min-h-[56px] w-full justify-start">
       {caption === null ? null : (
@@ -198,7 +208,7 @@ function Caption(props: { readonly session: VoiceSession; readonly phase: CallPh
           numberOfLines={2}
           className={cn(
             "text-center text-xl leading-7",
-            caption.kind === "agent" ? "text-foreground" : "text-foreground-muted",
+            caption.live ? "text-foreground" : "text-foreground-muted",
           )}
         >
           {caption.text}
@@ -360,9 +370,19 @@ function useCallLines(session: VoiceSession, withTools: boolean): ReadonlyArray<
 
 /** Every line of the call, pinned to the newest; scrolling up to read stops the pinning. */
 function VoiceTranscript(props: { readonly session: VoiceSession }) {
+  const gt = useGT();
   const { environmentId } = props.session.thread;
   const lines = useCallLines(props.session, true);
   const follow = useFollowNewest();
+  if (lines.length === 0) {
+    return (
+      <View className="flex-1 items-center justify-center px-6">
+        <Text className="text-center text-sm text-foreground-muted">
+          {gt("Nothing said yet", { $context: "empty voice call transcript" })}
+        </Text>
+      </View>
+    );
+  }
   return (
     <ScrollView
       {...follow}
