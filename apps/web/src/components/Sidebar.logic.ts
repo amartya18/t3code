@@ -1,6 +1,5 @@
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { HomeChildAttention } from "@t3tools/client-runtime/state/home-children";
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
@@ -259,7 +258,6 @@ export function resolveSidebarDropTarget(
   items: readonly SidebarListItem[],
   activeKey: string,
   overId: string,
-  threadsExpanded = true,
 ): SidebarDropTarget | null {
   const activeIndex = items.findIndex((item) => sidebarListItemId(item) === activeKey);
   const overIndex = items.findIndex((item) => sidebarListItemId(item) === overId);
@@ -268,7 +266,6 @@ export function resolveSidebarDropTarget(
   moved.splice(overIndex, 0, items[activeIndex]!);
   const section = sectionAtSidebarSlot(moved, overIndex);
   if (section === "working" || section === "snoozed") return null;
-  if (!threadsExpanded && section !== "settled") return null;
   const pinnedOrder: string[] = [];
   const activeOrder: string[] = [];
   let currentSection: SidebarSection = "pinned";
@@ -597,7 +594,6 @@ export async function deleteSelectedThreadEntries<
 /**
  * `delegatedUnderParent` holds the tasks linked environments run for a thread
  * the sidebar lists, by thread key; they show under that thread, as subagents do.
- * The current Home thread is left out because it has its own fixed row.
  */
 export function filterSidebarV2VisibleThreads<
   T extends Pick<SidebarThreadSummary, "archivedAt" | "environmentId" | "id" | "lineage"> & {
@@ -607,7 +603,6 @@ export function filterSidebarV2VisibleThreads<
   threads: readonly T[],
   scopedProjectKeys: ReadonlySet<string> | null,
   delegatedUnderParent: ReadonlySet<string>,
-  homeThread: { readonly environmentId: string; readonly threadId: string } | null = null,
 ): T[] {
   return threads.filter(
     (thread) =>
@@ -616,11 +611,6 @@ export function filterSidebarV2VisibleThreads<
         { environmentId: thread.environmentId, threadId: thread.id },
         thread.lineage,
         delegatedUnderParent,
-      ) &&
-      !(
-        homeThread !== null &&
-        thread.environmentId === homeThread.environmentId &&
-        thread.id === homeThread.threadId
       ) &&
       (scopedProjectKeys === null ||
         scopedProjectKeys.has(`${thread.environmentId}:${thread.projectId}`)),
@@ -1002,18 +992,6 @@ export function resolveSidebarThreadStatus(thread: SidebarThreadStatusInput): Si
     return thread.runtime.lastErrorClass === "usage_limit" ? "limited" : "failed";
   }
   return "ready";
-}
-
-export function resolveHomeRowStatus(
-  own: SidebarThreadStatus,
-  child: HomeChildAttention | null,
-): SidebarThreadStatus {
-  if (own === "approval" || own === "input") return own;
-  if (child === "approval") return "approval";
-  if (child === "question") return "input";
-  if (own === "request" || own === "preparing" || own === "working") return own;
-  if (child === "working") return "working";
-  return own;
 }
 
 /** Sidebar row status: a failure the user has already opened settles to ready, like Done. */
