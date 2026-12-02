@@ -105,7 +105,7 @@ function VoiceCall(props: { readonly session: VoiceSession }) {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { thread } = props.session;
-  const status = useCallStatus(props.session);
+  const { status, phase } = useCallStatus(props.session);
   const statusLabel = useCallStatusLabel(status);
   const [transcriptOpen, setTranscriptOpen] = useState(false);
   const quiet = SPEECH && !transcriptOpen;
@@ -124,7 +124,7 @@ function VoiceCall(props: { readonly session: VoiceSession }) {
           <View className="min-w-0 flex-1 items-center">
             <VoiceClockTitle
               session={props.session}
-              status={quiet ? null : statusLabel}
+              status={SPEECH && transcriptOpen ? statusLabel : null}
               className="font-t3-bold text-lg"
             />
           </View>
@@ -132,7 +132,7 @@ function VoiceCall(props: { readonly session: VoiceSession }) {
         </View>
         <HiddenThreadNotice environmentId={thread.environmentId} />
         {quiet ? (
-          <CallFloor session={props.session} status={status} />
+          <CallFloor session={props.session} status={status} phase={phase} />
         ) : (
           <VoiceTranscript session={props.session} />
         )}
@@ -141,11 +141,16 @@ function VoiceCall(props: { readonly session: VoiceSession }) {
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ expanded: transcriptOpen }}
-            hitSlop={8}
             onPress={() => setTranscriptOpen((open) => !open)}
-            className="self-center px-4 py-2 active:opacity-70"
+            className="min-h-11 flex-row items-center gap-2 self-center rounded-full border border-foreground/20 px-5 active:opacity-70"
           >
-            <Text className="font-t3-medium text-sm text-primary-text">
+            <SymbolView
+              name="text.bubble"
+              size={16}
+              tintColorClassName="accent-foreground"
+              type="monochrome"
+            />
+            <Text className="font-t3-medium text-sm text-foreground">
               {transcriptOpen ? gt("Hide transcript") : gt("Transcript")}
             </Text>
           </Pressable>
@@ -179,24 +184,31 @@ function CallControls(props: {
   );
 }
 
-const FLOOR_SIZE = 232;
+const FLOOR_SIZE = 264;
+const WORD_WIDTH = Math.round(FLOOR_SIZE * FLOOR_SHAPES.thinking.scale * 0.9);
 
-function CallFloor(props: { readonly session: VoiceSession; readonly status: CallStatus | null }) {
-  const phase = useAtomValue(voicePhaseAtom);
+function CallFloor(props: {
+  readonly session: VoiceSession;
+  readonly status: CallStatus | null;
+  readonly phase: CallPhase | null;
+}) {
+  const livePhase = useAtomValue(voicePhaseAtom);
   return (
     <View className="flex-1 items-center justify-center px-8">
       <View
         className="items-center justify-center"
         style={{ width: FLOOR_SIZE, height: FLOOR_SIZE }}
       >
-        {phase === null ? null : <FloorCircle phase={phase} />}
+        {props.phase === null ? null : (
+          <FloorCircle phase={props.phase} hearing={livePhase === "hearing"} />
+        )}
         {props.status === null ? null : (
           <StatusWord session={props.session} status={props.status} />
         )}
       </View>
       <View className="min-h-24 items-center gap-3 pt-2">
         {props.status === "engineNote" || props.status === "offline" ? null : (
-          <FloorCaptionText session={props.session} />
+          <FloorCaptionText session={props.session} phase={props.phase} />
         )}
         <HomeWorkingLine session={props.session} />
       </View>
@@ -204,8 +216,9 @@ function CallFloor(props: { readonly session: VoiceSession; readonly status: Cal
   );
 }
 
-const WORD_FADE_IN = FadeIn.duration(220);
-const WORD_FADE_OUT = FadeOut.duration(220);
+const WORD_FADE_OUT_MS = 120;
+const WORD_FADE_IN = FadeIn.duration(220).delay(WORD_FADE_OUT_MS);
+const WORD_FADE_OUT = FadeOut.duration(WORD_FADE_OUT_MS);
 
 function StatusWord(props: { readonly session: VoiceSession; readonly status: CallStatus }) {
   const engine = useAtomValue(voiceEngineAtom);
@@ -218,7 +231,7 @@ function StatusWord(props: { readonly session: VoiceSession; readonly status: Ca
     );
   }
   return (
-    <View className="h-14 w-full">
+    <View className="h-14" style={{ width: WORD_WIDTH }}>
       <LayoutAnimationConfig skipEntering>
         <Animated.View
           key={props.status}
@@ -266,9 +279,9 @@ function ReconnectingNote(props: { readonly session: VoiceSession }) {
 
 const BREATH_HALF_MS = 1_500;
 const BREATH_DEPTH = 0.03;
-const MIC_SWELL = 0.35;
+const MIC_SWELL = 0.15;
 
-function FloorCircle(props: { readonly phase: CallPhase }) {
+function FloorCircle(props: { readonly phase: CallPhase; readonly hearing: boolean }) {
   const shape = FLOOR_SHAPES[props.phase];
   const reducedMotion = useReducedMotion();
   const scale = useSharedValue(shape.scale);
@@ -301,11 +314,12 @@ function FloorCircle(props: { readonly phase: CallPhase }) {
     return () => cancelAnimation(breath);
   }, [props.phase, shape, reducedMotion, scale, opacity, breath]);
 
+  const followsMic = shape.followsMic && props.hearing;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the native mic's level drives the circle while he talks
   useEffect(() => {
-    if (!shape.followsMic || voiceEngine === null) return;
+    if (!followsMic || voiceEngine === null) return;
     return followMicLevel(voiceEngine, level);
-  }, [shape.followsMic, level]);
+  }, [followsMic, level]);
 
   useAnimatedReaction(
     () => micEnergy(level.get()),
@@ -338,19 +352,23 @@ function FloorCircle(props: { readonly phase: CallPhase }) {
         "rounded-full",
         shape.fill === "ring" && "border-2 border-border",
         shape.fill === "primary" && "bg-primary/25",
-        shape.fill === "neutral" && "bg-subtle-strong",
+        shape.fill === "neutral" && "bg-foreground/12",
       )}
     />
   );
 }
 
-function FloorCaptionText(props: { readonly session: VoiceSession }) {
-  const phase = useAtomValue(voicePhaseAtom);
+function FloorCaptionText(props: {
+  readonly session: VoiceSession;
+  readonly phase: CallPhase | null;
+}) {
   const speech = useAtomValue(voiceTranscriptSpeechAtom);
   const state = useVoiceThread(props.session);
   const sent = sentMessages(Option.getOrNull(state.data));
   const caption =
-    phase === null ? null : floorCaption(phase, voiceTranscript(sent, [], [], speech));
+    props.phase === null || speech === null
+      ? null
+      : floorCaption(props.phase, voiceTranscript(sent, [], [], speech), speech.shown);
   if (caption === null) return null;
   return (
     <Text

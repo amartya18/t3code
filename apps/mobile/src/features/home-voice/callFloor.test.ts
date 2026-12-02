@@ -29,6 +29,12 @@ describe("callStatus", () => {
     expect(callStatus("speaking", { offline: false, muted: true })).toBe("speaking");
     expect(callStatus("ducked", { offline: false, muted: true })).toBe("speaking");
   });
+
+  it("still says reconnecting, then muted, without on-device speech", () => {
+    expect(callStatus(null, { offline: true, muted: true })).toBe("offline");
+    expect(callStatus(null, { offline: false, muted: true })).toBe("muted");
+    expect(callStatus(null, open)).toBeNull();
+  });
 });
 
 describe("FLOOR_SHAPES", () => {
@@ -37,6 +43,10 @@ describe("FLOOR_SHAPES", () => {
       ({ fill, scale, opacity }) => `${fill} ${scale} ${opacity}`,
     );
     expect(new Set(stills).size).toBe(stills.length);
+  });
+
+  it("never draws the hearing disc smaller than the speaking circle at rest", () => {
+    expect(FLOOR_SHAPES.hearing.scale).toBeGreaterThanOrEqual(FLOOR_SHAPES.speaking.scale);
   });
 
   it("breathes only while speaking and follows the mic only while hearing", () => {
@@ -58,35 +68,45 @@ describe("floorCaption", () => {
     { id: "h1", kind: "homeNote", text: "Home is on it" },
     { id: "u2", kind: "user", text: "Ask Home about the build." },
   ];
+  const a1Playing = new Map([["a1", { kind: "spoken", text: "You have two meetings." } as const]]);
+  const a1Done = new Map([["a1", { kind: "whole" } as const]]);
 
   it("shows nothing while he talks, since his words exist only once sent", () => {
-    expect(floorCaption("hearing", lines)).toBeNull();
-    expect(floorCaption("starting", lines)).toBeNull();
+    expect(floorCaption("hearing", lines, a1Done)).toBeNull();
+    expect(floorCaption("starting", lines, a1Done)).toBeNull();
   });
 
   it("shows his sent line while the agent thinks", () => {
-    expect(floorCaption("thinking", lines)).toEqual({
+    expect(floorCaption("thinking", lines, a1Done)).toEqual({
       kind: "user",
       text: "Ask Home about the build.",
     });
   });
 
   it("shows the sentence being spoken, with what went unheard", () => {
+    const playing = lines.slice(0, 2);
     const expected = {
       kind: "agent",
       text: "The first is at ten.",
       unheard: "The second is at three.",
     };
-    expect(floorCaption("speaking", lines)).toEqual(expected);
-    expect(floorCaption("ducked", lines)).toEqual(expected);
+    expect(floorCaption("speaking", playing, a1Playing)).toEqual(expected);
+    expect(floorCaption("ducked", playing, a1Playing)).toEqual(expected);
+  });
+
+  it("keeps his sent line until the new reply's first chunk plays", () => {
+    const sentLine = { kind: "user", text: "Ask Home about the build." };
+    expect(floorCaption("speaking", lines, a1Done)).toEqual(sentLine);
+    expect(floorCaption("ducked", lines, a1Done)).toEqual(sentLine);
+    expect(floorCaption("speaking", lines.slice(1, 2), a1Done)).toBeNull();
   });
 
   it("shows the last line said otherwise, skipping Home's notes", () => {
-    expect(floorCaption("listening", lines)).toEqual({
+    expect(floorCaption("listening", lines, a1Done)).toEqual({
       kind: "user",
       text: "Ask Home about the build.",
     });
-    expect(floorCaption("listening", [])).toBeNull();
+    expect(floorCaption("listening", [], new Map())).toBeNull();
   });
 });
 

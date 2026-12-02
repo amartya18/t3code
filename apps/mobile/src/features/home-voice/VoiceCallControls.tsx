@@ -38,7 +38,7 @@ export function CircleButton(props: {
       style={{ width: props.size, height: props.size }}
       className={cn(
         "items-center justify-center rounded-full active:opacity-70",
-        props.raised ? "border border-border-subtle bg-card shadow-sm" : "bg-subtle-strong",
+        props.raised ? "border border-border-subtle bg-card shadow-sm" : "bg-foreground/12",
       )}
     >
       <SymbolView
@@ -81,7 +81,7 @@ export function MuteButton(props: { readonly muted: boolean; readonly size: numb
       style={{ width: props.size, height: props.size }}
       className={cn(
         "items-center justify-center rounded-full active:opacity-70",
-        props.muted ? "bg-warning" : "bg-subtle-strong",
+        props.muted ? "bg-warning" : "bg-foreground/12",
       )}
     >
       {props.muted ? (
@@ -117,7 +117,7 @@ export function SpeakerButton(props: { readonly on: boolean; readonly size: numb
       style={{ width: props.size, height: props.size }}
       className={cn(
         "items-center justify-center rounded-full active:opacity-70",
-        props.on ? "bg-foreground" : "bg-subtle-strong",
+        props.on ? "bg-foreground" : "bg-foreground/12",
       )}
     >
       <VoiceCallSymbol
@@ -198,22 +198,23 @@ export function useThemeColor(className: string): string {
 
 const MIN_STATUS_MS = 400;
 
-/** What the call shows in the floor word's place, held long enough to read; null without on-device speech. */
-export function useCallStatus(session: VoiceSession): CallStatus | null {
+/** The floor word's status and the phase its circle draws, held together long enough to read. */
+export function useCallStatus(session: VoiceSession) {
   const phase = useAtomValue(voicePhaseAtom);
   const { offline } = useVoiceConnection(session.thread);
-  const status = phase === null ? null : callStatus(phase, { offline, muted: session.muted });
-  const [held, setHeld] = useState(() => ({ status, atMs: Date.now() }));
+  const status = callStatus(phase, { offline, muted: session.muted });
+  const [held, setHeld] = useState(() => ({ status, phase, atMs: Date.now() }));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a timer: each word stays up long enough to read
   useEffect(() => {
-    if (status === held.status) return;
+    if (status === held.status && phase === held.phase) return;
+    const sameWord = status === held.status;
     const timer = setTimeout(
-      () => setHeld({ status, atMs: Date.now() }),
-      Math.max(0, held.atMs + MIN_STATUS_MS - Date.now()),
+      () => setHeld(sameWord ? { ...held, phase } : { status, phase, atMs: Date.now() }),
+      sameWord ? 0 : Math.max(0, held.atMs + MIN_STATUS_MS - Date.now()),
     );
     return () => clearTimeout(timer);
-  }, [status, held]);
-  return held.status;
+  }, [status, phase, held]);
+  return status === held.status ? { status, phase } : { status: held.status, phase: held.phase };
 }
 
 export function useCallStatusLabel(status: CallStatus | null): string | null {

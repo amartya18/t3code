@@ -46,7 +46,7 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
   const navigation = useNavigation();
   const settings = useVoiceModeSettings();
   const { selected } = useVoiceModelOptions(settings, settings?.environmentId ?? null);
-  const callStatus = useCallStatus(props.session);
+  const callStatus = useCallStatus(props.session).status;
   const status = useCallStatusLabel(callStatus);
   const title = gt("Voice session");
 
