@@ -6495,24 +6495,43 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     {
       readBy: "none",
       echoes: true,
+      closesClaude: true,
       title: "warns that a steer Claude never read before Stop was not delivered",
     },
     {
       readBy: "none",
       echoes: false,
+      closesClaude: true,
       title: "does not warn about a steer on a CLI that never echoes prompt uuids",
     },
     {
       readBy: "assistant",
       echoes: true,
+      closesClaude: false,
       title: "does not warn about a steer Claude read before Stop",
     },
-  ] as const)("$title", ({ readBy, echoes }) =>
+  ] as const)("$title", ({ readBy, echoes, closesClaude }) =>
     Effect.gen(function* () {
+      let answerStop = Effect.void;
+      let closed = false;
       const harness = yield* makeWakeHarnessWithOptions({
-        close: (sdkMessages) => Queue.shutdown(sdkMessages),
+        close: (sdkMessages) =>
+          Effect.sync(() => {
+            closed = true;
+          }).pipe(Effect.andThen(Queue.shutdown(sdkMessages))),
         freshQueueOnReopen: true,
+        interrupt: Effect.suspend(() => answerStop),
       });
+      answerStop = Queue.offer(
+        harness.sdkMessages,
+        makeResultFrame({
+          uuid: "00000000-0000-4000-8000-000000015704",
+          result: "",
+          subtype: "error_during_execution",
+          errors: ["Error: Request was aborted."],
+          terminalReason: "aborted_tools",
+        }),
+      ).pipe(Effect.asVoid);
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
       const firstInput = makeClaudeTestTurnInput({
         threadId: harness.threadId,
@@ -6604,6 +6623,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         providerTurnId,
       });
       assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "interrupted");
+      assert.equal(closed, closesClaude);
 
       const notices = harness.events
         .slice(noticesBefore)
@@ -16175,162 +16195,196 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       ),
   );
 
-  it.effect("lets the native SDK acknowledge Stop before closing its own query", () =>
-    Effect.gen(function* () {
-      let closes = 0;
-      let acknowledge = Effect.void;
-      const harness = yield* makeWakeHarnessWithOptions({
-        interrupt: Effect.suspend(() => {
-          assert.equal(closes, 0);
-          return acknowledge;
-        }),
-        close: (messages) =>
-          Effect.sync(() => {
-            closes++;
-          }).pipe(Effect.andThen(Queue.shutdown(messages))),
-      });
-      yield* harness.runtime.startTurn(
-        makeClaudeTestTurnInput({
-          threadId: harness.threadId,
-          providerThread: harness.providerThread,
-          now: yield* DateTime.now,
-          attemptId: RunAttemptId.make("graceful-stop"),
-          text: "Work until stopped",
-          attachments: [],
-        }),
-      );
-      // Real Claude answers Stop with an error result for the running tool, then the result.
-      acknowledge = harness
-        .offerAndWait(
-          claudeSdkFrame({
-            type: "user",
-            uuid: "00000000-0000-4000-8000-000000000619",
-            session_id: WAKE_NATIVE_SESSION,
-            parent_tool_use_id: null,
-            message: {
-              role: "user",
-              content: [
-                {
-                  type: "tool_result",
-                  tool_use_id: "tool-running-bash",
-                  is_error: true,
-                  content: "The user doesn't want to proceed with this tool use.",
-                },
-                {
-                  type: "tool_result",
-                  tool_use_id: "tool-failed-bash",
-                  is_error: true,
-                  content: "Process exited with code 1",
-                },
-              ],
-            },
-            tool_result_meta: [{ id: "tool-running-bash", non_execution_kind: "user-rejected" }],
+  it.effect.each([
+    { backgroundWork: false, closes: 0, processes: 1 },
+    { backgroundWork: true, closes: 1, processes: 2 },
+  ] as const)(
+    "keeps Claude running for the next prompt after a Stop it settles, unless background work remains: $backgroundWork",
+    ({ backgroundWork, closes: expectedCloses, processes }) =>
+      Effect.gen(function* () {
+        let closes = 0;
+        let acknowledge = Effect.void;
+        const harness = yield* makeWakeHarnessWithOptions({
+          freshQueueOnReopen: true,
+          interrupt: Effect.suspend(() => {
+            assert.equal(closes, 0);
+            return acknowledge;
           }),
-        )
-        .pipe(
-          Effect.andThen(
-            harness.offerAndWait(
-              makeResultFrame({
-                uuid: "00000000-0000-4000-8000-000000000620",
-                result: "",
-                subtype: "error_during_execution",
-                errors: ["Error: Request was aborted."],
-                terminalReason: "aborted_tools",
+          close: (messages) =>
+            Effect.sync(() => {
+              closes++;
+            }).pipe(Effect.andThen(Queue.shutdown(messages))),
+        });
+        const turn = (ordinal: number, text: string) =>
+          Effect.flatMap(DateTime.now, (now) =>
+            harness.runtime.startTurn(
+              makeClaudeTestTurnInput({
+                threadId: harness.threadId,
+                providerThread: harness.providerThread,
+                now,
+                attemptId: RunAttemptId.make(`graceful-stop-${ordinal}`),
+                text,
+                attachments: [],
+                providerTurnOrdinal: ordinal,
               }),
             ),
+          );
+        yield* turn(1, "Work until stopped");
+        // Real Claude answers Stop with an error result for the running tool, then the result.
+        acknowledge = harness
+          .offerAndWait(
+            claudeSdkFrame({
+              type: "user",
+              uuid: "00000000-0000-4000-8000-000000000619",
+              session_id: WAKE_NATIVE_SESSION,
+              parent_tool_use_id: null,
+              message: {
+                role: "user",
+                content: [
+                  {
+                    type: "tool_result",
+                    tool_use_id: "tool-running-bash",
+                    is_error: true,
+                    content: "The user doesn't want to proceed with this tool use.",
+                  },
+                  {
+                    type: "tool_result",
+                    tool_use_id: "tool-failed-bash",
+                    is_error: true,
+                    content: "Process exited with code 1",
+                  },
+                ],
+              },
+              tool_result_meta: [{ id: "tool-running-bash", non_execution_kind: "user-rejected" }],
+            }),
+          )
+          .pipe(
+            Effect.andThen(
+              harness.offerAndWait(
+                makeResultFrame({
+                  uuid: "00000000-0000-4000-8000-000000000620",
+                  result: "",
+                  subtype: "error_during_execution",
+                  errors: ["Error: Request was aborted."],
+                  terminalReason: "aborted_tools",
+                }),
+              ),
+            ),
+          );
+        yield* harness.until(() =>
+          harness.events.some(
+            (event) =>
+              event.type === "provider_turn.updated" && event.providerTurn.status === "running",
           ),
         );
-      yield* harness.until(() =>
-        harness.events.some(
+        const active = harness.events.find(
           (event) =>
             event.type === "provider_turn.updated" && event.providerTurn.status === "running",
-        ),
-      );
-      const active = harness.events.find(
-        (event) =>
-          event.type === "provider_turn.updated" && event.providerTurn.status === "running",
-      );
-      if (active?.type !== "provider_turn.updated")
-        return yield* Effect.die("Missing running native turn");
-      yield* harness.offerAndWait(
-        claudeSdkFrame({
-          type: "assistant",
-          uuid: "00000000-0000-4000-8000-000000000618",
-          session_id: WAKE_NATIVE_SESSION,
-          parent_tool_use_id: null,
-          message: {
-            id: "msg_running_bash",
-            model: "claude-sonnet-4-6",
-            type: "message",
-            role: "assistant",
-            content: [
-              {
-                type: "tool_use",
-                id: "tool-running-bash",
-                name: "Bash",
-                input: { command: "sleep 60" },
-              },
-              {
-                type: "tool_use",
-                id: "tool-failed-bash",
-                name: "Bash",
-                input: { command: "exit 1" },
-              },
-            ],
-            stop_reason: "tool_use",
-            stop_sequence: null,
-            usage: { input_tokens: 1, output_tokens: 1 },
-          },
-        }),
-      );
-      yield* harness.runtime.interruptTurn({
-        providerThread: harness.providerThread,
-        providerTurnId: active.providerTurn.id,
-        requestRuntimeRestart: true,
-      });
-      assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "interrupted");
-      assert.equal(closes, 1);
-      assert.lengthOf(harness.terminalEvents(), 1);
-      const stoppedTool = harness.events.findLast(
-        (event) =>
-          event.type === "turn_item.updated" &&
-          event.turnItem.nativeItemRef?.nativeId === "tool-running-bash",
-      );
-      const failedTool = harness.events.findLast(
-        (event) =>
-          event.type === "turn_item.updated" &&
-          event.turnItem.nativeItemRef?.nativeId === "tool-failed-bash",
-      );
-      assert.equal(
-        failedTool?.type === "turn_item.updated" ? failedTool.turnItem.status : undefined,
-        "failed",
-      );
-      assert.equal(
-        stoppedTool?.type === "turn_item.updated" ? stoppedTool.turnItem.status : undefined,
-        "interrupted",
-      );
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          IdAllocator.layer,
-          McpProviderSessions.layer,
-          NodeServices.layer,
-          NodeCrypto.layer,
+        );
+        if (active?.type !== "provider_turn.updated")
+          return yield* Effect.die("Missing running native turn");
+        yield* harness.offerAndWait(
+          claudeSdkFrame({
+            type: "assistant",
+            uuid: "00000000-0000-4000-8000-000000000618",
+            session_id: WAKE_NATIVE_SESSION,
+            parent_tool_use_id: null,
+            user_message_uuids: [harness.promptUuid(0)],
+            message: {
+              id: "msg_running_bash",
+              model: "claude-sonnet-4-6",
+              type: "message",
+              role: "assistant",
+              content: [
+                {
+                  type: "tool_use",
+                  id: "tool-running-bash",
+                  name: "Bash",
+                  input: { command: "sleep 60" },
+                },
+                {
+                  type: "tool_use",
+                  id: "tool-failed-bash",
+                  name: "Bash",
+                  input: { command: "exit 1" },
+                },
+              ],
+              stop_reason: "tool_use",
+              stop_sequence: null,
+              usage: { input_tokens: 1, output_tokens: 1 },
+            },
+          }),
+        );
+        if (backgroundWork) yield* harness.offerAndWait(wakeTaskStarted);
+        yield* harness.runtime.interruptTurn({
+          providerThread: harness.providerThread,
+          providerTurnId: active.providerTurn.id,
+          requestRuntimeRestart: true,
+        });
+        assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "interrupted");
+        assert.equal(closes, expectedCloses);
+        assert.lengthOf(harness.terminalEvents(), 1);
+        const stoppedTool = harness.events.findLast(
+          (event) =>
+            event.type === "turn_item.updated" &&
+            event.turnItem.nativeItemRef?.nativeId === "tool-running-bash",
+        );
+        const failedTool = harness.events.findLast(
+          (event) =>
+            event.type === "turn_item.updated" &&
+            event.turnItem.nativeItemRef?.nativeId === "tool-failed-bash",
+        );
+        assert.equal(
+          failedTool?.type === "turn_item.updated" ? failedTool.turnItem.status : undefined,
+          "failed",
+        );
+        assert.equal(
+          stoppedTool?.type === "turn_item.updated" ? stoppedTool.turnItem.status : undefined,
+          "interrupted",
+        );
+
+        yield* turn(2, "Try again");
+        assert.lengthOf(harness.processQueues, processes);
+        assert.lengthOf(harness.offeredMessages, 2);
+        assert.include(JSON.stringify(harness.offeredMessages[1]?.message.content), "Try again");
+        yield* harness.offerAndWait(
+          makeResultFrame({ uuid: "00000000-0000-4000-8000-000000000621", result: "Done." }),
+        );
+        assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "completed");
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
         ),
       ),
-    ),
   );
 
-  it.effect("bounds an unacknowledged native Stop and settles its turn once", () =>
+  it.effect.each([
+    "never acknowledges it",
+    "acknowledges it a second later without a result",
+    "acknowledges it a second later and outlives close",
+  ] as const)("bounds a native Stop Claude %s", (cli) =>
     Effect.gen(function* () {
       let closes = 0;
       const interruptStarted = yield* Deferred.make<void>();
       const harness = yield* makeWakeHarnessWithOptions({
-        interrupt: Deferred.succeed(interruptStarted, undefined).pipe(Effect.andThen(Effect.never)),
+        interrupt: Deferred.succeed(interruptStarted, undefined).pipe(
+          Effect.andThen(cli === "never acknowledges it" ? Effect.never : Effect.sleep("1 second")),
+        ),
         close: (messages) =>
           Effect.sync(() => {
             closes++;
-          }).pipe(Effect.andThen(Queue.shutdown(messages))),
+          }).pipe(
+            Effect.andThen(
+              cli === "acknowledges it a second later and outlives close"
+                ? Effect.void
+                : Queue.shutdown(messages),
+            ),
+          ),
       });
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
@@ -16340,6 +16394,15 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           attemptId: RunAttemptId.make("unacknowledged-stop"),
           text: "Work until stopped",
           attachments: [],
+        }),
+      );
+      yield* harness.offerAndWait(
+        claudeSdkFrame({
+          ...makeAssistantTextFrame({
+            uuid: "00000000-0000-4000-8000-000000000622",
+            text: "Working.",
+          }),
+          user_message_uuids: [harness.promptUuid(0)],
         }),
       );
       yield* harness.until(() =>
@@ -16360,11 +16423,22 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           providerTurnId: active.providerTurn.id,
           requestRuntimeRestart: true,
         })
-        .pipe(Effect.forkChild);
+        .pipe(Effect.result, Effect.forkChild);
       yield* Deferred.await(interruptStarted);
       assert.equal(closes, 0);
       yield* TestClock.adjust("11 seconds");
-      yield* Fiber.join(stop);
+      if (cli === "acknowledges it a second later and outlives close") {
+        yield* TestClock.adjust("10 seconds");
+        const stopped = yield* Fiber.join(stop);
+        assert.equal(
+          stopped._tag === "Failure" ? stopped.failure._tag : stopped._tag,
+          "ProviderAdapterInterruptTimeoutError",
+        );
+        assert.equal(closes, 1);
+        assert.lengthOf(harness.terminalEvents(), 0);
+        return;
+      }
+      assert.equal((yield* Fiber.join(stop))._tag, "Success");
       assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "interrupted");
       assert.equal(closes, 1);
       assert.lengthOf(harness.terminalEvents(), 1);
