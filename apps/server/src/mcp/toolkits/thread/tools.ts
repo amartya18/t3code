@@ -33,7 +33,6 @@ import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
-import { homeRoutingDependencies } from "../../homeRouting.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
 const ThreadOrganizeTool = Tool.make("t3_thread_organize", {
@@ -65,7 +64,6 @@ const ThreadOrganizeTool = Tool.make("t3_thread_organize", {
     McpInvocationContext.McpInvocationContext,
     ThreadManagementService.ThreadManagementService,
     SecureRandom.SecureRandom,
-    ...homeRoutingDependencies,
   ],
 })
   .annotate(Tool.Title, "Organize a thread")
@@ -135,7 +133,6 @@ const question = Schema.Struct({
 });
 const PendingRequestTool = Tool.make("t3_pending_request", {
   ...commandTool,
-  dependencies: [...commandTool.dependencies, ...homeRoutingDependencies],
   description:
     "Pending user questions in a thread. Omit `threadId` for this thread. list: their ids; approvals are not listed. read: one by `requestId`. respond: answer one with `answers`; this cannot approve a permission request. Home also lists and reads approvals, and answers one with `decision`.",
   parameters: Schema.Struct({
@@ -237,11 +234,7 @@ const ThreadSearchTool = Tool.make("t3_thread_search", {
       }),
     ),
   }),
-  dependencies: [
-    ...commandTool.dependencies,
-    ThreadSearch.ThreadSearch,
-    ...homeRoutingDependencies,
-  ],
+  dependencies: [...commandTool.dependencies, ThreadSearch.ThreadSearch],
 })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false);

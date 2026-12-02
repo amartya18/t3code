@@ -15,11 +15,21 @@ import * as HomeService from "../home/HomeService.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import { assertFullAccess, readCaller } from "./threadAccess.ts";
 
-/** Services a tool needs to declare when it routes Home calls. */
-export const homeRoutingDependencies = [
-  HomeService.HomeService,
-  FleetService.FleetService,
-] as const;
+/** Home on this server. Tools read it optionally, so servers and tests built without Home need no stand-in. */
+export const requireHome = Effect.serviceOption(HomeService.HomeService).pipe(
+  Effect.flatMap(
+    Option.match({
+      onNone: () =>
+        Effect.fail(
+          new OrchestratorMcpFailure({
+            code: "capability_denied",
+            message: "This server runs without Home.",
+          }),
+        ),
+      onSome: Effect.succeed,
+    }),
+  ),
+);
 
 /**
  * Whether the calling thread is Home. Read on every call. A credential that
@@ -29,8 +39,8 @@ export const homeRoutingDependencies = [
 export const callerIsHome = Effect.fn("mcp.callerIsHome")(function* () {
   const scope = yield* McpInvocationContext.McpInvocationContext;
   if (!scope.capabilities.has("orchestration") || scope.thread === undefined) return false;
-  const home = yield* HomeService.HomeService;
-  return yield* home.isHome(scope.thread.threadId);
+  const home = yield* Effect.serviceOption(HomeService.HomeService);
+  return Option.isSome(home) && (yield* home.value.isHome(scope.thread.threadId));
 });
 
 /**
@@ -87,13 +97,14 @@ export const runAsHome = Effect.fn("mcp.runAsHome")(function* <Op extends FleetO
   const { scope } = CHANGES_STATE[op] ? yield* readHomeChangeCaller() : yield* readCaller();
   // Checked again here, right before acting: Home may have been turned off
   // while the tool did earlier work.
-  if (scope.thread === undefined || !(yield* callerIsHome())) {
+  const fleet = yield* Effect.serviceOption(FleetService.FleetService);
+  if (scope.thread === undefined || Option.isNone(fleet) || !(yield* callerIsHome())) {
     return yield* new OrchestratorMcpFailure({
       code: "capability_denied",
       message: "Only Home can act with the user's reach.",
     });
   }
-  const result = yield* (yield* FleetService.FleetService).execute({
+  const result = yield* fleet.value.execute({
     actor: { environmentId: scope.environmentId, threadId: scope.thread.threadId },
     // The pairing of op and input is what FleetInput<Op> guarantees.
     request: { op, input } as FleetRequest,

@@ -31,7 +31,6 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
 import * as FleetService from "../home/FleetService.ts";
 import * as HomeService from "../home/HomeService.ts";
-import { notHomeLayer } from "../home/HomeTestkit.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -168,7 +167,6 @@ const boxThreads = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) => {
 /** B launches whatever it is asked to, and records it. */
 const boxLaunches = (seen: Ref.Ref<Seen>) =>
   Layer.mock(ThreadLaunch.ThreadLaunchService)({
-    defaultWorkspaceStrategy: () => Effect.succeed({ type: "root" }),
     launch: (input) =>
       Ref.update(seen, (current) => ({ ...current, launches: [...current.launches, input] })).pipe(
         Effect.as({
@@ -275,7 +273,7 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
       Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
       Layer.provide(Layer.mock(RemoteDelegation.RemoteDelegation)({})),
       Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
-      Layer.provide(Layer.mergeAll(Layer.mock(PeerLinks.PeerLinks)({}), notHomeLayer)),
+      Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
     ),
   );
 
@@ -359,7 +357,7 @@ const makeLaptop = Effect.fn("test.makeLaptop")(function* (homeThread?: ThreadId
         }),
         Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
         homeThread === undefined
-          ? notHomeLayer
+          ? Layer.empty
           : Layer.mergeAll(
               Layer.mock(HomeService.HomeService)({
                 isHome: (threadId) => Effect.succeed(threadId === homeThread),

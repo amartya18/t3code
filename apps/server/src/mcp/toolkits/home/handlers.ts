@@ -2,7 +2,7 @@ import { isHomeLaunchedThreadId, OrchestratorMcpFailure } from "@t3tools/contrac
 import * as Effect from "effect/Effect";
 
 import * as HomeService from "../../../home/HomeService.ts";
-import { callerIsHome, readHomeChangeCaller } from "../../homeRouting.ts";
+import { callerIsHome, readHomeChangeCaller, requireHome } from "../../homeRouting.ts";
 import { assertSameLink } from "../../linkOrigin.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -25,7 +25,7 @@ export const HomeHandlersLive = McpToolAccess.toLayer(HomeToolkit, {
   t3_home_read: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
       const { scope } = yield* readCaller();
-      const home = yield* HomeService.HomeService;
+      const home = yield* requireHome;
       return yield* home
         .read({
           ...input,
@@ -55,7 +55,7 @@ export const HomeHandlersLive = McpToolAccess.toLayer(HomeToolkit, {
             message: "Home cannot message itself.",
           });
         const callerThreadId = (yield* McpInvocationContext.McpInvocationContext).thread?.threadId;
-        const threadId = yield* (yield* HomeService.HomeService).liveThreadId.pipe(
+        const threadId = yield* (yield* requireHome).liveThreadId.pipe(
           Effect.mapError(
             (error) =>
               new OrchestratorMcpFailure({
@@ -108,7 +108,7 @@ export const HomeHandlersLive = McpToolAccess.toLayer(HomeToolkit, {
           code: "capability_denied",
           message: "Only Home can watch threads.",
         });
-      const home = yield* HomeService.HomeService;
+      const home = yield* requireHome;
       const environmentId = scope.environmentId;
       const { threadId } = input;
       if ((input.action === "watch" || input.action === "unwatch") && threadId === undefined)

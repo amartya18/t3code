@@ -17,6 +17,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as DefaultWorkspaceStrategy from "../orchestration-v2/DefaultWorkspaceStrategy.ts";
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
@@ -25,6 +26,7 @@ import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as FleetService from "./FleetService.ts";
+import * as HomeFolder from "./HomeFolder.ts";
 
 const actor = { environmentId: EnvironmentId.make("hub"), threadId: ThreadId.make("home") };
 const threadId = ThreadId.make("worker");
@@ -94,14 +96,15 @@ const setup = () => {
               workspaceRoot: `/${projectId}`,
             } as ContractProject),
         }),
-        Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
-          namedProjectsRoot: "/projects",
-          homeRoot: Effect.succeed("/home"),
-          isInHomeFolder: (candidate) =>
-            Effect.succeed(candidate === "/home" || candidate.startsWith("/home/")),
+        Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ namedProjectsRoot: "/projects" }),
+        Layer.mock(HomeFolder.HomeFolder)({
+          root: "/home",
+          contains: (candidate) => candidate === "/home" || candidate.startsWith("/home/"),
+        }),
+        Layer.succeed(DefaultWorkspaceStrategy.DefaultWorkspaceStrategy, {
+          forProject: () => Effect.succeed(projectDefault),
         }),
         Layer.mock(ThreadLaunch.ThreadLaunchService)({
-          defaultWorkspaceStrategy: () => Effect.succeed(projectDefault),
           launch: (input) => {
             launched.push(input.commandId);
             workspaces.push(input.workspaceStrategy);

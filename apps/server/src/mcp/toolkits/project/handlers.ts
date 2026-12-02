@@ -23,8 +23,6 @@ import * as Schema from "effect/Schema";
 import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
 import { outputRequestProblem } from "../../../orchestration-v2/runOutput.ts";
 import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
-import { refuseHomeFolder } from "../../../home/FleetService.ts";
-import { callerIsHome, routeHome, runAsHome } from "../../homeRouting.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as Claims from "../../../orchestration-v2/AttachmentClaims.ts";
 import * as Project from "../../../project/ProjectService.ts";
@@ -53,6 +51,10 @@ import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestrationMcp from "../../OrchestratorMcpService.ts";
 import { newCommandId, readCaller, resolveProjectId, unavailable } from "../../threadAccess.ts";
 import { ProjectToolkit } from "./tools.ts";
+import * as DefaultWorkspaceStrategy from "../../../orchestration-v2/DefaultWorkspaceStrategy.ts";
+import { refuseHomeFolder } from "../../../home/FleetService.ts";
+import * as HomeFolder from "../../../home/HomeFolder.ts";
+import { callerIsHome, routeHome, runAsHome } from "../../homeRouting.ts";
 
 const isAboveCeilingError = Schema.is(OrchestratorRuntimeModeAboveCeilingError);
 
@@ -292,7 +294,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
           yield* refuseHomeFolder(
             {
               projects: yield* Project.ProjectService,
-              folders: yield* ManagedProjectFolders.ManagedProjectFolders,
+              homeFolder: yield* Effect.serviceOption(HomeFolder.HomeFolder),
             },
             { projectId: input.projectId, workspaceStrategy: input.workspaceStrategy },
           );
@@ -525,8 +527,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
         const launchStrategy =
           strategy ??
           (input.delegatedFrom === undefined
-            ? yield* ThreadLaunch.ThreadLaunchService.pipe(
-                Effect.flatMap((launches) => launches.defaultWorkspaceStrategy(projectId)),
+            ? yield* DefaultWorkspaceStrategy.forProjectOrRoot(projectId).pipe(
                 Effect.mapError(unavailable),
               )
             : { type: "root" as const });
