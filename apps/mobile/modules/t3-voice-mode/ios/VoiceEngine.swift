@@ -218,6 +218,8 @@ actor VoiceEngine {
   func activateSession(_ config: VoiceConfig) throws {
     let session = AVAudioSession.sharedInstance()
     try session.setCategory(.playAndRecord, mode: config.aec ? .voiceChat : .default, options: [.allowBluetoothHFP])
+    // iOS mutes haptics while the mic records unless the session opts in.
+    try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
     try session.setActive(true)
   }
 
