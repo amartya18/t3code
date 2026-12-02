@@ -68,7 +68,9 @@ export function agentActivityText(
     ),
     working: countTable(maxCount, (count) =>
       resolve(
-        msg({ context: "number of threads an agent is working on" })`${plural({ count }, { one: part`${{ count }} working`, other: part`${{ count }} working` })}`,
+        msg({
+          context: "number of threads an agent is working on",
+        })`${plural({ count }, { one: part`${{ count }} working`, other: part`${{ count }} working` })}`,
       ),
     ),
     openPullRequests: countTable(maxCount, (count) =>

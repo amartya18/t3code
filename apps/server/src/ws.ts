@@ -2337,9 +2337,7 @@ export const layerWsRpc = (
                         modelSelection: input.modelSelection,
                         runtimeMode: input.runtimeMode,
                         interactionMode: input.interactionMode,
-                        ...(input.customMode === undefined
-                          ? {}
-                          : { customMode: input.customMode }),
+                        ...(input.customMode === undefined ? {} : { customMode: input.customMode }),
                         workspaceStrategy,
                         ...(input.initialMessage === undefined
                           ? {}
