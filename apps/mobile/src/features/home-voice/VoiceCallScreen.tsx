@@ -83,11 +83,15 @@ export function VoiceCallScreen() {
   useEffect(() => {
     if (session === null && navigation.isFocused() && navigation.canGoBack()) navigation.goBack();
   }, [session, navigation]);
-  if (session === null) return null;
-  return <VoiceCall session={session} />;
+  // The sheet slides away after the call ends, so it keeps drawing the last call until it's gone.
+  const [last, setLast] = useState(session);
+  if (session !== null && session !== last) setLast(session);
+  const shown = session ?? last;
+  if (shown === null) return null;
+  return <VoiceCall session={shown} ended={session === null} />;
 }
 
-function VoiceCall(props: { readonly session: VoiceSession }) {
+function VoiceCall(props: { readonly session: VoiceSession; readonly ended: boolean }) {
   const gt = useGT();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -109,7 +113,7 @@ function VoiceCall(props: { readonly session: VoiceSession }) {
         </View>
         <HiddenThreadNotice environmentId={thread.environmentId} />
         {VOICE_ENGINE_SUPPORT === "available" ? (
-          <OrbStage session={props.session} />
+          <OrbStage session={props.session} ended={props.ended} />
         ) : (
           <>
             <VoiceTranscript session={props.session} />
@@ -151,15 +155,16 @@ const ORB_MAX = 300;
 const CAPTION_INSET = 24;
 const CAPTION_FONT = 21;
 
-function OrbStage(props: { readonly session: VoiceSession }) {
+function OrbStage(props: { readonly session: VoiceSession; readonly ended: boolean }) {
   const [transcriptOpen, setTranscriptOpen] = useState(false);
-  const phase = useAtomValue(voicePhaseAtom) ?? "starting";
+  const livePhase = useAtomValue(voicePhaseAtom) ?? "starting";
+  const phase = props.ended ? "ending" : livePhase;
   if (transcriptOpen) {
     return (
       <>
         <Animated.View
           entering={SlideInDown.duration(220)}
-          className="mx-2 flex-1 rounded-t-3xl border-t border-border-subtle bg-card"
+          className="mx-2 mt-1.5 flex-1 rounded-t-3xl border-t border-border-subtle bg-card"
         >
           <TranscriptHandle open phase={phase} onOpenChange={setTranscriptOpen} />
           <VoiceTranscript session={props.session} />
@@ -437,6 +442,7 @@ function CallNotes(props: {
               : gt("Reconnecting")
           }
           action={{ label: gt("Retry"), onPress: connection.retry }}
+          strong
         />
       ) : null}
     </View>
@@ -446,10 +452,16 @@ function CallNotes(props: {
 function NoteLine(props: {
   readonly text: string;
   readonly action?: { readonly label: string; readonly onPress: () => void };
+  readonly strong?: boolean;
 }) {
   return (
     <View className="flex-row items-center justify-center">
-      <Text className="shrink text-center text-base text-foreground-muted">
+      <Text
+        className={cn(
+          "shrink text-center text-base",
+          props.strong === true ? "text-foreground" : "text-foreground-muted",
+        )}
+      >
         {props.action === undefined ? props.text : `${props.text} ·`}
       </Text>
       {props.action === undefined ? null : (

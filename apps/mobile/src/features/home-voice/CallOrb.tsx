@@ -317,13 +317,11 @@ export function PillOrb(props: { readonly phase: CallPhase | null }) {
           strokeWidth={pose === "heard" ? 2 : 1}
           fill="none"
         />
-        <Circle
-          cx={c}
-          cy={c}
-          r={c - 4}
-          fill="url(#voice-pill-orb)"
-          opacity={pose === "speaking" ? 1 : 0.6}
-        />
+        {pose === "speaking" ? (
+          <Circle cx={c} cy={c} r={c - 4} fill={foreground} fillOpacity={0.85} />
+        ) : (
+          <Circle cx={c} cy={c} r={c - 4} fill="url(#voice-pill-orb)" opacity={0.6} />
+        )}
       </Svg>
     </View>
   );
