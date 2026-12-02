@@ -327,24 +327,24 @@ function CallStatusSlot(props: { readonly session: VoiceSession; readonly ended:
       </Text>
     );
   }
+  const line =
+    status === null ? null : (
+      <CallStatusLine
+        status={status}
+        homeWorking={homeWorking}
+        queued={connection.queued.length}
+        onRetry={connection.retry}
+      />
+    );
   return (
-    <View className="gap-1">
-      {phase === "starting" ? <SpeechNote /> : null}
-      {status === null ? null : (
-        <CallStatusLine
-          status={status}
-          homeWorking={homeWorking}
-          queued={connection.queued.length}
-          onRetry={connection.retry}
-        />
-      )}
-    </View>
+    <View className="pt-2">{phase === "starting" ? <SpeechNote>{line}</SpeechNote> : line}</View>
   );
 }
 
-function SpeechNote() {
+/** While the call starts, the engine's note takes the status line's place; it has its own actions. */
+function SpeechNote(props: { readonly children: ReactNode }) {
   const speech = useAtomValue(voiceSpeechAtom);
-  if (speech === null) return null;
+  if (speech === null || speech.engine.kind === "listening") return props.children;
   return (
     <View className="px-6">
       <EngineNote engine={speech.engine} />

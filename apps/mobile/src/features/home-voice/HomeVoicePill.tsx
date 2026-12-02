@@ -3,9 +3,10 @@ import { useNavigation } from "@react-navigation/native";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { Pressable, View } from "react-native";
-import Animated from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 
 import { ProviderIcon } from "../../components/ProviderIcon";
+import { useCoveredByCall } from "./callCover";
 import type { CallPhase } from "./callPhase";
 import { callStatus } from "./callStatus";
 import { STATUS_ENTERING, StatusWord, useStatusWord, useSteadyStatus } from "./CallStatusLine";
@@ -32,7 +33,9 @@ export function HomeVoicePill(props: {
   readonly top: number;
 }) {
   const session = useAtomValue(voiceSessionAtom);
+  const covered = useCoveredByCall();
   if (
+    covered ||
     session === null ||
     session.home.environmentId !== props.environmentId ||
     session.home.threadId !== props.threadId
@@ -41,7 +44,9 @@ export function HomeVoicePill(props: {
   }
   return (
     <VoiceRenderProfiler id="pill">
-      <MinimizedCall session={session} top={props.top} />
+      <LayoutAnimationConfig skipEntering>
+        <MinimizedCall session={session} top={props.top} />
+      </LayoutAnimationConfig>
     </VoiceRenderProfiler>
   );
 }

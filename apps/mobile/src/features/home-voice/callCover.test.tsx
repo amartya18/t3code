@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
-import { coveredByCall, HeldRegistry, holdRegistry } from "./callCover";
+import { coveredByCall, HeldRegistry, holdRegistry, useCoveredByCall } from "./callCover";
 
 describe("coveredByCall", () => {
   const routes = [
@@ -126,5 +126,28 @@ describe("HeldRegistry", () => {
     expect(container.textContent).toBe("2");
     act(() => registry.set(count, 3));
     expect(container.textContent).toBe("3");
+  });
+
+  it("tells a held screen it is covered, so it can draw nothing stale under the call", () => {
+    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+    function Pill() {
+      return useCoveredByCall() ? null : <span>pill</span>;
+    }
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    roots.push(() => root.unmount());
+    const show = (held: boolean) =>
+      act(() =>
+        root.render(
+          <HeldRegistry held={held}>
+            <Pill />
+          </HeldRegistry>,
+        ),
+      );
+
+    show(true);
+    expect(container.textContent).toBe("");
+    show(false);
+    expect(container.textContent).toBe("pill");
   });
 });

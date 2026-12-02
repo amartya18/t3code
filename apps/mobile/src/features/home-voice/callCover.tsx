@@ -1,6 +1,6 @@
 import { RegistryContext } from "@effect/atom-react";
 import type { Atom, AtomRegistry } from "effect/reactivity";
-import { useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 /** Whether the route sits under the open call, which covers the whole screen. */
 export function coveredByCall(
@@ -69,6 +69,12 @@ export function holdRegistry(registry: AtomRegistry.AtomRegistry): Hold {
   };
 }
 
+const CoveredContext = createContext(false);
+
+export function useCoveredByCall(): boolean {
+  return useContext(CoveredContext);
+}
+
 /**
  * Atom changes stop reaching the screen while `held`, so it doesn't re-render under the call;
  * when uncovered, its readers re-subscribe to the live registry and catch up in one render.
@@ -80,5 +86,9 @@ export function HeldRegistry(props: { readonly held: boolean; readonly children:
   if (!props.held && hold !== null) setHold(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listeners outside React that never re-subscribe still hear what changed while held
   useEffect(() => (hold === null ? undefined : hold.release), [hold]);
-  return <RegistryContext value={hold?.registry ?? registry}>{props.children}</RegistryContext>;
+  return (
+    <CoveredContext value={props.held}>
+      <RegistryContext value={hold?.registry ?? registry}>{props.children}</RegistryContext>
+    </CoveredContext>
+  );
 }
