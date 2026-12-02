@@ -16,13 +16,23 @@ import {
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import Animated, {
+  cancelAnimation,
+  Easing,
   FadeIn,
+  FadeOut,
   LayoutAnimationConfig,
   LinearTransition,
+  useAnimatedReaction,
   useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
+
+import { voiceEngine } from "../../../modules/t3-voice-mode";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -38,26 +48,29 @@ import {
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { ThreadWorkLogRow } from "../threads/thread-work-log";
 import { serverEnvironment } from "../../state/server";
-import { callGlow, callWaveHeights } from "./callWave";
-import { useVoiceConnection, useVoiceThread } from "./useVoiceCall";
+import { FLOOR_SHAPES, floorCaption, type CallStatus } from "./callFloor";
+import type { CallPhase } from "./callPhase";
+import { followMicLevel, micEnergy } from "./micLevel";
+import { useHomeWorking, useVoiceConnection, useVoiceThread } from "./useVoiceCall";
 import {
   retryVoiceEngine,
+  voiceEngineAtom,
+  voicePhaseAtom,
   voiceSpeechAtom,
   voiceTranscriptSpeechAtom,
   type VoiceSpeechView,
 } from "./useVoiceSpeech";
 import {
   CircleButton,
+  engineTitle,
   HangUpButton,
-  MicWaveform,
   MuteButton,
   SessionSettingsButton,
   SpeakerButton,
-  useSendSweep,
+  useCallStatus,
+  useCallStatusLabel,
   useThemeColor,
-  useVoiceWave,
   VoiceClockTitle,
-  type VoiceWave,
 } from "./VoiceCallControls";
 import { VOICE_ENGINE_SUPPORT } from "./voiceEngine";
 import {
@@ -67,7 +80,12 @@ import {
   type VoiceSession,
 } from "./voiceSession";
 import { useVoiceModeSettings } from "./voiceSettings";
-import { voiceToolCalls, voiceTranscript, type TranscriptLine } from "./voiceTranscript";
+import {
+  voiceToolCalls,
+  voiceTranscript,
+  type SentTranscriptMessage,
+  type TranscriptLine,
+} from "./voiceTranscript";
 
 export function VoiceCallScreen() {
   const session = useAtomValue(voiceSessionAtom);
@@ -80,16 +98,22 @@ export function VoiceCallScreen() {
   return <VoiceCall session={session} />;
 }
 
+const SPEECH = VOICE_ENGINE_SUPPORT === "available";
+
 function VoiceCall(props: { readonly session: VoiceSession }) {
   const gt = useGT();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { thread } = props.session;
+  const status = useCallStatus(props.session);
+  const statusLabel = useCallStatusLabel(status);
+  const [transcriptOpen, setTranscriptOpen] = useState(false);
+  const quiet = SPEECH && !transcriptOpen;
 
   return (
     <KeyboardAvoidingView automaticOffset behavior="padding" className="flex-1 bg-screen">
       <View className="flex-1" style={{ paddingTop: insets.top + 8 }}>
-        <View className="flex-row items-center justify-between px-4">
+        <View className="flex-row items-center justify-between gap-2 px-4">
           <CircleButton
             icon="chevron.down"
             label={gt("Minimize")}
@@ -97,14 +121,35 @@ function VoiceCall(props: { readonly session: VoiceSession }) {
             raised
             onPress={() => navigation.goBack()}
           />
-          <VoiceClockTitle session={props.session} className="font-t3-bold text-lg" />
+          <View className="min-w-0 flex-1 items-center">
+            <VoiceClockTitle
+              session={props.session}
+              status={quiet ? null : statusLabel}
+              className="font-t3-bold text-lg"
+            />
+          </View>
           <SessionSettingsButton size={44} raised />
         </View>
         <HiddenThreadNotice environmentId={thread.environmentId} />
-        <VoiceTranscript session={props.session} />
-        {VOICE_ENGINE_SUPPORT === "available" ? null : (
-          <TypedMessageField session={props.session} />
+        {quiet ? (
+          <CallFloor session={props.session} status={status} />
+        ) : (
+          <VoiceTranscript session={props.session} />
         )}
+        {SPEECH ? null : <TypedMessageField session={props.session} />}
+        {SPEECH ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: transcriptOpen }}
+            hitSlop={8}
+            onPress={() => setTranscriptOpen((open) => !open)}
+            className="self-center px-4 py-2 active:opacity-70"
+          >
+            <Text className="font-t3-medium text-sm text-primary-text">
+              {transcriptOpen ? gt("Hide transcript") : gt("Transcript")}
+            </Text>
+          </Pressable>
+        ) : null}
         <CallControls
           muted={props.session.muted}
           speaker={props.session.speaker}
@@ -115,56 +160,224 @@ function VoiceCall(props: { readonly session: VoiceSession }) {
   );
 }
 
-const SPEAKER = VOICE_ENGINE_SUPPORT === "available";
-// Fewer bars leave room for the speaker button on a 375 pt wide phone.
-const CALL_WAVE = callWaveHeights(SPEAKER ? 19 : 29, 30);
-
 function CallControls(props: {
   readonly muted: boolean;
   readonly speaker: boolean;
   readonly paddingBottom: number;
 }) {
-  const wave = useVoiceWave("call");
-  useSendSweep(wave);
   return (
-    <View className="pt-5" style={{ paddingBottom: props.paddingBottom }}>
-      <CallGlow wave={wave} />
-      <View className="flex-row items-center justify-between px-7">
-        <View className="flex-row gap-3">
-          {SPEAKER ? <SpeakerButton on={props.speaker} size={58} /> : null}
-          <MuteButton muted={props.muted} size={58} />
-        </View>
-        <MicWaveform heights={CALL_WAVE} wave={wave} dot={3} />
-        <HangUpButton size={58} />
+    <View
+      className="flex-row items-center justify-between px-8 pt-3"
+      style={{ paddingBottom: props.paddingBottom }}
+    >
+      <View className="flex-row items-center gap-4">
+        {SPEECH ? <SpeakerButton on={props.speaker} size={52} /> : null}
+        <MuteButton muted={props.muted} size={72} />
+      </View>
+      <HangUpButton size={72} />
+    </View>
+  );
+}
+
+const FLOOR_SIZE = 232;
+
+function CallFloor(props: { readonly session: VoiceSession; readonly status: CallStatus | null }) {
+  const phase = useAtomValue(voicePhaseAtom);
+  return (
+    <View className="flex-1 items-center justify-center px-8">
+      <View
+        className="items-center justify-center"
+        style={{ width: FLOOR_SIZE, height: FLOOR_SIZE }}
+      >
+        {phase === null ? null : <FloorCircle phase={phase} />}
+        {props.status === null ? null : (
+          <StatusWord session={props.session} status={props.status} />
+        )}
+      </View>
+      <View className="min-h-24 items-center gap-3 pt-2">
+        {props.status === "engineNote" || props.status === "offline" ? null : (
+          <FloorCaptionText session={props.session} />
+        )}
+        <HomeWorkingLine session={props.session} />
       </View>
     </View>
   );
 }
 
-/** A gradient drawn once; only its opacity and scale move, on the UI thread. */
-function CallGlow(props: { readonly wave: VoiceWave }) {
-  const blue = useThemeColor("text-primary");
-  const { energy, sweep } = props.wave;
-  const style = useAnimatedStyle(() => {
-    const glow = callGlow({ energy: energy.value, sweep: sweep.value });
-    return { opacity: glow.opacity, transform: [{ scaleY: glow.scale }] };
-  });
+const WORD_FADE_IN = FadeIn.duration(220);
+const WORD_FADE_OUT = FadeOut.duration(220);
+
+function StatusWord(props: { readonly session: VoiceSession; readonly status: CallStatus }) {
+  const engine = useAtomValue(voiceEngineAtom);
+  const label = useCallStatusLabel(props.status);
+  if (props.status === "engineNote") {
+    return engine === null ? null : (
+      <View className="w-full px-2">
+        <EngineNote engine={engine} />
+      </View>
+    );
+  }
+  return (
+    <View className="h-14 w-full">
+      <LayoutAnimationConfig skipEntering>
+        <Animated.View
+          key={props.status}
+          entering={WORD_FADE_IN}
+          exiting={WORD_FADE_OUT}
+          style={StyleSheet.absoluteFill}
+          className="items-center justify-center"
+        >
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.5}
+            className={cn(
+              "font-t3-bold text-[40px] leading-[48px]",
+              props.status === "muted" ? "text-warning-foreground" : "text-foreground",
+            )}
+          >
+            {label}
+          </Text>
+        </Animated.View>
+      </LayoutAnimationConfig>
+      {props.status === "offline" ? <ReconnectingNote session={props.session} /> : null}
+    </View>
+  );
+}
+
+function ReconnectingNote(props: { readonly session: VoiceSession }) {
+  const gt = useGT();
+  const connection = useVoiceConnection(props.session.thread);
+  return (
+    <Text className="absolute -bottom-6 self-center text-xs text-foreground-muted">
+      {connection.queued.length > 0
+        ? `${gt("{count} waiting to send", { count: connection.queued.length })} · `
+        : ""}
+      <Text
+        accessibilityRole="button"
+        className="text-xs text-primary-text"
+        onPress={connection.retry}
+      >
+        {gt("Retry")}
+      </Text>
+    </Text>
+  );
+}
+
+const BREATH_HALF_MS = 1_500;
+const BREATH_DEPTH = 0.03;
+const MIC_SWELL = 0.35;
+
+function FloorCircle(props: { readonly phase: CallPhase }) {
+  const shape = FLOOR_SHAPES[props.phase];
+  const reducedMotion = useReducedMotion();
+  const scale = useSharedValue(shape.scale);
+  const opacity = useSharedValue(shape.opacity);
+  const breath = useSharedValue(0.5);
+  const level = useSharedValue(0);
+  const energy = useSharedValue(0);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the phase drives UI-thread animations
+  useEffect(() => {
+    const ease = (to: number, duration: number) =>
+      reducedMotion ? to : withTiming(to, { duration, easing: Easing.out(Easing.quad) });
+    scale.set(ease(shape.scale, 280));
+    opacity.set(ease(shape.opacity, props.phase === "ending" ? 700 : 280));
+    cancelAnimation(breath);
+    if (!shape.breathes || reducedMotion) {
+      breath.set(0.5);
+      return;
+    }
+    breath.set(
+      withSequence(
+        withTiming(0, { duration: BREATH_HALF_MS / 2, easing: Easing.inOut(Easing.sin) }),
+        withRepeat(
+          withTiming(1, { duration: BREATH_HALF_MS, easing: Easing.inOut(Easing.sin) }),
+          -1,
+          true,
+        ),
+      ),
+    );
+    return () => cancelAnimation(breath);
+  }, [props.phase, shape, reducedMotion, scale, opacity, breath]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the native mic's level drives the circle while he talks
+  useEffect(() => {
+    if (!shape.followsMic || voiceEngine === null) return;
+    return followMicLevel(voiceEngine, level);
+  }, [shape.followsMic, level]);
+
+  useAnimatedReaction(
+    () => micEnergy(level.get()),
+    (target, previous) => {
+      if (target === previous) return;
+      energy.set(reducedMotion ? target : withTiming(target, { duration: target > 0 ? 120 : 250 }));
+    },
+    [reducedMotion],
+  );
+
+  const style = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [
+      {
+        scale:
+          scale.value *
+          (1 + BREATH_DEPTH * (2 * breath.value - 1)) *
+          (1 + MIC_SWELL * energy.value),
+      },
+    ],
+  }));
+
   return (
     <Animated.View
       pointerEvents="none"
-      style={[StyleSheet.absoluteFill, { transformOrigin: "bottom" }, style]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[StyleSheet.absoluteFill, style]}
+      className={cn(
+        "rounded-full",
+        shape.fill === "ring" && "border-2 border-border",
+        shape.fill === "primary" && "bg-primary/25",
+        shape.fill === "neutral" && "bg-subtle-strong",
+      )}
+    />
+  );
+}
+
+function FloorCaptionText(props: { readonly session: VoiceSession }) {
+  const phase = useAtomValue(voicePhaseAtom);
+  const speech = useAtomValue(voiceTranscriptSpeechAtom);
+  const state = useVoiceThread(props.session);
+  const sent = sentMessages(Option.getOrNull(state.data));
+  const caption =
+    phase === null ? null : floorCaption(phase, voiceTranscript(sent, [], [], speech));
+  if (caption === null) return null;
+  return (
+    <Text
+      numberOfLines={2}
+      className={cn(
+        "text-center text-sm text-foreground-muted",
+        caption.kind === "user" && "opacity-70",
+      )}
     >
-      <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100">
-        <Defs>
-          <RadialGradient id="voice-call-glow" cx="50%" cy="100%" rx="60%" ry="100%">
-            <Stop offset="0" stopColor={blue} stopOpacity={0.55} />
-            <Stop offset="0.45" stopColor={blue} stopOpacity={0.18} />
-            <Stop offset="0.75" stopColor={blue} stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-        <Rect width="100" height="100" fill="url(#voice-call-glow)" />
-      </Svg>
-    </Animated.View>
+      {caption.text}
+      {caption.kind === "agent" && caption.unheard !== "" ? (
+        <Text className="opacity-50">
+          {caption.text === "" ? caption.unheard : ` ${caption.unheard}`}
+        </Text>
+      ) : null}
+    </Text>
+  );
+}
+
+function HomeWorkingLine(props: { readonly session: VoiceSession }) {
+  const gt = useGT();
+  if (!useHomeWorking(props.session)) return null;
+  return (
+    <View className="flex-row items-center gap-1.5">
+      <SymbolView name="house" size={12} tintColorClassName="accent-icon-muted" type="monochrome" />
+      <Text className="text-xs text-foreground-muted">{gt("Home is working")}</Text>
+    </View>
   );
 }
 
@@ -226,6 +439,21 @@ function useFollowNewest() {
   };
 }
 
+function sentMessages(
+  data: Option.Option.Value<ReturnType<typeof useVoiceThread>["data"]> | null,
+): ReadonlyArray<SentTranscriptMessage> {
+  return (
+    data?.messages
+      .filter((message) => message.notification === undefined)
+      .map((message) => ({
+        id: message.id,
+        role: message.role,
+        text: message.text,
+        createdAtMs: DateTime.toEpochMillis(message.createdAt),
+      })) ?? []
+  );
+}
+
 /** Every line of the call, pinned to the newest; scrolling up to read stops the pinning. */
 function VoiceTranscript(props: { readonly session: VoiceSession }) {
   const gt = useGT();
@@ -238,15 +466,7 @@ function VoiceTranscript(props: { readonly session: VoiceSession }) {
   const locale = useLocale();
   const [feedCache] = useState(createThreadFeedCache);
   const data = Option.getOrNull(state.data);
-  const sent =
-    data?.messages
-      .filter((message) => message.notification === undefined)
-      .map((message) => ({
-        id: message.id,
-        role: message.role,
-        text: message.text,
-        createdAtMs: DateTime.toEpochMillis(message.createdAt),
-      })) ?? [];
+  const sent = sentMessages(data);
   const tools =
     data === null
       ? []
@@ -299,6 +519,7 @@ function VoiceTranscript(props: { readonly session: VoiceSession }) {
         </LayoutAnimationConfig>
       </ScrollView>
       <View className="gap-1 px-6">
+        <HomeWorkingLine session={props.session} />
         <SpeechNotes />
         {connection.offline ? (
           <Text className="text-xs text-foreground-muted">
@@ -340,6 +561,7 @@ function SpeechNotes() {
 function EngineNote(props: { readonly engine: VoiceSpeechView["engine"] }) {
   const gt = useGT();
   const { engine } = props;
+  const title = engineTitle(gt, engine) ?? "";
   const note = (
     text: string,
     action?: { readonly label: string; readonly onPress: () => void },
@@ -363,29 +585,25 @@ function EngineNote(props: { readonly engine: VoiceSpeechView["engine"] }) {
   switch (engine.kind) {
     case "downloading":
       return (
-        <LoadingNote
-          title={gt("Downloading voice · {percent}%", {
-            percent: Math.floor(engine.fraction * 100),
-          })}
-        >
+        <LoadingNote title={title}>
           {note(gt("About 700 MB, once. Use Wi-Fi if you can."))}
         </LoadingNote>
       );
     case "downloadFailed":
-      return note(gt("Voice download failed"), { label: gt("Retry"), onPress: retryVoiceEngine });
+      return note(title, { label: gt("Retry"), onPress: retryVoiceEngine });
     case "micDenied":
-      return note(gt("Microphone access is off"), {
+      return note(title, {
         label: gt("Open Settings"),
         onPress: () => void Linking.openSettings(),
       });
     case "interrupted":
-      return note(gt("Paused while another app uses audio"));
+      return note(title);
     case "failed":
-      return note(gt("Voice stopped working"), { label: gt("Retry"), onPress: retryVoiceEngine });
+      return note(title, { label: gt("Retry"), onPress: retryVoiceEngine });
     case "checking":
     case "starting":
       return (
-        <LoadingNote title={gt("Loading voice models…")}>
+        <LoadingNote title={title}>
           <SlowLoadNote />
         </LoadingNote>
       );

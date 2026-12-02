@@ -61,11 +61,10 @@ export const voicePhaseAtom = Atom.make(
   (get): CallPhase | null => get(voiceSpeechAtom)?.phase ?? null,
 ).pipe(Atom.withLabel("home-voice:phase"));
 
-/** The id of Amar's latest line sent by voice; changes once per sent line. */
-export const voiceSentAtom = Atom.make(
-  (get): string | null =>
-    get(voiceSpeechAtom)?.own?.messageId ?? Option.getOrNull(get.self<string | null>()),
-).pipe(Atom.withLabel("home-voice:sent"));
+/** Where the on-device voice stands; null without on-device speech. */
+export const voiceEngineAtom = Atom.make(
+  (get): VoiceEngineStatus | null => get(voiceSpeechAtom)?.engine ?? null,
+).pipe(Atom.withLabel("home-voice:engine"));
 
 /** What the transcript draws of the session; changes once a line or a chunk, not every word. */
 export const voiceTranscriptSpeechAtom = Atom.make((get): TranscriptSpeech | null => {
@@ -150,7 +149,11 @@ export function useVoiceSpeech(session: VoiceSession) {
       now: Date.now,
       newMessageId: uuidv4,
       log: voiceDevLog,
-      chime: (sound, soft) => playVoiceChime(engine, sound, soft),
+      // The agent already says "Asking Home…", so a send to Home is felt, not heard.
+      chime: (sound) =>
+        sound === "sent"
+          ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+          : playVoiceChime(engine, sound),
       onReady: () => {
         markVoiceLive(Date.now());
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

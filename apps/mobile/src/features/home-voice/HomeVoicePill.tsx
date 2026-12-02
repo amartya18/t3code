@@ -6,14 +6,13 @@ import { Pressable, View } from "react-native";
 
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { AppText as Text } from "../../components/ui/AppText";
-import { PILL_WAVE } from "./callWave";
-import { useVoiceConnection } from "./useVoiceCall";
+import { cn } from "../../lib/cn";
 import {
   HangUpButton,
   MuteButton,
-  MicWaveform,
   SessionSettingsButton,
-  useVoiceWave,
+  useCallStatus,
+  useCallStatusLabel,
   VoiceClockTitle,
 } from "./VoiceCallControls";
 import { useVoiceModelOptions } from "./voiceModels";
@@ -45,10 +44,10 @@ export function HomeVoicePill(props: {
 function MinimizedCall(props: { readonly session: VoiceSession; readonly top: number }) {
   const gt = useGT();
   const navigation = useNavigation();
-  const connection = useVoiceConnection(props.session.thread);
   const settings = useVoiceModeSettings();
   const { selected } = useVoiceModelOptions(settings, settings?.environmentId ?? null);
-  const status = connection.offline ? gt("Reconnecting") : props.session.muted ? gt("Muted") : null;
+  const callStatus = useCallStatus(props.session);
+  const status = useCallStatusLabel(callStatus);
   const title = gt("Voice session");
 
   return (
@@ -72,15 +71,17 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
         </View>
         <View className="min-w-0 flex-1 gap-1">
           <VoiceClockTitle session={props.session} className="font-t3-bold text-base" />
-          <View className="h-[17px] justify-center">
-            {status === null ? (
-              <PillWave />
-            ) : (
-              <Text numberOfLines={1} className="text-xs text-foreground-muted">
-                {status}
-              </Text>
-            )}
-          </View>
+          {status === null ? null : (
+            <Text
+              numberOfLines={1}
+              className={cn(
+                "text-xs",
+                callStatus === "muted" ? "text-warning-foreground" : "text-foreground-muted",
+              )}
+            >
+              {status}
+            </Text>
+          )}
         </View>
       </Pressable>
       <SessionSettingsButton size={40} />
@@ -88,8 +89,4 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
       <HangUpButton size={40} />
     </View>
   );
-}
-
-function PillWave() {
-  return <MicWaveform heights={PILL_WAVE} wave={useVoiceWave("pill")} />;
 }
