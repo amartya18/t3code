@@ -988,6 +988,21 @@ const HOME_ROW_STATUS: Record<
   Exclude<SidebarThreadStatus, "ready"> | "done",
   { readonly label: string | Msg; readonly Icon: LucideIcon; readonly className: string }
 > = {
+  connecting: {
+    label: msg("Connecting"),
+    Icon: UnplugIcon,
+    className: "text-muted-foreground",
+  },
+  reconnecting: {
+    label: msg("Reconnecting"),
+    Icon: UnplugIcon,
+    className: "text-muted-foreground",
+  },
+  offline: {
+    label: msg("Offline"),
+    Icon: UnplugIcon,
+    className: "text-muted-foreground",
+  },
   preparing: {
     label: msg({ context: "thread status" })`Preparing`,
     Icon: CircleDashedIcon,
