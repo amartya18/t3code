@@ -806,6 +806,7 @@ function PreviewSidebar(props: { layout: SidebarRowLayout }) {
                 timestampFormat={timestampFormat}
                 onThreadClick={noop}
                 onThreadActivate={noop}
+                onThreadOpen={noop}
                 onStartRename={noop}
                 onRenameTitleChange={noop}
                 onCommitRename={noop}
