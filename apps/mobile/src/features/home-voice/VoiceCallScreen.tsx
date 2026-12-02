@@ -4,25 +4,33 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { useGT, useLocale, useMessages } from "gt-react-native";
-import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  memo,
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 import {
   Linking,
   Pressable,
   ScrollView,
-  StyleSheet,
+  useWindowDimensions,
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import Animated, {
   FadeIn,
   LayoutAnimationConfig,
   LinearTransition,
-  useAnimatedStyle,
+  SlideInDown,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -38,10 +46,13 @@ import {
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { ThreadWorkLogRow } from "../threads/thread-work-log";
 import { serverEnvironment } from "../../state/server";
-import { callGlow, callWaveHeights } from "./callWave";
-import { useVoiceConnection, useVoiceThread } from "./useVoiceCall";
+import { CallOrb, PillOrb } from "./CallOrb";
+import { callCaption } from "./orbPose";
+import type { CallPhase } from "./callPhase";
+import { useHomeWorking, useVoiceConnection, useVoiceThread } from "./useVoiceCall";
 import {
   retryVoiceEngine,
+  voicePhaseAtom,
   voiceSpeechAtom,
   voiceTranscriptSpeechAtom,
   type VoiceSpeechView,
@@ -49,15 +60,11 @@ import {
 import {
   CircleButton,
   HangUpButton,
-  MicWaveform,
   MuteButton,
   SessionSettingsButton,
   SpeakerButton,
-  useSendSweep,
   useThemeColor,
-  useVoiceWave,
   VoiceClockTitle,
-  type VoiceWave,
 } from "./VoiceCallControls";
 import { VOICE_ENGINE_SUPPORT } from "./voiceEngine";
 import {
@@ -101,7 +108,12 @@ function VoiceCall(props: { readonly session: VoiceSession }) {
           <SessionSettingsButton size={44} raised />
         </View>
         <HiddenThreadNotice environmentId={thread.environmentId} />
-        <VoiceTranscript session={props.session} />
+        {VOICE_ENGINE_SUPPORT === "available" ? (
+          <OrbStage session={props.session} />
+        ) : (
+          <VoiceTranscript session={props.session} />
+        )}
+        <CallNotes thread={thread} />
         {VOICE_ENGINE_SUPPORT === "available" ? null : (
           <TypedMessageField session={props.session} />
         )}
@@ -116,55 +128,134 @@ function VoiceCall(props: { readonly session: VoiceSession }) {
 }
 
 const SPEAKER = VOICE_ENGINE_SUPPORT === "available";
-// Fewer bars leave room for the speaker button on a 375 pt wide phone.
-const CALL_WAVE = callWaveHeights(SPEAKER ? 19 : 29, 30);
 
 function CallControls(props: {
   readonly muted: boolean;
   readonly speaker: boolean;
   readonly paddingBottom: number;
 }) {
-  const wave = useVoiceWave("call");
-  useSendSweep(wave);
   return (
-    <View className="pt-5" style={{ paddingBottom: props.paddingBottom }}>
-      <CallGlow wave={wave} />
-      <View className="flex-row items-center justify-between px-7">
-        <View className="flex-row gap-3">
-          {SPEAKER ? <SpeakerButton on={props.speaker} size={58} /> : null}
-          <MuteButton muted={props.muted} size={58} />
-        </View>
-        <MicWaveform heights={CALL_WAVE} wave={wave} dot={3} />
-        <HangUpButton size={58} />
-      </View>
+    <View
+      className="flex-row items-center justify-center gap-6 px-7 pt-5"
+      style={{ paddingBottom: props.paddingBottom }}
+    >
+      {SPEAKER ? <SpeakerButton on={props.speaker} size={58} /> : null}
+      <MuteButton muted={props.muted} size={58} />
+      <HangUpButton size={58} />
     </View>
   );
 }
 
-/** A gradient drawn once; only its opacity and scale move, on the UI thread. */
-function CallGlow(props: { readonly wave: VoiceWave }) {
-  const blue = useThemeColor("text-primary");
-  const { energy, sweep } = props.wave;
-  const style = useAnimatedStyle(() => {
-    const glow = callGlow({ energy: energy.value, sweep: sweep.value });
-    return { opacity: glow.opacity, transform: [{ scaleY: glow.scale }] };
-  });
+const ORB_SHARE = 0.55;
+const ORB_MAX = 300;
+
+function OrbStage(props: { readonly session: VoiceSession }) {
+  const [transcriptOpen, setTranscriptOpen] = useState(false);
+  const phase = useAtomValue(voicePhaseAtom) ?? "starting";
+  if (transcriptOpen) {
+    return (
+      <Animated.View
+        entering={SlideInDown.duration(220)}
+        className="mx-2 flex-1 rounded-t-3xl border border-b-0 border-border-subtle bg-card"
+      >
+        <TranscriptHandle open phase={phase} onOpenChange={setTranscriptOpen} />
+        <VoiceTranscript session={props.session} />
+      </Animated.View>
+    );
+  }
   return (
-    <Animated.View
-      pointerEvents="none"
-      style={[StyleSheet.absoluteFill, { transformOrigin: "bottom" }, style]}
-    >
-      <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100">
-        <Defs>
-          <RadialGradient id="voice-call-glow" cx="50%" cy="100%" rx="60%" ry="100%">
-            <Stop offset="0" stopColor={blue} stopOpacity={0.55} />
-            <Stop offset="0.45" stopColor={blue} stopOpacity={0.18} />
-            <Stop offset="0.75" stopColor={blue} stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-        <Rect width="100" height="100" fill="url(#voice-call-glow)" />
-      </Svg>
-    </Animated.View>
+    <View className="flex-1">
+      <View className="flex-1 items-center justify-center gap-4 px-6">
+        <LiveOrb session={props.session} phase={phase} />
+        <Caption session={props.session} phase={phase} />
+      </View>
+      <TranscriptHandle open={false} phase={phase} onOpenChange={setTranscriptOpen} />
+    </View>
+  );
+}
+
+function LiveOrb(props: { readonly session: VoiceSession; readonly phase: CallPhase }) {
+  const { width } = useWindowDimensions();
+  const connection = useVoiceConnection(props.session.thread);
+  const homeWorking = useHomeWorking(props.session);
+  return (
+    <CallOrb
+      size={Math.min(ORB_MAX, Math.round(width * ORB_SHARE))}
+      phase={props.phase}
+      muted={props.session.muted}
+      offline={connection.offline}
+      homeWorking={homeWorking}
+    />
+  );
+}
+
+function Caption(props: { readonly session: VoiceSession; readonly phase: CallPhase }) {
+  const caption = callCaption(useCallLines(props.session, false), props.phase);
+  return (
+    <View className="min-h-[56px] w-full justify-start">
+      {caption === null ? null : (
+        <Text
+          numberOfLines={2}
+          className={cn(
+            "text-center text-xl leading-7",
+            caption.kind === "agent" ? "text-foreground" : "text-foreground-muted",
+          )}
+        >
+          {caption.text}
+          {caption.unheard === "" ? null : (
+            <Text className="text-foreground-muted opacity-50">{` ${caption.unheard}`}</Text>
+          )}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function TranscriptHandle(props: {
+  readonly open: boolean;
+  readonly phase: CallPhase;
+  readonly onOpenChange: Dispatch<SetStateAction<boolean>>;
+}) {
+  const gt = useGT();
+  const { onOpenChange } = props;
+  const [gesture] = useState(() =>
+    Gesture.Exclusive(
+      Gesture.Pan()
+        .activeOffsetY([-12, 12])
+        .runOnJS(true)
+        .onEnd((event) => onOpenChange(event.translationY < 0)),
+      Gesture.Tap()
+        .runOnJS(true)
+        .onEnd(() => onOpenChange((open) => !open)),
+    ),
+  );
+  return (
+    <GestureDetector gesture={gesture}>
+      <View
+        collapsable={false}
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={gt("Transcript", { $context: "noun, the voice call's written record" })}
+        accessibilityState={{ expanded: props.open }}
+        accessibilityActions={[{ name: "activate" }]}
+        onAccessibilityAction={() => onOpenChange((open) => !open)}
+        className="min-h-11 items-center justify-center gap-1 self-stretch py-1.5"
+      >
+        <View className="h-1 w-9 rounded-full bg-border" />
+        <View className="flex-row items-center gap-1.5">
+          {props.open ? <PillOrb phase={props.phase} /> : null}
+          <Text className="text-xs font-t3-medium text-foreground-muted">
+            {gt("Transcript", { $context: "noun, the voice call's written record" })}
+          </Text>
+          <SymbolView
+            name={props.open ? "chevron.down" : "chevron.up"}
+            size={11}
+            tintColorClassName="accent-foreground-muted"
+            type="monochrome"
+          />
+        </View>
+      </View>
+    </GestureDetector>
   );
 }
 
@@ -226,14 +317,10 @@ function useFollowNewest() {
   };
 }
 
-/** Every line of the call, pinned to the newest; scrolling up to read stops the pinning. */
-function VoiceTranscript(props: { readonly session: VoiceSession }) {
-  const gt = useGT();
-  const { thread } = props.session;
-  const state = useVoiceThread(props.session);
-  const connection = useVoiceConnection(thread);
+function useCallLines(session: VoiceSession, withTools: boolean): ReadonlyArray<TranscriptLine> {
+  const state = useVoiceThread(session);
+  const connection = useVoiceConnection(session.thread);
   const speech = useAtomValue(voiceTranscriptSpeechAtom);
-  const follow = useFollowNewest();
   const m = useMessages();
   const locale = useLocale();
   const [feedCache] = useState(createThreadFeedCache);
@@ -248,7 +335,7 @@ function VoiceTranscript(props: { readonly session: VoiceSession }) {
         createdAtMs: DateTime.toEpochMillis(message.createdAt),
       })) ?? [];
   const tools =
-    data === null
+    data === null || !withTools
       ? []
       : voiceToolCalls(
           buildThreadFeed(data.visibleTurnItems, {
@@ -259,7 +346,7 @@ function VoiceTranscript(props: { readonly session: VoiceSession }) {
             locale,
           }),
         );
-  const lines = voiceTranscript(
+  return voiceTranscript(
     sent,
     tools,
     connection.queued.map((message) => ({
@@ -269,55 +356,62 @@ function VoiceTranscript(props: { readonly session: VoiceSession }) {
     })),
     speech,
   );
+}
 
+/** Every line of the call, pinned to the newest; scrolling up to read stops the pinning. */
+function VoiceTranscript(props: { readonly session: VoiceSession }) {
+  const { environmentId } = props.session.thread;
+  const lines = useCallLines(props.session, true);
+  const follow = useFollowNewest();
   return (
-    <>
-      <ScrollView
-        {...follow}
-        className="flex-1"
-        contentContainerClassName="grow justify-end gap-3 px-6 pb-3 pt-4"
-        accessibilityLiveRegion="polite"
-      >
-        <LayoutAnimationConfig skipEntering>
-          {lines.map((line, index) =>
-            line.kind === "tool" ? (
-              <VoiceToolRow
-                key={line.id}
-                activity={line.activity}
-                environmentId={thread.environmentId}
-              />
-            ) : (
-              <TranscriptRow
-                key={line.id}
-                kind={line.kind}
-                text={line.kind === "homeReply" ? "" : line.text}
-                unheard={line.kind === "agent" ? line.unheard : ""}
-                newest={index === lines.length - 1}
-              />
-            ),
-          )}
-        </LayoutAnimationConfig>
-      </ScrollView>
-      <View className="gap-1 px-6">
-        <SpeechNotes />
-        {connection.offline ? (
-          <Text className="text-xs text-foreground-muted">
-            {gt("Reconnecting")}
-            {connection.queued.length > 0
-              ? ` · ${gt("{count} waiting to send", { count: connection.queued.length })}`
-              : ""}
-            {" · "}
-            <Text
-              accessibilityRole="button"
-              className="text-xs text-primary-text"
-              onPress={connection.retry}
-            >
-              {gt("Retry")}
-            </Text>
+    <ScrollView
+      {...follow}
+      className="flex-1"
+      contentContainerClassName="grow justify-end gap-3 px-6 pb-3 pt-4"
+      accessibilityLiveRegion="polite"
+    >
+      <LayoutAnimationConfig skipEntering>
+        {lines.map((line, index) =>
+          line.kind === "tool" ? (
+            <VoiceToolRow key={line.id} activity={line.activity} environmentId={environmentId} />
+          ) : (
+            <TranscriptRow
+              key={line.id}
+              kind={line.kind}
+              text={line.kind === "homeReply" ? "" : line.text}
+              unheard={line.kind === "agent" ? line.unheard : ""}
+              newest={index === lines.length - 1}
+            />
+          ),
+        )}
+      </LayoutAnimationConfig>
+    </ScrollView>
+  );
+}
+
+function CallNotes(props: { readonly thread: VoiceSession["thread"] }) {
+  const gt = useGT();
+  const connection = useVoiceConnection(props.thread);
+  return (
+    <View className="gap-1 px-6">
+      <SpeechNotes />
+      {connection.offline ? (
+        <Text className="text-xs text-foreground-muted">
+          {gt("Reconnecting")}
+          {connection.queued.length > 0
+            ? ` · ${gt("{count} waiting to send", { count: connection.queued.length })}`
+            : ""}
+          {" · "}
+          <Text
+            accessibilityRole="button"
+            className="text-xs text-primary-text"
+            onPress={connection.retry}
+          >
+            {gt("Retry")}
           </Text>
-        ) : null}
-      </View>
-    </>
+        </Text>
+      ) : null}
+    </View>
   );
 }
 

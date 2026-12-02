@@ -4,22 +4,18 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { Pressable, View } from "react-native";
 
-import { ProviderIcon } from "../../components/ProviderIcon";
 import { AppText as Text } from "../../components/ui/AppText";
-import { PILL_WAVE } from "./callWave";
+import { PillOrb } from "./CallOrb";
 import { useVoiceConnection } from "./useVoiceCall";
+import { voicePhaseAtom } from "./useVoiceSpeech";
 import {
   HangUpButton,
   MuteButton,
-  MicWaveform,
   SessionSettingsButton,
-  useVoiceWave,
   VoiceClockTitle,
 } from "./VoiceCallControls";
-import { useVoiceModelOptions } from "./voiceModels";
 import { VoiceRenderProfiler } from "./voiceRenderProfiler";
 import { voiceSessionAtom, type VoiceSession } from "./voiceSession";
-import { useVoiceModeSettings } from "./voiceSettings";
 
 /** Fork hook on Home's thread: the minimized call, below the header. Tap returns to the call. */
 export function HomeVoicePill(props: {
@@ -46,8 +42,7 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
   const gt = useGT();
   const navigation = useNavigation();
   const connection = useVoiceConnection(props.session.thread);
-  const settings = useVoiceModeSettings();
-  const { selected } = useVoiceModelOptions(settings, settings?.environmentId ?? null);
+  const phase = useAtomValue(voicePhaseAtom);
   const status = connection.offline ? gt("Reconnecting") : props.session.muted ? gt("Muted") : null;
   const title = gt("Voice session");
 
@@ -64,23 +59,15 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
         className="min-w-0 flex-1 flex-row items-center gap-2.5 active:opacity-70"
       >
         <View className="size-11 items-center justify-center rounded-full bg-subtle-strong">
-          <ProviderIcon
-            provider={selected?.providerDriver}
-            iconUrl={selected?.providerIconUrl}
-            size={20}
-          />
+          <PillOrb phase={phase} />
         </View>
         <View className="min-w-0 flex-1 gap-1">
           <VoiceClockTitle session={props.session} className="font-t3-bold text-base" />
-          <View className="h-[17px] justify-center">
-            {status === null ? (
-              <PillWave />
-            ) : (
-              <Text numberOfLines={1} className="text-xs text-foreground-muted">
-                {status}
-              </Text>
-            )}
-          </View>
+          {status === null ? null : (
+            <Text numberOfLines={1} className="text-xs text-foreground-muted">
+              {status}
+            </Text>
+          )}
         </View>
       </Pressable>
       <SessionSettingsButton size={40} />
@@ -88,8 +75,4 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
       <HangUpButton size={40} />
     </View>
   );
-}
-
-function PillWave() {
-  return <MicWaveform heights={PILL_WAVE} wave={useVoiceWave("pill")} />;
 }

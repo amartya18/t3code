@@ -5796,5 +5796,13 @@
   "070e8d2523890f69": "{count, plural, one {{count} thread} other {{count} threads}}",
   "e582dfe7c7b22e94": "Collapses the threads.",
   "2806e8f9f589e169": "Expands the threads.",
-  "772462a327c7dbd1": "Schemalagda"
+  "772462a327c7dbd1": "Schemalagda",
+  "06bd9d6d2852fd17": "Förbereder",
+  "4261b6431b1eb3d4": "Lyssnar",
+  "83c25d429ea0c6d9": "Hör dig",
+  "502dd7f39438b9a9": "Tänker",
+  "43061056c3983c80": "Talar",
+  "993b215e75213b8a": "Avslutar",
+  "5ebf7aa541175f72": "Home arbetar",
+  "47b2c3303a58c7a8": "Transkript"
 }

@@ -5798,5 +5798,13 @@
   "070e8d2523890f69": "{count, plural, one {{count} thread} other {{count} threads}}",
   "e582dfe7c7b22e94": "Collapses the threads.",
   "2806e8f9f589e169": "Expands the threads.",
-  "772462a327c7dbd1": "Scheduled"
+  "772462a327c7dbd1": "Scheduled",
+  "06bd9d6d2852fd17": "Getting ready",
+  "4261b6431b1eb3d4": "Listening",
+  "83c25d429ea0c6d9": "Hearing you",
+  "502dd7f39438b9a9": "Thinking",
+  "43061056c3983c80": "Speaking",
+  "993b215e75213b8a": "Ending",
+  "5ebf7aa541175f72": "Home is working",
+  "47b2c3303a58c7a8": "Transcript"
 }

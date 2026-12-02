@@ -5767,5 +5767,13 @@
   "070e8d2523890f69": "{count, plural, one {{count} thread} other {{count} threads}}",
   "e582dfe7c7b22e94": "Collapses the threads.",
   "2806e8f9f589e169": "Expands the threads.",
-  "772462a327c7dbd1": "スケジュール"
+  "772462a327c7dbd1": "スケジュール",
+  "06bd9d6d2852fd17": "準備中",
+  "4261b6431b1eb3d4": "聞いています",
+  "83c25d429ea0c6d9": "あなたの声を聞いています",
+  "502dd7f39438b9a9": "考えています",
+  "43061056c3983c80": "話しています",
+  "993b215e75213b8a": "終了中",
+  "5ebf7aa541175f72": "Home が作業中",
+  "47b2c3303a58c7a8": "文字起こし"
 }
