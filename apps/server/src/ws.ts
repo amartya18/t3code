@@ -208,8 +208,8 @@ import { invalidateSettingsSecrets } from "./sourceControl/sourceControlHostSecr
 import * as DatabaseStorage from "./persistence/DatabaseStorage.ts";
 import * as StorageCleanup from "./storageCleanup.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
-import * as FleetService from "./home/FleetService.ts";
-import * as HomeService from "./home/HomeService.ts";
+import * as HomeFolder from "./home/HomeFolder.ts";
+import { capturedHomeLayer, homeRpcHandlers } from "./home/HomeLayer.ts";
 import { makePrepareTerminalLaunch } from "./workspace/restoreMissingWorktree.ts";
 import { terminalOutputStream, withOutputWindow } from "./terminal/OutputProtocol.ts";
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
@@ -1486,7 +1486,8 @@ export const layerWsRpc = (
       const scratchThreadPromotion = yield* ScratchThreadPromotion.ScratchThreadPromotion;
       const eventLoopMonitor = yield* EventLoopMonitor.EventLoopMonitor;
       const threadSearch = yield* ThreadSearch.ThreadSearch;
-      const home = yield* HomeService.HomeService;
+      const homeRpc = yield* homeRpcHandlers;
+      const homeFolder = yield* Effect.serviceOption(HomeFolder.HomeFolder);
 
       const providerSessionsV2 = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const mcpAppRequests = yield* McpAppRequests.McpAppRequests;
@@ -1985,7 +1986,10 @@ export const layerWsRpc = (
             onSome: (root) => ({ scratchWorkspaceRoot: root }),
           }),
           newProjectsRoot: managedFolders.namedProjectsRoot,
-          homeWorkspaceRoot: yield* managedFolders.homeRoot,
+          ...Option.match(homeFolder, {
+            onNone: () => ({}),
+            onSome: ({ root }) => ({ homeWorkspaceRoot: root }),
+          }),
           ...(lastEventLoopStall === undefined ? {} : { lastEventLoopStall }),
           serverTime: DateTime.formatIso(yield* DateTime.now),
         };
@@ -3532,9 +3536,7 @@ export const layerWsRpc = (
         [WS_METHODS.previewClearProfile]: (input) => serverBrowser.clearProfile(input.profileId),
         [WS_METHODS.previewReportProfiles]: (input) => reportProfiles(input),
         [WS_METHODS.previewReportStatus]: (input) => previewManager.reportStatus(input),
-        [WS_METHODS.homeEnable]: (input) => home.enable(input),
-        [WS_METHODS.homeDisable]: (_input) => home.disable,
-        [WS_METHODS.homeStartFresh]: (_input) => home.startFresh,
+        ...homeRpc,
         [WS_METHODS.subscribePreviewEvents]: (_input) => previewManager.events,
         [WS_METHODS.deviceConfigure]: (input) => deviceService.configure(input),
         [WS_METHODS.deviceTestHost]: (input) => deviceService.testHost(input),
@@ -3849,10 +3851,7 @@ export const WS_RPC_SERVER_OPTIONS = {
 export const layer = Layer.unwrap(
   Effect.gen(function* () {
     const serverBrowser = yield* ServerBrowser.ServerBrowser;
-    const homeLayer = Layer.mergeAll(
-      Layer.succeed(HomeService.HomeService, yield* HomeService.HomeService),
-      Layer.succeed(FleetService.FleetService, yield* FleetService.FleetService),
-    );
+    const homeLayer = yield* capturedHomeLayer;
     const serverSelfUpdate = yield* ServerSelfUpdate.ServerSelfUpdate;
     const providerMaintenanceRunner = yield* ProviderMaintenanceRunner.ProviderMaintenanceRunner;
     const npmRelease = yield* NpmRelease.NpmRelease;

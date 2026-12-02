@@ -108,6 +108,7 @@ import * as PeerThreadRelay from "./peer/PeerThreadRelay.ts";
 import * as McpSessionRegistry from "./mcp/McpSessionRegistry.ts";
 import * as PreviewAutomationBroker from "./mcp/PreviewAutomationBroker.ts";
 import { HomeLayer } from "./home/HomeLayer.ts";
+import * as DefaultWorkspaceStrategy from "./orchestration-v2/DefaultWorkspaceStrategy.ts";
 import * as DeviceService from "./device/DeviceService.ts";
 import * as DeviceHubProxy from "./device/DeviceHubProxy.ts";
 import * as PreviewManager from "./preview/Manager.ts";
@@ -983,7 +984,14 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(CloudSpeech.layer.pipe(Layer.provide(SecretResolver.layer))),
   Layer.provide(layerServerSettings),
   Layer.provide(PreviewAutomationBroker.layer),
-  Layer.provide(HomeLayer),
+  // Launches' New threads default shares Home's argument: this pipe is near pipe's 20-argument cap.
+  Layer.provide(
+    HomeLayer.pipe(
+      Layer.provideMerge(
+        DefaultWorkspaceStrategy.layer.pipe(Layer.provide(T3ProjectFileLoader.layer)),
+      ),
+    ),
+  ),
   Layer.provide(ServerSelfUpdate.layer.pipe(Layer.provide(layerDesktopAppUpdate))),
   Layer.provide(ProviderMaintenanceRunner.layer),
   Layer.provide(layerCommandReadiness),

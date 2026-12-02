@@ -20,7 +20,6 @@ import * as Option from "effect/Option";
 import { McpSchema, McpServer } from "effect/ai";
 
 import * as ServerConfig from "../config.ts";
-import { notHomeLayer } from "../home/HomeTestkit.ts";
 import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
@@ -84,7 +83,6 @@ const layerLaunches = Layer.effect(
   Effect.gen(function* () {
     const threads = yield* ThreadManagement.ThreadManagementService;
     return ThreadLaunch.ThreadLaunchService.of({
-      defaultWorkspaceStrategy: () => Effect.succeed({ type: "root" }),
       launch: (input: ThreadLaunch.ThreadLaunchInput) =>
         threads
           .dispatch({
@@ -201,7 +199,7 @@ const layerTools = Layer.mergeAll(
       Layer.provide(NodeServices.layer),
     ),
   ),
-  Layer.provide(Layer.mergeAll(NodeServices.layer, notHomeLayer)),
+  Layer.provide(NodeServices.layer),
 );
 
 const mcpClient = McpSchema.McpServerClient.of({

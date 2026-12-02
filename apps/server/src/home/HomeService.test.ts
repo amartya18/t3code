@@ -20,7 +20,7 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
-import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
+import * as HomeFolder from "./HomeFolder.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as HomeService from "./HomeService.ts";
 
@@ -84,9 +84,10 @@ const makeHome = () => {
             ? D
             : never),
         }),
-        Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
-          namedProjectsRoot: "/projects",
-          ensureHomeProject: Effect.sync(() => {
+        Layer.mock(HomeFolder.HomeFolder)({
+          root: "/home",
+          contains: () => false,
+          ensureProject: Effect.sync(() => {
             homeFolder.refreshes += 1;
             return { projectId: homeProjectId, workspaceRoot: "/home" };
           }),

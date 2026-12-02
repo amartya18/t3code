@@ -5,26 +5,35 @@ import {
   type ExecutionEnvironmentDescriptor,
   type Project as ContractProject,
   ProjectId,
+  ProviderDriverKind,
   ProviderInstanceId,
   RuntimeRequestId,
   ThreadId,
   type OrchestrationV2ServerCommand,
   type OrchestrationV2ThreadShell,
+  type ServerProvider,
 } from "@t3tools/contracts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
+import * as OrchestratorMcpService from "../mcp/OrchestratorMcpService.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as DefaultWorkspaceStrategy from "../orchestration-v2/DefaultWorkspaceStrategy.ts";
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as Project from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
+import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
+import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as FleetService from "./FleetService.ts";
+import * as HomeFolder from "./HomeFolder.ts";
 
 const actor = { environmentId: EnvironmentId.make("hub"), threadId: ThreadId.make("home") };
 const threadId = ThreadId.make("worker");
@@ -63,7 +72,14 @@ const shell = (
 
 const projectDefault = { type: "worktree", baseRef: "origin/main", startFromOrigin: true } as const;
 
-const setup = () => {
+const setup = (
+  providers: Layer.Layer<
+    ProviderRegistry.ProviderRegistry | ProviderAdapterRegistry.ProviderAdapterRegistryV2
+  > = Layer.mergeAll(
+    Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+    Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
+  ),
+) => {
   const fleetShells = [
     // The test clock starts at 0, so this one wakes in a minute.
     shell("snoozed", "a", 0, {
@@ -94,14 +110,15 @@ const setup = () => {
               workspaceRoot: `/${projectId}`,
             } as ContractProject),
         }),
-        Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
-          namedProjectsRoot: "/projects",
-          homeRoot: Effect.succeed("/home"),
-          isInHomeFolder: (candidate) =>
-            Effect.succeed(candidate === "/home" || candidate.startsWith("/home/")),
+        Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ namedProjectsRoot: "/projects" }),
+        Layer.mock(HomeFolder.HomeFolder)({
+          root: "/home",
+          contains: (candidate) => candidate === "/home" || candidate.startsWith("/home/"),
+        }),
+        Layer.succeed(DefaultWorkspaceStrategy.DefaultWorkspaceStrategy, {
+          forProject: () => Effect.succeed(projectDefault),
         }),
         Layer.mock(ThreadLaunch.ThreadLaunchService)({
-          defaultWorkspaceStrategy: () => Effect.succeed(projectDefault),
           launch: (input) => {
             launched.push(input.commandId);
             workspaces.push(input.workspaceStrategy);
@@ -120,8 +137,7 @@ const setup = () => {
             } as never);
           },
         }),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({}),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
+        providers,
         Layer.mock(ThreadManagement.ThreadManagementService)({
           getThreadShell: (id) => Effect.succeed(shell(id, "a", 1)),
           // The store lists threads newest first; the shells come back in any order.
@@ -387,3 +403,109 @@ it.effect("a Home launch starts with the custom mode it names, and reports it", 
     expect(plain).toMatchObject({ customMode: null });
   }).pipe(Effect.provide(layer));
 });
+
+it.effect(
+  "lists providers as orchestrator_capabilities does for a caller with no preferences",
+  () => {
+    const model = (slug: string, extra: Partial<ServerProvider["models"][number]> = {}) => ({
+      slug,
+      name: slug,
+      isCustom: false,
+      capabilities: null,
+      ...extra,
+    });
+    const provider = (
+      instanceId: string,
+      driver: string,
+      extra: Partial<ServerProvider>,
+    ): ServerProvider => ({
+      instanceId: ProviderInstanceId.make(instanceId),
+      driver: ProviderDriverKind.make(driver),
+      enabled: true,
+      installed: true,
+      version: "test",
+      status: "ready",
+      auth: { status: "authenticated" },
+      checkedAt: "2026-09-13T00:00:00.000Z",
+      models: [],
+      slashCommands: [],
+      skills: [],
+      ...extra,
+    });
+    const catalog = [
+      provider("codex", "codex", {
+        displayName: "Codex",
+        supportedRuntimeModes: ["full-access"],
+        models: [
+          model("gpt-6", {
+            name: "Sol",
+            capabilities: {
+              optionDescriptors: [
+                {
+                  id: "effort",
+                  label: "Reasoning",
+                  type: "select",
+                  options: [
+                    { id: "low", label: "Low" },
+                    { id: "high", label: "High", isDefault: true },
+                  ],
+                },
+                { id: "fastMode", label: "Fast", type: "boolean" },
+              ],
+            },
+          }),
+          model("gpt-5", { isLegacy: true }),
+          model("my-alpha", { isCustom: true }),
+        ],
+      }),
+      provider("opencode", "opencode", {
+        models: Array.from({ length: 12 }, (_, index) => model(`oc/m${index}`)),
+      }),
+      provider("cursor", "cursor", {
+        enabled: false,
+        status: "disabled",
+        models: [model("composer")],
+      }),
+    ];
+    const providers = Layer.mergeAll(
+      Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed(catalog) }),
+      Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+        list: () =>
+          Effect.succeed([ProviderInstanceId.make("codex"), ProviderInstanceId.make("opencode")]),
+      }),
+    );
+    const { layer } = setup(providers);
+    const layerCapabilities = OrchestratorMcpService.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          providers,
+          NodeCrypto.layer,
+          ServerSettings.layerTest(),
+          Layer.mock(ThreadManagement.ThreadManagementService)({}),
+          Layer.mock(ThreadLaunch.ThreadLaunchService)({}),
+          Layer.mock(GitVcsDriver.GitVcsDriver)({}),
+          Layer.mock(Project.ProjectService)({}),
+          Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+          Layer.mock(SecretRequests.SecretRequests)({}),
+          Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+        ),
+      ),
+    );
+    return Effect.gen(function* () {
+      const fleet = yield* FleetService.FleetService;
+      const fromFleet = (yield* fleet.execute({
+        actor,
+        request: { op: "capabilities", input: {} },
+      })) as { readonly providers: unknown };
+      const fromTool = yield* (yield* OrchestratorMcpService.OrchestratorMcpService).capabilities({
+        environmentId: EnvironmentId.make("hub"),
+        requestNamespace: "client:parity",
+        thread: undefined,
+        client: { sessionId: "parity", label: "Parity", access: "full-access" },
+        capabilities: new Set(["orchestration"]),
+        issuedAt: 0,
+      });
+      expect(fromFleet.providers).toEqual(fromTool.providers);
+    }).pipe(Effect.provide(Layer.merge(layer, layerCapabilities)));
+  },
+);

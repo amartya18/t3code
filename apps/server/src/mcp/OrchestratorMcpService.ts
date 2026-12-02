@@ -1,5 +1,4 @@
 import {
-  type EnvironmentId,
   CommandId,
   type RunId,
   idleCompactionOf,
@@ -399,54 +398,6 @@ function capabilityModelOption(descriptor: ProviderOptionDescriptor): Orchestrat
       descriptor.type === "boolean" ? [false, true] : descriptor.options.map((choice) => choice.id),
     ...(defaultValue === undefined ? {} : { default: defaultValue }),
   };
-}
-
-/** The provider list orchestrator_capabilities reports, also served to Home from other environments. */
-export function providerCapabilities(
-  providers: ReadonlyArray<ServerProvider>,
-  orchestrationCapableInstanceIds: ReadonlySet<string>,
-  listing: {
-    readonly preferences?: (
-      instanceId: ServerProvider["instanceId"],
-    ) => Parameters<typeof listCapabilityModels>[0]["preferences"];
-    readonly searchTerms?: ReadonlyArray<string>;
-    readonly isPinned?: (provider: ServerProvider, model: ServerProviderModel) => boolean;
-    readonly enabledForCaller?: (provider: ServerProvider) => boolean;
-  } = {},
-): OrchestratorMcpCapabilitiesResult["providers"] {
-  return providers.map((provider) => {
-    const constraints = providerConstraints(
-      listing.enabledForCaller?.(provider) === false ? { ...provider, enabled: false } : provider,
-      orchestrationCapableInstanceIds.has(provider.instanceId),
-    );
-    const { listed, omitted } = listCapabilityModels({
-      provider,
-      preferences: listing.preferences?.(provider.instanceId),
-      searchTerms: listing.searchTerms ?? [],
-      isPinned: (model) => listing.isPinned?.(provider, model) ?? model.isCustom,
-    });
-    return {
-      providerInstanceId: provider.instanceId,
-      driverKind: provider.driver,
-      displayName: provider.displayName ?? null,
-      models: listed.map((model) => {
-        const options = model.capabilities?.optionDescriptors ?? [];
-        return {
-          id: model.slug,
-          ...(model.name.toLowerCase() === model.slug.toLowerCase() ? {} : { label: model.name }),
-          ...(options.length === 0 ? {} : { options: options.map(capabilityModelOption) }),
-        };
-      }),
-      ...(omitted === 0 ? {} : { omittedModels: omitted }),
-      ...(provider.supportedRuntimeModes === undefined ||
-      provider.supportedRuntimeModes.length === 0
-        ? {}
-        : { runtimeModes: [...provider.supportedRuntimeModes] }),
-      canRunChildTask: constraints.length === 0,
-      canRunCrossProviderChildTask: constraints.length === 0,
-      constraints: [...constraints],
-    };
-  });
 }
 
 const advertisedModel = (provider: ServerProvider, model: string) =>
@@ -968,7 +919,7 @@ function threadTitle(input: {
   return `${detail.slice(0, end)}...`;
 }
 
-export function threadSettlement(
+function threadSettlement(
   thread: Pick<OrchestrationV2ThreadShell, "settledOverride" | "settledAt">,
 ): Pick<OrchestratorMcpThreadListItem, "settled" | "settledAt"> {
   const settled = thread.settledOverride === "settled";
@@ -1062,31 +1013,21 @@ const LIVE_LISTED_THREAD_STATUSES: ReadonlySet<OrchestratorMcpThreadListItem["st
   "waiting",
 ]);
 
-export function listedThreadStatus(shell: OrchestrationV2ThreadShell) {
+function listedThreadStatus(shell: OrchestrationV2ThreadShell) {
   return threadStatus(shell.activityRunStatus, shell.status, shell.pendingBackgroundTasks);
 }
 
-/** Where and when a thread is shown: the environment and client for its link, and the time for snooze state. */
-export interface ThreadViewContext {
-  readonly environmentId: EnvironmentId;
-  readonly client?: McpInvocationScope["client"];
-  readonly nowMs: number;
-}
-
-export function listItemFromShell(
+function listItemFromShell(
+  scope: Pick<McpInvocationScope, "environmentId" | "client">,
   shell: OrchestrationV2ThreadShell,
-  context: ThreadViewContext,
+  nowMs: number,
 ): OrchestratorMcpThreadListItem {
   const pendingRequest = pendingRequestOf(shell);
   return {
     threadId: shell.id,
     projectId: shell.projectId,
     title: shell.title,
-    link: threadLinkFor(
-      { environmentId: context.environmentId, client: context.client },
-      shell.id,
-      shell.title,
-    ),
+    link: threadLinkFor(scope, shell.id, shell.title),
     createdBy: shell.createdBy,
     creationSource: shell.creationSource,
     status: listedThreadStatus(shell),
@@ -1098,7 +1039,7 @@ export function listItemFromShell(
     linkedPullRequest: shell.linkedPullRequest ?? null,
     ...threadPullRequests(shell.pullRequests),
     ...threadSettlement(shell),
-    ...threadSnooze(shell, context.nowMs),
+    ...threadSnooze(shell, nowMs),
     pinned: shell.pinnedAt != null,
     ...threadBackgroundWork(shell),
     ...(pendingRequest === null ? {} : { pendingRequest }),
@@ -1112,11 +1053,12 @@ export function listItemFromShell(
 }
 
 function threadDetail(
+  scope: Pick<McpInvocationScope, "environmentId" | "client">,
   projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "runtimeRequests">,
   runCount: number,
   itemCount: number,
   shell: OrchestrationV2ThreadShell,
-  context: ThreadViewContext,
+  nowMs: number,
   firstPage: boolean,
 ): OrchestratorMcpThreadDetail {
   const latest = ThreadManagementService.latestRun(projection);
@@ -1125,11 +1067,7 @@ function threadDetail(
     threadId: projection.thread.id,
     projectId: projection.thread.projectId,
     title: projection.thread.title,
-    link: threadLinkFor(
-      { environmentId: context.environmentId, client: context.client },
-      projection.thread.id,
-      projection.thread.title,
-    ),
+    link: threadLinkFor(scope, projection.thread.id, projection.thread.title),
     createdBy: projection.thread.createdBy,
     creationSource: projection.thread.creationSource,
     status: threadStatus(active?.status, latest?.status ?? "idle", shell.pendingBackgroundTasks),
@@ -1170,7 +1108,7 @@ function threadDetail(
     ).length,
     archived: projection.thread.archivedAt !== null,
     ...threadSettlement(projection.thread),
-    ...threadSnooze(shell, context.nowMs),
+    ...threadSnooze(shell, nowMs),
     pinned: shell.pinnedAt != null,
     ...threadBackgroundWork(shell),
     createdAt: DateTime.formatIso(projection.thread.createdAt),
@@ -1422,6 +1360,15 @@ function timelineItemsWithinBudget(
     : { items, start: 0 };
 }
 
+export {
+  capabilityModelOption,
+  listCapabilityModels,
+  listedThreadStatus,
+  listItemFromShell,
+  providerConstraints,
+  threadSettlement,
+};
+
 /**
  * One page of a thread as t3_thread_read returns it. Home reads every
  * environment through this; the MCP tool adds delegated-result
@@ -1434,9 +1381,8 @@ export const readThreadPage = Effect.fn("OrchestratorMcp.readThreadPage")(functi
     "thread" | "runs" | "runtimeRequests" | "providerTurns"
   >,
   input: OrchestratorMcpThreadReadInput,
-  environmentId: EnvironmentId,
+  scope: Pick<McpInvocationScope, "environmentId" | "client">,
   viewer: {
-    readonly client?: McpInvocationScope["client"];
     readonly shell?: OrchestrationV2ThreadShell;
     /** Total runs, when `target` holds only the recent ones. */
     readonly runCount?: number;
@@ -1481,11 +1427,12 @@ export const readThreadPage = Effect.fn("OrchestratorMcp.readThreadPage")(functi
   );
   const messagesByThreadId = new Map(sourceMessages);
   const thread = threadDetail(
+    scope,
     target,
     viewer.runCount ?? target.runs.length,
     timeline.totalItems,
     shell,
-    { environmentId, client: viewer.client, nowMs: yield* Clock.currentTimeMillis },
+    yield* Clock.currentTimeMillis,
     input.afterPosition === undefined &&
       input.itemId === undefined &&
       (input.beforePosition === undefined || input.beforePosition >= timeline.totalItems),
@@ -2474,6 +2421,40 @@ const make = Effect.gen(function* () {
       effect.pipe(Effect.timeoutOption(Duration.millis(timeoutMs)), Effect.map(Option.flatten)),
   );
 
+  const refExists = (cwd: string, revision: string) =>
+    gitDriver.resolveCommit({ cwd, revision }).pipe(
+      Effect.as(true),
+      Effect.orElseSucceed(() => false),
+    );
+
+  const resolveScheduledTaskBaseRef = Effect.fn(
+    "OrchestratorMcpService.resolveScheduledTaskBaseRef",
+  )(function* (cwd: string) {
+    const remoteName = yield* gitDriver
+      .resolvePrimaryRemoteName(cwd)
+      .pipe(Effect.orElseSucceed(() => null));
+    const conventional = ["main", "master"];
+    if (remoteName !== null) {
+      const remoteDefault = yield* gitDriver
+        .resolveDefaultBranchName(cwd, remoteName)
+        .pipe(Effect.orElseSucceed(() => null));
+      // Fetch does not update a recorded HEAD, so it can outlive the branch it names.
+      for (const branch of remoteDefault === null
+        ? conventional
+        : [remoteDefault, ...conventional]) {
+        // Launch resolves a bare name through a local branch's upstream, or else assumes `origin`.
+        if (yield* refExists(cwd, `refs/remotes/${remoteName}/${branch}`)) {
+          return `${remoteName}/${branch}`;
+        }
+      }
+    }
+    // Local-only repositories, or a remote with neither a usable HEAD nor a conventional branch.
+    for (const branch of conventional) {
+      if (yield* refExists(cwd, `refs/heads/${branch}`)) return branch;
+    }
+    return "main";
+  });
+
   const scheduledTaskWorkspaceStrategy = Effect.fn(
     "OrchestratorMcpService.scheduledTaskWorkspaceStrategy",
   )(function* (boundToThread: boolean, projectId: ProjectId) {
@@ -2481,7 +2462,7 @@ const make = Effect.gen(function* () {
     const { workspaceRoot } = yield* requireProject(projectId);
     return {
       type: "worktree" as const,
-      baseRef: yield* threadLaunch.defaultWorktreeBaseRef(workspaceRoot),
+      baseRef: yield* resolveScheduledTaskBaseRef(workspaceRoot),
       startFromOrigin: true,
     };
   });
@@ -2987,24 +2968,54 @@ const make = Effect.gen(function* () {
           ) ?? [],
         runtimeMode: limits.runtimeMode,
         interactionMode: limits.interactionMode,
-        providers: providerCapabilities(providers, orchestrationCapableInstanceIds, {
+        providers: providers.map((provider) => {
           // Snapshots list instances any project enables; delegate_task checks the caller's project.
-          enabledForCaller: (provider) =>
+          const enabledForCaller =
             parent === undefined ||
             resolveProjectProviderInstanceEnabled(
               settings,
               parent.thread.projectId,
               provider.instanceId,
-            ),
-          preferences: (instanceId) => settings.providerModelPreferences?.[instanceId],
-          searchTerms,
-          isPinned: (provider, model) =>
-            model.isCustom ||
-            (inherited?.instanceId === provider.instanceId && inherited.model === model.slug) ||
-            (settings.favorites ?? []).some(
-              (favorite) =>
-                favorite.provider === provider.instanceId && favorite.model === model.slug,
-            ),
+            );
+          const constraints = providerConstraints(
+            enabledForCaller ? provider : { ...provider, enabled: false },
+            orchestrationCapableInstanceIds.has(provider.instanceId),
+          );
+          const { listed, omitted } = listCapabilityModels({
+            provider,
+            preferences: settings.providerModelPreferences?.[provider.instanceId],
+            searchTerms,
+            isPinned: (model) =>
+              model.isCustom ||
+              (inherited?.instanceId === provider.instanceId && inherited.model === model.slug) ||
+              (settings.favorites ?? []).some(
+                (favorite) =>
+                  favorite.provider === provider.instanceId && favorite.model === model.slug,
+              ),
+          });
+          return {
+            providerInstanceId: provider.instanceId,
+            driverKind: provider.driver,
+            displayName: provider.displayName ?? null,
+            models: listed.map((model) => {
+              const options = model.capabilities?.optionDescriptors ?? [];
+              return {
+                id: model.slug,
+                ...(model.name.toLowerCase() === model.slug.toLowerCase()
+                  ? {}
+                  : { label: model.name }),
+                ...(options.length === 0 ? {} : { options: options.map(capabilityModelOption) }),
+              };
+            }),
+            ...(omitted === 0 ? {} : { omittedModels: omitted }),
+            ...(provider.supportedRuntimeModes === undefined ||
+            provider.supportedRuntimeModes.length === 0
+              ? {}
+              : { runtimeModes: [...provider.supportedRuntimeModes] }),
+            canRunChildTask: constraints.length === 0,
+            canRunCrossProviderChildTask: constraints.length === 0,
+            constraints: [...constraints],
+          };
         }),
         features: {
           appOwnedSubagents: true,
@@ -3726,13 +3737,7 @@ const make = Effect.gen(function* () {
       return {
         projectId,
         currentThreadId: parent?.thread.id ?? null,
-        threads: page.map((shell) =>
-          listItemFromShell(shell, {
-            environmentId: scope.environmentId,
-            client: scope.client,
-            nowMs,
-          }),
-        ),
+        threads: page.map((shell) => listItemFromShell(scope, shell, nowMs)),
         nextCursor,
         total,
       } satisfies OrchestratorMcpThreadListResult;
@@ -3744,13 +3749,10 @@ const make = Effect.gen(function* () {
         input.threadId,
         runLimit,
       );
-      const { result, page } = yield* readThreadPage(
-        threadManagement,
-        target,
-        input,
-        scope.environmentId,
-        { client: scope.client, shell, runCount },
-      );
+      const { result, page } = yield* readThreadPage(threadManagement, target, input, scope, {
+        shell,
+        runCount,
+      });
       const { items } = result;
       const returnedRunIds = new Set(
         page.filter((row) => row.sourceThreadId === target.thread.id).map((row) => row.item.runId),
