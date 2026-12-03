@@ -155,6 +155,7 @@ export interface VoiceSpeechState {
   readonly engine: VoiceEngineStatus;
   readonly turn: TurnState;
   readonly interrupt: Interrupt | null;
+  readonly timedOutAsk: { readonly ask: GateAsk; readonly interrupt: Interrupt } | null;
   readonly queue: SpeechQueue;
   readonly volume: number;
   readonly own: OwnLine | null;
@@ -313,6 +314,7 @@ const INITIAL: VoiceSpeechState = {
   engine: { kind: "checking" },
   turn: INITIAL_TURN_STATE,
   interrupt: null,
+  timedOutAsk: null,
   queue: EMPTY_SPEECH_QUEUE,
   volume: 1,
   own: null,
@@ -833,7 +835,8 @@ function probeInterrupt(
   }
   if (interrupt?.ask != null && atMs - interrupt.ask.atMs > GATE_TIMEOUT_MS) {
     const log = gateLog(interrupt, interrupt.ask, "timed out", atMs, config);
-    return letThrough(state, interrupt, interrupt.ask, log, atMs, config);
+    const timedOutAsk = { ask: interrupt.ask, interrupt };
+    return letThrough({ ...state, timedOutAsk }, interrupt, interrupt.ask, log, atMs, config);
   }
   if (interrupt === null || !interrupt.latest.speaking || interrupt.probeToMs !== null) {
     return stay(state);
@@ -934,13 +937,39 @@ function onGated(
   event: Extract<VoiceSpeechEvent, { type: "gated" }>,
   config: VoiceSpeechConfig,
 ): VoiceSpeechStep {
-  const { interrupt } = state;
+  const { interrupt, timedOutAsk } = state;
+  if (timedOutAsk?.ask.id === event.id) {
+    return onLateVerdict({ ...state, timedOutAsk: null }, timedOutAsk, event, config);
+  }
   const ask = interrupt?.ask;
   if (interrupt == null || ask == null || ask.id !== event.id) return stay(state);
   const outcome = event.verdict ?? `failed (${event.detail})`;
   const log = gateLog(interrupt, ask, outcome, event.atMs, config);
   if (event.verdict === "stop") return stopForWords(state, interrupt, event.atMs, config, log);
   return letThrough(state, interrupt, ask, log, event.atMs, config);
+}
+
+function onLateVerdict(
+  state: VoiceSpeechState,
+  late: NonNullable<VoiceSpeechState["timedOutAsk"]>,
+  event: Extract<VoiceSpeechEvent, { type: "gated" }>,
+  config: VoiceSpeechConfig,
+): VoiceSpeechStep {
+  const log = gateLog(
+    late.interrupt,
+    late.ask,
+    `${event.verdict ?? "failed"} (late)`,
+    event.atMs,
+    config,
+  );
+  if (event.verdict !== "stop") return { state, effects: [log] };
+  if (state.interrupt !== null) {
+    return stopForWords(state, state.interrupt, event.atMs, config, log);
+  }
+  if (!isSpeaking(state.queue)) return { state, effects: [log] };
+  const { passed } = late.interrupt;
+  const asides = state.asides.filter((aside) => aside !== passed);
+  return stopForWords({ ...state, asides }, late.interrupt, event.atMs, config, log);
 }
 
 function letThrough(
@@ -993,10 +1022,15 @@ function playOn(
   config: VoiceSpeechConfig,
 ): VoiceSpeechStep {
   const passed = interrupt.passed;
+  const timedOutAsk =
+    state.timedOutAsk?.interrupt.speechMs === interrupt.speechMs
+      ? { ...state.timedOutAsk, interrupt }
+      : state.timedOutAsk;
   return {
     state: {
       ...state,
       interrupt: null,
+      timedOutAsk,
       volume: 1,
       asides: passed === null ? state.asides : [...state.asides, passed],
     },
