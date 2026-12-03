@@ -12,13 +12,13 @@ export {
   type VoiceRecorderStatus,
 } from "./controller.ts";
 export {
+  authorizeVoiceCallRecordingUpload,
   cancelEnvironmentSpeechModelDownload,
   downloadEnvironmentSpeechModel,
   getEnvironmentSpeechModels,
   getCloudSpeechKeys,
   getCloudSpeechModels,
   requireCloudSpeechKey,
-  uploadVoiceCallRecording,
   setCloudSpeechKey,
   transcribeCloudPcm,
   getEnvironmentSpeechStatus,

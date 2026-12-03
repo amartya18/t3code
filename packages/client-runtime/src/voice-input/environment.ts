@@ -160,26 +160,23 @@ export const transcribeCloudPcm = (
   );
 };
 
-export const uploadVoiceCallRecording = (
+export const authorizeVoiceCallRecordingUpload = (
   prepared: PreparedConnection,
   callId: string,
   startedAtMs: number,
-  flac: Uint8Array,
-) =>
-  request({
+) => {
+  let url = prepared.httpBaseUrl;
+  return request({
     group: "voice",
     prepared,
     method: "POST",
-    timeoutMs: 5 * 60_000,
-    path: (urls) => urls.uploadCallRecording({ params: { callId }, query: { startedAtMs } }),
-    run: ({ client, headers }) =>
-      client.uploadCallRecording({
-        headers,
-        params: { callId },
-        query: { startedAtMs },
-        payload: flac,
-      }),
+    path: (urls) => {
+      url = urls.uploadCallRecording({ params: { callId }, query: { startedAtMs } });
+      return url;
+    },
+    run: ({ headers }) => Effect.succeed({ url, headers }),
   });
+};
 
 export const getEnvironmentSpeechStreamUrl = (prepared: PreparedConnection) => {
   let endpoint = prepared.httpBaseUrl;

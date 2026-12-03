@@ -15,7 +15,7 @@ export interface CallRecordingFiles {
   readonly list: () => Promise<
     ReadonlyArray<{ readonly fileUri: string; readonly recording: CallRecording | null }>
   >;
-  readonly read: (fileUri: string) => Promise<Uint8Array>;
+  readonly size: (fileUri: string) => Promise<number>;
   /** Deletes the FLAC and its sidecar. */
   readonly remove: (fileUri: string) => Promise<void>;
 }
@@ -23,7 +23,7 @@ export interface CallRecordingFiles {
 interface CallRecordingOptions {
   readonly callId: string;
   readonly files: CallRecordingFiles;
-  readonly upload: (recording: CallRecording, flac: Uint8Array) => Promise<void>;
+  readonly upload: (recording: CallRecording, fileUri: string) => Promise<void>;
   readonly log: (line: string) => void;
 }
 
@@ -82,12 +82,13 @@ async function uploadRecordings({ files, upload, log }: CallRecordingOptions) {
       continue;
     }
     try {
-      const flac = await files.read(fileUri);
-      await upload(recording, flac);
+      const megabytes = ((await files.size(fileUri)) / 1024 / 1024).toFixed(1);
+      log(`[voice] recording uploading ${megabytes} MB`);
+      const startedAt = Date.now();
+      await upload(recording, fileUri);
       await files.remove(fileUri);
-      log(
-        `[voice] recording uploaded: ${recording.callId}, ${Math.round(flac.byteLength / 1024)} KB`,
-      );
+      const seconds = Math.round((Date.now() - startedAt) / 1000);
+      log(`[voice] recording uploaded: ${recording.callId}, ${megabytes} MB in ${seconds} s`);
     } catch (error) {
       log(`[voice] recording upload failed, kept for the next call: ${String(error)}`);
       return;
