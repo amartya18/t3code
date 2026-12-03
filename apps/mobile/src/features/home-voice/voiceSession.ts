@@ -45,8 +45,6 @@ export interface VoiceSession extends HomeUpdateCursor {
   readonly speaker: boolean;
   /** When the mic first started listening; null while the voice model downloads or loads. */
   readonly liveAtMs: number | null;
-  /** createdAt of the newest message the voice agent sent Home that has had its cue. */
-  readonly relayCursor: number;
 }
 
 export const voiceSessionAtom = Atom.make<VoiceSession | null>(null).pipe(
@@ -71,7 +69,6 @@ export function startVoiceSession(input: {
     muted: false,
     speaker: false,
     liveAtMs: null,
-    relayCursor: 0,
     ...startHomeUpdateCursor(input.view, input.nowMs),
   });
 }
@@ -161,32 +158,18 @@ function markThreadCreated(thread: ScopedThreadRef, created: boolean): boolean {
 /**
  * What changed at Home since the session last reported; repeat calls return nothing new.
  * Before Amar's first line there is no thread, so the cursor stays put and the changes wait.
- * `sent` is true when the voice agent's message reached Home; `news` is Home's news for the agent.
  */
-export function takeHomeUpdates(
-  thread: ScopedThreadRef,
-  view: HomeView,
-): { readonly sent: boolean; readonly news: ReadonlyArray<string> } {
+export function takeHomeUpdates(thread: ScopedThreadRef, view: HomeView): ReadonlyArray<string> {
   const session = appAtomRegistry.get(voiceSessionAtom);
   if (session === null || !sameThread(session.thread, thread) || !session.threadCreated) {
-    return NO_UPDATES;
+    return [];
   }
-  const relays = (view.messages ?? []).filter(
-    (message) =>
-      message.senderThreadId === thread.threadId && message.createdAtMs > session.relayCursor,
-  );
   const { updates, cursor } = diffHomeUpdates(view, session);
-  if (cursor === session && relays.length === 0) return NO_UPDATES;
-  const relayCursor = Math.max(
-    session.relayCursor,
-    ...relays.map((message) => message.createdAtMs),
-  );
+  if (cursor === session) return [];
   // Advance before returning so a re-render while the outbox writes cannot send the same update.
-  appAtomRegistry.set(voiceSessionAtom, { ...session, ...cursor, relayCursor });
-  return { sent: relays.length > 0, news: updates.map(renderHomeUpdate) };
+  appAtomRegistry.set(voiceSessionAtom, { ...session, ...cursor });
+  return updates.map(renderHomeUpdate);
 }
-
-const NO_UPDATES = { sent: false, news: [] } as const;
 
 /** Queues Home's news for the voice agent, behind the turn it is in. */
 export function sendHomeNews(thread: ScopedThreadRef, text: string) {

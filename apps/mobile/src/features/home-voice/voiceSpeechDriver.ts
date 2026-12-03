@@ -67,7 +67,7 @@ export function createVoiceSpeechDriver(options: {
   readonly now: () => number;
   readonly newMessageId: () => string;
   readonly log: (line: string) => void;
-  readonly chime: (sound: VoiceChime, soft?: boolean) => Promise<void>;
+  readonly chime: (sound: VoiceChime) => Promise<void>;
   readonly onReady: () => void;
   readonly onHangUp: () => void;
   readonly onChange: (state: VoiceSpeechState, config: VoiceSpeechConfig) => void;
@@ -99,9 +99,9 @@ export function createVoiceSpeechDriver(options: {
   let interruptLevelSubscription: { remove: () => void } | null = null;
   const synthText = new Map<string, string>();
   const synthStart = new Map<string, number>();
-  const chime = (sound: VoiceChime, soft = false) =>
+  const chime = (sound: VoiceChime) =>
     options
-      .chime(sound, soft)
+      .chime(sound)
       .catch((error) =>
         devLog(`[voice] ${sound} chime failed (${errorCode(error)}): ${String(error)}`),
       );
@@ -338,9 +338,6 @@ export function createVoiceSpeechDriver(options: {
         return;
       case "duck":
         duck(effect.level);
-        return;
-      case "chime":
-        void chime(effect.sound, effect.soft);
         return;
       case "ready":
         wentLive = true;

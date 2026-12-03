@@ -30,7 +30,6 @@ import { threadEvent } from "./voiceThreadEvent";
 import {
   type OwnLine,
   type ReplyShown,
-  type VoiceCue,
   type VoiceEngineStatus,
   type VoiceSpeechState,
 } from "./voiceSpeech";
@@ -76,10 +75,6 @@ let remembered: { readonly key: string; readonly state: VoiceSpeechState } | nul
 
 export function retryVoiceEngine() {
   live?.dispatch({ type: "retry" });
-}
-
-export function voiceCue(sound: VoiceCue) {
-  live?.dispatch({ type: "cue", sound });
 }
 
 /** Hands Home's news to the speech session, which picks when the agent gets it; without one it goes now. */
@@ -147,7 +142,7 @@ export function useVoiceSpeech(session: VoiceSession) {
       now: Date.now,
       newMessageId: uuidv4,
       log: voiceDevLog,
-      chime: (sound, soft) => playVoiceChime(engine, sound, soft),
+      chime: (sound) => playVoiceChime(engine, sound),
       onReady: () => {
         markVoiceLive(Date.now());
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

@@ -85,7 +85,6 @@ function call(
     downloading: false,
     readyCues: 0,
     hangUps: 0,
-    chimes: [] as string[],
     stops: [] as number[],
     synthesizing: [] as Array<{ id: string; text: string }>,
     /** What the mic heard of the user, on the engine's clock. */
@@ -223,8 +222,6 @@ function call(
       case "ready":
         engine.readyCues += 1;
         return;
-      case "chime":
-        engine.chimes.push(effect.soft ? `${effect.sound} (soft)` : effect.sound);
         return;
       case "hangUp":
         engine.hangUps += 1;
@@ -1462,46 +1459,6 @@ describe("Home's news", () => {
     voice.playAll();
     expect(voice.news).toHaveLength(1);
     expect(voice.news[0]).toContain(`${NEWS}\n\n[Home update] "Fix CI" failed.`);
-  });
-});
-
-describe("the sent ring", () => {
-  it("rings at its event, quieter over the agent's speech or Amar's voice, and is logged", () => {
-    const voice = call();
-    voice.send({ type: "cue", sound: "sent" });
-    expect(voice.engine.chimes).toEqual(["sent"]);
-
-    voice.reply("r1", ONE);
-    voice.send({ type: "cue", sound: "sent" });
-    expect(voice.engine.chimes).toEqual(["sent", "sent (soft)"]);
-
-    voice.playAll();
-    voice.startTalking("And PR 44?");
-    voice.send({ type: "cue", sound: "sent" });
-    expect(voice.engine.chimes).toEqual(["sent", "sent (soft)", "sent (soft)"]);
-    expect(voice.logs).toEqual([
-      "[voice] sent ring",
-      "[voice] sent ring, quieter: agent speaking",
-      "[voice] sent ring, quieter: Amar talking",
-    ]);
-  });
-
-  it("ring once per event, never held for later", () => {
-    const voice = call();
-    voice.reply("r1", ONE);
-    voice.send({ type: "cue", sound: "sent" });
-    voice.send({ type: "cue", sound: "sent" });
-    voice.playAll();
-    expect(voice.engine.chimes).toEqual(["sent (soft)", "sent (soft)"]);
-  });
-
-  it("skip a ring while the voice is paused for another app", () => {
-    const voice = call();
-    voice.send({ type: "interruption", phase: "began" });
-    voice.send({ type: "cue", sound: "sent" });
-    voice.send({ type: "interruption", phase: "ended" });
-    expect(voice.engine.chimes).toEqual([]);
-    expect(voice.logs).toContain("[voice] sent ring skipped: voice interrupted");
   });
 });
 

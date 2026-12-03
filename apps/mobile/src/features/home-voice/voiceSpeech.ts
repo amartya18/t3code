@@ -45,9 +45,6 @@ export type VoiceEngineStatus =
   | { readonly kind: "micDenied" }
   | { readonly kind: "failed" };
 
-/** The ring when the voice agent's message reaches Home. */
-export type VoiceCue = "sent";
-
 export interface AgentReply {
   readonly id: string;
   readonly text: string;
@@ -205,7 +202,6 @@ export type VoiceSpeechEvent =
   | { readonly type: "retry" }
   | { readonly type: "interruption"; readonly phase: "began" | "ended" }
   | { readonly type: "route"; readonly output: string }
-  | { readonly type: "cue"; readonly sound: VoiceCue }
   | { readonly type: "gate"; readonly ready: boolean }
   /** The gate's verdict on an ask, or null when it failed with `detail`. */
   | {
@@ -298,8 +294,6 @@ export type VoiceSpeechEffect =
   | { readonly type: "speak"; readonly id: string; readonly text: string }
   | { readonly type: "stopSpeech"; readonly fadeMs: number }
   | { readonly type: "duck"; readonly level: number }
-  /** `soft` plays it quieter, under speech or while Amar talks. */
-  | { readonly type: "chime"; readonly sound: VoiceCue; readonly soft: boolean }
   /** The mic just started hearing Amar: the call's only cue, since it opens silent. */
   | { readonly type: "ready" }
   | { readonly type: "hangUp" }
@@ -447,28 +441,6 @@ function speakNotices(state: VoiceSpeechState): VoiceSpeechStep {
   return { state: { ...state, queue, notices: [] }, effects };
 }
 
-/** A ring plays at its event, never held: over speech or while Amar talks, it plays quieter. */
-function ring(state: VoiceSpeechState, sound: VoiceCue): VoiceSpeechStep {
-  if (state.engine.kind !== "listening") {
-    return {
-      state,
-      effects: [{ type: "log", line: `[voice] ${sound} ring skipped: voice ${state.engine.kind}` }],
-    };
-  }
-  const over = isSpeaking(state.queue)
-    ? "agent speaking"
-    : isTurnOpen(state.turn) || state.interrupt !== null
-      ? "Amar talking"
-      : null;
-  return {
-    state,
-    effects: [
-      { type: "chime", sound, soft: over !== null },
-      { type: "log", line: `[voice] ${sound} ring${over === null ? "" : `, quieter: ${over}`}` },
-    ],
-  };
-}
-
 /** Hangs up once the goodbye has played, or at once when the voice can't play it. Amar talking keeps the call. */
 function hangUpAfterGoodbye(step: VoiceSpeechStep): VoiceSpeechStep {
   const { state } = step;
@@ -581,8 +553,6 @@ function stepSpeech(
       return onRoute(state, event.output);
     case "connection":
       return stay(onConnection(state, event.online, event.atMs));
-    case "cue":
-      return ring(state, event.sound);
     case "gate":
       return state.gate === event.ready
         ? stay(state)

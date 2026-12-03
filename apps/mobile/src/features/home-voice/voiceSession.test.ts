@@ -112,19 +112,17 @@ describe("a voice session", () => {
 
   it("holds Home's updates until his first line, then gives each once", async () => {
     const thread = start();
-    expect(takeHomeUpdates(thread, view("failed")).news).toEqual([]);
+    expect(takeHomeUpdates(thread, view("failed"))).toEqual([]);
 
     await sendVoiceMessage(thread, settings, "Hey.");
-    expect(takeHomeUpdates(thread, view("failed")).news).toEqual([
-      '[Home update] "Fix relay" failed.',
-    ]);
-    expect(takeHomeUpdates(thread, view("failed")).news).toEqual([]);
+    expect(takeHomeUpdates(thread, view("failed"))).toEqual(['[Home update] "Fix relay" failed.']);
+    expect(takeHomeUpdates(thread, view("failed"))).toEqual([]);
   });
 
   it("gives no news when a launched thread finishes, since Home's reply carries it", async () => {
     const thread = start();
     await sendVoiceMessage(thread, settings, "Hey.");
-    expect(takeHomeUpdates(thread, view("finished"))).toEqual({ sent: false, news: [] });
+    expect(takeHomeUpdates(thread, view("finished"))).toEqual([]);
   });
 
   it("queues Home's news behind the voice agent's turn", async () => {
@@ -155,7 +153,7 @@ describe("a voice session", () => {
     expect(outbox.queued[0]!.creation?.projectId).toBe("voice");
   });
 
-  it("rings once when the voice agent's message reaches Home, even while Home is busy, and not when Home answers", async () => {
+  it("gives Home's answer to the voice agent's relay as news once, and nothing for the relay itself", async () => {
     const thread = start();
     await sendVoiceMessage(thread, settings, "Ask Home about PR 43.");
     const relay = {
@@ -166,8 +164,7 @@ describe("a voice session", () => {
       senderThreadId: thread.threadId,
     };
     const busy: HomeView = { ...view("running"), homeActive: true, messages: [relay] };
-    expect(takeHomeUpdates(thread, busy)).toEqual({ sent: true, news: [] });
-    expect(takeHomeUpdates(thread, busy)).toEqual({ sent: false, news: [] });
+    expect(takeHomeUpdates(thread, busy)).toEqual([]);
 
     const answer = {
       role: "assistant" as const,
@@ -177,10 +174,9 @@ describe("a voice session", () => {
       senderThreadId: null,
     };
     const answered: HomeView = { ...busy, homeActive: false, messages: [relay, answer] };
-    expect(takeHomeUpdates(thread, answered)).toEqual({
-      sent: false,
-      news: ["[Home update] Home replied: PR 43 merged."],
-    });
-    expect(takeHomeUpdates(thread, answered)).toEqual({ sent: false, news: [] });
+    expect(takeHomeUpdates(thread, answered)).toEqual([
+      "[Home update] Home replied: PR 43 merged.",
+    ]);
+    expect(takeHomeUpdates(thread, answered)).toEqual([]);
   });
 });

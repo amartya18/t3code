@@ -757,25 +757,6 @@ it("ending the call with [end call] plays the end chime once, after the goodbye 
   expect(fake.calls).toEqual(["speak r1:0", "stopSpeech", "chime end", "stop"]);
 });
 
-it("plays the sent ring through the call's chime", async () => {
-  const fake = fakeEngine();
-  const { engine, chime } = listening(fake);
-  const driver = open(
-    engine,
-    () => 0,
-    null,
-    async () => {},
-    { chime },
-  );
-  await settle();
-  fake.calls.splice(0);
-
-  driver.dispatch({ type: "cue", sound: "sent" });
-  await settle();
-  expect(fake.calls).toEqual(["chime sent"]);
-  driver.dispose();
-});
-
 it("hanging up before the call is live plays no end chime", async () => {
   const fake = fakeEngine();
   const { engine, chime } = listening(fake);
