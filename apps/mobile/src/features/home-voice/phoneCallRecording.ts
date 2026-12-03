@@ -1,4 +1,4 @@
-import { uploadVoiceCallRecording } from "@t3tools/client-runtime/voice-input";
+import { authorizeVoiceCallRecordingUpload } from "@t3tools/client-runtime/voice-input";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -16,14 +16,22 @@ export function recordCallOnPhone(engine: VoiceEngine, thread: ScopedThreadRef):
   return withCallRecording(engine, {
     callId: thread.threadId,
     files: phoneFiles,
-    upload: async (recording, flac) => {
+    upload: async (recording, fileUri) => {
       const prepared = Option.getOrNull(
         appAtomRegistry.get(environmentSession.preparedConnectionValueAtom(thread.environmentId)),
       );
       if (prepared === null) throw new Error("not connected");
-      await runSpeech(
-        uploadVoiceCallRecording(prepared, recording.callId, recording.startedAtMs, flac),
+      const { url, headers } = await runSpeech(
+        authorizeVoiceCallRecordingUpload(prepared, recording.callId, recording.startedAtMs),
       );
+      // A background URLSession keeps sending after iOS suspends the app at hang-up.
+      const { status, body } = await new File(fileUri)
+        .createUploadTask(url, {
+          sessionType: "background",
+          headers: { ...headers, "content-type": "application/octet-stream" },
+        })
+        .uploadAsync();
+      if (status < 200 || status >= 300) throw new Error(`HTTP ${status}: ${body}`);
     },
     log: voiceDevLog,
   });
@@ -67,7 +75,7 @@ const phoneFiles: CallRecordingFiles = {
       }),
     );
   },
-  read: (fileUri) => new File(fileUri).bytes(),
+  size: async (fileUri) => new File(fileUri).size,
   remove: async (fileUri) => {
     for (const file of [new File(fileUri), sidecarOf(fileUri)]) {
       if (file.exists) file.delete();

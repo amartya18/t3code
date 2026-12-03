@@ -38,7 +38,7 @@ function fakeFiles() {
     },
     list: async () =>
       [...stored.keys()].sort().map((fileUri) => ({ fileUri, recording: stored.get(fileUri)! })),
-    read: async (fileUri) => new TextEncoder().encode(fileUri),
+    size: async () => 3 * 1024 * 1024,
     remove: async (fileUri) => {
       stored.delete(fileUri);
       removals.shift()?.(fileUri);
@@ -52,7 +52,7 @@ function call(
   engine: VoiceEngine,
   files: CallRecordingFiles,
   callId: string,
-  upload: (recording: CallRecording) => Promise<void>,
+  upload: (recording: CallRecording, fileUri: string) => Promise<void>,
 ) {
   const lines: string[] = [];
   const waiting: Array<{ line: string; resolve: () => void }> = [];
@@ -90,9 +90,9 @@ it("leaves the engine alone on a build without the recorder", async () => {
 it("records from the engine's start and uploads at hang-up, then deletes the phone's copy", async () => {
   const { engine, calls } = fakeEngine(async () => 1_764_515_281_031);
   const { files, stored, removed } = fakeFiles();
-  const uploads: CallRecording[] = [];
-  const { recorded } = call(engine, files, "call-1", async (recording) => {
-    uploads.push(recording);
+  const uploads: Array<{ recording: CallRecording; fileUri: string }> = [];
+  const { recorded, lines } = call(engine, files, "call-1", async (recording, fileUri) => {
+    uploads.push({ recording, fileUri });
   });
 
   await recorded.stop();
@@ -103,8 +103,14 @@ it("records from the engine's start and uploads at hang-up, then deletes the pho
   const gone = removed();
   await recorded.stop();
   expect(await gone).toBe("file:///recordings/1-call-1.flac");
-  expect(uploads).toEqual([{ callId: "call-1", startedAtMs: 1_764_515_281_031 }]);
+  expect(uploads).toEqual([
+    {
+      recording: { callId: "call-1", startedAtMs: 1_764_515_281_031 },
+      fileUri: "file:///recordings/1-call-1.flac",
+    },
+  ]);
   expect(stored.size).toBe(0);
+  expect(lines).toContain("[voice] recording uploading 3.0 MB");
 });
 
 it("keeps a recording whose upload failed and sends it after the next call", async () => {
