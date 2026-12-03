@@ -992,23 +992,33 @@ describe("the barge-in gate", () => {
     expect(voice.engine.volume).toBe(1);
   });
 
-  it("stops on his words, as before the gate, when the verdict is late or fails, and logs it", () => {
+  it("lets the agent go on when the verdict is late or fails, and a fresh ask can still stop it", () => {
     const late = playing();
     late.startTalking("Hold on a second.");
     late.wait(500);
-    late.wait(1_400);
-    expect(late.engine.stops).toEqual([]);
-    late.wait(200);
-    expect(late.engine.stops).toEqual([80]);
+    late.wait(1_600);
     expect(late.logs.some((line) => line.startsWith('[voice] gate timed out on "Hold on"'))).toBe(
       true,
     );
+    late.verdict("stop");
+    expect(late.engine.stops).toEqual([]);
+    expect(late.gate.asks.map((ask) => ask.heard)).toEqual(["Hold on a second."]);
+    late.verdict("go");
+    late.stopTalking();
+    expect(late.engine.stops).toEqual([]);
+    expect(late.engine.volume).toBe(1);
+
+    late.startTalking("Wait, stop.");
+    late.wait(500);
+    late.verdict("stop");
+    expect(late.engine.stops).toEqual([80]);
 
     const failed = playing();
     failed.startTalking("Hold on a second.");
     failed.wait(500);
     failed.verdict(null);
-    expect(failed.engine.stops).toEqual([80]);
+    failed.stopTalking();
+    expect(failed.engine.stops).toEqual([]);
     expect(
       failed.logs.some((line) =>
         line.startsWith('[voice] gate failed (socket closed) on "Hold on"'),

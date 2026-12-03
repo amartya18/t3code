@@ -343,7 +343,6 @@ const DUCK_LEVEL = 0.25;
 const STOP_FADE_MS = 80;
 /** A voice still on this long after the detector reported it is checked for words. */
 const INTERRUPT_CONFIRM_MS = 250;
-/** A verdict slower than this stops the agent, as words did before the gate. */
 const GATE_TIMEOUT_MS = 1_500;
 /** About the last few seconds of the agent's speech, which the gate reads the words against. */
 const AGENT_SAID_WORDS = 25;
@@ -833,13 +832,8 @@ function probeInterrupt(
     );
   }
   if (interrupt?.ask != null && atMs - interrupt.ask.atMs > GATE_TIMEOUT_MS) {
-    return stopForWords(
-      state,
-      interrupt,
-      atMs,
-      config,
-      gateLog(interrupt, interrupt.ask, "timed out", atMs, config),
-    );
+    const log = gateLog(interrupt, interrupt.ask, "timed out", atMs, config);
+    return letThrough(state, interrupt, interrupt.ask, log, atMs, config);
   }
   if (interrupt === null || !interrupt.latest.speaking || interrupt.probeToMs !== null) {
     return stay(state);
@@ -945,13 +939,24 @@ function onGated(
   if (interrupt == null || ask == null || ask.id !== event.id) return stay(state);
   const outcome = event.verdict ?? `failed (${event.detail})`;
   const log = gateLog(interrupt, ask, outcome, event.atMs, config);
-  if (event.verdict !== "go") return stopForWords(state, interrupt, event.atMs, config, log);
+  if (event.verdict === "stop") return stopForWords(state, interrupt, event.atMs, config, log);
+  return letThrough(state, interrupt, ask, log, event.atMs, config);
+}
+
+function letThrough(
+  state: VoiceSpeechState,
+  interrupt: Interrupt,
+  ask: GateAsk,
+  log: VoiceSpeechEffect,
+  atMs: number,
+  config: VoiceSpeechConfig,
+): VoiceSpeechStep {
   return then(
     {
       state: { ...state, interrupt: { ...interrupt, ask: null, passed: ask.heard } },
       effects: [log],
     },
-    (next) => judge(next, event.atMs, config),
+    (next) => judge(next, atMs, config),
   );
 }
 
