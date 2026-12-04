@@ -17,6 +17,7 @@ interface Piece {
   readonly heard: Heard | null;
 }
 
+/** Engine times, which go back to `turnScore` and `transcribe` as they came. */
 interface Speech {
   readonly startMs: number;
   readonly cutMs: number;
@@ -30,9 +31,11 @@ type LiveTurn =
   | ({
       readonly kind: "paused";
       readonly endMs: number;
+      /** When JS heard the user's speech end; the wait and its scores count from here. */
       readonly endedAtMs: number;
       readonly probability: number | null;
       readonly scoresAsked: number;
+      /** The end of the audio Smart Turn is scoring now, which its answer must match. */
       readonly scoringToMs: number | null;
     } & Speech);
 
@@ -53,6 +56,7 @@ export type TurnEvent =
   | {
       readonly type: "vad";
       readonly speaking: boolean;
+      /** Engine time the user's speech really started or ended. */
       readonly speechMs: number;
       readonly atMs: number;
     }

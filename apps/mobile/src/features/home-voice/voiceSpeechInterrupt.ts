@@ -22,9 +22,12 @@ export interface GateAsk {
 }
 
 export interface Interrupt {
+  /** When JS heard it start. */
   readonly heardAtMs: number;
+  /** Engine time it really started, where his turn begins if it stops the agent. */
   readonly speechMs: number;
   readonly latest: VadReport;
+  /** The end of the audio Parakeet is checking for words, which its answer must match. */
   readonly probeToMs: number | null;
   readonly heard: string;
   readonly firstWordsAtMs: number | null;

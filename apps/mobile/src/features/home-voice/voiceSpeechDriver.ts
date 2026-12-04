@@ -480,6 +480,7 @@ export function createVoiceSpeechDriver(options: {
       speechLevelSubscription?.remove();
       for (const subscription of subscriptions) subscription.remove();
       engine.stopSpeech(0);
+      // The end chime plays on the call's own route, so it goes before the engine stops.
       const stop = () => engine.stop().catch(() => {});
       stopping = wentLive ? chime("end").then(stop) : stop();
     },
