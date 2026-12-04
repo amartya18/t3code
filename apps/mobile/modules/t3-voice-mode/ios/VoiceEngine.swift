@@ -433,6 +433,7 @@ final class MicConverter: @unchecked Sendable {
   }
 }
 
+/// Sends under the lock, so the single 0 sent when the mic goes quiet lands after every earlier level.
 final class MicLevelEvents: @unchecked Sendable {
   private let lock = NSLock()
   private let events: EventSink

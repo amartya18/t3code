@@ -2,6 +2,8 @@ import ExpoModulesCore
 import Foundation
 import UIKit
 
+/// Runs only on a simulator launched with T3_VOICE_SELF_TEST=1 (fork-ios-compile.yml), or
+/// T3_VOICE_SOAK_MINUTES=<n> to synthesize back to back for that long instead.
 public class VoiceSelfTestLauncher: ExpoAppDelegateSubscriber {
   public func application(
     _ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil

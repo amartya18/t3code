@@ -1,5 +1,7 @@
 import Foundation
 
+/// Sample indices count every sample since creation and never reset, so an index taken before
+/// `clear()` stays unambiguous.
 final class AudioRing: @unchecked Sendable {
   static let samplesPerMs = 16.0
 
