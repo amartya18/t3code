@@ -73,8 +73,8 @@ interface Stop {
     readonly status: OrchestrationV2RunStatus;
     readonly atMs: number;
     readonly refused: boolean;
+    readonly count: number;
   } | null;
-  readonly asks: number;
 }
 
 export type ReplyShown =
@@ -1360,7 +1360,7 @@ function recall(state: VoiceSpeechState, line: Pending, atMs: number): VoiceSpee
         state: dropStoppedReplies({
           ...next,
           pending: { kind: "recalled", text: line.text, messageId: line.messageId },
-          stopped: [...next.stopped, { messageId: line.messageId, asked: null, asks: 0 }],
+          stopped: [...next.stopped, { messageId: line.messageId, asked: null }],
         }),
         effects: [{ type: "log", line: `[voice] Amar went on ${when}: recalled his line` }],
       },
@@ -1374,15 +1374,14 @@ function stopRuns(state: VoiceSpeechState, atMs: number): VoiceSpeechStep {
   const stopped = state.stopped.map((stop) => {
     const run = runOf(state, stop.messageId);
     if (run === undefined || !OPEN_RUN.has(run.status)) return stop;
-    const fresh = stop.asked === null || run.status !== stop.asked.status;
-    if (!fresh && !retryDue(stop, atMs)) return stop;
-    const asks = fresh ? 1 : stop.asks + 1;
-    const again = asks === 1 ? "" : `, ask ${asks} of ${MAX_STOP_ASKS}`;
+    const count = stop.asked?.status === run.status ? stop.asked.count + 1 : 1;
+    if (count > 1 && !retryDue(stop, atMs)) return stop;
+    const again = count === 1 ? "" : `, ask ${count} of ${MAX_STOP_ASKS}`;
     effects.push(
       { type: "stopRun", runId: run.id, queued: run.status === "queued" },
       { type: "log", line: `[voice] stopping the recalled line's run (${run.status}${again})` },
     );
-    return { ...stop, asked: { status: run.status, atMs, refused: false }, asks };
+    return { ...stop, asked: { status: run.status, atMs, refused: false, count } };
   });
   return effects.length === 0 ? stay(state) : { state: { ...state, stopped }, effects };
 }
@@ -1403,14 +1402,16 @@ function onStopAnswered(
 function retryDue(stop: Stop, atMs: number): boolean {
   return (
     stop.asked?.refused === true &&
-    stop.asks < MAX_STOP_ASKS &&
+    stop.asked.count < MAX_STOP_ASKS &&
     atMs - stop.asked.atMs >= STOP_RETRY_MS
   );
 }
 
 function awaitingRetry(state: VoiceSpeechState, stop: Stop): boolean {
   return (
-    stop.asked?.refused === true && stop.asks < MAX_STOP_ASKS && runOpen(state, stop.messageId)
+    stop.asked?.refused === true &&
+    stop.asked.count < MAX_STOP_ASKS &&
+    runOpen(state, stop.messageId)
   );
 }
 
