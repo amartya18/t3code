@@ -99,7 +99,7 @@ jobs:
             -quiet build
 
       # A module autolinking skipped would still build green, so look for it in the binary.
-      - name: Check the module is linked
+      - name: Check the voice and diagnostics symbols are in the binary
         run: |
           app="$RUNNER_TEMP/derived/Build/Products/Debug-iphonesimulator/T3CodeDev.app"
           for binary in "$app/T3CodeDev" "$app/T3CodeDev.debug.dylib"; do
@@ -114,7 +114,7 @@ jobs:
           done
 
       # The subscriber only runs if autolinking registered it with the app delegate.
-      - name: Check the diagnostics module is linked
+      - name: Check the diagnostics module is registered with Expo
         run: |
           providers="$(find apps/mobile/ios "$RUNNER_TEMP/derived" -name ExpoModulesProvider.swift 2>/dev/null)"
           echo "$providers"
