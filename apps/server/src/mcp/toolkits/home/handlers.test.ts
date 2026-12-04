@@ -329,51 +329,33 @@ describe("a voice call's held send", () => {
     }),
   );
 
-  it.effect(
-    "never reaches Home once its run was stopped, even after his merged line's run starts",
-    () =>
-      Effect.gen(function* () {
-        const { hold, parked } = yield* watchedHold;
-        const voiceRun = { current: voiceRunId as RunId | null };
-        const { layer, sent } = setup({ home: "on", hold, voiceRun });
-        yield* Effect.gen(function* () {
-          yield* hold.set(voiceThreadId, true);
-          const pending = yield* Effect.forkChild(
-            send({ message: "Ask about PR 43." }, voiceScope),
-          );
-          yield* parked;
-          voiceRun.current = RunId.make("run:voice-merged");
-          yield* hold.set(voiceThreadId, false);
-          expect(declaredFailure(yield* Fiber.join(pending))).toMatchObject({
-            code: "capability_denied",
-            message: expect.stringContaining("Not sent"),
-          });
-          expect(sent.size).toBe(0);
-        }).pipe(Effect.provide(layer));
-      }),
-  );
-
-  it.effect(
-    "never reaches Home when the hold ends, say at hang-up, while its run's stop is pending",
-    () =>
-      Effect.gen(function* () {
-        const { hold, parked } = yield* watchedHold;
-        const voiceRun = { current: voiceRunId as RunId | null, stopAsked: false };
-        const { layer, sent } = setup({ home: "on", hold, voiceRun });
-        yield* Effect.gen(function* () {
-          yield* hold.set(voiceThreadId, true);
-          const pending = yield* Effect.forkChild(
-            send({ message: "Ask about PR 43." }, voiceScope),
-          );
-          yield* parked;
-          voiceRun.stopAsked = true;
-          yield* hold.set(voiceThreadId, false);
-          expect(declaredFailure(yield* Fiber.join(pending))).toMatchObject({
-            message: expect.stringContaining("Not sent"),
-          });
-          expect(sent.size).toBe(0);
-        }).pipe(Effect.provide(layer));
-      }),
+  it.effect.each([
+    {
+      name: "once its run was stopped, even after his merged line's run starts",
+      change: { current: RunId.make("run:voice-merged") },
+    },
+    {
+      name: "when the hold ends, say at hang-up, while its run's stop is pending",
+      change: { stopAsked: true },
+    },
+  ])("never reaches Home $name", ({ change }) =>
+    Effect.gen(function* () {
+      const { hold, parked } = yield* watchedHold;
+      const voiceRun = { current: voiceRunId as RunId | null, stopAsked: false };
+      const { layer, sent } = setup({ home: "on", hold, voiceRun });
+      yield* Effect.gen(function* () {
+        yield* hold.set(voiceThreadId, true);
+        const pending = yield* Effect.forkChild(send({ message: "Ask about PR 43." }, voiceScope));
+        yield* parked;
+        Object.assign(voiceRun, change);
+        yield* hold.set(voiceThreadId, false);
+        expect(declaredFailure(yield* Fiber.join(pending))).toMatchObject({
+          code: "capability_denied",
+          message: expect.stringContaining("Not sent"),
+        });
+        expect(sent.size).toBe(0);
+      }).pipe(Effect.provide(layer));
+    }),
   );
 
   it.effect("goes out at the backstop when the phone never answers", () =>
