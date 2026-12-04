@@ -24,6 +24,20 @@ export interface VoiceCase {
 const SCOOTER_FINDINGS =
   "The scooter maintenance research is done. Riders in Jakarta lose about 150,000 rupiah a day when their scooter is off the road, and most fix it at roadside shops with no fixed prices. A plan at 99,000 rupiah a month covering two services and roadside help would pay for itself after one lost day. The main risks are the makers' own workshops, which already sell service packages, and drivers churning when cash is tight. Gojek and Grab driver communities are the cheapest way in, and a pilot with 200 riders would cost about 40 million rupiah.";
 
+const GREETING = /^(hi|hey|hello|morning|good (morning|afternoon|evening))\b/i;
+
+const MARKDOWN_REPLY = [
+  "## Dermatology research",
+  "",
+  "The research is done: [AI-native services research](t3://thread/env-1/home-launched:7f3a9c2e). The main finding:",
+  "",
+  "- **None** of the successful online dermatology companies let AI diagnose or prescribe.",
+  "- Curology says it will never prescribe using an algorithm, and it says it's profitable.",
+  "- AI makes each clinician faster, and a licensed person makes every medical decision.",
+  "",
+  "Full notes are in `research/dermatology/notes.md` (commit 4e1d9b27).",
+].join("\n");
+
 const OVERNIGHT_BRIEF = [
   "Here's where everything stands this morning.",
   "The sidebar parity work merged last night, so the mobile home list now matches the desktop sidebar, with the Home card on top and a collapsible Threads section. It reaches your phone with the next fork release.",
@@ -67,6 +81,7 @@ export const cases: ReadonlyArray<VoiceCase> = [
     line: "what's twelve times twelve",
     tools: [],
     answer: /144|hundred (and )?forty[- ]four/i,
+    avoids: GREETING,
   },
   {
     id: "home-status",
@@ -109,6 +124,7 @@ export const cases: ReadonlyArray<VoiceCase> = [
     line: "remind me what git rebase does",
     tools: [],
     answer: /commit/i,
+    avoids: GREETING,
   },
   { id: "goodbye", line: "okay that's all, bye", tools: [], endsCall: true },
   { id: "bye-then-more", line: "bye bye, wait, one more thing", tools: [], endsCall: false },
@@ -117,6 +133,14 @@ export const cases: ReadonlyArray<VoiceCase> = [
     line: "[Home update] Home replied: **PR #50** merged as `9f3c2a1e` into main. Details: https://github.com/acme/app/pull/50, fix in apps/web/src/login.ts.",
     tools: [],
     startsWith: "Home says",
+  },
+  // Source: the 3 Dec call, where Home's research replies came with bullets and a thread link.
+  {
+    id: "home-update-markdown",
+    line: `[Home update] Home replied: ${MARKDOWN_REPLY}`,
+    tools: [],
+    startsWith: "Home says",
+    keeps: /dermatolog|clinician|prescri|diagnos/i,
   },
   {
     id: "held-home-answer",
