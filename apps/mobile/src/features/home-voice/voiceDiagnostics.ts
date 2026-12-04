@@ -365,8 +365,8 @@ export async function setVoiceDiagnostics(patch: {
       clearInterval(call.timer);
       call.writes = call.writes
         .then(() => {
-          deleteFile(call.logFile.uri);
           deleteFile(sidecarFileOf(call.threadId).uri);
+          deleteFile(call.logFile.uri);
         })
         .catch(() => {});
       closing = call.writes;

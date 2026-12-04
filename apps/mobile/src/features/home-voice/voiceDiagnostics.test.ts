@@ -405,8 +405,9 @@ describe("voice diagnostics", () => {
   it("deletes the call's log when diagnostics is turned off mid-call, even if turned back on", async () => {
     const diagnostics = await load();
     diagnostics.session("call-1");
-    diagnostics.voiceLog("[voice] heard hello");
+    for (let line = 0; line < 500; line++) diagnostics.voiceLog("[voice] heard hello");
     await settle();
+    expect(String(disk.get(`${OUTBOX}/call-1.log`))).toContain("heard hello");
 
     diagnostics.settings({ diagnostics: false, audio: true });
     await diagnostics.setVoiceDiagnostics({ diagnostics: false });
