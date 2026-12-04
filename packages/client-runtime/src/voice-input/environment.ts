@@ -160,37 +160,31 @@ export const transcribeCloudPcm = (
   );
 };
 
-export const uploadVoiceCallLog = (
+const authorizeVoiceUpload = (
   prepared: PreparedConnection,
-  threadId: string,
-  log: Uint8Array,
-) =>
-  request({
-    group: "voice",
-    prepared,
-    method: "POST",
-    path: (urls) => urls.uploadCallLog({ params: { threadId } }),
-    run: ({ client, headers }) =>
-      client.uploadCallLog({ headers, params: { threadId }, payload: log }),
-  });
-
-export const authorizeVoiceCallAudioUpload = (
-  prepared: PreparedConnection,
-  threadId: string,
-  startedAtMs: number,
+  path: (urls: ReturnType<typeof makeEnvironmentHttpApiUrlBuilder>["voice"]) => string,
 ) => {
   let url = prepared.httpBaseUrl;
   return request({
     group: "voice",
     prepared,
     method: "POST",
-    path: (urls) => {
-      url = urls.uploadCallAudio({ params: { threadId }, query: { startedAtMs } });
-      return url;
-    },
+    path: (urls) => (url = path(urls)),
     run: ({ headers }) => Effect.succeed({ url, headers }),
   });
 };
+
+export const authorizeVoiceCallLogUpload = (prepared: PreparedConnection, threadId: string) =>
+  authorizeVoiceUpload(prepared, (urls) => urls.uploadCallLog({ params: { threadId } }));
+
+export const authorizeVoiceCallAudioUpload = (
+  prepared: PreparedConnection,
+  threadId: string,
+  startedAtMs: number,
+) =>
+  authorizeVoiceUpload(prepared, (urls) =>
+    urls.uploadCallAudio({ params: { threadId }, query: { startedAtMs } }),
+  );
 
 export const getEnvironmentSpeechStreamUrl = (prepared: PreparedConnection) => {
   let endpoint = prepared.httpBaseUrl;

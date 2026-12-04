@@ -12,6 +12,7 @@ import {
   requiredScopesForServerSettingsPatch,
   SPEECH_MAX_OPTIONS_BYTES,
   TextGenerationError,
+  VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES,
 } from "@t3tools/contracts";
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
@@ -51,16 +52,16 @@ const bodyLimit = Layer.succeed(EnvironmentVoiceBodyLimit, (effect) =>
   }),
 );
 
-// Above the phone's own cap of 64 MiB of audio, about an hour of 16 kHz FLAC.
-const MAX_DIAGNOSTICS_BYTES = 80 * 1024 * 1024;
-
 const diagnosticsBodyLimit = Layer.succeed(EnvironmentVoiceDiagnosticsBodyLimit, (effect) =>
   Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    if (Number(request.headers["content-length"]) > MAX_DIAGNOSTICS_BYTES)
+    if (Number(request.headers["content-length"]) > VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES)
       return yield* failEnvironmentInvalidRequest("diagnostics_too_large");
     return yield* effect.pipe(
-      Effect.provideService(HttpServerRequest.MaxBodySize, ByteSize.bytes(MAX_DIAGNOSTICS_BYTES)),
+      Effect.provideService(
+        HttpServerRequest.MaxBodySize,
+        ByteSize.bytes(VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES),
+      ),
     );
   }),
 );

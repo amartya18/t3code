@@ -13,13 +13,13 @@ export {
 } from "./controller.ts";
 export {
   authorizeVoiceCallAudioUpload,
+  authorizeVoiceCallLogUpload,
   cancelEnvironmentSpeechModelDownload,
   downloadEnvironmentSpeechModel,
   getEnvironmentSpeechModels,
   getCloudSpeechKeys,
   getCloudSpeechModels,
   requireCloudSpeechKey,
-  uploadVoiceCallLog,
   setCloudSpeechKey,
   transcribeCloudPcm,
   getEnvironmentSpeechStatus,

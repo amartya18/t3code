@@ -1,11 +1,9 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  AUDIO_MAX_BYTES,
   OUTBOX_MAX_AGE_MS,
   planDrain,
-  uploadFailureVerdict,
   uploadStatusVerdict,
   type DrainContext,
   type OutboxCall,
@@ -65,7 +63,7 @@ describe("planDrain", () => {
         call("old", { openedAtMs: NOW - OUTBOX_MAX_AGE_MS - 1 }),
         orphan,
         unreadable,
-        call("huge", { audio: AUDIO_MAX_BYTES + 1 }),
+        call("huge", { audio: VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES + 1 }),
         call("unstarted", { audioStartedAtMs: null }),
         call("empty", { audio: 0 }),
       ],
@@ -94,14 +92,14 @@ describe("planDrain", () => {
   });
 
   it("deletes every call older than the first that does not fit the outbox bound", () => {
-    const big = { ...call("big", { audio: AUDIO_MAX_BYTES - 10 }) };
+    const big = { ...call("big", { audio: VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES - 10 }) };
     const calls = [
       call("small-oldest", { audio: null }),
       ...Array.from({ length: 7 }, (_, index) =>
-        call(`older${index}`, { audio: AUDIO_MAX_BYTES - 10 }),
+        call(`older${index}`, { audio: VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES - 10 }),
       ),
       big,
-      call("newest", { audio: AUDIO_MAX_BYTES - 10 }),
+      call("newest", { audio: VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES - 10 }),
     ];
     const plan = planDrain(calls, context);
     expect(plan.calls.map((planned) => planned.threadId)).not.toContain("small-oldest");
@@ -109,12 +107,10 @@ describe("planDrain", () => {
   });
 
   it("keeps the newest calls within the outbox size bound", () => {
-    const big = AUDIO_MAX_BYTES - 10;
+    const big = VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES - 10;
     const calls = Array.from({ length: 10 }, (_, index) => call(`c${index}`, { audio: big }));
     const plan = planDrain(calls, context);
     expect(plan.calls.map((planned) => planned.threadId)).toEqual([
-      "c2",
-      "c3",
       "c4",
       "c5",
       "c6",
@@ -122,31 +118,17 @@ describe("planDrain", () => {
       "c8",
       "c9",
     ]);
-    expect(plan.drop).toEqual(["c1.log", "c1.flac", "c1.json", "c0.log", "c0.flac", "c0.json"]);
-  });
-});
-
-describe("uploadFailureVerdict", () => {
-  it.each([
-    [{ _tag: "EnvironmentRequestInvalidError" }, "drop"],
-    [{ _tag: "RemoteEnvironmentAuthUndeclaredStatusError", status: 413 }, "drop"],
-    [{ _tag: "RemoteEnvironmentAuthUndeclaredStatusError", status: 404 }, "retry"],
-    [{ _tag: "RemoteEnvironmentAuthUndeclaredStatusError", status: 405 }, "retry"],
-    [{ _tag: "RemoteEnvironmentAuthUndeclaredStatusError", status: 429 }, "retry"],
-    [{ _tag: "RemoteEnvironmentAuthUndeclaredStatusError", status: 502 }, "retry"],
-    [{ _tag: "EnvironmentAuthInvalidError" }, "retry"],
-    [{ _tag: "EnvironmentScopeRequiredError" }, "retry"],
-    [{ _tag: "EnvironmentInternalError" }, "retry"],
-    [{ _tag: "RemoteEnvironmentAuthTimeoutError" }, "retry"],
-    [{ _tag: "RemoteEnvironmentAuthInvalidJsonError" }, "retry"],
-  ] as const)("%o is %s", (error, verdict) => {
-    expect(uploadFailureVerdict(error)).toBe(verdict);
+    expect(plan.drop).toEqual(
+      ["c3", "c2", "c1", "c0"].flatMap((id) => [`${id}.log`, `${id}.flac`, `${id}.json`]),
+    );
   });
 });
 
 describe("uploadStatusVerdict", () => {
   it.each([
     [204, "sent"],
+    [200, "retry"],
+    [302, "retry"],
     [400, "drop"],
     [413, "drop"],
     [401, "retry"],

@@ -157,7 +157,7 @@ export function useVoiceSpeech(session: VoiceSession) {
     };
   }, [key, threadId]);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- call reviews tell gate models apart in the dev voice log
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- call reviews tell gate models apart in the diagnostics log
   useEffect(() => {
     voiceLog(`[voice] gate model ${gateModel}`);
   }, [gateModel]);

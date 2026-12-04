@@ -39,8 +39,8 @@ Pass `--base-dir <path>` (or set `T3CODE_HOME`) for a non-default data directory
 
 To help fix voice call problems, the mobile app can send each call's log, and optionally a recording, to the server the call runs on. Both are off by default. Turn them on in **Settings → Voice → Voice diagnostics** on the phone; **Include call audio** needs on-device voice.
 
-- The log covers what the phone heard and did during the call, including words it heard but did not send. The recording is your side of the call, after echo cancellation, up to about an hour.
-- The phone sends them after the call ends, while the app is open, and keeps them for up to 30 days until the server has them. Turning the setting off deletes anything still waiting on the phone.
+- The log covers what the phone heard and did during the call, including words it heard but did not send. The recording is your side of the call, after echo cancellation. A call longer than about an hour is sent without its recording.
+- The phone sends them when the call ends, and keeps trying for up to 30 days until the server has them. Turning the setting off deletes anything still waiting on the phone.
 - The server keeps them in its data directory for 30 days, and at most 2 GiB in total, deleting the oldest calls first. Set `T3CODE_VOICE_DIAGNOSTICS_RETENTION_DAYS` or `T3CODE_VOICE_DIAGNOSTICS_MAX_MB` to change those limits. Nothing is sent anywhere else.
 
 List them on the host, newest first, with the path of each call's log and recording:

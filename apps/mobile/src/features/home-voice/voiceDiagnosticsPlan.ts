@@ -1,12 +1,10 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import { VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES, type EnvironmentId } from "@t3tools/contracts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MIB = 1024 * 1024;
 
 export const OUTBOX_MAX_AGE_MS = 30 * DAY_MS;
 export const OUTBOX_MAX_BYTES = 512 * MIB;
-/** Upload reads the FLAC into JS memory, so a bigger one could kill the app at every launch. */
-export const AUDIO_MAX_BYTES = 64 * MIB;
 export const RETRY_DELAYS_MS = [30_000, 2 * 60_000, 10 * 60_000, 30 * 60_000] as const;
 
 export interface OutboxCall {
@@ -74,7 +72,7 @@ export function planDrain(calls: ReadonlyArray<OutboxCall>, context: DrainContex
       if (
         context.audio &&
         call.audio.bytes > 0 &&
-        call.audio.bytes <= AUDIO_MAX_BYTES &&
+        call.audio.bytes <= VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES &&
         sidecar.audioStartedAtMs !== null
       ) {
         audio = { kind: "audio", uri: call.audio.uri, startedAtMs: sidecar.audioStartedAtMs };
@@ -106,31 +104,12 @@ export type UploadVerdict = "sent" | "drop" | "retry";
 const KEPT_CLIENT_STATUSES = new Set([401, 403, 404, 405, 408, 429]);
 
 /**
- * A failed upload is retried unless the server or a proxy refused this request for good, so one
- * bad file cannot hold up the calls behind it. Errors without a status, such as a proxy's HTML
- * error page, are retried.
+ * Only the routes' own 204 means the server has the file; any other 2xx came from something else.
+ * A refusal for good is dropped so one bad file cannot hold up the calls behind it.
  */
-export function uploadFailureVerdict(error: {
-  readonly _tag: string;
-  readonly status?: number;
-}): Exclude<UploadVerdict, "sent"> {
-  switch (error._tag) {
-    case "EnvironmentRequestInvalidError":
-      return "drop";
-    case "RemoteEnvironmentAuthUndeclaredStatusError":
-      return refusedForGood(error.status ?? 0) ? "drop" : "retry";
-    default:
-      return "retry";
-  }
-}
-
-const refusedForGood = (status: number) =>
-  status >= 400 && status < 500 && !KEPT_CLIENT_STATUSES.has(status);
-
-/** The verdict for a background upload, which reports only the response's status. */
 export function uploadStatusVerdict(status: number): UploadVerdict {
-  if (status >= 200 && status < 300) return "sent";
-  return refusedForGood(status) ? "drop" : "retry";
+  if (status === 204) return "sent";
+  return status >= 400 && status < 500 && !KEPT_CLIENT_STATUSES.has(status) ? "drop" : "retry";
 }
 
 export function retryDelayMs(attempt: number): number {

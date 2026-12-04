@@ -1,7 +1,7 @@
 import AVFoundation
 import Foundation
 
-/// Dev builds: the whole call's 16 kHz mono mic audio, the samples Silero and Parakeet get, as FLAC.
+/// Voice diagnostics: the whole call's 16 kHz mono mic audio, the samples Silero and Parakeet get, as FLAC.
 /// Gaps such as a mic restart are filled with silence, so sample n is always n / 16 ms after the start.
 final class CallRecorder: @unchecked Sendable {
   private static let slack = 160

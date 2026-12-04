@@ -1,9 +1,8 @@
 import {
   authorizeVoiceCallAudioUpload,
-  uploadVoiceCallLog,
+  authorizeVoiceCallLogUpload,
 } from "@t3tools/client-runtime/voice-input";
 import { EnvironmentId } from "@t3tools/contracts";
-import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Application from "expo-application";
@@ -17,7 +16,6 @@ import { runSpeech } from "../voice-input/voiceDestination";
 import {
   planDrain,
   retryDelayMs,
-  uploadFailureVerdict,
   uploadStatusVerdict,
   type OutboxCall,
   type PlannedCall,
@@ -48,7 +46,7 @@ const encodeSidecar = Schema.encodeSync(Sidecar);
 
 interface OpenCall {
   readonly threadId: string;
-  readonly audio: boolean;
+  audio: boolean;
   readonly logFile: File;
   pending: Array<string>;
   chars: number;
@@ -60,6 +58,7 @@ interface OpenCall {
 let open: OpenCall | null = null;
 let closing: Promise<void> = Promise.resolve();
 let lastSessionThreadId: string | null = null;
+let callsStarted = 0;
 const recording = new Set<string>();
 const recorded = new Set<string>();
 
@@ -102,7 +101,7 @@ async function createSidecar(threadId: string, environmentId: EnvironmentId) {
   );
 }
 
-async function recordAudioStart(threadId: string, audioStartedAtMs: number) {
+async function recordAudioStart(threadId: string, audioStartedAtMs: number | null) {
   const file = sidecarFileOf(threadId);
   const current = file.exists ? Option.getOrNull(decodeSidecar(await file.text())) : null;
   if (current !== null) await file.write(encodeSidecar({ ...current, audioStartedAtMs }));
@@ -142,7 +141,12 @@ function closeCall() {
   clearInterval(call.timer);
   flush(call);
   closing = call.writes;
-  void call.writes.then(requestDrain);
+}
+
+function forfeitAudio(call: OpenCall) {
+  if (!call.audio) return;
+  call.audio = false;
+  call.writes = call.writes.then(() => recordAudioStart(call.threadId, null)).catch(() => {});
 }
 
 export function withDiagnosticsRecording(engine: VoiceEngine, threadId: string): VoiceEngine {
@@ -155,7 +159,9 @@ export function withDiagnosticsRecording(engine: VoiceEngine, threadId: string):
     recording.add(threadId);
     try {
       const startedAtMs = await startRecording(audioFile.uri);
-      call.writes = call.writes.then(() => recordAudioStart(threadId, startedAtMs)).catch(() => {});
+      call.writes = call.writes
+        .then(() => (call.audio ? recordAudioStart(threadId, startedAtMs) : undefined))
+        .catch(() => {});
     } catch (error) {
       recording.delete(threadId);
       voiceLog(`[voice] recording failed to start: ${String(error)}`);
@@ -182,7 +188,7 @@ export function withDiagnosticsRecording(engine: VoiceEngine, threadId: string):
         await engine.stop();
       } finally {
         if (recording.delete(threadId)) {
-          if (!recorded.has(threadId) && audioFile.exists) audioFile.delete();
+          if ((!recorded.has(threadId) || !call.audio) && audioFile.exists) audioFile.delete();
           voiceLog("[voice] recording stopped; the rest of the call is not recorded");
           requestDrain();
         }
@@ -235,32 +241,23 @@ async function upload(
     appAtomRegistry.get(environmentSession.preparedConnectionValueAtom(call.environmentId)),
   );
   if (prepared === null) return "retry";
-  if (item.kind === "audio") {
-    const authorized = await runSpeech(
-      authorizeVoiceCallAudioUpload(prepared, call.threadId, item.startedAtMs),
-      signal,
-    ).catch(() => null);
-    if (authorized === null) return "retry";
-    // A background URLSession keeps sending after iOS suspends the app at hang-up.
-    return new File(item.uri)
-      .createUploadTask(authorized.url, {
-        sessionType: "background",
-        headers: { ...authorized.headers, "content-type": "application/octet-stream" },
-        signal,
-      })
-      .uploadAsync()
-      .then(({ status }) => uploadStatusVerdict(status))
-      .catch((): UploadVerdict => "retry");
-  }
-  const bytes = await new File(item.uri).bytes().catch(() => null);
-  if (bytes === null) return "retry";
-  return runSpeech(
-    uploadVoiceCallLog(prepared, call.threadId, bytes).pipe(
-      Effect.as<UploadVerdict>("sent"),
-      Effect.catch((error) => Effect.succeed(uploadFailureVerdict(error))),
-    ),
+  const authorized = await runSpeech(
+    item.kind === "log"
+      ? authorizeVoiceCallLogUpload(prepared, call.threadId)
+      : authorizeVoiceCallAudioUpload(prepared, call.threadId, item.startedAtMs),
     signal,
-  ).catch((): UploadVerdict => "retry");
+  ).catch(() => null);
+  if (authorized === null) return "retry";
+  // A background URLSession keeps sending after iOS suspends the app at hang-up.
+  return new File(item.uri)
+    .createUploadTask(authorized.url, {
+      sessionType: "background",
+      headers: { ...authorized.headers, "content-type": "application/octet-stream" },
+      signal,
+    })
+    .uploadAsync()
+    .then(({ status }) => uploadStatusVerdict(status))
+    .catch((): UploadVerdict => "retry");
 }
 
 const deleteFile = (uri: string) => {
@@ -275,32 +272,38 @@ let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryAttempt = 0;
 
 async function drainOnce(signal: AbortSignal): Promise<"done" | "retry" | "aborted"> {
+  const callsBefore = callsStarted;
   await storedVoiceSettingsLoaded;
   await closing;
   if (signal.aborted) return "aborted";
   const legacy = new Directory(Paths.document, "voice-recordings");
   if (legacy.exists) legacy.delete();
   const calls = await listOutbox();
-  if (signal.aborted) return "aborted";
+  if (signal.aborted || callsStarted !== callsBefore) return "aborted";
   const { diagnostics, audio } = appAtomRegistry.get(voiceDiagnosticsSettingsAtom);
   const plan = planDrain(calls, { nowMs: Date.now(), diagnostics, audio: diagnostics && audio });
   plan.drop.forEach(deleteFile);
-  const failed = new Set<string>();
-  for (const kind of ["log", "audio"] as const) {
-    for (const call of plan.calls) {
-      const item = call[kind];
-      if (item === null || failed.has(call.threadId)) continue;
-      if (signal.aborted) return "aborted";
-      const verdict = await upload(call, item, signal);
-      if (signal.aborted) return "aborted";
-      if (verdict === "retry") failed.add(call.threadId);
-      else deleteFile(item.uri);
-    }
-  }
-  for (const call of plan.calls) {
-    if (!failed.has(call.threadId)) deleteFile(call.sidecarUri);
-  }
-  return failed.size > 0 ? "retry" : "done";
+  // Every transfer starts at once: iOS may suspend the app right after hang-up, and only
+  // transfers already handed to it keep going.
+  const sent = await Promise.all(
+    plan.calls.map(async (call) => {
+      const verdicts = await Promise.all(
+        [call.log, call.audio].flatMap((item) =>
+          item === null
+            ? []
+            : upload(call, item, signal).then((verdict) => {
+                if (verdict !== "retry") deleteFile(item.uri);
+                return verdict;
+              }),
+        ),
+      );
+      const done = verdicts.every((verdict) => verdict !== "retry");
+      if (done) deleteFile(call.sidecarUri);
+      return done;
+    }),
+  );
+  if (signal.aborted) return "aborted";
+  return sent.every(Boolean) ? "done" : "retry";
 }
 
 function drain() {
@@ -309,8 +312,7 @@ function drain() {
     return;
   }
   // A recorder still closing means the call has just ended; its stop requests the drain.
-  if (lastSessionThreadId !== null || recording.size > 0 || AppState.currentState !== "active")
-    return;
+  if (lastSessionThreadId !== null || recording.size > 0) return;
   const controller = new AbortController();
   drainController = controller;
   draining = drainOnce(controller.signal)
@@ -352,7 +354,10 @@ export async function setVoiceDiagnostics(patch: {
   readonly diagnosticsAudio?: boolean;
 }) {
   await saveVoiceSettings(patch);
-  if (patch.diagnostics === false || patch.diagnosticsAudio === false) stopDrain();
+  if (patch.diagnostics === false || patch.diagnosticsAudio === false) {
+    stopDrain();
+    if (open !== null) forfeitAudio(open);
+  }
   if (patch.diagnostics === false) {
     const call = open;
     if (call !== null) {
@@ -372,15 +377,12 @@ export function startVoiceDiagnostics() {
     const threadId = session?.thread.threadId ?? null;
     if (threadId === lastSessionThreadId) return;
     lastSessionThreadId = threadId;
-    const collected = open !== null;
-    // A closed call's own drain waits for its last log lines; a call that collected nothing
-    // still restarts the drain its start aborted.
     closeCall();
     if (session === null) {
-      if (!collected) requestDrain();
+      requestDrain();
       return;
     }
-    stopDrain();
+    callsStarted += 1;
     openCall(session);
   });
   AppState.addEventListener("change", (state) => {

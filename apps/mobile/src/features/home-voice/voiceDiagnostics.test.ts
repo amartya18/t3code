@@ -22,7 +22,10 @@ const uploads = vi.hoisted(
 const failing = vi.hoisted(() => ({
   threads: new Set<string>(),
   hanging: new Map<string, Promise<void>>(),
+  status: 204,
 }));
+const started = vi.hoisted(() => [] as Array<string>);
+const appState = vi.hoisted(() => ({ currentState: "active" }));
 
 vi.mock("expo-file-system", () => {
   const uriOf = (parent: string | { uri: string }, name?: string) =>
@@ -59,21 +62,28 @@ vi.mock("expo-file-system", () => {
     delete() {
       disk.delete(this.uri);
     }
-    createUploadTask(url: string, options: { sessionType?: string }) {
+    createUploadTask(url: string, options: { sessionType?: string; signal?: AbortSignal }) {
       return {
         uploadAsync: async () => {
           const { pathname, searchParams } = new URL(url);
-          const threadId = pathname.split("/")[4]!;
+          const [threadId = "", kind = ""] = pathname.split("/").slice(4);
+          started.push(`${kind} ${threadId}`);
           if (failing.threads.has(threadId)) return { status: 500, body: "" };
-          await failing.hanging.get(threadId);
+          const gate = failing.hanging.get(threadId);
+          if (gate !== undefined) {
+            await new Promise<void>((resolve, reject) => {
+              void gate.then(resolve);
+              options.signal?.addEventListener("abort", () => reject(new Error("AbortError")));
+            });
+          }
           uploads.push({
-            kind: "audio",
+            kind,
             threadId,
             body: String(disk.get(this.uri) ?? ""),
-            startedAtMs: Number(searchParams.get("startedAtMs")),
+            ...(kind === "audio" && { startedAtMs: Number(searchParams.get("startedAtMs")) }),
             sessionType: options.sessionType,
           });
-          return { status: 204, body: "" };
+          return { status: failing.status, body: "" };
         },
       };
     }
@@ -104,7 +114,7 @@ vi.mock("expo-file-system", () => {
 });
 vi.mock("expo-application", () => ({ nativeApplicationVersion: "1.0", nativeBuildVersion: "7" }));
 vi.mock("react-native", () => ({
-  AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) },
+  AppState: Object.assign(appState, { addEventListener: () => ({ remove() {} }) }),
   Platform: { OS: "ios", Version: "26.1" },
 }));
 vi.mock("./voiceEngine", () => ({ isVoiceEngineAvailable: () => true }));
@@ -125,26 +135,12 @@ vi.mock("../voice-input/voiceDestination", () => ({
     Effect.runPromise(effect, { signal }),
 }));
 vi.mock("@t3tools/client-runtime/voice-input", () => {
-  const sendLog = (
-    threadId: string,
-    bytes: Uint8Array,
-  ): Effect.Effect<void, { readonly _tag: "EnvironmentInternalError" }> =>
-    Effect.gen(function* () {
-      if (failing.threads.has(threadId)) {
-        return yield* Effect.fail({ _tag: "EnvironmentInternalError" as const });
-      }
-      const gate = failing.hanging.get(threadId);
-      if (gate !== undefined) yield* Effect.promise(() => gate);
-      uploads.push({ kind: "log", threadId, body: new TextDecoder().decode(bytes) });
-    });
+  const authorized = (path: string) =>
+    Effect.succeed({ url: `https://server.test/api/voice/calls/${path}`, headers: {} });
   return {
-    uploadVoiceCallLog: (_: unknown, threadId: string, bytes: Uint8Array) =>
-      sendLog(threadId, bytes),
+    authorizeVoiceCallLogUpload: (_: unknown, threadId: string) => authorized(`${threadId}/log`),
     authorizeVoiceCallAudioUpload: (_: unknown, threadId: string, startedAtMs: number) =>
-      Effect.succeed({
-        url: `https://server.test/api/voice/calls/${threadId}/audio?startedAtMs=${startedAtMs}`,
-        headers: {},
-      }),
+      authorized(`${threadId}/audio?startedAtMs=${startedAtMs}`),
   };
 });
 
@@ -208,6 +204,9 @@ beforeEach(() => {
   uploads.length = 0;
   failing.threads.clear();
   failing.hanging.clear();
+  failing.status = 204;
+  started.length = 0;
+  appState.currentState = "active";
 });
 
 describe("voice diagnostics", () => {
@@ -259,7 +258,7 @@ describe("voice diagnostics", () => {
       ["log", undefined],
       ["audio", 1234],
     ]);
-    expect(uploads.find(({ kind }) => kind === "audio")?.sessionType).toBe("background");
+    expect(uploads.every(({ sessionType }) => sessionType === "background")).toBe(true);
   });
 
   it("records once per session, even after a remount", async () => {
@@ -312,18 +311,20 @@ describe("voice diagnostics", () => {
     expect(disk.size).toBe(0);
   });
 
-  it("stops an upload in flight when diagnostics is turned off, and sends nothing more", async () => {
+  it("stops the uploads in flight when diagnostics is turned off, and sends nothing more", async () => {
     for (const [threadId, openedAtMs] of [
       ["slow", EPOCH - 2000],
       ["next", EPOCH - 1000],
     ] as const) {
       disk.set(
         `${OUTBOX}/${threadId}.json`,
-        JSON.stringify({ environmentId, openedAtMs, audioStartedAtMs: null }),
+        JSON.stringify({ environmentId, openedAtMs, audioStartedAtMs: 7 }),
       );
       disk.set(`${OUTBOX}/${threadId}.log`, `${threadId} log\n`);
+      disk.set(`${OUTBOX}/${threadId}.flac`, "fLaC");
     }
     failing.hanging.set("slow", new Promise(() => {}));
+    failing.hanging.set("next", new Promise(() => {}));
     const diagnostics = await load();
     await settle();
 
@@ -334,28 +335,70 @@ describe("voice diagnostics", () => {
     expect(uploads).toEqual([]);
   });
 
-  it("aborts an upload in flight when a call starts", async () => {
+  it("lets an upload in flight finish through a call", async () => {
     disk.set(
       `${OUTBOX}/slow.json`,
-      JSON.stringify({ environmentId, openedAtMs: EPOCH - 2000, audioStartedAtMs: null }),
+      JSON.stringify({ environmentId, openedAtMs: EPOCH - 2000, audioStartedAtMs: 7 }),
     );
     disk.set(`${OUTBOX}/slow.log`, "slow log\n");
-    disk.set(
-      `${OUTBOX}/next.json`,
-      JSON.stringify({ environmentId, openedAtMs: EPOCH - 1000, audioStartedAtMs: null }),
-    );
-    disk.set(`${OUTBOX}/next.log`, "next log\n");
+    disk.set(`${OUTBOX}/slow.flac`, "fLaC");
     let release = () => {};
     failing.hanging.set("slow", new Promise((resolve) => (release = resolve)));
     const diagnostics = await load();
     await settle();
 
-    diagnostics.settings({ diagnostics: false, audio: false });
     diagnostics.session("call-1");
     release();
-    diagnostics.session(null);
+    await settle();
 
-    await vi.waitFor(() => expect(disk.size).toBe(0));
-    expect(uploads).toEqual([]);
+    expect(uploads.map(({ kind, threadId }) => `${kind} ${threadId}`).sort()).toEqual([
+      "audio slow",
+      "log slow",
+    ]);
+    expect([...disk.keys()].some((uri) => uri.includes("slow"))).toBe(false);
+  });
+
+  it("hands every upload to the phone at once, so a locked hang-up does not wait on the log", async () => {
+    appState.currentState = "background";
+    failing.hanging.set("call-1", new Promise(() => {}));
+    const diagnostics = await load();
+    diagnostics.session("call-1");
+    const wrapped = diagnostics.withDiagnosticsRecording(fakeEngine(["ok"]), "call-1");
+    await wrapped.start();
+    await wrapped.stop();
+    diagnostics.session(null);
+    await settle();
+
+    expect(started.toSorted()).toEqual(["audio call-1", "log call-1"]);
+  });
+
+  it("keeps a file that something other than the server accepted", async () => {
+    failing.status = 200;
+    const diagnostics = await load();
+    diagnostics.session("call-1");
+    diagnostics.session(null);
+    await settle();
+
+    expect(started).toEqual(["log call-1"]);
+    expect(disk.has(`${OUTBOX}/call-1.log`)).toBe(true);
+  });
+
+  it("never sends a call's audio once it was turned off during the call", async () => {
+    const diagnostics = await load();
+    diagnostics.session("call-1");
+    const wrapped = diagnostics.withDiagnosticsRecording(fakeEngine(["ok"]), "call-1");
+    await wrapped.start();
+    await settle();
+
+    diagnostics.settings({ diagnostics: true, audio: false });
+    await diagnostics.setVoiceDiagnostics({ diagnosticsAudio: false });
+    diagnostics.settings({ diagnostics: true, audio: true });
+    await diagnostics.setVoiceDiagnostics({ diagnosticsAudio: true });
+    await wrapped.stop();
+    diagnostics.session(null);
+    await settle();
+
+    expect(uploads.map(({ kind }) => kind)).toEqual(["log"]);
+    expect(disk.size).toBe(0);
   });
 });
