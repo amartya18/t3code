@@ -13,4 +13,4 @@ pnpm voice-agent --out runs/voice-agent --claude <claude executable> --baseline 
 
 `--ref` reads the instructions from a git ref instead of the working tree. `--claude` should be the wrapper voice threads use to turn thinking off. Defaults are `--model opus --effort low --samples 3`. Use `--case relay --samples 1` for a smoke run.
 
-`summary.json` gives pass counts per case, where the words before a tool call landed (`text`, or `thinking`, which the phone never speaks), and median milliseconds from sending the line to the first spoken character and to the first tool call. `results.json` keeps every block. A full run is 57 graded turns, about six minutes. Cases with `before` run those turns first in the same session and grade only the last.
+`summary.json` gives pass counts per case, where the words before a tool call landed (`text`, or `thinking`, which the phone never speaks), and median milliseconds from sending the line to the first spoken character and to the first tool call. `results.json` keeps every block. A full run is 60 graded turns, about six minutes. Cases with `before` run those turns first in the same session and grade only the last.

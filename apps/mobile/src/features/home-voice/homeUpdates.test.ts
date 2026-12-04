@@ -86,7 +86,31 @@ describe("diffHomeUpdates", () => {
       ],
     };
     expect(play([working, streaming, done, done], cursor).sent).toEqual([
+      "[Home update] Home replied: Checking",
       "[Home update] Home replied: Yes, [PR 43](https://github.com/x/pull/43) merged as 80a2c4f334.",
+    ]);
+  });
+
+  it("sends every reply Home wrote before going idle, in order", () => {
+    const twoAsks = [
+      ...atStart.messages!,
+      message("user", "Amar (voice): did PR 43 merge?", 1),
+      message("user", "Amar (voice): is laptop13 cool again?", 2),
+    ];
+    const done = {
+      ...atStart,
+      messages: [
+        ...twoAsks,
+        message("assistant", "PR 43 merged an hour ago.", 3),
+        message("assistant", "", 4),
+        message("assistant", "laptop13 is back to 58 degrees.", 5),
+      ],
+    };
+    expect(
+      play([{ ...atStart, homeActive: true, messages: twoAsks }, done, done], cursor).sent,
+    ).toEqual([
+      "[Home update] Home replied: PR 43 merged an hour ago.",
+      "[Home update] Home replied: laptop13 is back to 58 degrees.",
     ]);
   });
 

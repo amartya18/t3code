@@ -134,6 +134,17 @@ export const cases: ReadonlyArray<VoiceCase> = [
     tools: [],
     startsWith: "Home says",
   },
+  // Source: 4 Dec, Home answered two relays before going idle and the phone passed on only the last.
+  {
+    id: "two-home-replies",
+    line: [
+      "[Home update] Home replied: PR 43 merged into main an hour ago, and the release build is green.",
+      "[Home update] Home replied: laptop13 is back to 58 degrees now that the second build finished.",
+    ].join("\n\n"),
+    tools: [],
+    startsWith: "Home says",
+    keeps: /^(?=[\s\S]*\b(43|forty[- ]three)\b)(?=[\s\S]*(58|fifty[- ]eight|degrees|cool))/i,
+  },
   // Source: the 3 Dec call, where Home's research replies came with bullets and a thread link.
   {
     id: "home-update-markdown",

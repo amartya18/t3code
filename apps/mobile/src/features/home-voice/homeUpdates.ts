@@ -44,11 +44,10 @@ export function diffHomeUpdates(
   const unseen = view.messages?.filter((message) => message.createdAtMs > homeCursor) ?? [];
   if (!view.homeActive && unseen.length > 0 && unseen.every((message) => !message.streaming)) {
     homeCursor = Math.max(...unseen.map((message) => message.createdAtMs));
-    const reply = unseen.findLast(
-      (message) => message.role === "assistant" && message.text.trim() !== "",
-    );
-    if (reply !== undefined) {
-      updates.push({ kind: "reply", text: reply.text });
+    for (const message of unseen) {
+      if (message.role === "assistant" && message.text.trim() !== "") {
+        updates.push({ kind: "reply", text: message.text });
+      }
     }
   }
 
