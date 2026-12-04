@@ -203,11 +203,10 @@ export function onSent(
     : { state: next, effects: [{ type: "log", line: "[voice] could not queue a line" }] };
 }
 
-export function holdable(state: VoiceSpeechState, config: VoiceSpeechConfig): boolean {
+export function holdable(state: VoiceSpeechState): boolean {
   if (isTurnOpen(state.turn)) return false;
-  const { pending } = state;
-  if (pending?.kind === "sent") return true;
-  return pending?.kind === "playing" && (config.voiceBargeIn || !isSpeaking(state.queue));
+  const kind = state.pending?.kind;
+  return kind === "sent" || kind === "playing";
 }
 
 export function recall(state: VoiceSpeechState, line: Pending, atMs: number): VoiceSpeechStep {

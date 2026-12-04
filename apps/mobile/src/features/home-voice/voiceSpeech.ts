@@ -146,9 +146,7 @@ export interface VoiceSpeechState {
   readonly runs: ReadonlyArray<VoiceRun>;
 }
 
-export interface VoiceSpeechConfig extends TurnConfig {
-  readonly voiceBargeIn: boolean;
-}
+export type VoiceSpeechConfig = TurnConfig;
 
 export type VoiceSpeechEvent =
   | { readonly type: "modelStatus"; readonly ready: boolean }
@@ -454,8 +452,8 @@ function stepSpeech(
     case "segment":
       return onSegment(state, event);
     case "vad":
-      return state.interrupt !== null || isSpeaking(state.queue) || holdable(state, config)
-        ? onVoiceOverAgent(state, event, config)
+      return state.interrupt !== null || isSpeaking(state.queue) || holdable(state)
+        ? onVoiceOverAgent(state, event)
         : withTurn(state, event, config);
     case "scored":
     case "transcribed":

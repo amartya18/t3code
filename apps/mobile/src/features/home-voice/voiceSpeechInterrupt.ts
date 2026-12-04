@@ -50,7 +50,6 @@ const HOLD_CAP_MS = 3_000;
 export function onVoiceOverAgent(
   state: VoiceSpeechState,
   event: Extract<VoiceSpeechEvent, { type: "vad" }>,
-  config: VoiceSpeechConfig,
 ): VoiceSpeechStep {
   const { interrupt } = state;
   const latest = { speaking: event.speaking, speechMs: event.speechMs, atMs: event.atMs };
@@ -60,8 +59,6 @@ export function onVoiceOverAgent(
         ? stay(state)
         : stay({ ...state, interrupt: { ...interrupt, latest, probeToMs: null } });
     }
-    const hold = holdable(state, config);
-    if (!hold && !config.voiceBargeIn) return stay(state);
     return {
       state: {
         ...state,
@@ -75,7 +72,7 @@ export function onVoiceOverAgent(
           asks: 0,
           ask: null,
           passed: null,
-          hold,
+          hold: holdable(state),
         },
         volume: DUCK_LEVEL,
       },

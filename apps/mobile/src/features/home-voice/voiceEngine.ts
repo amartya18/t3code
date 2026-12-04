@@ -75,6 +75,5 @@ export function voiceSpeechConfig(tuning: VoiceTuning): VoiceSpeechConfig {
     vad: { minSpeechMs: tuning.minSpeechMs, minSilenceMs: tuning.minSilenceMs },
     unfinishedWaitMs: tuning.turnWaitMs,
     sendScore: tuning.sendScore,
-    voiceBargeIn: ECHO_CANCELLATION,
   };
 }

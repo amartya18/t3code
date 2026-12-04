@@ -30,7 +30,6 @@ const CONFIG: VoiceSpeechConfig = {
   vad: { minSpeechMs: 250, minSilenceMs: 200 },
   unfinishedWaitMs: 3_000,
   sendScore: 0.85,
-  voiceBargeIn: true,
 };
 const { minSpeechMs, minSilenceMs } = CONFIG.vad;
 
@@ -610,7 +609,7 @@ describe("voice speech", () => {
   });
 
   it("drops speech whose playback never reports back, and listens again", () => {
-    const voice = call({ config: { ...CONFIG, voiceBargeIn: false } });
+    const voice = call();
     voice.reply("r1", "This sentence never plays.");
     voice.wait(29_000);
     expect(voice.engine.stops).toEqual([]);
@@ -1718,19 +1717,6 @@ describe("Amar goes on before the reply plays or its run ends", () => {
     expect(voice.said().at(-1)).toBe("Wait, stop.");
   });
 
-  it("leaves talking over the voice alone without barge-in, even while the run still goes", () => {
-    const voice = call({ config: { ...CONFIG, voiceBargeIn: false } });
-    voice.talk("What is Home doing?");
-    voice.run("running");
-    voice.reply("r1", `${ONE} ${TWO}`, true);
-    voice.startNext();
-
-    voice.startTalking("Asking Home.");
-
-    expect(voice.runStops).toEqual([]);
-    expect(voice.engine.stops).toEqual([]);
-  });
-
   it("asks a refused stop again every 0.5 s while the run stays open, at most 8 times", () => {
     const voice = call();
     voice.refuseStops(Number.POSITIVE_INFINITY);
@@ -1768,8 +1754,8 @@ describe("Amar goes on before the reply plays or its run ends", () => {
     expect(voice.runStops).toHaveLength(9);
   });
 
-  it("without barge-in, holds when he talks while the voice is quiet and the run still goes", () => {
-    const voice = call({ config: { ...CONFIG, voiceBargeIn: false } });
+  it("holds when he talks while the voice is quiet and the run still goes", () => {
+    const voice = call();
     voice.talk("Ask Home whether PR 43 merged");
     voice.run("running");
     voice.reply("r1", "Asking Home.");
