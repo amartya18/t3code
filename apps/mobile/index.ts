@@ -20,4 +20,7 @@ if (process.env.EXPO_PUBLIC_SHOWCASE === "1") {
   LogBox.ignoreAllLogs();
 }
 
+// LOCAL PROOF HOOK — not for commit.
+import "./src/features/development/liveActivityProof";
+
 registerRootComponent(App);
