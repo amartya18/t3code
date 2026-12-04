@@ -35,7 +35,7 @@ const MARKDOWN_REPLY = [
   "- Curology says it will never prescribe using an algorithm, and it says it's profitable.",
   "- AI makes each clinician faster, and a licensed person makes every medical decision.",
   "",
-  "Full notes are in `research/dermatology/notes.md` (commit 4e1d9b27).",
+  "Full notes are in `research/dermatology/notes.md` (commit 4e1d9b27), tracked as task k3m9x2p7.",
 ].join("\n");
 
 const OVERNIGHT_BRIEF = [

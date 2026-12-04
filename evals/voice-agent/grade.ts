@@ -35,6 +35,7 @@ const NOT_PLAIN: ReadonlyArray<RegExp> = [
   /https?:\/\//,
   /\b[\w.-]+\/[\w.-]+\/[\w./-]+/,
   /\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b/i,
+  /\b(?=[a-z0-9]*\d[a-z]+\d)[a-z0-9]{7,}\b/i,
 ];
 
 export const spokenText = (sample: Sample) =>
