@@ -3456,6 +3456,7 @@
   "ea8fec0f7052e43e": "输入你自己的回答，或留空以使用选中的选项",
   "56d9080d3ab28e39": "请在上方选择项目以开始会话",
   "6d66186eedd8009b": "请在设置中启用一个提供方后再发送消息",
+  "866369666dee4a73": "引导而不打断",
   "98e9e63a4e9bdd45": "使用建议的提示词",
   "977ead973131917d": "实时转写",
   "412187d16dc11adf": [
@@ -6007,6 +6008,14 @@
   "cbb2129c0dd4f40b": "每条消息的附件总大小不能超过 10 MB。",
   "03b9cd79cfe0b435": "无法附加此文件。图片必须是 PNG、JPEG、GIF 或 WebP 格式。",
   "8ff29c78798e6ac1": "无法加载此项。",
+  "9d3c7afcb14315a0": "问题",
+  "d25661576338fcf0": "需要你处理",
+  "bacf8b3a501b3785": "PR",
+  "dc8b0f21fc87be70": "最小化",
+  "070e8d2523890f69": "{count, plural, other {{count} 个线程}}",
+  "5c412fd3159e13f3": "{count, plural, other {{count} 个未合并的 PR}}",
+  "37e8aca9f358a91f": "最近",
+  "191733cdbbea0571": "更多",
   "94ab4591ce101233": "无法发布评论",
   "92d0d4eab2596772": "跟踪器拒绝了操作。",
   "33591d9596fb7cb7": "添加评论",
@@ -8804,7 +8813,7 @@
   "0a208b20306798b7": "The environment that hosts Home. Keep it running so Home stays reachable.",
   "7f15dd3afd2bd8fc": "模型",
   "9e78153b5debccdd": "Home always runs in full access. Choose a model you trust with that.",
-  "1e653d4fa94e2285": "{environment}. Moving starts a new Home there and copies its notes and instructions.",
+  "91c0a76f79ca5bbd": "{environment}. Moving copies its notes and instructions, and Home resumes its own thread on an environment it ran on before.",
   "a90a441fd0e08de7": "This environment",
   "5f731e793dfb428b": "{environment} is offline. Home can move once it is back.",
   "b91bcb760059bbef": "Its environment",
@@ -8815,8 +8824,8 @@
   "e850dea4990d6d3c": "AGENTS.md in the Home folder on {environment}: {path}",
   "3edae943316cafac": "its environment",
   "b949b82e792e349d": "Turn off",
-  "25730883f37694f2": "Home stops. Its threads stay.",
-  "bbb51b48db0dc90f": "Home is on in more than one place. Keep one; the others turn off and their threads stay.",
+  "efc465cfd999b5ef": "Home stops and its thread is archived. Turning Home on again brings it back.",
+  "9f8209f62e968bb6": "Home is on in more than one place. Keep one; the others turn off and their threads are archived.",
   "799c7a33ce52f015": "Turn on Home",
   "3a317b8be2aa8adb": "Open Home",
   "599ad83173ef7607": "Move",
@@ -8831,27 +8840,20 @@
     },
     "?"
   ],
-  "8c0277c63405ca31": [
+  "109454a8178282b0": [
     "Home on ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " stops, and a new Home thread starts on",
-    " ",
+    " stops and its thread is archived until Home returns there. On ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    ". Its notes and instructions are copied over. The old thread stays in ",
-    {
-      "i": 3,
-      "k": "_gt_value_3",
-      "v": "v"
-    },
-    "'s history."
+    ", Home resumes its earlier thread if it ran there before, or starts a new one. Its notes and instructions are copied over."
   ],
   "8677761d1ec18ce5": [
     "Model on ",

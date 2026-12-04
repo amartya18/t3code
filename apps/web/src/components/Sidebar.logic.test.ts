@@ -19,6 +19,7 @@ import {
   pinOrderKeyBetween,
   resolveSidebarSweepKeys,
   resolveSidebarRowStatus,
+  resolveHomeRowStatus,
   resolveSidebarThreadStatus,
   resolveThreadStatusPill,
   resolveWindowTitleThreadStatus,
@@ -1889,5 +1890,20 @@ describe("filterSidebarProjectScopeItems", () => {
 
     expect(filter("")).toEqual([ADD_PROJECT_SCOPE_ITEM_VALUE, "all", "p1"]);
     expect(filter("project")).toEqual(["p1"]);
+  });
+});
+
+describe("resolveHomeRowStatus", () => {
+  it.each([
+    ["Home idle, a child working", "ready", "working", "working"],
+    ["Home blocked waiting on a working child", "waiting", "working", "working"],
+    ["Home failed, a child still working", "failed", "working", "working"],
+    ["a child's question over Home's own work", "working", "question", "input"],
+    ["a child's approval", "ready", "approval", "approval"],
+    ["Home's own approval over a child's question", "approval", "question", "approval"],
+    ["Home's own work over a working child", "preparing", "working", "preparing"],
+    ["no children", "waiting", null, "waiting"],
+  ] as const)("%s", (_case, own, child, expected) => {
+    expect(resolveHomeRowStatus(own, child)).toBe(expected);
   });
 });

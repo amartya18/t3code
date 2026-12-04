@@ -19,6 +19,10 @@ guide: [Home](../user/home.md).
   once, then holds its queue (`queue.hold`, under the orchestrator's thread
   lock) and interrupts its active run. Fleet operations check the grant again
   right before they act. No credential carries it.
+- Each server keeps at most one unarchived `home:` thread. The start-up and
+  watcher pass archives every other `home:` thread while Home is on, but only
+  `parkedThreadId` while it is off: a settings file that fails to decode reads
+  as the defaults, which look like Home off while its thread is still live.
 - Start fresh keeps the thread and its grant. It interrupts the active run and
   queues a `freshContext` message, which starts a new provider session. It
   never holds the queue, since that would hold the fresh message too.
@@ -49,8 +53,24 @@ Home is woken by watched thread changes on its host, not by polling.
 touch, diffs their shells with the desktop-notification transitions, and calls
 `HomeService.report`, which queues one notification message in Home's thread
 behind its current turn. Clients show it as a status row, and the provider gets
-the full report as its turn. Threads in linked environments are not watched;
-Home waits on them over the link.
+the full report as its turn.
+
+Linked environments send no events here, so the watcher polls the
+`home-launched:` threads Home started there with `t3_thread_list` and feeds
+them to the same diff. An environment is polled only while armed: all are armed
+at start-up and whenever Home's thread changes, since Home may have just
+launched something, and a poll that finds none of Home's threads open there
+disarms it. A secret card leaves a thread's status at `running`, so list items
+carry `pendingRequest`. A thread missing from a listing is not treated as ended.
+
+The same listing puts every linked thread on the Live Activity card this server
+pushes itself (`DirectAgentActivity`), because each server's card otherwise
+holds only its own threads. While that card is on, every link is listed each
+poll, armed or not. Each thread shows once: a linked Home's thread is left out,
+and so is a child delegated from here, which its parent's row already shows,
+unless the child is the one waiting on the user. These rows do not go to the
+relay, which hears from each environment directly. A thread missing from a
+listing does leave the card.
 
 Watches live in `ServerSettings.home`. Threads Home launches are watched with
 reason `launched`. A thread the watcher first sees was either created after the

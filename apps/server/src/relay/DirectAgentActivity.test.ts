@@ -15,6 +15,8 @@ import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as DirectAgentActivity from "./DirectAgentActivity.ts";
 import * as DirectApnsClient from "./DirectApnsClient.ts";
 import * as DirectApnsDevices from "./DirectApnsDevices.ts";
@@ -59,6 +61,7 @@ const harness = Effect.fnUntraced(function* (
   respond: (request: DirectApnsRequest) => DirectApnsClient.DirectApnsSendResult = () => ({
     outcome: "sent",
   }),
+  homeThreadId: ThreadId | null = null,
 ) {
   yield* TestClock.setTime(START_MS);
   const sent: DirectApnsRequest[] = [];
@@ -89,6 +92,12 @@ const harness = Effect.fnUntraced(function* (
       Layer.provide(client),
       Layer.provideMerge(DirectApnsDevices.layer),
       Layer.provide(secrets),
+      Layer.provide(ServerSettings.layerTest({ home: { threadId: homeThreadId } })),
+      Layer.provide(
+        Layer.mock(ServerEnvironment.ServerEnvironment)({
+          getEnvironmentId: Effect.succeed(EnvironmentId.make("env-1")),
+        }),
+      ),
       Layer.provide(
         Layer.mock(SessionStore.SessionStore)({
           cookieName: "auth-test",
@@ -110,6 +119,11 @@ const harness = Effect.fnUntraced(function* (
 
 const apsOf = (request: DirectApnsRequest | undefined) =>
   (request?.payload as { aps: Record<string, unknown> } | undefined)?.aps;
+
+const cardPropsOf = (request: DirectApnsRequest | undefined) => {
+  const contentState = apsOf(request)?.["content-state"] as { props: string } | undefined;
+  return JSON.parse(contentState?.props ?? "null") as Record<string, unknown>;
+};
 
 describe("DirectAgentActivity", () => {
   it.effect("alerts each new state once, and not for work already waiting at startup", () =>
@@ -212,6 +226,29 @@ describe("DirectAgentActivity", () => {
 
       yield* publish(state({ phase: "waiting_for_input", updatedAt: at(2_000) }));
       assert.deepStrictEqual(kinds(), ["alert"]);
+    }),
+  );
+
+  it.effect("points the card at this server's Home thread", () =>
+    Effect.gen(function* () {
+      const withHome = yield* harness(undefined, ThreadId.make("home:h1"));
+      yield* withHome.service.registerLiveActivity({
+        deviceId: "iphone",
+        activityPushToken: CARD_TOKEN,
+      });
+      yield* withHome.publish(state({ phase: "running" }));
+      assert.strictEqual(
+        cardPropsOf(withHome.sent.at(-1)).homeDeepLink,
+        "/threads/env-1/home%3Ah1",
+      );
+
+      const homeOff = yield* harness();
+      yield* homeOff.service.registerLiveActivity({
+        deviceId: "iphone",
+        activityPushToken: CARD_TOKEN,
+      });
+      yield* homeOff.publish(state({ phase: "running" }));
+      assert.notProperty(cardPropsOf(homeOff.sent.at(-1)), "homeDeepLink");
     }),
   );
 });

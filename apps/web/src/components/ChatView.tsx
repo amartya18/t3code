@@ -2,6 +2,7 @@ import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
+import { HomeChildrenPills } from "./home/HomeChildrenPills";
 import {
   draftRuntimeModeLimitsInstance,
   draftSupportedRuntimeModes,
@@ -77,6 +78,7 @@ import {
   AuthSourceControlWriteScope,
   AuthPreviewOperateScope,
   AuthTerminalOperateScope,
+  isHomeThreadId,
   type AssistantCitation,
   type ResponseContextRecord,
   type ChatFileAttachment,
@@ -3835,6 +3837,9 @@ export default function ChatView(props: ChatViewProps) {
                     }
                   >
                     <ChildThreadApprovals threadRef={activeThreadRef} />
+                    {activeThreadRef !== null && isHomeThreadId(activeThreadRef.threadId) ? (
+                      <HomeChildrenPills threadRef={activeThreadRef} />
+                    ) : null}
                     <div className="relative">
                       <ComposerSurface.Shell contextRow={showComposerContextStrip}>
                         <ComposerSurface.Host

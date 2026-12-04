@@ -1,5 +1,6 @@
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { HomeChildAttention } from "@t3tools/client-runtime/state/home-children";
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
@@ -1001,6 +1002,18 @@ export function resolveSidebarThreadStatus(thread: SidebarThreadStatusInput): Si
     return thread.runtime.lastErrorClass === "usage_limit" ? "limited" : "failed";
   }
   return "ready";
+}
+
+export function resolveHomeRowStatus(
+  own: SidebarThreadStatus,
+  child: HomeChildAttention | null,
+): SidebarThreadStatus {
+  if (own === "approval" || own === "input") return own;
+  if (child === "approval") return "approval";
+  if (child === "question") return "input";
+  if (own === "request" || own === "preparing" || own === "working") return own;
+  if (child === "working") return "working";
+  return own;
 }
 
 /** Sidebar row status: a failure the user has already opened settles to ready, like Done. */

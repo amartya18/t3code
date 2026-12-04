@@ -9,6 +9,7 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
+import { visibleThreadPullRequests } from "./threadPullRequests.ts";
 import {
   backgroundWorkHoldsCompletion,
   monitorHoldsWakeCompletion,
@@ -72,9 +73,10 @@ export interface AgentAwarenessState {
   readonly modelTitle: string;
   readonly updatedAt: string;
   readonly deepLink: string;
+  readonly openPullRequestCount?: number;
 }
 
-function buildAgentAwarenessDeepLink(input: {
+export function buildAgentAwarenessDeepLink(input: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
 }): string {
@@ -94,6 +96,7 @@ export interface ProjectThreadAwarenessV2Input {
     | "modelSelection"
     | "pendingBackgroundTasks"
     | "pendingRuntimeRequest"
+    | "pullRequests"
     | "settledOverride"
     | "status"
     | "title"
@@ -131,6 +134,9 @@ export function projectThreadAwarenessV2(
       : phase === "failed"
         ? "The agent run failed."
         : undefined;
+  const openPullRequestCount = visibleThreadPullRequests(thread.pullRequests ?? []).filter(
+    (link) => link.snapshot?.state === "open",
+  ).length;
   return {
     environmentId,
     threadId: thread.id,
@@ -148,6 +154,7 @@ export function projectThreadAwarenessV2(
         : DateTime.max(thread.updatedAt, subagentRequest.updatedAt),
     ),
     deepLink: buildAgentAwarenessDeepLink({ environmentId, threadId: thread.id }),
+    ...(openPullRequestCount === 0 ? {} : { openPullRequestCount }),
   };
 }
 
@@ -190,7 +197,7 @@ function resolveThreadAwarenessPhaseV2(
   }
 }
 
-function headlineForPhase(phase: AgentAwarenessPhase): string {
+export function headlineForPhase(phase: AgentAwarenessPhase): string {
   switch (phase) {
     case "starting":
       return "Starting agent";

@@ -2,13 +2,29 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
   type HomeSettings,
+  type HomeWatchEvent,
   type OrchestrationV2ThreadShell,
+  type OrchestratorMcpThreadListItem,
+  OrchestratorMcpFailure,
+  ProjectId,
+  RunId,
+  RuntimeRequestId,
   ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
 import * as Effect from "effect/Effect";
 
-import { diffWatchedThreads, type WatchedThreadState, withLatestReplies } from "./HomeWatcher.ts";
+import type * as PeerMcpClient from "../peer/PeerMcpClient.ts";
+
+import { readLatestReply } from "./agentStatus.ts";
+import {
+  diffWatchedThreads,
+  makeLinkedWatcher,
+  viewOfShell,
+  type WatchedThreadState,
+  withLatestReplies,
+} from "./HomeWatcher.ts";
 
 const hub = EnvironmentId.make("hub");
 
@@ -33,6 +49,7 @@ const shell = (
 
 const watching = (...ids: Array<string>): HomeSettings => ({
   threadId: ThreadId.make("home:current"),
+  parkedThreadId: null,
   watchAll: false,
   watches: ids.map((id) => ({ environmentId: hub, threadId: ThreadId.make(id) })),
 });
@@ -40,9 +57,10 @@ const watching = (...ids: Array<string>): HomeSettings => ({
 const done = (id: string, atMs: number, overrides: Partial<OrchestrationV2ThreadShell> = {}) =>
   shell(id, {
     status: "completed",
+    latestRunId: `run-${atMs}`,
     latestRunCompletedAt: DateTime.makeUnsafe(atMs),
     ...overrides,
-  });
+  } as Partial<OrchestrationV2ThreadShell>);
 
 const settled = { settledOverride: "settled" } as const;
 
@@ -58,10 +76,10 @@ const run = (
     previous,
     changed: changed.map((entry) =>
       Array.isArray(entry)
-        ? { threadId: ThreadId.make(entry[0]), shell: null }
-        : { threadId: entry.id, shell: entry },
+        ? { threadId: ThreadId.make(entry[0]), view: null }
+        : { threadId: entry.id, view: viewOfShell(entry) },
     ),
-    home,
+    watching: home,
     knownWatchKeys: knownWatchKeys as ReadonlySet<ThreadId>,
     startedAtMs: 1_000,
   });
@@ -87,7 +105,7 @@ describe("diffWatchedThreads", () => {
               ? [{ role: "assistant", text: `Done.\n\nAll   tests pass. ${"x".repeat(400)}` }]
               : [],
           }),
-      } as unknown as Parameters<typeof withLatestReplies>[0];
+      } as unknown as Parameters<typeof readLatestReply>[0];
       const first = run(new Map(), [shell("a")], home);
       expect(first.events).toEqual([]);
 
@@ -96,7 +114,9 @@ describe("diffWatchedThreads", () => {
       expect(asked.events).toMatchObject([
         { threadId: "a", kind: "question", environmentLabel: "laptop13" },
       ]);
-      const askedReport = yield* withLatestReplies(threads, asked.events, [{ shell: askedShell }]);
+      const askedReport = yield* withLatestReplies(asked.events, () =>
+        readLatestReply(threads, askedShell),
+      );
       expect(askedReport[0]?.detail).toBeUndefined();
 
       const doneShell = shell("a", {
@@ -105,7 +125,9 @@ describe("diffWatchedThreads", () => {
       });
       const done = run(asked.next, [doneShell], home);
       expect(done.events).toMatchObject([{ threadId: "a", kind: "completed" }]);
-      const [reported] = yield* withLatestReplies(threads, done.events, [{ shell: doneShell }]);
+      const [reported] = yield* withLatestReplies(done.events, () =>
+        readLatestReply(threads, doneShell),
+      );
       const detail = reported?.detail ?? "";
       expect(detail.startsWith("Done. All tests pass. xxx")).toBe(true);
       expect([detail.length, detail.endsWith("…")]).toEqual([300, true]);
@@ -247,4 +269,284 @@ describe("diffWatchedThreads", () => {
     expect(failed.events).toMatchObject([{ threadId: "a", kind: "failed" }]);
     expect(run(failed.next, [shell("a", { status: "failed" })], home).events).toEqual([]);
   });
+});
+
+describe("makeLinkedWatcher", () => {
+  const laptop = EnvironmentId.make("laptop");
+
+  const item = (
+    id: string,
+    overrides: Partial<OrchestratorMcpThreadListItem> = {},
+  ): OrchestratorMcpThreadListItem =>
+    ({
+      threadId: ThreadId.make(id),
+      title: `Thread ${id}`,
+      status: "running",
+      latestRunId: RunId.make("run-1"),
+      relationshipToParent: null,
+      createdAt: DateTime.formatIso(DateTime.makeUnsafe(2_000)),
+      ...overrides,
+    }) as OrchestratorMcpThreadListItem;
+
+  const waitingOn = (kind: "question" | "approval") => ({
+    pendingRequest: { requestId: RuntimeRequestId.make(`request-${kind}`), kind },
+  });
+
+  const setup = () => {
+    const remote = {
+      listed: [] as Array<OrchestratorMcpThreadListItem> | null,
+      listCalls: 0,
+      projects: [] as Array<{ id: string; title: string }>,
+      projectCalls: 0,
+      homeOn: true,
+      cardOn: false,
+    };
+    const reports: Array<ReadonlyArray<HomeWatchEvent>> = [];
+    const card: Array<{ threadId: ThreadId; state: RelayAgentActivityState | null }> = [];
+    const links = { names: [{ environmentId: laptop, label: "Laptop" }] };
+    const peers = {
+      call: (input: Parameters<PeerMcpClient.PeerMcpClient["Service"]["call"]>[0]) => {
+        if (input.tool === "t3_thread_read") {
+          return Effect.succeed({
+            items: [{ type: "assistant_message", runId: "run-1", text: "All  tests pass." }],
+          });
+        }
+        if (input.tool === "t3_project_list") {
+          remote.projectCalls += 1;
+          return Effect.succeed({ projects: remote.projects, nextCursor: null });
+        }
+        remote.listCalls += 1;
+        return remote.listed === null
+          ? Effect.fail(
+              new OrchestratorMcpFailure({ code: "orchestration_error", message: "Link down." }),
+            )
+          : Effect.succeed({ threads: remote.listed });
+      },
+    } as unknown as PeerMcpClient.PeerMcpClient["Service"];
+    const watcher = makeLinkedWatcher({
+      peers,
+      links: {
+        enabled: Effect.succeed(true),
+        names: Effect.sync(() => links.names),
+      },
+      home: { report: ({ events }) => Effect.sync(() => void reports.push(events)) },
+      homeOn: Effect.sync(() => remote.homeOn),
+      activity: {
+        publish: (change) => Effect.sync(() => void card.push(change)),
+        isEnabled: Effect.sync(() => remote.cardOn),
+      },
+      localEnvironmentId: hub,
+      startedAtMs: 1_000,
+    });
+    return { remote, reports, card, links, watcher };
+  };
+
+  it.effect("wakes Home once per change of a thread it launched there, then stops polling", () =>
+    Effect.gen(function* () {
+      const { remote, reports, watcher } = setup();
+      remote.listed = [item("home-launched:a")];
+      yield* watcher.poll;
+      remote.listed = [item("home-launched:a", waitingOn("approval"))];
+      yield* watcher.poll;
+      remote.listed = [item("home-launched:a", { status: "completed" })];
+      yield* watcher.poll;
+      expect(reports).toEqual([
+        [
+          {
+            environmentId: laptop,
+            environmentLabel: "Laptop",
+            threadId: "home-launched:a",
+            title: "Thread home-launched:a",
+            kind: "approval",
+          },
+        ],
+        [expect.objectContaining({ kind: "completed", detail: "All tests pass." })],
+      ]);
+
+      yield* watcher.poll;
+      expect(remote.listCalls).toBe(3);
+      yield* watcher.homeMayHaveLaunched;
+      yield* watcher.poll;
+      expect([remote.listCalls, reports.length]).toEqual([4, 2]);
+    }),
+  );
+
+  it.effect("wakes nothing while the link is down and keeps polling until it answers", () =>
+    Effect.gen(function* () {
+      const { remote, reports, watcher } = setup();
+      remote.listed = [item("home-launched:a")];
+      yield* watcher.poll;
+      remote.listed = null;
+      yield* watcher.poll;
+      yield* watcher.poll;
+      expect([remote.listCalls, reports.length]).toEqual([3, 0]);
+      remote.listed = [item("home-launched:a", { status: "failed" })];
+      yield* watcher.poll;
+      expect(reports).toEqual([[expect.objectContaining({ kind: "failed" })]]);
+    }),
+  );
+
+  it.effect("repeats nothing after a restart", () =>
+    Effect.gen(function* () {
+      const { remote, reports, watcher } = setup();
+      const before = { createdAt: DateTime.formatIso(DateTime.makeUnsafe(500)) };
+      remote.listed = [
+        item("home-launched:a", { ...before, status: "completed" }),
+        item("home-launched:b", { ...before, ...waitingOn("question") }),
+      ];
+      yield* watcher.poll;
+      yield* watcher.poll;
+      expect(reports).toEqual([]);
+    }),
+  );
+
+  it.effect("ignores threads Home did not launch, and stops polling for them", () =>
+    Effect.gen(function* () {
+      const { remote, reports, watcher } = setup();
+      remote.listed = [item("plain", waitingOn("question"))];
+      yield* watcher.poll;
+      yield* watcher.poll;
+      expect([remote.listCalls, reports.length]).toEqual([1, 0]);
+    }),
+  );
+
+  it.effect("puts Home's threads on a linked machine on the phone's card", () =>
+    Effect.gen(function* () {
+      const { remote, card, watcher } = setup();
+      const updatedAt = (ms: number) => ({
+        updatedAt: DateTime.formatIso(DateTime.makeUnsafe(ms)),
+      });
+      remote.listed = [item("home-launched:a", { model: "claude-opus-5-5", ...updatedAt(3_000) })];
+      yield* watcher.poll;
+      remote.listed = [item("home-launched:a", { model: "claude-opus-5-5", ...updatedAt(4_000) })];
+      yield* watcher.poll;
+      remote.listed = [
+        item("home-launched:a", {
+          model: "claude-opus-5-5",
+          ...waitingOn("approval"),
+          ...updatedAt(5_000),
+        }),
+      ];
+      yield* watcher.poll;
+      remote.listed = [];
+      yield* watcher.poll;
+      expect(card).toEqual([
+        {
+          threadId: "home-launched:a",
+          state: expect.objectContaining({
+            environmentId: laptop,
+            threadId: "home-launched:a",
+            threadTitle: "Thread home-launched:a",
+            projectTitle: "Laptop",
+            modelTitle: "claude-opus-5-5",
+            phase: "running",
+            deepLink: "/threads/laptop/home-launched%3Aa",
+          }),
+        },
+        {
+          threadId: "home-launched:a",
+          state: expect.objectContaining({ phase: "waiting_for_approval" }),
+        },
+        { threadId: "home-launched:a", state: null },
+      ]);
+    }),
+  );
+
+  it.effect("puts the user's own threads on a linked machine on the phone's card", () =>
+    Effect.gen(function* () {
+      const { remote, card, watcher } = setup();
+      remote.cardOn = true;
+      remote.projects = [{ id: "project-site", title: "Website" }];
+      yield* watcher.poll;
+      remote.listed = [item("plain", { projectId: ProjectId.make("project-site") })];
+      yield* watcher.poll;
+      expect(card).toEqual([
+        {
+          threadId: "plain",
+          state: expect.objectContaining({
+            environmentId: laptop,
+            projectTitle: "Website",
+            phase: "running",
+            deepLink: "/threads/laptop/plain",
+          }),
+        },
+      ]);
+    }),
+  );
+
+  it.effect("shows a thread once, leaving Home's and delegated work to this server's rows", () =>
+    Effect.gen(function* () {
+      const { remote, card, watcher } = setup();
+      remote.cardOn = true;
+      const delegatedFrom = (environmentId: EnvironmentId) => ({
+        delegatedFrom: { environmentId, threadId: ThreadId.make("parent"), title: "Parent" },
+      });
+      remote.listed = [
+        item("home:there"),
+        item("delegated", delegatedFrom(hub)),
+        item("delegated-asks", { ...delegatedFrom(hub), ...waitingOn("question") }),
+        item("from-elsewhere", delegatedFrom(EnvironmentId.make("other"))),
+      ];
+      yield* watcher.poll;
+      expect(card.map(({ threadId, state }) => [threadId, state?.phase])).toEqual([
+        ["delegated-asks", "waiting_for_input"],
+        ["from-elsewhere", "running"],
+      ]);
+    }),
+  );
+
+  it.effect("lists each link once per poll and its projects only when a new one appears", () =>
+    Effect.gen(function* () {
+      const { remote, reports, card, watcher } = setup();
+      remote.cardOn = true;
+      remote.homeOn = false;
+      const inProject = (id: string, projectId: string) =>
+        item(id, { projectId: ProjectId.make(projectId) });
+      remote.projects = [{ id: "site", title: "Website" }];
+      remote.listed = [inProject("a", "site")];
+      yield* watcher.poll;
+      yield* watcher.poll;
+      expect([remote.listCalls, remote.projectCalls, card.length]).toEqual([2, 1, 1]);
+      remote.projects.push({ id: "app", title: "App" });
+      remote.listed = [inProject("a", "site"), inProject("b", "app"), item("home-launched:c")];
+      yield* watcher.poll;
+      yield* watcher.poll;
+      expect([remote.listCalls, remote.projectCalls, reports.length]).toEqual([4, 2, 0]);
+      expect(card.slice(1).map(({ state }) => state?.projectTitle)).toEqual(["App", "Laptop"]);
+    }),
+  );
+
+  it.effect("leaves threads that finished before this server started off the card", () =>
+    Effect.gen(function* () {
+      const { remote, card, watcher } = setup();
+      remote.cardOn = true;
+      const finishedAt = (ms: number) => ({
+        status: "completed" as const,
+        updatedAt: DateTime.formatIso(DateTime.makeUnsafe(ms)),
+      });
+      remote.listed = [item("before", finishedAt(500)), item("since", finishedAt(3_000))];
+      yield* watcher.poll;
+      expect(card.map(({ threadId }) => threadId)).toEqual(["since"]);
+    }),
+  );
+
+  it.effect("takes a linked machine's threads off the card when its link goes", () =>
+    Effect.gen(function* () {
+      const { remote, card, links, watcher } = setup();
+      remote.listed = [item("home-launched:a")];
+      yield* watcher.poll;
+      links.names = [];
+      yield* watcher.poll;
+      expect(card.map(({ state }) => state?.phase ?? null)).toEqual(["running", null]);
+    }),
+  );
+
+  it.effect("wakes Home with a question for a secret card", () =>
+    Effect.gen(function* () {
+      const { remote, reports, watcher } = setup();
+      remote.listed = [item("home-launched:a", waitingOn("question"))];
+      yield* watcher.poll;
+      expect(reports).toEqual([[expect.objectContaining({ kind: "question" })]]);
+    }),
+  );
 });

@@ -4,7 +4,9 @@ import type {
   EnvironmentId,
   OrchestrationV2ThreadShell,
   Project,
+  PullRequestState,
   ThreadId,
+  ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import { ProviderInstanceId, RuntimeRequestId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -47,6 +49,51 @@ describe("projectThreadAwarenessV2", () => {
     settledOverride: null,
     updatedAt,
     ...overrides,
+  });
+
+  it("counts the thread's open pull requests", () => {
+    const link = (
+      number: number,
+      state: PullRequestState | null,
+      source: ThreadPullRequestLink["source"] = "agent",
+    ): ThreadPullRequestLink => ({
+      host: "github.com",
+      repository: "owner/repo",
+      number,
+      url: `https://github.com/owner/repo/pull/${number}`,
+      source,
+      linkedAt: NOW,
+      snapshot:
+        state === null
+          ? null
+          : {
+              state,
+              title: `PR ${number}`,
+              headBranch: "feature",
+              baseBranch: "main",
+              isDraft: false,
+              updatedAt: NOW,
+              syncedAt: NOW,
+            },
+      stack: null,
+    });
+    const awareness = (pullRequests: ReadonlyArray<ThreadPullRequestLink>) =>
+      projectThreadAwarenessV2({
+        environmentId: "env-1" as EnvironmentId,
+        project,
+        thread: { ...v2Thread(), pullRequests },
+      });
+    expect(
+      awareness([
+        link(1, "open"),
+        link(2, "open"),
+        link(3, "merged"),
+        link(4, "closed"),
+        link(5, null),
+        link(6, "open", "stack-dismissed"),
+      ])?.openPullRequestCount,
+    ).toBe(2);
+    expect(awareness([link(3, "merged")])).not.toHaveProperty("openPullRequestCount");
   });
 
   it("does not announce completion after a manual stop", () => {

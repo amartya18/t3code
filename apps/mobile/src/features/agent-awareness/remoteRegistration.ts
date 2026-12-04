@@ -1199,15 +1199,15 @@ export const refreshActiveLiveActivityRemoteRegistration = Effect.fn(
           try: () =>
             startAgentLiveActivity(
               {
+                ...aggregate,
                 text: agentActivityText(
-                  Math.max(aggregate.activeCount, aggregate.activities.length),
+                  Math.max(
+                    aggregate.activeCount,
+                    aggregate.activities.length,
+                    aggregate.openPullRequestCount ?? 0,
+                  ),
                   m,
                 ),
-                title: aggregate.title,
-                subtitle: aggregate.subtitle,
-                activeCount: aggregate.activeCount,
-                updatedAt: aggregate.updatedAt,
-                activities: aggregate.activities,
               },
               liveActivityStaleDate(),
             ),

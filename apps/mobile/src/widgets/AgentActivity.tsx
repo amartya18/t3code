@@ -1,7 +1,8 @@
-import { HStack, Image, Spacer, Text, VStack, ZStack } from "@expo/ui/swift-ui";
-import type { ComponentProps } from "react";
+import { Divider, HStack, Image, Link, Spacer, Text, VStack } from "@expo/ui/swift-ui";
+import type { ComponentProps, ReactElement } from "react";
 import {
   accessibilityElement,
+  accessibilityHidden,
   accessibilityLabel,
   activityBackgroundTint,
   font,
@@ -9,7 +10,7 @@ import {
   frame,
   layoutPriority,
   lineLimit,
-  minimumScaleFactor,
+  monospacedDigit,
   padding,
   resizable,
   widgetURL,
@@ -41,6 +42,7 @@ export interface AgentActivityRowProps {
   readonly status: string;
   readonly updatedAt: string;
   readonly deepLink: string;
+  readonly openPullRequestCount?: number | undefined;
 }
 
 /**
@@ -48,19 +50,17 @@ export interface AgentActivityRowProps {
  * one string per count. Live Activities updated by push have none and fall back to English.
  */
 export interface AgentActivityText {
+  readonly home: string;
+  readonly homeWorking: string;
   readonly outOfDate: string;
   readonly failed: string;
   readonly done: string;
-  readonly workFailed: string;
-  readonly workCompleted: string;
-  readonly statusOutOfDate: string;
-  readonly approval: string;
-  readonly input: string;
   readonly noActiveAgents: string;
-  readonly activeAgents: Readonly<Record<string, string>>;
   readonly active: Readonly<Record<string, string>>;
   readonly needAttention: Readonly<Record<string, string>>;
   readonly needYou: Readonly<Record<string, string>>;
+  readonly working: Readonly<Record<string, string>>;
+  readonly openPullRequests: Readonly<Record<string, string>>;
 }
 
 export interface AgentActivityProps {
@@ -70,6 +70,9 @@ export interface AgentActivityProps {
   readonly activeCount: number;
   readonly updatedAt: string;
   readonly activities: ReadonlyArray<AgentActivityRowProps>;
+  readonly needCount?: number | undefined;
+  readonly openPullRequestCount?: number | undefined;
+  readonly homeDeepLink?: string | undefined;
 }
 
 // Widget serialization excludes module helpers; use only imported view/modifier factories.
@@ -80,334 +83,373 @@ function AgentActivity(
   "widget";
 
   const text = props.text;
-  // Hierarchical foregrounds inherit system tint and vibrancy.
   type Foreground = Parameters<typeof foregroundStyle>[0];
   const primaryForeground = { type: "hierarchical", style: "primary" } as const;
   const secondaryForeground = { type: "hierarchical", style: "secondary" } as const;
+  const tertiaryForeground = { type: "hierarchical", style: "tertiary" } as const;
   const monochrome =
     environment.widgetRenderingMode === "accented" || environment.widgetRenderingMode === "vibrant";
 
   // iPhone uses dark Live Activity material, macOS light; choose the web palette variant by color scheme.
   const isLightScheme = environment.colorScheme === "light";
-  const phaseTint = (phase: AgentActivityPhase | undefined): Foreground => {
-    if (environment.isLuminanceReduced) {
-      return secondaryForeground;
-    }
-    if (monochrome) {
-      return primaryForeground;
-    }
-    switch (phase) {
-      case "waiting_for_approval":
-        return isLightScheme ? "#d97706" : "#fcd34d";
-      case "waiting_for_input":
-        return isLightScheme ? "#4f46e5" : "#a5b4fc";
+  type Tone = "need" | "work" | "done" | "failed" | "stale";
+  const toneColor = (tone: Tone): Foreground => {
+    if (environment.isLuminanceReduced) return secondaryForeground;
+    if (monochrome) return primaryForeground;
+    switch (tone) {
+      case "need":
+        return isLightScheme ? "#b45309" : "#fcd34d";
+      case "work":
+        return isLightScheme ? "#0284c7" : "#7dd3fc";
+      case "done":
+        return isLightScheme ? "#047857" : "#6ee7b7";
       case "failed":
         return isLightScheme ? "#dc2626" : "#fca5a5";
-      case "completed":
-        return isLightScheme ? "#059669" : "#6ee7b7";
       case "stale":
         return secondaryForeground;
-      case "starting":
-      case "running":
-      default:
-        return isLightScheme ? "#0284c7" : "#7dd3fc";
     }
   };
 
-  const phasePriority = (phase: AgentActivityPhase): number => {
-    if (phase === "waiting_for_approval" || phase === "waiting_for_input") return 0;
-    if (phase === "failed") return 1;
-    if (phase === "running" || phase === "starting") return 2;
-    return 3;
-  };
-  // Mark in-flight rows stale after expiry so they cannot claim agents still work.
-  const activities: ReadonlyArray<AgentActivityRowProps> = environment.isStale
-    ? props.activities.map((row) =>
-        row.phase === "completed" || row.phase === "failed"
-          ? row
-          : { ...row, phase: "stale", status: text?.outOfDate ?? "Out of date" },
-      )
-    : props.activities;
-  const ordered = [...activities].sort((a, b) => phasePriority(a.phase) - phasePriority(b.phase));
-  const row0 = ordered[0];
-  const row1 = ordered[1];
-  const row2 = ordered[2];
-  const row3 = ordered[3];
-  const row4 = ordered[4];
+  const isWaiting = (row: AgentActivityRowProps) =>
+    row.phase === "waiting_for_approval" || row.phase === "waiting_for_input";
+  const isWorking = (row: AgentActivityRowProps) =>
+    row.phase === "running" || row.phase === "starting";
+  const isHome = (row: AgentActivityRowProps) => row.threadId.startsWith("home:");
+  const isHomeLaunched = (row: AgentActivityRowProps) => row.threadId.startsWith("home-launched:");
 
-  const attentionRows = activities.filter(
-    (row) => row.phase === "waiting_for_approval" || row.phase === "waiting_for_input",
-  );
-  const attentionRow = attentionRows[0];
-  const failedRow = activities.find((row) => row.phase === "failed");
-  const heroRow = attentionRow ?? failedRow ?? row0;
-  const tint = phaseTint(heroRow?.phase);
-  const headerTint = attentionRow
-    ? phaseTint(attentionRow.phase)
-    : failedRow
-      ? phaseTint(failedRow.phase)
-      : tint;
-
-  const allDone = props.activeCount === 0;
-  const doneLabel = failedRow ? (text?.failed ?? "Failed") : (text?.done ?? "Done");
-  const outcomeLabel = failedRow
-    ? (text?.workFailed ?? "Agent work failed")
-    : (text?.workCompleted ?? "Agent work completed");
-
-  const agentWord = props.activeCount === 1 ? "agent" : "agents";
-  const agentsLabel = allDone
-    ? outcomeLabel
-    : environment.isStale
-      ? (text?.statusOutOfDate ?? "Agent status out of date")
-      : (text?.activeAgents[String(props.activeCount)] ??
-        `${props.activeCount} active ${agentWord}`);
-  const attentionSuffix =
-    attentionRows.length > 0
-      ? (text?.needAttention[String(attentionRows.length)] ??
-        `${attentionRows.length} need${attentionRows.length === 1 ? "s" : ""} attention`)
-      : "";
-  const activeLabel = allDone
-    ? doneLabel
-    : environment.isStale
-      ? (text?.outOfDate ?? "Out of date")
-      : (text?.active[String(props.activeCount)] ?? `${props.activeCount} active`);
-  const showCompactGlyph = !attentionRow && !failedRow && !allDone && !environment.isStale;
-  const summary = attentionSuffix || activeLabel;
+  const activities = props.activities;
+  const homeRow = activities.find(isHome);
+  const hasHome = homeRow !== undefined || props.homeDeepLink !== undefined;
+  const threadRows = activities.filter((row) => !isHome(row));
+  const needRows = activities.filter(isWaiting);
+  const needCount = props.needCount ?? needRows.length;
+  const homeWorking = homeRow !== undefined && isWorking(homeRow);
+  const workingCount = Math.max(0, props.activeCount - needCount - (homeWorking ? 1 : 0));
+  const pullRequestCount = props.openPullRequestCount ?? 0;
+  const stale = environment.isStale && props.activeCount > 0;
+  const topState = needCount > 0 ? "need" : homeWorking || workingCount > 0 ? "work" : "done";
+  const headerTone: Tone = stale ? "stale" : topState;
+  const tint = toneColor(headerTone);
 
   // Widget taps target the containing app, so its production scheme is safe in every build.
-  const deepLinkRow = attentionRow ?? row0;
-  const deepLink =
-    deepLinkRow && deepLinkRow.deepLink.startsWith("/") && !deepLinkRow.deepLink.startsWith("//")
-      ? `t3code://${deepLinkRow.deepLink.slice(1)}`
-      : null;
-  const linkModifiers = deepLink ? [widgetURL(deepLink)] : [];
+  const appLink = (path: string | undefined) =>
+    path && path.startsWith("/") && !path.startsWith("//") ? `t3code://${path.slice(1)}` : null;
+  const homePath = props.homeDeepLink ?? homeRow?.deepLink;
+  const homeLink = appLink(homePath);
+  const rowLink = (row: AgentActivityRowProps) =>
+    appLink(isHomeLaunched(row) && !isWaiting(row) ? (homePath ?? row.deepLink) : row.deepLink);
+  const tapLink = appLink(needRows[0]?.deepLink ?? homePath ?? activities[0]?.deepLink);
+  const linkModifiers = tapLink ? [widgetURL(tapLink)] : [];
 
   type SFName = NonNullable<ComponentProps<typeof Image>["systemName"]>;
-  const phaseSymbol = (phase: AgentActivityPhase): SFName => {
-    switch (phase) {
+  // oxlint-disable-next-line t3code/no-mobile-pull-request-glyph-literals -- the widget runs as a serialized string, so it copies PullRequestGlyph.pullRequest from src/features/pull-requests/pullRequestGlyphs.ts
+  const pullRequestSymbol: SFName = "arrow.triangle.pull";
+  const staleSymbol: SFName = "clock.arrow.circlepath";
+  const rowSymbol = (row: AgentActivityRowProps): SFName => {
+    switch (row.phase) {
       case "waiting_for_approval":
         return "exclamationmark.circle.fill";
       case "waiting_for_input":
         return "questionmark.circle.fill";
-      case "failed":
-        return "xmark.octagon.fill";
+      case "starting":
+      case "running":
+        return "circle.dashed";
       case "completed":
         return "checkmark.circle.fill";
-      case "starting":
-        return "circle.dotted";
+      case "failed":
+        return "xmark.octagon.fill";
       case "stale":
-        return "clock.arrow.circlepath";
-      case "running":
-      default:
-        // Matches the thread list's Working indicator.
-        return "circle.dashed";
+        return staleSymbol;
     }
   };
+  const rowTone = (row: AgentActivityRowProps): Tone => {
+    switch (row.phase) {
+      case "waiting_for_approval":
+      case "waiting_for_input":
+        return "need";
+      case "starting":
+      case "running":
+        return stale ? "stale" : "work";
+      case "completed":
+        return "done";
+      case "failed":
+        return "failed";
+      case "stale":
+        return "stale";
+    }
+  };
+  const needSymbol: SFName = needRows[0] ? rowSymbol(needRows[0]) : "exclamationmark.circle.fill";
+
+  const needYouLabel = (count: number) =>
+    text?.needYou[String(count)] ?? `${count} need${count === 1 ? "s" : ""} you`;
+  const workingLabel = (count: number) => text?.working?.[String(count)] ?? `${count} working`;
+  const pullRequestLabel = (count: number) =>
+    text?.openPullRequests?.[String(count)] ?? `${count} open PR${count === 1 ? "" : "s"}`;
+  const homeWorkingLabel = text?.homeWorking ?? "Home is working";
+  const outOfDateLabel = text?.outOfDate ?? "Out of date";
 
   // SF Symbols, like the logo, ignore frame/foregroundStyle applied directly to
   // the image; size + tint them through a container the resizable symbol fills.
-  const renderGlyph = (
-    systemName: SFName,
-    size: number,
-    color: Foreground,
-    modifiers: typeof linkModifiers = [],
-  ) => (
-    <HStack
-      modifiers={[frame({ width: size, height: size }), foregroundStyle(color), ...modifiers]}
-    >
+  const renderGlyph = (systemName: SFName, size: number, color: Foreground) => (
+    <HStack modifiers={[frame({ width: size, height: size }), foregroundStyle(color)]}>
       <Image systemName={systemName} modifiers={[resizable()]} />
     </HStack>
   );
+  const renderLogo = (height: number) => (
+    <HStack
+      modifiers={[frame({ width: height * 1.5, height }), foregroundStyle(primaryForeground)]}
+    >
+      <Image assetName="T3Mark" modifiers={[resizable()]} />
+    </HStack>
+  );
+  const renderCount = (systemName: SFName, tone: Tone, count: number, size: number) => (
+    <HStack spacing={3} alignment="center" modifiers={[layoutPriority(2)]}>
+      {renderGlyph(systemName, size, toneColor(tone))}
+      {count > 0 ? (
+        <Text
+          modifiers={[
+            font({ weight: "semibold", size }),
+            foregroundStyle(toneColor(tone)),
+            monospacedDigit(),
+          ]}
+        >
+          {`${count}`}
+        </Text>
+      ) : null}
+    </HStack>
+  );
 
-  const renderCompactRow = (row: AgentActivityRowProps) => (
-    <HStack spacing={7} alignment="center">
+  const linkedToHome = (content: ReactElement) =>
+    homeLink ? <Link destination={homeLink}>{content}</Link> : content;
+
+  const renderTitle = (size: number) => (
+    <HStack spacing={6} alignment="center">
+      {hasHome ? renderGlyph("house.fill", size + 1, tint) : renderLogo(size - 1)}
       <Text
         modifiers={[
-          font({ weight: "semibold", size: 13 }),
+          font({ weight: "semibold", size }),
           foregroundStyle(primaryForeground),
           lineLimit(1),
         ]}
       >
-        {row.threadTitle}
-      </Text>
-      {/* Bare texts share shrinkage proportionally; project frames or layoutPriority would prevent balanced truncation. */}
-      <Text modifiers={[font({ size: 11 }), foregroundStyle(secondaryForeground), lineLimit(1)]}>
-        {row.projectTitle}
-      </Text>
-      <Spacer minLength={8} />
-      <Text
-        modifiers={[
-          font({ weight: "semibold", size: 11 }),
-          foregroundStyle(phaseTint(row.phase)),
-          layoutPriority(1),
-        ]}
-      >
-        {row.status}
+        {hasHome ? (text?.home ?? "Home") : props.title}
       </Text>
     </HStack>
   );
 
-  // Image views only honor `resizable` directly (frame/foregroundStyle are
-  // dropped), so we size it via a container frame the resizable image fills and
-  // tint it through the container's foreground style, which the template image
-  // inherits.
-  const renderLogo = (height: number, color: Foreground, modifiers: typeof linkModifiers = []) => (
-    <HStack
-      modifiers={[frame({ width: height * 1.5, height }), foregroundStyle(color), ...modifiers]}
-    >
-      <Image assetName="T3Mark" modifiers={[resizable()]} />
-    </HStack>
+  const countsLabel = [
+    ...(needCount > 0 ? [needYouLabel(needCount)] : []),
+    ...(workingCount > 0 ? [workingLabel(workingCount)] : homeWorking ? [homeWorkingLabel] : []),
+    ...(pullRequestCount > 0 ? [pullRequestLabel(pullRequestCount)] : []),
+  ].join(", ");
+  const renderCounts = (size: number) =>
+    stale ? (
+      <HStack
+        spacing={4}
+        alignment="center"
+        modifiers={[
+          layoutPriority(2),
+          accessibilityElement("ignore"),
+          accessibilityLabel(outOfDateLabel),
+        ]}
+      >
+        {renderGlyph(staleSymbol, size, secondaryForeground)}
+        <Text
+          modifiers={[
+            font({ weight: "semibold", size }),
+            foregroundStyle(secondaryForeground),
+            lineLimit(1),
+          ]}
+        >
+          {outOfDateLabel}
+        </Text>
+      </HStack>
+    ) : (
+      <HStack
+        spacing={10}
+        alignment="center"
+        modifiers={[
+          layoutPriority(2),
+          accessibilityElement("ignore"),
+          accessibilityLabel(countsLabel),
+        ]}
+      >
+        {needCount > 0 ? renderCount(needSymbol, "need", needCount, size) : null}
+        {workingCount > 0 || homeWorking
+          ? renderCount("circle.dashed", "work", workingCount, size)
+          : null}
+        {pullRequestCount > 0
+          ? renderCount(pullRequestSymbol, "done", pullRequestCount, size)
+          : null}
+      </HStack>
+    );
+
+  const renderHeader = (size: number) =>
+    linkedToHome(
+      <HStack spacing={6} alignment="center">
+        {renderTitle(size)}
+        <Spacer minLength={8} />
+        {renderCounts(size - 1)}
+      </HStack>,
+    );
+
+  const renderRow = (row: AgentActivityRowProps, size: number) => {
+    const homeLaunched = isHomeLaunched(row);
+    const rowPullRequests = row.openPullRequestCount ?? 0;
+    const label = [
+      row.threadTitle,
+      row.status,
+      ...(homeLaunched ? [] : [row.projectTitle]),
+      ...(rowPullRequests > 0 ? [pullRequestLabel(rowPullRequests)] : []),
+    ].join(", ");
+    const content = (
+      <HStack
+        spacing={7}
+        alignment="center"
+        modifiers={[accessibilityElement("ignore"), accessibilityLabel(label)]}
+      >
+        {renderGlyph(rowSymbol(row), size, toneColor(rowTone(row)))}
+        <Text
+          modifiers={[
+            font({ weight: isWaiting(row) ? "semibold" : "regular", size }),
+            foregroundStyle(primaryForeground),
+            lineLimit(1),
+            layoutPriority(1),
+          ]}
+        >
+          {row.threadTitle}
+        </Text>
+        {homeLaunched ? renderGlyph("house.fill", size - 5, tertiaryForeground) : null}
+        <Spacer minLength={6} />
+        {homeLaunched ? null : (
+          <Text
+            modifiers={[
+              font({ size: size - 3 }),
+              foregroundStyle(tertiaryForeground),
+              lineLimit(1),
+            ]}
+          >
+            {row.projectTitle}
+          </Text>
+        )}
+        {rowPullRequests > 0
+          ? renderCount(pullRequestSymbol, "done", rowPullRequests, size - 3)
+          : null}
+      </HStack>
+    );
+    const link = rowLink(row);
+    return link ? (
+      <Link key={`${row.environmentId}/${row.threadId}`} destination={link}>
+        {content}
+      </Link>
+    ) : (
+      content
+    );
+  };
+
+  const renderRows = (count: number, size: number, spacing: number) => (
+    <VStack alignment="leading" spacing={spacing}>
+      {threadRows.slice(0, count).map((row) => renderRow(row, size))}
+    </VStack>
+  );
+
+  const islandSymbol: SFName = stale
+    ? staleSymbol
+    : topState === "need"
+      ? needSymbol
+      : topState === "work"
+        ? "circle.dashed"
+        : pullRequestCount > 0
+          ? pullRequestSymbol
+          : "checkmark.circle.fill";
+  const islandCount = stale
+    ? 0
+    : topState === "need"
+      ? needCount
+      : topState === "work"
+        ? workingCount
+        : pullRequestCount;
+  const islandLabel = stale
+    ? outOfDateLabel
+    : topState === "need"
+      ? needYouLabel(needCount)
+      : topState === "work"
+        ? workingCount > 0
+          ? workingLabel(workingCount)
+          : homeWorkingLabel
+        : pullRequestCount > 0
+          ? pullRequestLabel(pullRequestCount)
+          : (text?.done ?? "Done");
+  const renderIslandCount = (size: number) => (
+    <Text modifiers={[font({ weight: "bold", size }), foregroundStyle(tint), monospacedDigit()]}>
+      {`${islandCount}`}
+    </Text>
   );
 
   return {
     banner: (
       <VStack
         alignment="leading"
-        spacing={6}
+        spacing={8}
         modifiers={[
-          padding({ all: 14 }),
+          padding({ horizontal: 16, vertical: 12 }),
           // A clear tint reveals iOS 26's glass material; older hosts keep the standard surface.
           activityBackgroundTint(environment.isLiquidGlassAvailable ? "clear" : null),
-          ...(deepLink ? [widgetURL(deepLink)] : []),
+          ...linkModifiers,
         ]}
       >
-        <ZStack>
-          <HStack spacing={0} alignment="center">
-            {renderLogo(13, primaryForeground)}
-            <Spacer minLength={0} />
-          </HStack>
-          <HStack spacing={6} alignment="center">
-            <Spacer minLength={0} />
-            <Text
-              modifiers={[
-                font({ weight: "semibold", size: 13 }),
-                foregroundStyle(allDone ? headerTint : primaryForeground),
-                lineLimit(1),
-              ]}
-            >
-              {agentsLabel}
-            </Text>
-            {attentionSuffix ? (
-              <Text modifiers={[font({ size: 13 }), foregroundStyle(secondaryForeground)]}>·</Text>
-            ) : null}
-            {attentionSuffix ? (
-              <Text
-                modifiers={[
-                  font({ weight: "semibold", size: 13 }),
-                  foregroundStyle(headerTint),
-                  lineLimit(1),
-                ]}
-              >
-                {attentionSuffix}
-              </Text>
-            ) : null}
-            <Spacer minLength={0} />
-          </HStack>
-        </ZStack>
-        {row0 ? renderCompactRow(row0) : null}
-        {row1 ? renderCompactRow(row1) : null}
-        {row2 ? renderCompactRow(row2) : null}
-        {row3 ? renderCompactRow(row3) : null}
-        {row4 ? renderCompactRow(row4) : null}
+        {renderHeader(15)}
+        {threadRows.length > 0 ? <Divider /> : null}
+        {threadRows.length > 0 ? renderRows(4, 15, 7) : null}
       </VStack>
     ),
     bannerSmall: (
-      <VStack alignment="leading" spacing={5} modifiers={[padding({ all: 10 })]}>
-        <HStack spacing={7} alignment="center">
-          {renderLogo(14, primaryForeground)}
-          <Text
-            modifiers={[
-              font({ weight: "bold", size: 13 }),
-              foregroundStyle(headerTint),
-              lineLimit(1),
-            ]}
-          >
-            {attentionRows.length > 0 ? summary : activeLabel}
-          </Text>
-          <Spacer minLength={6} />
-        </HStack>
-        {row0 ? (
-          <HStack spacing={7} alignment="center">
-            <Text
-              modifiers={[
-                font({ weight: "semibold", size: 12 }),
-                foregroundStyle(primaryForeground),
-                lineLimit(1),
-              ]}
-            >
-              {row0.threadTitle}
-            </Text>
-            <Spacer minLength={6} />
-            <Text modifiers={[font({ size: 11 }), foregroundStyle(phaseTint(row0.phase))]}>
-              {row0.status}
-            </Text>
-          </HStack>
-        ) : null}
+      <VStack alignment="leading" spacing={5} modifiers={[padding({ all: 10 }), ...linkModifiers]}>
+        {renderHeader(12)}
+        {renderRows(2, 12, 4)}
       </VStack>
     ),
-    compactLeading: renderLogo(14, tint, linkModifiers),
-    // While agents are only working, stay quiet: the thread list's Working
-    // glyph marks the activity without a count. Labels appear only for
-    // attention or outcomes.
-    compactTrailing: showCompactGlyph ? (
+    compactLeading: (
       <HStack
         modifiers={[
-          padding({ trailing: 2 }),
+          padding({ leading: 2 }),
           accessibilityElement("ignore"),
-          accessibilityLabel(agentsLabel),
+          accessibilityLabel(islandLabel),
           ...linkModifiers,
         ]}
       >
-        {renderGlyph(phaseSymbol(heroRow?.phase ?? "running"), 14, tint)}
+        {renderGlyph(islandSymbol, 15, tint)}
       </HStack>
-    ) : (
-      <Text
-        modifiers={[
-          font({ weight: "semibold", size: 11 }),
-          foregroundStyle(tint),
-          lineLimit(1),
-          minimumScaleFactor(0.5),
-          ...linkModifiers,
-        ]}
-      >
-        {attentionRow
-          ? attentionRow.phase === "waiting_for_approval"
-            ? // oxlint-disable-next-line t3code/no-untranslated-copy -- fallback for a Live Activity without translated text
-              (text?.approval ?? "Approval")
-            : // oxlint-disable-next-line t3code/no-untranslated-copy -- fallback for a Live Activity without translated text
-              (text?.input ?? "Input")
-          : failedRow
-            ? // oxlint-disable-next-line t3code/no-untranslated-copy -- fallback for a Live Activity without translated text
-              (text?.failed ?? "Failed")
-            : activeLabel}
-      </Text>
     ),
-    minimal: heroRow
-      ? renderGlyph(phaseSymbol(heroRow.phase), 13, phaseTint(heroRow.phase), linkModifiers)
-      : renderLogo(11, tint, linkModifiers),
-    expandedLeading: (
-      <HStack spacing={5} alignment="center" modifiers={[padding({ leading: 4, vertical: 4 })]}>
-        {renderLogo(15, tint)}
-        <Text modifiers={[font({ weight: "bold", size: 13 }), foregroundStyle(tint)]}>
-          {allDone || environment.isStale ? activeLabel : `${props.activeCount}`}
-        </Text>
+    compactTrailing: (
+      <HStack modifiers={[padding({ trailing: 2 }), accessibilityHidden(), ...linkModifiers]}>
+        {islandCount > 0 ? renderIslandCount(14) : null}
       </HStack>
+    ),
+    minimal: (
+      <HStack
+        spacing={1}
+        alignment="center"
+        modifiers={[
+          accessibilityElement("ignore"),
+          accessibilityLabel(islandLabel),
+          ...linkModifiers,
+        ]}
+      >
+        {renderGlyph(islandSymbol, islandCount > 0 ? 12 : 15, tint)}
+        {islandCount > 0 ? renderIslandCount(12) : null}
+      </HStack>
+    ),
+    expandedLeading: linkedToHome(
+      <HStack modifiers={[padding({ leading: 6, vertical: 4 })]}>{renderTitle(15)}</HStack>,
     ),
     expandedCenter: null,
-    expandedTrailing: null,
+    expandedTrailing: linkedToHome(
+      <HStack modifiers={[padding({ trailing: 6, vertical: 4 })]}>{renderCounts(14)}</HStack>,
+    ),
     expandedBottom: (
-      <VStack
-        alignment="leading"
-        spacing={5}
-        modifiers={
-          deepLink
-            ? [padding({ vertical: 2, horizontal: 8 }), widgetURL(deepLink)]
-            : [padding({ vertical: 2, horizontal: 8 })]
-        }
-      >
-        {row0 ? renderCompactRow(row0) : null}
-        {row1 ? renderCompactRow(row1) : null}
-        {row2 ? renderCompactRow(row2) : null}
+      <VStack modifiers={[padding({ horizontal: 8, vertical: 2 }), ...linkModifiers]}>
+        {renderRows(3, 15, 7)}
       </VStack>
     ),
   };

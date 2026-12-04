@@ -1,4 +1,8 @@
-import { type OrchestrationV2ThreadShell, OrchestratorMcpFailure } from "@t3tools/contracts";
+import {
+  isHomeLaunchedThreadId,
+  type OrchestrationV2ThreadShell,
+  OrchestratorMcpFailure,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 import * as HomeService from "../../../home/HomeService.ts";
@@ -19,6 +23,9 @@ const DELIVERY = {
   // Only a restart send restarts, and Home's sends are auto.
   restarted: "started",
 } as const;
+
+const HOME_ELSEWHERE =
+  "Home isn't on this machine. Home follows this thread from the machine that launched it and reads your final reply, so put the blocker in your reply and end your turn.";
 
 /** A held send never reaches Home once its run is stopped, or asked to stop, whatever ends the hold. */
 const waitOutVoiceHold = Effect.fn("t3_home_send.waitOutVoiceHold")(function* (
@@ -77,10 +84,17 @@ const handlers = (
             code: "capability_denied",
             message: "Home cannot message itself.",
           });
+        const callerThreadId = (yield* McpInvocationContext.McpInvocationContext).thread?.threadId;
         const threadId = yield* (yield* HomeService.HomeService).liveThreadId.pipe(
           Effect.mapError(
             (error) =>
-              new OrchestratorMcpFailure({ code: "thread_not_found", message: error.message }),
+              new OrchestratorMcpFailure({
+                code: "thread_not_found",
+                message:
+                  callerThreadId !== undefined && isHomeLaunchedThreadId(callerThreadId)
+                    ? HOME_ELSEWHERE
+                    : error.message,
+              }),
           ),
         );
         const caller = yield* loadCaller();

@@ -254,6 +254,14 @@ it.effect("refuses Home itself, read-only clients, other links' work, and an off
         code: "thread_not_found",
         message: offNote,
       });
+      const launched = {
+        ...homeScope,
+        thread: { ...homeScope.thread!, threadId: ThreadId.make("home-launched:a") },
+      };
+      expect(declaredFailure(yield* send({ message: "Hi." }, launched))).toMatchObject({
+        code: "thread_not_found",
+        message: expect.stringContaining("put the blocker in your reply and end your turn"),
+      });
       expect(off.sent.size).toBe(0);
     }).pipe(Effect.provide(off.layer));
   }),
@@ -396,4 +404,15 @@ describe("a voice call's held send", () => {
       }).pipe(Effect.provide(layer));
     }),
   );
+});
+
+it.effect("sends Home's own thread messages with its reach, through its fleet", () => {
+  const { layer, sent, fleet } = setup({ home: "on" });
+  return Effect.gen(function* () {
+    yield* call("t3_thread_send", { threadId: "home-launched:1", message: "Hi." }, homeScope);
+    expect(fleet).toMatchObject([
+      { request: { op: "threads.send", input: { threadId: "home-launched:1", message: "Hi." } } },
+    ]);
+    expect(sent.size).toBe(0);
+  }).pipe(Effect.provide(layer));
 });

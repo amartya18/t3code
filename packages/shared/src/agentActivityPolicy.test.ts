@@ -53,6 +53,60 @@ describe("shared agent activity policy", () => {
     },
   );
 
+  it("counts open PRs on every thread, not only the rows the card shows", () => {
+    const running = Array.from({ length: 6 }, (_, i) => ({
+      ...state,
+      threadId: ThreadId.make(`running-${i}`),
+      openPullRequestCount: 1,
+    }));
+    const done = { ...state, threadId: ThreadId.make("done"), phase: "completed" as const };
+    const next = aggregate([...running, { ...done, openPullRequestCount: 2 }, done]);
+    expect(next.activities).toHaveLength(5);
+    expect(next.openPullRequestCount).toBe(8);
+    expect(next.activities[0]?.openPullRequestCount).toBe(1);
+    const finished = { ...done, openPullRequestCount: 2 };
+    expect(
+      makeAggregateState({ activeStates: [finished], terminalState: finished, nowMs: 0 })
+        ?.openPullRequestCount,
+    ).toBe(2);
+    expect(aggregate([state])).not.toHaveProperty("openPullRequestCount");
+    expect(aggregate([state]).activities[0]).not.toHaveProperty("openPullRequestCount");
+  });
+
+  it("keeps Home's row and every thread that needs the user counted when rows overflow", () => {
+    const running = Array.from({ length: 3 }, (_, i) => ({
+      ...state,
+      threadId: ThreadId.make(`running-${i}`),
+    }));
+    const home = { ...state, threadId: ThreadId.make("home:h1") };
+    const waiting = Array.from({ length: 6 }, (_, i) => ({
+      ...state,
+      threadId: ThreadId.make(`waiting-${i}`),
+      phase: "waiting_for_input" as const,
+    }));
+    const next = aggregate([...running, home, ...waiting]);
+    expect(next.activities.map((row) => row.threadId)).toEqual([
+      "home:h1",
+      "waiting-0",
+      "waiting-1",
+      "waiting-2",
+      "waiting-3",
+    ]);
+    expect([next.activeCount, next.needCount]).toEqual([10, 6]);
+    expect(aggregate([state])).not.toHaveProperty("needCount");
+  });
+
+  it("carries the Home link through to the card", () => {
+    const next = makeAggregateState({
+      activeStates: [state],
+      terminalState: null,
+      nowMs: 0,
+      homeDeepLink: "/threads/env/home%3Ah1",
+    });
+    expect(next?.homeDeepLink).toBe("/threads/env/home%3Ah1");
+    expect(aggregate([state])).not.toHaveProperty("homeDeepLink");
+  });
+
   it("allows fresh unobserved completions for events, but not reconciliation or repeats", () => {
     const previousAggregate = aggregate([
       { ...state, threadId: ThreadId.make("old"), phase: "completed" },

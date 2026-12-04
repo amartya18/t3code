@@ -138,6 +138,7 @@ export const RelayAgentActivityState = Schema.Struct({
   modelTitle: TrimmedNonEmptyString,
   updatedAt: TrimmedNonEmptyString,
   deepLink: TrimmedNonEmptyString,
+  openPullRequestCount: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
 });
 export type RelayAgentActivityState = typeof RelayAgentActivityState.Type;
 
@@ -151,6 +152,7 @@ export const RelayAgentActivityAggregateRow = Schema.Struct({
   status: TrimmedNonEmptyString,
   updatedAt: TrimmedNonEmptyString,
   deepLink: TrimmedNonEmptyString,
+  openPullRequestCount: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
 });
 export type RelayAgentActivityAggregateRow = typeof RelayAgentActivityAggregateRow.Type;
 
@@ -160,6 +162,10 @@ export const RelayAgentActivityAggregateState = Schema.Struct({
   activeCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   updatedAt: TrimmedNonEmptyString,
   activities: Schema.Array(RelayAgentActivityAggregateRow),
+  /** Active threads waiting on the user, counting any that did not fit in `activities`. */
+  needCount: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  openPullRequestCount: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  homeDeepLink: Schema.optional(TrimmedNonEmptyString),
 });
 export type RelayAgentActivityAggregateState = typeof RelayAgentActivityAggregateState.Type;
 

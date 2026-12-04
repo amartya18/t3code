@@ -165,7 +165,12 @@ import {
   useEnvironmentMachines,
   usePrimaryEnvironmentId,
 } from "../state/environments";
-import { homeWorkspaceRootsAtom, isProjectInHomeFolder, userHomeAtom } from "../state/home";
+import {
+  homeChildAttentionAtom,
+  homeWorkspaceRootsAtom,
+  isProjectInHomeFolder,
+  userHomeAtom,
+} from "../state/home";
 import { userHomeThreadRef } from "@t3tools/client-runtime/state/home";
 import {
   readThreadShell,
@@ -224,6 +229,7 @@ import {
   resolveSidebarDropTarget,
   resolveSidebarDropVerb,
   resolveSidebarThreadSection,
+  resolveHomeRowStatus,
   resolveSidebarThreadStatus,
   resolveSidebarReorderableThreadKeys,
   resolveThreadLastVisitedAt,
@@ -1034,7 +1040,11 @@ function SidebarHomeRow(props: {
   const localLastVisitedAt = useUiStateStore(
     (state) => state.threadLastVisitedAtById[scopedThreadKey(threadRef)],
   );
-  const status = thread === null ? "ready" : resolveSidebarThreadStatus(thread);
+  const childAttention = useAtomValue(homeChildAttentionAtom);
+  const status = resolveHomeRowStatus(
+    thread === null ? "ready" : resolveSidebarThreadStatus(thread),
+    childAttention,
+  );
   const isUnread =
     thread !== null &&
     hasUnseenCompletion({
@@ -1335,8 +1345,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const { handleNewThread } = newThreadContext;
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const userHome = useAtomValue(userHomeAtom);
-  // The current Home thread gets its own fixed row, on whichever environment
-  // hosts it; older Home threads stay in the normal lists.
   const homeThreadRef = userHomeThreadRef(userHome);
   const clearSelection = useThreadSelectionStore((s) => s.clearSelection);
   const toggleThreadSelection = useThreadSelectionStore((s) => s.toggleThread);
@@ -3766,59 +3774,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               </p>
             )
           ) : null}
-          {/* A scope can hide every active thread; say so even when its project still has settled ones. */}
-          {!isSearchingThreads &&
-          !hasProjectFolders &&
-          visibleDraftSessionCount === 0 &&
-          pinnedThreads.length +
-            activeThreads.length +
-            workingThreads.length +
-            snoozedThreads.length ===
-            0 &&
-          (settledCount === 0 || scopedProjectGroups.length > 0) ? (
-            <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
-              {projects.length === 0 ? (
-                <>
-                  <span>
-                    <T>No projects yet</T>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={openAddProjectCommandPalette}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
-                  >
-                    <PlusIcon className="-mx-0.5 size-3" />
-                    <T>Add project</T>
-                  </button>
-                </>
-              ) : scopedProjectGroups.length > 0 ? (
-                <>
-                  <span>
-                    {settledCount > 0
-                      ? scopedProjectGroups.length > 1
-                        ? gt("No active threads in these projects")
-                        : gt("No active threads in {project}", {
-                            project: scopedProjectGroups[0]!.displayName,
-                          })
-                      : scopedProjectGroups.length > 1
-                        ? gt("No threads in these projects yet")
-                        : gt("No threads in {project} yet", {
-                            project: scopedProjectGroups[0]!.displayName,
-                          })}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setProjectScopeKeys([])}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
-                  >
-                    <T>Show all projects</T>
-                  </button>
-                </>
-              ) : (
-                <T>No threads yet</T>
-              )}
-            </div>
-          ) : null}
           {!isSearchingThreads ? (
             <DndContext
               sensors={dndSensors}
@@ -3974,6 +3929,60 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           onActivate={navigateToThread}
                         />
                       ),
+                      !hasProjectFolders &&
+                      visibleDraftSessionCount === 0 &&
+                      pinnedThreads.length +
+                        activeThreads.length +
+                        workingThreads.length +
+                        snoozedThreads.length ===
+                        0 &&
+                      (settledCount === 0 || scopedProjectGroups.length > 0) ? (
+                        <div
+                          key="empty-state"
+                          className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60"
+                        >
+                          {projects.length === 0 ? (
+                            <>
+                              <span>
+                                <T>No projects yet</T>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={openAddProjectCommandPalette}
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+                              >
+                                <PlusIcon className="-mx-0.5 size-3" />
+                                <T>Add project</T>
+                              </button>
+                            </>
+                          ) : scopedProjectGroups.length > 0 ? (
+                            <>
+                              <span>
+                                {settledCount > 0
+                                  ? scopedProjectGroups.length > 1
+                                    ? gt("No active threads in these projects")
+                                    : gt("No active threads in {project}", {
+                                        project: scopedProjectGroups[0]!.displayName,
+                                      })
+                                  : scopedProjectGroups.length > 1
+                                    ? gt("No threads in these projects yet")
+                                    : gt("No threads in {project} yet", {
+                                        project: scopedProjectGroups[0]!.displayName,
+                                      })}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setProjectScopeKeys([])}
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+                              >
+                                <T>Show all projects</T>
+                              </button>
+                            </>
+                          ) : (
+                            <T>No threads yet</T>
+                          )}
+                        </div>
+                      ) : null,
                       <SidebarDraftBlock
                         key="draft-sessions"
                         draftIds={draftIds}

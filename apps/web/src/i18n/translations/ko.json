@@ -3451,6 +3451,7 @@
   "ea8fec0f7052e43e": "직접 답변을 입력하거나, 선택한 옵션을 사용하려면 비워 두세요",
   "56d9080d3ab28e39": "스레드를 시작하려면 위에서 프로젝트를 선택하세요",
   "6d66186eedd8009b": "메시지를 보내려면 설정에서 제공자를 사용하도록 설정하세요",
+  "866369666dee4a73": "중단하지 않고 방향 조정",
   "98e9e63a4e9bdd45": "제안된 프롬프트 사용",
   "977ead973131917d": "실시간 받아쓰기",
   "412187d16dc11adf": [
@@ -5981,6 +5982,14 @@
   "cbb2129c0dd4f40b": "첨부 파일은 메시지당 합계 10MB까지 가능합니다.",
   "03b9cd79cfe0b435": "이 파일은 첨부할 수 없습니다. 이미지는 PNG, JPEG, GIF 또는 WebP여야 합니다.",
   "8ff29c78798e6ac1": "이 항목을 불러올 수 없습니다.",
+  "9d3c7afcb14315a0": "질문",
+  "d25661576338fcf0": "확인 필요",
+  "bacf8b3a501b3785": "PR",
+  "dc8b0f21fc87be70": "최소화",
+  "070e8d2523890f69": "{count, plural, other {스레드 {count}개}}",
+  "5c412fd3159e13f3": "{count, plural, other {열린 PR {count}개}}",
+  "37e8aca9f358a91f": "최근",
+  "191733cdbbea0571": "더 보기",
   "94ab4591ce101233": "댓글을 게시할 수 없습니다",
   "92d0d4eab2596772": "트래커가 거부했습니다.",
   "33591d9596fb7cb7": "댓글 추가",
@@ -8747,7 +8756,7 @@
   "0a208b20306798b7": "The environment that hosts Home. Keep it running so Home stays reachable.",
   "7f15dd3afd2bd8fc": "모델",
   "9e78153b5debccdd": "Home always runs in full access. Choose a model you trust with that.",
-  "1e653d4fa94e2285": "{environment}. Moving starts a new Home there and copies its notes and instructions.",
+  "91c0a76f79ca5bbd": "{environment}. Moving copies its notes and instructions, and Home resumes its own thread on an environment it ran on before.",
   "a90a441fd0e08de7": "This environment",
   "5f731e793dfb428b": "{environment} is offline. Home can move once it is back.",
   "b91bcb760059bbef": "Its environment",
@@ -8758,8 +8767,8 @@
   "e850dea4990d6d3c": "AGENTS.md in the Home folder on {environment}: {path}",
   "3edae943316cafac": "its environment",
   "b949b82e792e349d": "Turn off",
-  "25730883f37694f2": "Home stops. Its threads stay.",
-  "bbb51b48db0dc90f": "Home is on in more than one place. Keep one; the others turn off and their threads stay.",
+  "efc465cfd999b5ef": "Home stops and its thread is archived. Turning Home on again brings it back.",
+  "9f8209f62e968bb6": "Home is on in more than one place. Keep one; the others turn off and their threads are archived.",
   "799c7a33ce52f015": "Turn on Home",
   "3a317b8be2aa8adb": "Open Home",
   "599ad83173ef7607": "Move",
@@ -8774,27 +8783,20 @@
     },
     "?"
   ],
-  "8c0277c63405ca31": [
+  "109454a8178282b0": [
     "Home on ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " stops, and a new Home thread starts on",
-    " ",
+    " stops and its thread is archived until Home returns there. On ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    ". Its notes and instructions are copied over. The old thread stays in ",
-    {
-      "i": 3,
-      "k": "_gt_value_3",
-      "v": "v"
-    },
-    "'s history."
+    ", Home resumes its earlier thread if it ran there before, or starts a new one. Its notes and instructions are copied over."
   ],
   "8677761d1ec18ce5": [
     "Model on ",
