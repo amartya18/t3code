@@ -5,6 +5,7 @@ const VOICE_THREAD_TAG = "voice";
 
 export class VoiceThreads extends Context.Reference<{
   readonly has: (threadId: string) => boolean;
+  /** A run's thread can predate the tag landing, so it only ever adds. */
   readonly noteRunThread: (thread: Pick<OrchestrationV2AppThread, "id" | "tags">) => void;
   readonly noteStoredEvents: (events: ReadonlyArray<OrchestrationV2StoredEvent>) => void;
 }>("t3/orchestration-v2/VoiceThreads", {

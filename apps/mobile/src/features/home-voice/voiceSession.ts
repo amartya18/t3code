@@ -97,6 +97,7 @@ export async function sendVoiceMessage(
   text: string,
   messageId?: string,
 ) {
+  // Claimed before the write, so a line sent meanwhile can't create the thread a second time.
   const creation = markThreadCreated(thread, true)
     ? ({
         projectId: settings.projectId,
@@ -155,6 +156,7 @@ export function takeHomeUpdates(thread: ScopedThreadRef, view: HomeView): Readon
   }
   const { updates, cursor } = diffHomeUpdates(view, session);
   if (cursor === session) return [];
+  // Advance before returning so a re-render while the outbox writes cannot send the same update.
   appAtomRegistry.set(voiceSessionAtom, { ...session, ...cursor });
   return updates.map(renderHomeUpdate);
 }
