@@ -391,6 +391,8 @@ export const HomeMessage = Schema.Struct({
   from: Schema.Literals(["user", "home"]),
   at: IsoDateTime,
   text: Schema.String,
+  /** Home is still writing it, so its text is partial. */
+  streaming: Schema.optional(Schema.Literal(true)),
 });
 export type HomeMessage = typeof HomeMessage.Type;
 

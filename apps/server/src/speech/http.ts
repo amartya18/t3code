@@ -8,9 +8,11 @@ import {
   EnvironmentHttpApi,
   type EnvironmentSpeechModels,
   EnvironmentVoiceBodyLimit,
+  EnvironmentVoiceDiagnosticsBodyLimit,
   requiredScopesForServerSettingsPatch,
   SPEECH_MAX_OPTIONS_BYTES,
   TextGenerationError,
+  VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES,
 } from "@t3tools/contracts";
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
@@ -30,6 +32,7 @@ import {
 import * as SpeechPostProcessing from "./postProcessing.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
 import * as SpeechService from "./SpeechService.ts";
+import * as VoiceDiagnostics from "./VoiceDiagnostics.ts";
 
 const MAX_TRANSCRIBE_BODY_BYTES = SpeechService.MAX_SPEECH_BYTES + SPEECH_MAX_OPTIONS_BYTES + 4;
 const parseAudio = Option.liftThrowable(decodeSpeechPcmRequest);
@@ -48,6 +51,34 @@ const bodyLimit = Layer.succeed(EnvironmentVoiceBodyLimit, (effect) =>
     );
   }),
 );
+
+const diagnosticsBodyLimit = Layer.succeed(EnvironmentVoiceDiagnosticsBodyLimit, (effect) =>
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    if (Number(request.headers["content-length"]) > VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES)
+      return yield* failEnvironmentInvalidRequest("diagnostics_too_large");
+    return yield* effect.pipe(
+      Effect.provideService(
+        HttpServerRequest.MaxBodySize,
+        ByteSize.bytes(VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES),
+      ),
+    );
+  }),
+);
+
+const mapDiagnosticsError = <A, R>(
+  effect: Effect.Effect<
+    A,
+    VoiceDiagnostics.VoiceDiagnosticsTooLargeError | VoiceDiagnostics.VoiceDiagnosticsStorageError,
+    R
+  >,
+) =>
+  effect.pipe(
+    Effect.catchTags({
+      VoiceDiagnosticsTooLargeError: () => failEnvironmentInvalidRequest("diagnostics_too_large"),
+      VoiceDiagnosticsStorageError: (error) => failEnvironmentInternal("internal_error", error),
+    }),
+  );
 
 const mapSpeechError = <A, R>(effect: Effect.Effect<A, SpeechService.SpeechError, R>) =>
   effect.pipe(
@@ -83,6 +114,7 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
     const speech = yield* SpeechService.SpeechService;
     const cloud = yield* CloudSpeech.CloudSpeech;
     const postProcessing = yield* SpeechPostProcessing.SpeechPostProcessing;
+    const diagnostics = yield* VoiceDiagnostics.VoiceDiagnostics;
     const guard = Effect.fnUntraced(function* (
       endpoint: string,
       scope: AuthEnvironmentScope = AuthOrchestrationOperateScope,
@@ -256,6 +288,27 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
               ),
             );
         }),
+      )
+      .handle(
+        "uploadCallLog",
+        Effect.fn("environment.voice.uploadCallLog")(function* (args) {
+          yield* guard(args.endpoint.name);
+          yield* diagnostics.writeLog(args.params.threadId, args.payload).pipe(mapDiagnosticsError);
+        }),
+      )
+      .handle(
+        "uploadCallAudio",
+        Effect.fn("environment.voice.uploadCallAudio")(function* (args) {
+          yield* guard(args.endpoint.name);
+          yield* diagnostics
+            .writeAudio(args.params.threadId, args.query.startedAtMs, args.payload)
+            .pipe(mapDiagnosticsError);
+        }),
       );
   }),
-).pipe(Layer.provide(bodyLimit), Layer.provide(SpeechPostProcessing.layer));
+).pipe(
+  Layer.provide(bodyLimit),
+  Layer.provide(diagnosticsBodyLimit),
+  Layer.provide(SpeechPostProcessing.layer),
+  Layer.provide(VoiceDiagnostics.layer),
+);

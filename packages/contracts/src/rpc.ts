@@ -375,6 +375,14 @@ import {
 } from "./device.ts";
 import { HomeEnableInput, HomeThreadResult, HomeUnavailableError } from "./home.ts";
 import {
+  VoiceGateAnswer,
+  VoiceGateAskInput,
+  VoiceGateError,
+  VoiceGateHoldInput,
+  VoiceGateOpenInput,
+  VoiceGateStatus,
+} from "./voiceGate.ts";
+import {
   ServerConfigStreamEvent,
   DesktopUpdateCommitInput,
   OtlpEndpointCheckInput,
@@ -468,6 +476,7 @@ import {
 } from "./scheduledTask.ts";
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
+import { ClientDiagnosticSubmitError, ClientDiagnosticSubmitInput } from "./clientDiagnostics.ts";
 import {
   ProjectCloneActionInput,
   ProjectCloneActionResult,
@@ -589,6 +598,10 @@ export const WS_METHODS = {
   homeDisable: "home.disable",
   homeStartFresh: "home.startFresh",
 
+  voiceGateOpen: "voiceGate.open",
+  voiceGateAsk: "voiceGate.ask",
+  voiceGateHold: "voiceGate.hold",
+
   deviceConfigure: "device.configure",
   deviceList: "device.list",
   deviceTestHost: "device.testHost",
@@ -680,6 +693,7 @@ export const WS_METHODS = {
   notificationsRegisterDevice: "notifications.registerDevice",
   notificationsUnregisterDevice: "notifications.unregisterDevice",
   notificationsRegisterLiveActivity: "notifications.registerLiveActivity",
+  clientDiagnosticsSubmit: "clientDiagnostics.submit",
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
@@ -1254,6 +1268,11 @@ const WsNotificationsRegisterLiveActivityRpc = Rpc.make(
     error: EnvironmentAuthorizationError,
   },
 );
+
+const WsClientDiagnosticsSubmitRpc = Rpc.make(WS_METHODS.clientDiagnosticsSubmit, {
+  payload: ClientDiagnosticSubmitInput,
+  error: Schema.Union([ClientDiagnosticSubmitError, EnvironmentAuthorizationError]),
+});
 
 const WsServerReportClientActivityRpc = Rpc.make(WS_METHODS.serverReportClientActivity, {
   payload: ClientActivityReportInput,
@@ -2094,6 +2113,24 @@ const WsHomeStartFreshRpc = Rpc.make(WS_METHODS.homeStartFresh, {
   error: Schema.Union([HomeUnavailableError, EnvironmentAuthorizationError]),
 });
 
+const WsVoiceGateOpenRpc = Rpc.make(WS_METHODS.voiceGateOpen, {
+  payload: VoiceGateOpenInput,
+  success: VoiceGateStatus,
+  error: Schema.Union([VoiceGateError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsVoiceGateAskRpc = Rpc.make(WS_METHODS.voiceGateAsk, {
+  payload: VoiceGateAskInput,
+  success: VoiceGateAnswer,
+  error: Schema.Union([VoiceGateError, EnvironmentAuthorizationError]),
+});
+
+const WsVoiceGateHoldRpc = Rpc.make(WS_METHODS.voiceGateHold, {
+  payload: VoiceGateHoldInput,
+  error: EnvironmentAuthorizationError,
+});
+
 const WsSubscribePreviewEventsRpc = Rpc.make(WS_METHODS.subscribePreviewEvents, {
   payload: Schema.Struct({}),
   success: PreviewEvent,
@@ -2652,6 +2689,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsNotificationsRegisterDeviceRpc,
   WsNotificationsUnregisterDeviceRpc,
   WsNotificationsRegisterLiveActivityRpc,
+  WsClientDiagnosticsSubmitRpc,
   WsServerReportClientActivityRpc,
   WsCloudGetRelayClientStatusRpc,
   WsCloudInstallRelayClientRpc,
@@ -2773,6 +2811,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsHomeEnableRpc,
   WsHomeDisableRpc,
   WsHomeStartFreshRpc,
+  WsVoiceGateOpenRpc,
+  WsVoiceGateAskRpc,
+  WsVoiceGateHoldRpc,
   WsSubscribePreviewEventsRpc,
   WsPreviewStopLocalServerRpc,
   WsSubscribeDiscoveredLocalServersRpc,

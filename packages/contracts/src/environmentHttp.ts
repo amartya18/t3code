@@ -122,6 +122,7 @@ export const EnvironmentRequestInvalidReason = Schema.Literals([
   "invalid_audio",
   "speech_unavailable",
   "speech_busy",
+  "diagnostics_too_large",
 ]);
 export type EnvironmentRequestInvalidReason = typeof EnvironmentRequestInvalidReason.Type;
 
@@ -851,6 +852,16 @@ export class EnvironmentVoiceBodyLimit extends HttpApiMiddleware.Service<Environ
   { error: EnvironmentRequestInvalidError },
 ) {}
 
+/** Over an hour of a call's 16 kHz FLAC; the server holds each upload in memory. */
+export const VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES = 80 * 1024 * 1024;
+
+export class EnvironmentVoiceDiagnosticsBodyLimit extends HttpApiMiddleware.Service<EnvironmentVoiceDiagnosticsBodyLimit>()(
+  "EnvironmentVoiceDiagnosticsBodyLimit",
+  { error: EnvironmentRequestInvalidError },
+) {}
+
+export const VoiceCallId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9-]{1,64}$/));
+
 export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
   .add(
     HttpApiEndpoint.get("cloudKeys", "/api/voice/cloud/keys", {
@@ -991,6 +1002,31 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
       success: EnvironmentSpeechPostProcessingResult,
       error: EnvironmentScopedOperationErrors,
     }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    // Voice diagnostics: a call's whole `[voice]` log, replaced on each upload.
+    HttpApiEndpoint.post("uploadCallLog", "/api/voice/calls/:threadId/log", {
+      headers: OptionalBearerHeaders,
+      params: Schema.Struct({ threadId: VoiceCallId }),
+      payload: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array()),
+      success: HttpApiSchema.NoContent,
+      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
+    })
+      .middleware(EnvironmentVoiceDiagnosticsBodyLimit)
+      .middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    // Voice diagnostics: a call's mic audio after echo cancellation, a 16 kHz mono FLAC.
+    HttpApiEndpoint.post("uploadCallAudio", "/api/voice/calls/:threadId/audio", {
+      headers: OptionalBearerHeaders,
+      params: Schema.Struct({ threadId: VoiceCallId }),
+      query: Schema.Struct({ startedAtMs: Schema.FiniteFromString }),
+      payload: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array()),
+      success: HttpApiSchema.NoContent,
+      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
+    })
+      .middleware(EnvironmentVoiceDiagnosticsBodyLimit)
+      .middleware(EnvironmentAuthenticatedAuth),
   ) {}
 
 class EnvironmentConnectHttpApi extends HttpApiGroup.make("connect")
