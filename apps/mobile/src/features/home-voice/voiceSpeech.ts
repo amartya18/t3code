@@ -149,7 +149,6 @@ export interface VoiceSpeechState {
   readonly pending: Pending | null;
   readonly stopped: ReadonlyArray<Stop>;
   readonly runs: ReadonlyArray<VoiceRun>;
-  readonly heldSends: boolean;
 }
 
 export interface VoiceSpeechConfig extends TurnConfig {
@@ -288,7 +287,6 @@ const INITIAL: VoiceSpeechState = {
   pending: null,
   stopped: [],
   runs: [],
-  heldSends: false,
 };
 
 /** Longer than any one chunk takes to synthesize and play, so only a lost playback event trips it. */
@@ -334,7 +332,7 @@ export function openVoiceSpeech(previous: VoiceSpeechState | null): VoiceSpeechS
         };
   return syncHold(
     resendStranded({ state: showUnheard(state), effects: [{ type: "checkModels" }] }),
-    previous ?? INITIAL,
+    INITIAL,
   );
 }
 
@@ -359,19 +357,24 @@ function resumeAfterHold(step: VoiceSpeechStep, before: VoiceSpeechState): Voice
 
 function syncHold(step: VoiceSpeechStep, before: VoiceSpeechState): VoiceSpeechStep {
   const { state } = step;
-  const judging = state.interrupt?.hold === true;
-  const held = judging || state.stopped.some((stop) => runOpen(state, stop.messageId));
-  const began = judging && before.interrupt?.hold !== true;
+  const held = sendsHeld(state);
+  const began = state.interrupt?.hold === true && before.interrupt?.hold !== true;
   const regained = held && state.gate && !before.gate;
-  if (held === state.heldSends && !began && !regained) return step;
+  if (held === sendsHeld(before) && !began && !regained) return step;
   return {
-    state: { ...state, heldSends: held },
+    state,
     effects: [
       ...step.effects,
       { type: "holdSends", held },
       { type: "log", line: `[voice] ${held ? "holding" : "released"} the agent's sends to Home` },
     ],
   };
+}
+
+function sendsHeld(state: VoiceSpeechState): boolean {
+  return (
+    state.interrupt?.hold === true || state.stopped.some((stop) => runOpen(state, stop.messageId))
+  );
 }
 
 function speakNotices(state: VoiceSpeechState): VoiceSpeechStep {
