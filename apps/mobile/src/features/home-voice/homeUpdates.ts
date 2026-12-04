@@ -1,4 +1,5 @@
-import { speakable, type HomeView, type LaunchedThread } from "./homeView";
+import type { HomeView, LaunchedThread } from "./homeView";
+import { speakable } from "./speakable";
 
 export const HOME_UPDATE = "[Home update]";
 

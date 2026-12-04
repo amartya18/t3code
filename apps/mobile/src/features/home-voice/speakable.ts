@@ -18,7 +18,10 @@ const HEX_RUN = /\b(?=[0-9a-f]*\d)[0-9a-f]{7,}\b/gi;
 // A slash alone is not a path ("and/or", "TCP/IP"): it needs a root, two slashes, or a file extension.
 const FILE_PATH =
   /(?<![\w.:/@-])(?:(?:~|\.{1,2})?\/[\w.@-]+(?:\/[\w.@-]*)*|[\w.@-]+\/[\w.@-]+\/[\w.@/-]*|[\w.@-]+\/[\w@-]*\.[a-z]\w{0,4})(?::\d+)*/gi;
+// Ids like task handles interleave letters and digits; names like laptop13 end in theirs.
+const MIXED_ID = /\b(?=[a-z0-9]*\d[a-z]+\d)[a-z0-9]{7,}\b/gi;
 const MARKDOWN_MARKS = /[`*_#>|~]+/g;
+const LINE_MARKDOWN_MARKS = /[`*_#>|]+/g;
 // misaki reads it "pee-stack".
 const PSTACK = /\bpstack\b/gi;
 const SENTENCE_END = /[.!?…]+["'’”)\]]*(?=\s)/g;
@@ -52,7 +55,7 @@ function sentences(markdown: string, complete: boolean): ReadonlyArray<string> {
   // Streaming text that stops on a space after a period has finished that sentence.
   const endsInSpace = /\s$/.test(markdown);
   return units(markdown, complete).flatMap((unit) => {
-    const text = speakable(unit.text) + (!unit.closed && endsInSpace ? " " : "");
+    const text = speakableUnit(unit.text) + (!unit.closed && endsInSpace ? " " : "");
     const found: string[] = [];
     let start = 0;
     for (const match of text.matchAll(SENTENCE_END)) {
@@ -115,16 +118,32 @@ function blockText(line: string): string | null {
   return cells.filter((cell) => cell !== "").join(", ");
 }
 
-function speakable(text: string): string {
+/** One line the voice agent can read aloud: no ids, refs, links, hashes or markdown. */
+export function speakable(text: string, maxLength = Number.POSITIVE_INFINITY): string {
+  const clean = tidy(withoutRefs(text).replace(MIXED_ID, "").replace(LINE_MARKDOWN_MARKS, ""));
+  return clean.length <= maxLength ? clean : `${clean.slice(0, maxLength - 1).trimEnd()}…`;
+}
+
+function speakableUnit(text: string): string {
+  return tidy(
+    withoutRefs(text)
+      .replace(FILE_PATH, (path) => (/[a-z]/i.test(path) ? "" : path))
+      .replace(MARKDOWN_MARKS, "")
+      .replace(PSTACK, "P stack"),
+  );
+}
+
+function withoutRefs(text: string): string {
   return text
     .replace(MARKDOWN_LINK, "$1")
     .replace(URL, "")
     .replace(THREAD_REF, "")
     .replace(UUID, "")
-    .replace(HEX_RUN, "")
-    .replace(FILE_PATH, (path) => (/[a-z]/i.test(path) ? "" : path))
-    .replace(MARKDOWN_MARKS, "")
-    .replace(PSTACK, "P stack")
+    .replace(HEX_RUN, "");
+}
+
+function tidy(text: string): string {
+  return text
     .replace(/\(\s*\)/g, "")
     .replace(/\s+/g, " ")
     .replace(/\s+([.,;:!?])/g, "$1")
