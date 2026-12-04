@@ -5,16 +5,16 @@ export const SWEEPS = 2;
 
 // Tuned against the engine's raw mic RMS (0 to 1).
 /** Time constant of the level's rise toward a louder window. */
-export const MIC_RISE_MS = 10;
+const MIC_RISE_MS = 10;
 /** Time constant of the level's fall toward a quieter window. */
 export const MIC_FALL_MS = 100;
 /** Raw RMS at or below this is room noise and reads as 0. */
 export const MIC_FLOOR = 0.003;
 /** The wave turns active once the level above the floor passes this. */
-export const MIC_ACTIVE_LEVEL = 0.005;
+const MIC_ACTIVE_LEVEL = 0.005;
 // Measured on an iPhone with voice processing on: speech is about 0.04 typical, 0.12 loud.
 /** Active levels at or below this swing at MIC_MIN_ENERGY. */
-export const MIC_QUIET_LEVEL = 0.02;
+const MIC_QUIET_LEVEL = 0.02;
 export const MIC_LOUD_LEVEL = 0.25;
 /** The smallest swing of an active wave, so quiet speech still shows. */
 export const MIC_MIN_ENERGY = 0.1;

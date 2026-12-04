@@ -15,7 +15,7 @@ export function isVoiceEngineAvailable(): boolean {
   return VOICE_ENGINE_SUPPORT === "available";
 }
 
-export const ECHO_CANCELLATION = true;
+const ECHO_CANCELLATION = true;
 
 export const PARADEE_VOICES = ["af_heart", "bf_isabella", "am_puck", "bm_fable"] as const;
 export type ParadeeVoiceId = (typeof PARADEE_VOICES)[number];

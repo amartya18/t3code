@@ -2,7 +2,7 @@ import { withoutEndCall } from "./endCall";
 import { speechChunks } from "./speakable";
 
 /** Opens the agent's note on what Amar heard; the transcript hides it from him. */
-export const VOICE_NOTE = "[Voice note]";
+const VOICE_NOTE = "[Voice note]";
 
 const QUOTED_WORDS = 8;
 

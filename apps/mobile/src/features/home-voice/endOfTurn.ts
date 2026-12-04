@@ -1,4 +1,4 @@
-export const RESCORE_MS = 500;
+const RESCORE_MS = 500;
 /** Audio kept from before the detector's speech start, so the user's first word is whole. */
 export const PRE_ROLL_MS = 400;
 
@@ -12,7 +12,7 @@ export interface TurnConfig {
 }
 
 /** What Parakeet heard in one piece of a turn. */
-export interface Heard {
+interface Heard {
   readonly text: string;
   /** A fresh id; a turn is sent under its last piece's. */
   readonly messageId: string;
