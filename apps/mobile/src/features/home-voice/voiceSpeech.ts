@@ -339,14 +339,17 @@ export function stepVoiceSpeech(
   const step = resumeAfterHold(resendStranded(stepWatched(state, event, config)), state);
   const shown = speechOff(step.state.engine) ? showAll(step.state) : showUnheard(step.state);
   return syncHold(
-    then(hangUpAfterGoodbye(shown === step.state ? step : { ...step, state: shown }), deliverNews),
+    andThen(
+      hangUpAfterGoodbye(shown === step.state ? step : { ...step, state: shown }),
+      deliverNews,
+    ),
     state,
   );
 }
 
 function resumeAfterHold(step: VoiceSpeechStep, before: VoiceSpeechState): VoiceSpeechStep {
   return before.interrupt !== null && step.state.interrupt === null
-    ? then(step, speakReplies)
+    ? andThen(step, speakReplies)
     : step;
 }
 
@@ -443,14 +446,14 @@ function stepWatched(
     state.speechMovedAtMs !== null &&
     event.atMs - state.speechMovedAtMs > SPEECH_STALL_MS
   ) {
-    return then(stopSpeaking(state, 0), (next) => ({
+    return andThen(stopSpeaking(state, 0), (next) => ({
       state: next,
       effects: [{ type: "log", line: "[voice] speech stalled with no playback event; dropped it" }],
     }));
   }
   const watched =
     ticking && state.speechMovedAtMs === null ? { ...state, speechMovedAtMs: event.atMs } : state;
-  const step = then(stepSpeech(watched, event, config), speakNotices);
+  const step = andThen(stepSpeech(watched, event, config), speakNotices);
   if (step.state.queue.sent === state.queue.sent) return step;
   const movedAt = "atMs" in event ? event.atMs : null;
   return { ...step, state: { ...step.state, speechMovedAtMs: movedAt } };
@@ -469,7 +472,7 @@ function stepSpeech(
       return onModels(state, event);
     case "started":
       if (state.engine.kind !== "starting") return stay(state);
-      return then(
+      return andThen(
         { state: { ...state, engine: { kind: "listening" } }, effects: [{ type: "ready" }] },
         speakReplies,
       );
@@ -511,8 +514,8 @@ function stepSpeech(
     case "muted":
       return onMuted(state, event, config);
     case "tick":
-      return then(
-        then(
+      return andThen(
+        andThen(
           probeInterrupt(
             state.engine.kind === "listening" ? noticeLinkLost(state, event.atMs) : state,
             event.atMs,
@@ -536,7 +539,7 @@ function stepSpeech(
     case "playback":
       return onPlaybackEvent(state, event, config);
     case "speakFailed":
-      return then(
+      return andThen(
         onPlaybackEvent(
           state,
           { type: "playback", id: event.id, state: "stopped", atMs: event.atMs },
@@ -547,7 +550,7 @@ function stepSpeech(
     case "sent":
       return onSent(state, event);
     case "thread":
-      return then(
+      return andThen(
         stopRuns(
           dropStoppedReplies(
             settlePending({
@@ -598,7 +601,7 @@ function onInterruption(state: VoiceSpeechState, phase: "began" | "ended"): Voic
       : stay(state);
   }
   if (state.engine.kind !== "listening") return stay(state);
-  return then(silence(state), (next) => stay(withEngine(next, { kind: "interrupted" })));
+  return andThen(silence(state), (next) => stay(withEngine(next, { kind: "interrupted" })));
 }
 
 function onRoute(state: VoiceSpeechState, output: string): VoiceSpeechStep {
@@ -620,7 +623,7 @@ function onError(
   };
   const live = state.engine.kind === "listening" || state.engine.kind === "interrupted";
   if (event.code !== "engine_restart_failed" || !live) return { state, effects: [log] };
-  return then(silence(state), (next) => ({
+  return andThen(silence(state), (next) => ({
     state: withEngine(next, { kind: "failed" }),
     effects: [log],
   }));
@@ -633,7 +636,7 @@ function onMuted(
 ): VoiceSpeechStep {
   const ducked = state.interrupt !== null;
   const settled = ducked ? { ...state, interrupt: null, volume: 1 } : state;
-  return then(withTurn(settled, event, config), (next) => ({
+  return andThen(withTurn(settled, event, config), (next) => ({
     state: next,
     effects: [
       { type: "setMuted", muted: event.muted },
@@ -704,7 +707,7 @@ function onSegment(
       effects: [log, { type: "duck", level: 1 }],
     };
   }
-  return then(
+  return andThen(
     { state: { ...state, turn: dropLiveTurn(state.turn) }, effects: [log] },
     speakReplies,
   );
@@ -729,9 +732,9 @@ function probeInterrupt(
     };
     if (words) return stopForWords(state, interrupt, atMs, config, why);
     if (!interrupt.latest.speaking) {
-      return then({ state, effects: [why] }, (next) => playOn(next, interrupt, atMs, config));
+      return andThen({ state, effects: [why] }, (next) => playOn(next, interrupt, atMs, config));
     }
-    return then(
+    return andThen(
       {
         state: { ...state, interrupt: null, volume: 1 },
         effects: [why, { type: "duck", level: 1 }],
@@ -881,7 +884,7 @@ function letThrough(
   atMs: number,
   config: VoiceSpeechConfig,
 ): VoiceSpeechStep {
-  return then(
+  return andThen(
     {
       state: { ...state, interrupt: { ...interrupt, ask: null, passed: ask.heard } },
       effects: [log],
@@ -902,7 +905,7 @@ function stopForWords(
     interrupt.hold && pending !== null && pending.kind !== "recalled"
       ? recall({ ...state, interrupt: null }, pending, atMs)
       : stopSpeaking(state, STOP_FADE_MS);
-  return then(
+  return andThen(
     {
       ...stopped,
       effects: [
@@ -984,7 +987,7 @@ function handOver(
   );
   const { latest } = interrupt;
   if (latest.speaking) return started;
-  return then(started, (next) => withTurn(next, { type: "vad", ...latest }, config));
+  return andThen(started, (next) => withTurn(next, { type: "vad", ...latest }, config));
 }
 
 function stopSpeaking(state: VoiceSpeechState, fadeMs: number): VoiceSpeechStep {
@@ -1008,10 +1011,10 @@ function withTurn(
   if (step.state === state.turn && step.effects.length === 0) return stay(state);
   let result: VoiceSpeechStep = { state: { ...state, turn: step.state }, effects: [] };
   for (const effect of step.effects) {
-    result = then(result, (next) => onTurnEffect(next, effect, event.atMs, config));
+    result = andThen(result, (next) => onTurnEffect(next, effect, event.atMs, config));
   }
   return isTurnOpen(state.turn) && !isTurnOpen(result.state.turn)
-    ? then(result, speakReplies)
+    ? andThen(result, speakReplies)
     : result;
 }
 
@@ -1109,7 +1112,7 @@ function sendLine(
 function resendStranded(step: VoiceSpeechStep): VoiceSpeechStep {
   const { pending, turn } = step.state;
   if (pending?.kind !== "recalled" || isTurnOpen(turn)) return step;
-  return then(step, (state) =>
+  return andThen(step, (state) =>
     sendLine(
       state,
       { text: pending.text, messageId: `${pending.messageId}:again` },
@@ -1271,7 +1274,7 @@ function onPlaybackEvent(
   };
   return isSpeaking(step.queue)
     ? next
-    : then(next, (done) => afterSpeech(done, event.atMs, config));
+    : andThen(next, (done) => afterSpeech(done, event.atMs, config));
 }
 
 function onSpeakFailed(
@@ -1334,7 +1337,7 @@ function afterSpeech(
     !interrupt.latest.speaking &&
     interrupt.probeToMs === null;
   if (allPassed) return playOn(state, interrupt, atMs, config);
-  return then(
+  return andThen(
     {
       state: { ...state, interrupt: null },
       effects: [interruptLog(interrupt, state.output, "end", atMs, config)],
@@ -1354,8 +1357,8 @@ function recall(state: VoiceSpeechState, line: Pending, atMs: number): VoiceSpee
   const quiet = isSpeaking(state.queue) ? stopSpeaking(state, STOP_FADE_MS) : stay(state);
   const when =
     line.kind === "playing" ? "while the agent's run was still going" : "before the reply played";
-  return then(quiet, (next) =>
-    then(
+  return andThen(quiet, (next) =>
+    andThen(
       {
         state: dropStoppedReplies({
           ...next,
@@ -1532,7 +1535,7 @@ function withEngine(state: VoiceSpeechState, engine: VoiceEngineStatus): VoiceSp
   return { ...state, engine };
 }
 
-function then(
+function andThen(
   step: VoiceSpeechStep,
   next: (state: VoiceSpeechState) => VoiceSpeechStep,
 ): VoiceSpeechStep {
