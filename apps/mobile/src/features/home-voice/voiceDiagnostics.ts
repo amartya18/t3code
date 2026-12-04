@@ -363,6 +363,13 @@ export async function setVoiceDiagnostics(patch: {
     if (call !== null) {
       open = null;
       clearInterval(call.timer);
+      call.writes = call.writes
+        .then(() => {
+          deleteFile(call.logFile.uri);
+          deleteFile(sidecarFileOf(call.threadId).uri);
+        })
+        .catch(() => {});
+      closing = call.writes;
     }
   }
   requestDrain();

@@ -105,7 +105,7 @@ const KEPT_CLIENT_STATUSES = new Set([401, 403, 404, 405, 408, 429]);
 
 /**
  * Only the routes' own 204 means the server has the file; any other 2xx came from something else.
- * A refusal for good is dropped so one bad file cannot hold up the calls behind it.
+ * A refusal for good is dropped rather than retried until the file ages out.
  */
 export function uploadStatusVerdict(status: number): UploadVerdict {
   if (status === 204) return "sent";

@@ -401,4 +401,22 @@ describe("voice diagnostics", () => {
     expect(uploads.map(({ kind }) => kind)).toEqual(["log"]);
     expect(disk.size).toBe(0);
   });
+
+  it("deletes the call's log when diagnostics is turned off mid-call, even if turned back on", async () => {
+    const diagnostics = await load();
+    diagnostics.session("call-1");
+    diagnostics.voiceLog("[voice] heard hello");
+    await settle();
+
+    diagnostics.settings({ diagnostics: false, audio: true });
+    await diagnostics.setVoiceDiagnostics({ diagnostics: false });
+    diagnostics.settings({ diagnostics: true, audio: true });
+    await diagnostics.setVoiceDiagnostics({ diagnostics: true });
+    diagnostics.voiceLog("[voice] heard goodbye");
+    diagnostics.session(null);
+    await settle();
+
+    expect(uploads).toEqual([]);
+    expect(disk.size).toBe(0);
+  });
 });
