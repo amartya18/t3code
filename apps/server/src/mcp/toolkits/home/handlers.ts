@@ -168,7 +168,5 @@ const handlers = (
 
 export const HomeHandlersLive = McpToolAccess.toLayer(
   HomeToolkit,
-  Effect.gen(function* () {
-    return handlers(yield* VoiceSendHold.VoiceSendHold);
-  }),
+  Effect.map(VoiceSendHold.VoiceSendHold, handlers),
 );

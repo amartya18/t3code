@@ -53,11 +53,8 @@ export const VoiceGateHoldInput = Schema.Struct({
 });
 export type VoiceGateHoldInput = typeof VoiceGateHoldInput.Type;
 
-export const VoiceGateVerdict = Schema.Literals(["stop", "go"]);
-export type VoiceGateVerdict = typeof VoiceGateVerdict.Type;
-
 export const VoiceGateAnswer = Schema.Struct({
-  verdict: VoiceGateVerdict,
+  verdict: Schema.Literals(["stop", "go"]),
   /** From the question reaching the model to its answer. */
   modelMs: Schema.Number,
 });
