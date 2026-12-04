@@ -66,7 +66,7 @@ describe("diffHomeUpdates", () => {
     expect(play([atStart], cursor).sent).toEqual([]);
   });
 
-  it("sends Home's reply to a relay once its run ends, without links or hashes", () => {
+  it("sends Home's reply to a relay once its run ends", () => {
     const asked = [...atStart.messages!, message("user", "Amar (voice): did PR 43 merge?", 1)];
     const working = { ...atStart, homeActive: true, messages: asked };
     const streaming = {
@@ -86,7 +86,7 @@ describe("diffHomeUpdates", () => {
       ],
     };
     expect(play([working, streaming, done, done], cursor).sent).toEqual([
-      "[Home update] Home replied: Yes, PR 43 merged as.",
+      "[Home update] Home replied: Yes, [PR 43](https://github.com/x/pull/43) merged as 80a2c4f334.",
     ]);
   });
 

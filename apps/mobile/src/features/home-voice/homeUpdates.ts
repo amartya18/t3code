@@ -48,7 +48,7 @@ export function diffHomeUpdates(
       (message) => message.role === "assistant" && message.text.trim() !== "",
     );
     if (reply !== undefined) {
-      updates.push({ kind: "reply", text: speakable(reply.text) });
+      updates.push({ kind: "reply", text: reply.text });
     }
   }
 
