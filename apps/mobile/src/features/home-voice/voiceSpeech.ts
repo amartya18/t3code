@@ -60,12 +60,12 @@ export interface VoiceRun {
   readonly held: ReadonlyArray<string>;
 }
 
-interface Line {
-  readonly words: string;
+export interface OwnLine {
+  readonly text: string;
   readonly messageId: string;
 }
 
-type Pending = { readonly kind: "sent" | "playing" | "recalled" } & Line;
+type Pending = { readonly kind: "sent" | "playing" | "recalled" } & OwnLine;
 
 interface Stop {
   readonly messageId: string;
@@ -75,11 +75,6 @@ interface Stop {
     readonly refused: boolean;
   } | null;
   readonly asks: number;
-}
-
-export interface OwnLine {
-  readonly text: string;
-  readonly messageId: string;
 }
 
 export type ReplyShown =
@@ -442,23 +437,20 @@ function stepWatched(
   event: VoiceSpeechEvent,
   config: VoiceSpeechConfig,
 ): VoiceSpeechStep {
-  if (event.type === "tick" && isSpeaking(state.queue)) {
-    if (state.speechMovedAtMs === null) {
-      return then(
-        stepSpeech({ ...state, speechMovedAtMs: event.atMs }, event, config),
-        speakNotices,
-      );
-    }
-    if (event.atMs - state.speechMovedAtMs > SPEECH_STALL_MS) {
-      return then(stopSpeaking(state, 0), (next) => ({
-        state: next,
-        effects: [
-          { type: "log", line: "[voice] speech stalled with no playback event; dropped it" },
-        ],
-      }));
-    }
+  const ticking = event.type === "tick" && isSpeaking(state.queue);
+  if (
+    ticking &&
+    state.speechMovedAtMs !== null &&
+    event.atMs - state.speechMovedAtMs > SPEECH_STALL_MS
+  ) {
+    return then(stopSpeaking(state, 0), (next) => ({
+      state: next,
+      effects: [{ type: "log", line: "[voice] speech stalled with no playback event; dropped it" }],
+    }));
   }
-  const step = then(stepSpeech(state, event, config), speakNotices);
+  const watched =
+    ticking && state.speechMovedAtMs === null ? { ...state, speechMovedAtMs: event.atMs } : state;
+  const step = then(stepSpeech(watched, event, config), speakNotices);
   if (step.state.queue.sent === state.queue.sent) return step;
   const movedAt = "atMs" in event ? event.atMs : null;
   return { ...step, state: { ...step.state, speechMovedAtMs: movedAt } };
@@ -1060,8 +1052,8 @@ function onTurnEffect(
           ? { ...state.timing, transcribedMs: atMs }
           : state.timing;
       const recalled = state.pending?.kind === "recalled" ? state.pending : null;
-      const words = [recalled?.words ?? "", effect.text].filter((part) => part !== "").join(" ");
-      if (words === "") {
+      const text = [recalled?.text ?? "", effect.text].filter((part) => part !== "").join(" ");
+      if (text === "") {
         const unheard = timing !== null && timing.turn === effect.turn;
         return {
           state: { ...state, timing: unheard ? null : timing },
@@ -1071,7 +1063,7 @@ function onTurnEffect(
       if (hasLiveTurn(state.turn)) {
         const messageId = recalled?.messageId ?? effect.messageId;
         return {
-          state: { ...state, timing, pending: { kind: "recalled", words, messageId } },
+          state: { ...state, timing, pending: { kind: "recalled", text, messageId } },
           effects: [
             { type: "log", line: "[voice] Amar went on before his line went out: held it" },
           ],
@@ -1079,7 +1071,7 @@ function onTurnEffect(
       }
       return sendLine(
         { ...state, timing },
-        { words, messageId: effect.messageId },
+        { text, messageId: effect.messageId },
         recalled,
         effect.text === "" ? ", alone: no new words" : " with his new words",
       );
@@ -1089,22 +1081,22 @@ function onTurnEffect(
 
 function sendLine(
   state: VoiceSpeechState,
-  line: Line,
-  recalled: Line | null,
+  line: OwnLine,
+  recalled: OwnLine | null,
   how: string,
 ): VoiceSpeechStep {
   const run = recalled === null ? undefined : runOf(state, recalled.messageId);
-  const { state: told, note } = takeVoiceNote(withHeldRepliesUnheard(state), run);
+  const { state: told, note } = takeVoiceNote(markUnheard(state, state.replies), run);
   return {
     state: {
       ...told,
-      own: { text: line.words, messageId: line.messageId },
+      own: line,
       pending: { kind: "sent", ...line },
     },
     effects: [
       {
         type: "send",
-        text: note === null ? line.words : `${note}\n\n${line.words}`,
+        text: note === null ? line.text : `${note}\n\n${line.text}`,
         messageId: line.messageId,
       },
       ...(recalled === null
@@ -1120,7 +1112,7 @@ function resendStranded(step: VoiceSpeechStep): VoiceSpeechStep {
   return then(step, (state) =>
     sendLine(
       state,
-      { words: pending.words, messageId: `${pending.messageId}:again` },
+      { text: pending.text, messageId: `${pending.messageId}:again` },
       pending,
       ", alone: his turn was dropped",
     ),
@@ -1177,10 +1169,6 @@ function sendNews(state: VoiceSpeechState): VoiceSpeechStep {
       },
     ],
   };
-}
-
-function withHeldRepliesUnheard(state: VoiceSpeechState): VoiceSpeechState {
-  return markUnheard(state, state.replies);
 }
 
 function markUnheard(
@@ -1371,7 +1359,7 @@ function recall(state: VoiceSpeechState, line: Pending, atMs: number): VoiceSpee
       {
         state: dropStoppedReplies({
           ...next,
-          pending: { kind: "recalled", words: line.words, messageId: line.messageId },
+          pending: { kind: "recalled", text: line.text, messageId: line.messageId },
           stopped: [...next.stopped, { messageId: line.messageId, asked: null, asks: 0 }],
         }),
         effects: [{ type: "log", line: `[voice] Amar went on ${when}: recalled his line` }],
