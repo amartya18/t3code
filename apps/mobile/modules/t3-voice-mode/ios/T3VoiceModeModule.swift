@@ -88,9 +88,5 @@ public final class T3VoiceModeModule: Module {
       let url = URL(string: uri).flatMap { $0.isFileURL ? $0 : nil } ?? URL(fileURLWithPath: uri)
       return try self.engine.recorder.start(url)
     }
-
-    AsyncFunction("selfTest") { () async throws -> String in
-      try await self.engine.selfTest()
-    }
   }
 }
