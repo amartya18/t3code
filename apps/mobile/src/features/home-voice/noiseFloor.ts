@@ -1,4 +1,4 @@
-export const NEAR_SILENCE_MARGIN = 3;
+const NEAR_SILENCE_MARGIN = 3;
 
 const WINDOW_MS = 32;
 const WARM_UP_MS = 2_000;
@@ -19,7 +19,7 @@ export interface NoiseFloor {
   readonly judge: (peak: number) => SegmentVerdict;
 }
 
-export function createNoiseFloor(margin = NEAR_SILENCE_MARGIN): NoiseFloor {
+export function createNoiseFloor(): NoiseFloor {
   let quiet: number[] = [];
   let heard = 0;
   const level = () => {
@@ -41,7 +41,7 @@ export function createNoiseFloor(margin = NEAR_SILENCE_MARGIN): NoiseFloor {
     judge(peak) {
       const floor = level();
       if (floor === null) return { kind: "warmingUp", heardMs: heard * WINDOW_MS };
-      return { kind: "judged", floor, nearSilent: peak < floor * margin };
+      return { kind: "judged", floor, nearSilent: peak < floor * NEAR_SILENCE_MARGIN };
     },
   };
 }

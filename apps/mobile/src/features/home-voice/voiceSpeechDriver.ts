@@ -70,7 +70,7 @@ export function createVoiceSpeechDriver(options: {
   readonly chime: (sound: VoiceChime) => Promise<void>;
   readonly onReady: () => void;
   readonly onHangUp: () => void;
-  readonly onChange: (state: VoiceSpeechState, config: VoiceSpeechConfig) => void;
+  readonly onChange: (state: VoiceSpeechState) => void;
 }): VoiceSpeechDriver {
   const { engine, now } = options;
   let inputs = options.inputs;
@@ -132,7 +132,7 @@ export function createVoiceSpeechDriver(options: {
   const apply = (step: { state: VoiceSpeechState; effects: ReadonlyArray<VoiceSpeechEffect> }) => {
     if (step.state !== state) {
       state = step.state;
-      options.onChange(state, inputs.config);
+      options.onChange(state);
     }
     if (state.interrupt !== null && interruptLevelSubscription === null) {
       interruptLevels = [];
@@ -462,7 +462,7 @@ export function createVoiceSpeechDriver(options: {
 
   const opened = openVoiceSpeech(options.previous);
   state = opened.state;
-  options.onChange(state, inputs.config);
+  options.onChange(state);
   apply(opened);
 
   return {

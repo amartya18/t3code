@@ -98,7 +98,6 @@ export interface VoiceEngine {
   speak(item: SpeechItem): Promise<void>;
   duck(level: number): void;
   stopSpeech(fadeMs: number): void;
-  selfTest(): Promise<string>;
   /**
    * Records the mic audio the models hear to a FLAC file until `stop()`, with gaps filled by
    * silence. Resolves with when its first sample was heard, in Unix ms. Missing on older builds.
@@ -140,7 +139,6 @@ export const voiceEngine: VoiceEngine | null = native && {
   speak: (item) => native.speak(item.id, item.text, ++seq),
   duck: (level) => native.duck(level),
   stopSpeech: (fadeMs) => native.stopSpeech(fadeMs, ++seq),
-  selfTest: () => native.selfTest(),
   ...(startRecording && { startRecording }),
   addListener: (event, listener) => native.addListener(event, listener),
 };

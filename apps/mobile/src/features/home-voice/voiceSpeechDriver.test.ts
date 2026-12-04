@@ -45,7 +45,6 @@ function fakeEngine() {
     stopSpeech: () => {
       calls.push("stopSpeech");
     },
-    selfTest: async () => "",
     addListener: () => ({ remove: () => {} }),
   };
   return { engine, calls, finishStop: () => finishStop() };

@@ -3,7 +3,7 @@ import { speakable, type HomeView, type LaunchedThread } from "./homeView";
 export const HOME_UPDATE = "[Home update]";
 
 export type HomeUpdate =
-  | { readonly kind: "reply"; readonly text: string; readonly alreadySpoken: ReadonlyArray<string> }
+  | { readonly kind: "reply"; readonly text: string }
   | { readonly kind: "needsInput"; readonly title: string }
   | { readonly kind: "failed"; readonly title: string };
 
@@ -53,11 +53,7 @@ export function diffHomeUpdates(
       (message) => message.role === "assistant" && message.text.trim() !== "",
     );
     if (reply !== undefined) {
-      updates.push({
-        kind: "reply",
-        text: speakable(reply.text),
-        alreadySpoken: [],
-      });
+      updates.push({ kind: "reply", text: speakable(reply.text) });
     }
   }
 
