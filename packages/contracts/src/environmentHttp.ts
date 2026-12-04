@@ -122,6 +122,7 @@ export const EnvironmentRequestInvalidReason = Schema.Literals([
   "invalid_audio",
   "speech_unavailable",
   "speech_busy",
+  "diagnostics_too_large",
 ]);
 export type EnvironmentRequestInvalidReason = typeof EnvironmentRequestInvalidReason.Type;
 
@@ -851,12 +852,12 @@ export class EnvironmentVoiceBodyLimit extends HttpApiMiddleware.Service<Environ
   { error: EnvironmentRequestInvalidError },
 ) {}
 
-export class EnvironmentVoiceRecordingBodyLimit extends HttpApiMiddleware.Service<EnvironmentVoiceRecordingBodyLimit>()(
-  "EnvironmentVoiceRecordingBodyLimit",
+export class EnvironmentVoiceDiagnosticsBodyLimit extends HttpApiMiddleware.Service<EnvironmentVoiceDiagnosticsBodyLimit>()(
+  "EnvironmentVoiceDiagnosticsBodyLimit",
   { error: EnvironmentRequestInvalidError },
 ) {}
 
-export const VoiceCallRecordingId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9-]{1,64}$/));
+export const VoiceCallId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9-]{1,64}$/));
 
 export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
   .add(
@@ -1000,16 +1001,28 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
     }).middleware(EnvironmentAuthenticatedAuth),
   )
   .add(
-    // Dev builds of the mobile app upload each voice call's mic audio, a 16 kHz mono FLAC.
-    HttpApiEndpoint.post("uploadCallRecording", "/api/voice/recordings/:callId", {
+    // Voice diagnostics: a call's whole `[voice]` log, replaced on each upload.
+    HttpApiEndpoint.post("uploadCallLog", "/api/voice/calls/:threadId/log", {
       headers: OptionalBearerHeaders,
-      params: Schema.Struct({ callId: VoiceCallRecordingId }),
+      params: Schema.Struct({ threadId: VoiceCallId }),
+      payload: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array()),
+      success: HttpApiSchema.NoContent,
+      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
+    })
+      .middleware(EnvironmentVoiceDiagnosticsBodyLimit)
+      .middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    // Voice diagnostics: a call's mic audio after echo cancellation, a 16 kHz mono FLAC.
+    HttpApiEndpoint.post("uploadCallAudio", "/api/voice/calls/:threadId/audio", {
+      headers: OptionalBearerHeaders,
+      params: Schema.Struct({ threadId: VoiceCallId }),
       query: Schema.Struct({ startedAtMs: Schema.FiniteFromString }),
       payload: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array()),
       success: HttpApiSchema.NoContent,
       error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
     })
-      .middleware(EnvironmentVoiceRecordingBodyLimit)
+      .middleware(EnvironmentVoiceDiagnosticsBodyLimit)
       .middleware(EnvironmentAuthenticatedAuth),
   ) {}
 

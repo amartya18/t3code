@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
 import { BearerConnectionTarget, type PreparedConnection } from "../connection/model.ts";
-import { authorizeVoiceCallRecordingUpload, installEnvironmentSpeechModel } from "./environment.ts";
+import { authorizeVoiceCallAudioUpload, installEnvironmentSpeechModel } from "./environment.ts";
 
 const ENVIRONMENT_ID = EnvironmentId.make("environment-1");
 const PREPARED: PreparedConnection = {
@@ -103,19 +103,19 @@ describe("installEnvironmentSpeechModel", () => {
   );
 });
 
-describe("authorizeVoiceCallRecordingUpload", () => {
-  it.effect("gives the recording URL and credentials without sending anything", () =>
+describe("authorizeVoiceCallAudioUpload", () => {
+  it.effect("gives the call audio URL and credentials without sending anything", () =>
     Effect.gen(function* () {
       const client = HttpClient.make(() => Effect.die("no request expected"));
 
-      const upload = yield* authorizeVoiceCallRecordingUpload(
+      const upload = yield* authorizeVoiceCallAudioUpload(
         PREPARED,
         "0b6f-call",
         1_764_515_281_031,
       ).pipe(Effect.provideService(HttpClient.HttpClient, client));
 
       expect(upload).toEqual({
-        url: "https://remote.example.test/api/voice/recordings/0b6f-call?startedAtMs=1764515281031",
+        url: "https://remote.example.test/api/voice/calls/0b6f-call/audio?startedAtMs=1764515281031",
         headers: { authorization: "Bearer token" },
       });
     }),

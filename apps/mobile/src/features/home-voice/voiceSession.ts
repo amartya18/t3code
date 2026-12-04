@@ -30,7 +30,7 @@ import {
 } from "./homeUpdates";
 import type { HomeView } from "./homeView";
 import { voiceInstanceEnabled, voiceTurnSelection } from "./voiceInstances";
-import { voiceDevLog } from "./voiceLogUpload";
+import { voiceLog } from "./voiceDiagnostics";
 import type { VoiceModeSettings } from "./voiceSettings";
 
 export const VOICE_THREAD_TAG = "voice";
@@ -120,7 +120,7 @@ export async function sendVoiceMessage(
     ),
     settings.thinking,
   );
-  voiceDevLog(`[voice] turn on ${modelSelection.instanceId}/${modelSelection.model}`);
+  voiceLog(`[voice] turn on ${modelSelection.instanceId}/${modelSelection.model}`);
   try {
     await enqueueThreadOutboxMessage({
       ...thread,

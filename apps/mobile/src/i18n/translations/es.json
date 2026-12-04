@@ -2473,7 +2473,6 @@
   "d399fd774a249937": "Opciones de desarrollo. Se aplican de inmediato a la llamada en curso.",
   "e6ea926d122bbdc1": "Razonamiento (dev)",
   "f70f9dc4defadfd4": "Modelo de interrupción (dev)",
-  "7b1afd55742511f3": "Grabar llamadas (dev)",
   "f53067e7d3f642bb": "Duración mínima del habla (dev)",
   "030782a4e91d426e": "Silencio antes de evaluar (dev)",
   "1a2b9e59a43cecc0": "Espera si no ha terminado (dev)",
@@ -5797,5 +5796,10 @@
   "c191bf2d61e2961e": "Hilos de Home",
   "5ebf7aa541175f72": "Home está trabajando",
   "3f4a51537a442770": "{count, plural, one {{count} en curso} other {{count} en curso}}",
-  "5c412fd3159e13f3": "{count, plural, one {{count} PR abierta} other {{count} PR abiertas}}"
+  "5c412fd3159e13f3": "{count, plural, one {{count} PR abierta} other {{count} PR abiertas}}",
+  "943b62e853361e92": "Diagnóstico de voz",
+  "e7b83bfbae700ae0": "Después de cada llamada de voz, envía a tu servidor T3 lo que el teléfono oyó e hizo, para ayudar a corregir problemas de voz. Incluye palabras que oyó pero no envió. El servidor lo guarda durante un tiempo limitado y nada va a ningún otro sitio.",
+  "2576782c40a5355b": "Incluir audio de la llamada",
+  "fe7736108a189873": "También envía una grabación de tu lado de la llamada.",
+  "04678de09058b131": "El audio de la llamada necesita voz en el dispositivo, que este teléfono no tiene."
 }

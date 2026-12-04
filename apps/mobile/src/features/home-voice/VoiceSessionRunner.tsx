@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { useThreadShell, useThreadShells } from "../../state/entities";
 import { useEnvironmentThread } from "../../state/threads";
 import { goodbyeReply } from "./endCall";
+import { startVoiceDiagnostics } from "./voiceDiagnostics";
 import { readHomeView } from "./homeView";
 import { useVoiceConnection, useVoiceThread } from "./useVoiceCall";
 import { useVoiceSpeech, voiceNews } from "./useVoiceSpeech";
@@ -21,6 +22,8 @@ import {
 
 /** Fork hook at the app root: runs the live session whether its call screen is open or not. */
 export function VoiceSessionRunner() {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- diagnostics follow the session atom and app state for the app's life
+  useEffect(startVoiceDiagnostics, []);
   const session = useAtomValue(voiceSessionAtom);
   if (session === null) return null;
   const key = `${session.thread.environmentId}:${session.thread.threadId}`;

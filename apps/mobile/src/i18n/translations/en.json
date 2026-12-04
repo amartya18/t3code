@@ -2473,7 +2473,6 @@
   "d399fd774a249937": "Developer options. They apply to the live call at once.",
   "e6ea926d122bbdc1": "Thinking (dev)",
   "f70f9dc4defadfd4": "Barge-in model (dev)",
-  "7b1afd55742511f3": "Record calls (dev)",
   "f53067e7d3f642bb": "Minimum speech (dev)",
   "030782a4e91d426e": "Silence before scoring (dev)",
   "1a2b9e59a43cecc0": "Wait when not done (dev)",
@@ -5805,5 +5804,10 @@
   "c191bf2d61e2961e": "Home's threads",
   "5ebf7aa541175f72": "Home is working",
   "3f4a51537a442770": "{count, plural, one {{count} working} other {{count} working}}",
-  "5c412fd3159e13f3": "{count, plural, one {{count} open PR} other {{count} open PRs}}"
+  "5c412fd3159e13f3": "{count, plural, one {{count} open PR} other {{count} open PRs}}",
+  "943b62e853361e92": "Voice diagnostics",
+  "e7b83bfbae700ae0": "After each voice call, sends what the phone heard and did to your T3 server, to help fix voice problems. This includes words it heard but didn't send. The server keeps it for a limited time, and nothing goes anywhere else.",
+  "2576782c40a5355b": "Include call audio",
+  "fe7736108a189873": "Also sends a recording of your side of the call.",
+  "04678de09058b131": "Call audio needs on-device voice, which this phone doesn't have."
 }

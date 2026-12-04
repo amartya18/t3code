@@ -2473,7 +2473,6 @@
   "d399fd774a249937": "Opções de desenvolvedor. Elas valem na hora para a chamada em andamento.",
   "e6ea926d122bbdc1": "Raciocínio (dev)",
   "f70f9dc4defadfd4": "Modelo de interrupção (dev)",
-  "7b1afd55742511f3": "Gravar chamadas (dev)",
   "f53067e7d3f642bb": "Duração mínima da fala (dev)",
   "030782a4e91d426e": "Silêncio antes da avaliação (dev)",
   "1a2b9e59a43cecc0": "Espera quando não terminou (dev)",
@@ -5797,5 +5796,10 @@
   "c191bf2d61e2961e": "Threads do Home",
   "5ebf7aa541175f72": "Home está trabalhando",
   "3f4a51537a442770": "{count, plural, one {{count} em andamento} other {{count} em andamento}}",
-  "5c412fd3159e13f3": "{count, plural, one {{count} PR aberto} other {{count} PRs abertos}}"
+  "5c412fd3159e13f3": "{count, plural, one {{count} PR aberto} other {{count} PRs abertos}}",
+  "943b62e853361e92": "Diagnóstico de voz",
+  "e7b83bfbae700ae0": "Depois de cada chamada de voz, envia ao seu servidor T3 o que o telefone ouviu e fez, para ajudar a corrigir problemas de voz. Isso inclui palavras que ele ouviu, mas não enviou. O servidor guarda isso por tempo limitado, e nada vai para outro lugar.",
+  "2576782c40a5355b": "Incluir áudio da chamada",
+  "fe7736108a189873": "Também envia uma gravação do seu lado da chamada.",
+  "04678de09058b131": "O áudio da chamada precisa de voz no dispositivo, que este telefone não tem."
 }

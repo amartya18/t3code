@@ -2473,7 +2473,6 @@
   "d399fd774a249937": "Options de développement. Elles s’appliquent tout de suite à l’appel en cours.",
   "e6ea926d122bbdc1": "Réflexion (dev)",
   "f70f9dc4defadfd4": "Modèle d’interruption (dev)",
-  "7b1afd55742511f3": "Enregistrer les appels (dev)",
   "f53067e7d3f642bb": "Durée minimale de parole (dev)",
   "030782a4e91d426e": "Silence avant l’évaluation (dev)",
   "1a2b9e59a43cecc0": "Attente si pas terminé (dev)",
@@ -5797,5 +5796,10 @@
   "c191bf2d61e2961e": "Fils de Home",
   "5ebf7aa541175f72": "Home travaille",
   "3f4a51537a442770": "{count, plural, one {{count} en cours} other {{count} en cours}}",
-  "5c412fd3159e13f3": "{count, plural, one {{count} PR ouverte} other {{count} PR ouvertes}}"
+  "5c412fd3159e13f3": "{count, plural, one {{count} PR ouverte} other {{count} PR ouvertes}}",
+  "943b62e853361e92": "Diagnostics vocaux",
+  "e7b83bfbae700ae0": "Après chaque appel vocal, envoie à ton serveur T3 ce que le téléphone a entendu et fait, pour aider à corriger les problèmes vocaux. Cela inclut des mots entendus mais non envoyés. Le serveur les conserve pendant une durée limitée, et rien ne part ailleurs.",
+  "2576782c40a5355b": "Inclure l’audio de l’appel",
+  "fe7736108a189873": "Envoie aussi un enregistrement de ton côté de l’appel.",
+  "04678de09058b131": "L’audio de l’appel nécessite la voix sur l’appareil, que ce téléphone n’a pas."
 }

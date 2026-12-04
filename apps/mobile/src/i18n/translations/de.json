@@ -2473,7 +2473,6 @@
   "d399fd774a249937": "Entwickleroptionen. Sie gelten sofort für das laufende Gespräch.",
   "e6ea926d122bbdc1": "Denken (Dev)",
   "f70f9dc4defadfd4": "Unterbrechungsmodell (Dev)",
-  "7b1afd55742511f3": "Anrufe aufnehmen (Dev)",
   "f53067e7d3f642bb": "Mindestdauer Sprache (Dev)",
   "030782a4e91d426e": "Stille vor der Bewertung (Dev)",
   "1a2b9e59a43cecc0": "Warten, wenn nicht fertig (Dev)",
@@ -5803,5 +5802,10 @@
   "c191bf2d61e2961e": "Threads von Home",
   "5ebf7aa541175f72": "Home arbeitet",
   "3f4a51537a442770": "{count, plural, one {{count} in Arbeit} other {{count} in Arbeit}}",
-  "5c412fd3159e13f3": "{count, plural, one {{count} offener PR} other {{count} offene PRs}}"
+  "5c412fd3159e13f3": "{count, plural, one {{count} offener PR} other {{count} offene PRs}}",
+  "943b62e853361e92": "Sprachdiagnose",
+  "e7b83bfbae700ae0": "Sendet nach jedem Sprachanruf, was das Telefon gehört und getan hat, an deinen T3-Server, damit Sprachprobleme behoben werden können. Dazu gehören auch Wörter, die es gehört, aber nicht gesendet hat. Der Server bewahrt sie eine begrenzte Zeit auf, und nichts geht anderswohin.",
+  "2576782c40a5355b": "Anrufaudio einschließen",
+  "fe7736108a189873": "Sendet außerdem eine Aufnahme deiner Seite des Anrufs.",
+  "04678de09058b131": "Anrufaudio benötigt Sprache auf dem Gerät, die dieses Telefon nicht hat."
 }
