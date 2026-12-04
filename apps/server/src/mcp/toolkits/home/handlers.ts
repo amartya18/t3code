@@ -27,7 +27,6 @@ const DELIVERY = {
 const HOME_ELSEWHERE =
   "Home isn't on this machine. Home follows this thread from the machine that launched it and reads your final reply, so put the blocker in your reply and end your turn.";
 
-/** A held send never reaches Home once its run is stopped, or asked to stop, whatever ends the hold. */
 const waitOutVoiceHold = Effect.fn("t3_home_send.waitOutVoiceHold")(function* (
   hold: VoiceSendHold.VoiceSendHold["Service"],
   caller: OrchestrationV2ThreadShell,

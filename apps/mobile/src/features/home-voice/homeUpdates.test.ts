@@ -48,7 +48,6 @@ const atStart: HomeView = {
   ],
 };
 
-/** Runs each view through the session in order, as the app does, and collects what it sends. */
 function play(views: ReadonlyArray<HomeView>, cursor: HomeUpdateCursor) {
   const sent: Array<string> = [];
   let current = cursor;
@@ -132,7 +131,6 @@ describe("diffHomeUpdates", () => {
     };
     const before = play([answered], cursor);
     expect(before.sent).toHaveLength(2);
-    // Reconnecting drops Home's detail and the shells, then streams them back unchanged.
     const reset: HomeView = { ...atStart, messages: null, threads: [] };
     const stale = { ...atStart, homeActive: true };
     expect(play([reset, stale, answered, answered], before.cursor).sent).toEqual([]);

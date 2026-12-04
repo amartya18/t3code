@@ -1,12 +1,9 @@
 import Accelerate
 import Foundation
 
-/// The mic's raw loudness for the call's wave: the RMS of each ~32 ms window of 16 kHz audio, so
-/// a 100 ms tap buffer gives three. JS smooths and scales it; nothing here filters.
 enum MicLevel {
   static let windowSamples = 512
 
-  /// Equal windows of about `windowSamples` each, timed from `atMs`, the first sample's time.
   static func windows(_ samples: [Float], atMs: Double) -> [(level: Float, atMs: Double)] {
     guard !samples.isEmpty else { return [] }
     let count = max(1, (samples.count + windowSamples / 2) / windowSamples)

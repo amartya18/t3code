@@ -4,21 +4,17 @@ export interface SpeechItem {
   readonly id: string;
   readonly text: string;
   readonly source: SpeechSource;
-  /** The queue revision when the reply began; a barge-in makes every older item stale. */
   readonly revision: number;
 }
 
 export interface SpeechQueue {
   readonly revision: number;
-  /** Handed to the engine with `speak`, in play order; the head may be playing. */
   readonly sent: ReadonlyArray<SpeechItem>;
-  /** Waiting in JS, where a home item can still go ahead of front items. */
   readonly waiting: ReadonlyArray<SpeechItem>;
 }
 
 export interface SpeechQueueStep {
   readonly queue: SpeechQueue;
-  /** Items to pass to the engine's `speak`, in order. */
   readonly speak: ReadonlyArray<SpeechItem>;
 }
 
@@ -47,7 +43,6 @@ export function onPlayback(queue: SpeechQueue, event: PlaybackEvent): SpeechQueu
   return fill({ ...queue, sent: queue.sent.filter((item) => item.id !== event.id) });
 }
 
-/** Drops everything queued and returns the ids the engine was given, to stop. */
 export function bargeIn(queue: SpeechQueue): {
   readonly queue: SpeechQueue;
   readonly stop: ReadonlyArray<string>;

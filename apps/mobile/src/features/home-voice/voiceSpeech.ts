@@ -52,18 +52,15 @@ export interface AgentReply {
   readonly runId: string | null;
 }
 
-/** A run of the voice agent, from the line that started it. */
 export interface VoiceRun {
   readonly id: string;
   readonly userMessageId: string;
   readonly status: OrchestrationV2RunStatus;
-  /** Each tool call it made, as the agent reads it. */
   readonly tools: ReadonlyArray<string>;
   readonly held: ReadonlyArray<string>;
 }
 
 interface Line {
-  /** What Amar said, without the voice note the phone put before it. */
   readonly words: string;
   readonly messageId: string;
 }
@@ -80,17 +77,11 @@ interface Stop {
   readonly asks: number;
 }
 
-/** Kept until the thread has it. */
 export interface OwnLine {
   readonly text: string;
-  /** The outbox, then the thread, hold the line under this id. */
   readonly messageId: string;
 }
 
-/**
- * How much of a reply the transcript shows: the chunks that started playing, or all of it.
- * `cut` shows all of it, marking all but the first `heard` chunks, which played to the end, as unheard.
- */
 export type ReplyShown =
   | { readonly kind: "spoken"; readonly text: string }
   | { readonly kind: "whole" }
@@ -100,15 +91,11 @@ const WHOLE: ReplyShown = { kind: "whole" };
 
 interface ReplyProgress {
   readonly spoken: number;
-  /** Chunks that played to the end; once every chunk of a finished reply has, it shows whole. */
   readonly played: number;
-  /** The queue revision when its first chunk was queued; an interrupt makes the rest stale. */
   readonly revision: number;
-  /** Complete and fully queued, so later thread updates skip it. */
   readonly done: boolean;
 }
 
-/** The call ends after the agent's goodbye to Amar has played. */
 type CallEnding =
   | { readonly kind: "open" }
   | { readonly kind: "goodbye"; readonly replyId: string }
@@ -118,33 +105,22 @@ const OPEN: CallEnding = { kind: "open" };
 
 type VadReport = Omit<Extract<TurnEvent, { type: "vad" }>, "type">;
 
-/** The gate's question about one interrupt's words, until its verdict comes back. */
 interface GateAsk {
   readonly id: string;
   readonly heard: string;
   readonly atMs: number;
 }
 
-/**
- * A voice that started over the agent: the agent ducks. Without the gate it stops once Parakeet
- * hears words; with it, the gate judges the words, from two words on or once the voice ends.
- */
 interface Interrupt {
-  /** When JS heard it start, for the dev log. */
   readonly heardAtMs: number;
-  /** Engine time it really started, where the user's turn begins if it stops the agent. */
   readonly speechMs: number;
-  /** The detector's latest report on the voice: on since, or ended at, `speechMs`. */
   readonly latest: VadReport;
-  /** The end of the audio Parakeet is checking for words, which its answer must match. */
   readonly probeToMs: number | null;
   readonly heard: string;
   readonly firstWordsAtMs: number | null;
   readonly asks: number;
   readonly ask: GateAsk | null;
-  /** Words the gate said let the agent talk over. */
   readonly passed: string | null;
-  /** Began while `holdable`: the agent's sends and replies wait for the gate. */
   readonly hold: boolean;
 }
 
@@ -159,33 +135,24 @@ export interface VoiceSpeechState {
   readonly replies: ReadonlyArray<AgentReply>;
   readonly progress: ReadonlyMap<string, ReplyProgress>;
   readonly shown: ReadonlyMap<string, ReplyShown>;
-  /** Cut replies the agent has already been told about. */
   readonly reported: ReadonlySet<string>;
   readonly link: VoiceLink;
-  /** Notices waiting, like replies, for Amar's turn to end. */
   readonly notices: ReadonlyArray<Notice>;
   readonly news: ReadonlyArray<string>;
-  /** The voice agent's turn is running on the server. */
   readonly agentWorking: boolean;
   readonly ending: CallEnding;
   readonly timing: TurnTiming | null;
-  /** When the speech queue last moved, or null until the next tick stamps it. */
   readonly speechMovedAtMs: number | null;
-  /** The engine's audio output, such as `Receiver` or `Speaker`, for the dev log. */
   readonly output: string | null;
-  /** The call's barge-in gate is warm on the server. */
   readonly gate: boolean;
-  /** What Amar said that the gate let the agent talk over, for the agent's next turn. */
   readonly asides: ReadonlyArray<string>;
   readonly pending: Pending | null;
   readonly stopped: ReadonlyArray<Stop>;
   readonly runs: ReadonlyArray<VoiceRun>;
-  /** What the server was last told: the agent's sends to Home wait. */
   readonly heldSends: boolean;
 }
 
 export interface VoiceSpeechConfig extends TurnConfig {
-  /** Off without echo cancellation, where the mic hears the agent's own voice. */
   readonly voiceBargeIn: boolean;
 }
 
@@ -203,7 +170,6 @@ export type VoiceSpeechEvent =
   | { readonly type: "interruption"; readonly phase: "began" | "ended" }
   | { readonly type: "route"; readonly output: string }
   | { readonly type: "gate"; readonly ready: boolean }
-  /** The gate's verdict on an ask, or null when it failed with `detail`. */
   | {
       readonly type: "gated";
       readonly id: string;
@@ -222,7 +188,6 @@ export type VoiceSpeechEvent =
   | { readonly type: "connection"; readonly online: boolean; readonly atMs: number }
   | { readonly type: "error"; readonly code: string; readonly message: string }
   | TurnEvent
-  /** The peak of the voice that began at `fromMs`, judged against the room just before the detector reports its end. */
   | {
       readonly type: "segment";
       readonly fromMs: number;
@@ -268,14 +233,12 @@ export type VoiceSpeechEffect =
   | { readonly type: "start" }
   | { readonly type: "setMuted"; readonly muted: boolean }
   | Extract<TurnEffect, { type: "scoreTurn" | "transcribe" }>
-  /** Transcribes an interrupt's audio to learn whether it has words; answered with `probed`. */
   | {
       readonly type: "probe";
       readonly fromMs: number;
       readonly toMs: number;
       readonly speechMs: number;
     }
-  /** Asks the gate whether `heard`, said over the agent since `fromMs`, takes the turn; answered with `gated`. */
   | {
       readonly type: "askGate";
       readonly id: string;
@@ -285,16 +248,12 @@ export type VoiceSpeechEffect =
       readonly fromMs: number;
     }
   | { readonly type: "send"; readonly text: string; readonly messageId: string }
-  /** Asks the server to stop the agent's run; a queued one is cancelled before it starts. */
   | { readonly type: "stopRun"; readonly runId: string; readonly queued: boolean }
-  /** Holds the voice agent's sends to Home on the server, or lets them go. */
   | { readonly type: "holdSends"; readonly held: boolean }
-  /** Queues Home's news, with any voice note, for the voice agent. */
   | { readonly type: "news"; readonly text: string }
   | { readonly type: "speak"; readonly id: string; readonly text: string }
   | { readonly type: "stopSpeech"; readonly fadeMs: number }
   | { readonly type: "duck"; readonly level: number }
-  /** The mic just started hearing Amar: the call's only cue, since it opens silent. */
   | { readonly type: "ready" }
   | { readonly type: "hangUp" }
   | { readonly type: "log"; readonly line: string };
@@ -337,17 +296,13 @@ const SPEECH_STALL_MS = 30_000;
 
 const DUCK_LEVEL = 0.25;
 const STOP_FADE_MS = 80;
-/** A voice still on this long after the detector reported it is checked for words. */
 const INTERRUPT_CONFIRM_MS = 250;
 const GATE_TIMEOUT_MS = 1_500;
-/** About the last few seconds of the agent's speech, which the gate reads the words against. */
 const AGENT_SAID_WORDS = 25;
-/** A held interrupt the gate hasn't settled by then stops the agent if it has words, else lets it go. */
 const HOLD_CAP_MS = 3_000;
 const STOP_RETRY_MS = 500;
 const MAX_STOP_ASKS = 8;
 
-/** Share of the whole download each model takes, downloaded in this order. */
 const DOWNLOAD_SHARE: Record<VoiceModelPart, readonly [number, number]> = {
   vad: [0, 0.005],
   asr: [0.005, 0.845],
@@ -355,10 +310,6 @@ const DOWNLOAD_SHARE: Record<VoiceModelPart, readonly [number, number]> = {
   tts: [0.87, 1],
 };
 
-/**
- * A fresh engine for the session. `previous` is this session's state from before a remount:
- * what was already spoken stays spoken, and nothing it had queued plays.
- */
 export function openVoiceSpeech(previous: VoiceSpeechState | null): VoiceSpeechStep {
   const state =
     previous === null
@@ -406,10 +357,6 @@ function resumeAfterHold(step: VoiceSpeechStep, before: VoiceSpeechState): Voice
     : step;
 }
 
-/**
- * Each new hold asks the server again, as does a gate that comes back, since a hold the server
- * timed out, or dropped with the old socket, is gone.
- */
 function syncHold(step: VoiceSpeechStep, before: VoiceSpeechState): VoiceSpeechStep {
   const { state } = step;
   const judging = state.interrupt?.hold === true;
@@ -441,7 +388,6 @@ function speakNotices(state: VoiceSpeechState): VoiceSpeechStep {
   return { state: { ...state, queue, notices: [] }, effects };
 }
 
-/** Hangs up once the goodbye has played, or at once when the voice can't play it. Amar talking keeps the call. */
 function hangUpAfterGoodbye(step: VoiceSpeechStep): VoiceSpeechStep {
   const { state } = step;
   if (state.ending.kind !== "goodbye") return step;
@@ -458,17 +404,14 @@ function hangUpAfterGoodbye(step: VoiceSpeechStep): VoiceSpeechStep {
   };
 }
 
-/** Amar is talking, or said something the thread doesn't have yet. */
 function amarAhead(state: VoiceSpeechState): boolean {
   return isTurnOpen(state.turn) || state.own !== null;
 }
 
-/** The engine won't voice replies now, so the transcript is the only way to get them. */
 function speechOff(engine: VoiceEngineStatus): boolean {
   return engine.kind !== "checking" && engine.kind !== "starting" && engine.kind !== "listening";
 }
 
-/** A reply whose rest was dropped is cut where its playback stopped. */
 function showUnheard(state: VoiceSpeechState): VoiceSpeechState {
   let shown = state.shown;
   for (const [id, progress] of state.progress) {
@@ -688,7 +631,6 @@ function onError(
   }));
 }
 
-/** A muted mic sends no end to a voice it was hearing, so a duck it started is undone here. */
 function onMuted(
   state: VoiceSpeechState,
   event: Extract<VoiceSpeechEvent, { type: "muted" }>,
@@ -773,7 +715,6 @@ function onSegment(
   );
 }
 
-/** A voice still on at the confirm is checked for words in what it has said so far. */
 function probeInterrupt(
   state: VoiceSpeechState,
   atMs: number,
@@ -830,7 +771,6 @@ function probe(state: VoiceSpeechState, interrupt: Interrupt, toMs: number): Voi
   };
 }
 
-/** A voice that ended with no words was noise, and the agent plays on. */
 function onProbed(
   state: VoiceSpeechState,
   event: Extract<VoiceSpeechEvent, { type: "probed" }>,
@@ -869,10 +809,6 @@ function onProbed(
   );
 }
 
-/**
- * The gate decides once the voice has two words, or once it ends with fewer. Until then, and
- * while a verdict is out, the agent stays ducked and each tick checks the voice again.
- */
 function judge(state: VoiceSpeechState, atMs: number, config: VoiceSpeechConfig): VoiceSpeechStep {
   const interrupt = state.interrupt!;
   const ended = !interrupt.latest.speaking && interrupt.probeToMs === null;
@@ -984,7 +920,6 @@ function stopForWords(
   );
 }
 
-/** The voice is over and the agent keeps going; words the gate let through reach it later. */
 function playOn(
   state: VoiceSpeechState,
   interrupt: Interrupt,
@@ -1041,7 +976,6 @@ function wordCount(text: string): number {
   return text.split(/\s+/).filter((word) => /\w/.test(word)).length;
 }
 
-/** The interrupt becomes Amar's turn; a voice that already ended goes on to be scored and sent. */
 function handOver(
   state: VoiceSpeechState,
   interrupt: Interrupt,
@@ -1058,7 +992,6 @@ function handOver(
   return then(started, (next) => withTurn(next, { type: "vad", ...latest }, config));
 }
 
-/** Drops every queued and playing sentence; later chunks of those replies are stale. */
 function stopSpeaking(state: VoiceSpeechState, fadeMs: number): VoiceSpeechStep {
   return {
     state: { ...state, queue: bargeIn(state.queue).queue, interrupt: null },
@@ -1066,13 +999,11 @@ function stopSpeaking(state: VoiceSpeechState, fadeMs: number): VoiceSpeechStep 
   };
 }
 
-/** Stops speech and drops the turn in progress, for an audio interruption or a failed engine. */
 function silence(state: VoiceSpeechState): VoiceSpeechStep {
   const quiet = { ...state, turn: dropLiveTurn(state.turn) };
   return isSpeaking(state.queue) ? stopSpeaking(quiet, 0) : stay(quiet);
 }
 
-/** The user's turn steps; once it no longer holds them, replies that waited for it may play. */
 function withTurn(
   state: VoiceSpeechState,
   event: TurnEvent,
@@ -1153,7 +1084,6 @@ function onTurnEffect(
   }
 }
 
-/** Sends Amar's line; one he went on from carries what its stopped run had already sent. */
 function sendLine(
   state: VoiceSpeechState,
   line: Line,
@@ -1181,10 +1111,6 @@ function sendLine(
   };
 }
 
-/**
- * A recalled line waits for the turn he went on with. Mute, an audio interruption or a remount
- * drops that turn, so the line goes out alone.
- */
 function resendStranded(step: VoiceSpeechStep): VoiceSpeechStep {
   const { pending, turn } = step.state;
   if (pending?.kind !== "recalled" || isTurnOpen(turn)) return step;
@@ -1198,7 +1124,6 @@ function resendStranded(step: VoiceSpeechStep): VoiceSpeechStep {
   );
 }
 
-/** What Amar missed or said over the agent that it hasn't been told, as one voice note, now told. */
 function takeVoiceNote(
   state: VoiceSpeechState,
   stopped?: Pick<VoiceRun, "tools" | "held">,
@@ -1224,7 +1149,6 @@ function takeVoiceNote(
   };
 }
 
-/** Home's news waits until the agent is idle, so it answers with the news once. */
 function deliverNews(state: VoiceSpeechState): VoiceSpeechStep {
   if (state.ending.kind === "ended") return stay(state);
   const busy =
@@ -1237,7 +1161,6 @@ function deliverNews(state: VoiceSpeechState): VoiceSpeechStep {
   return state.news.length === 0 || busy ? stay(state) : sendNews(state);
 }
 
-/** One message: what Amar missed, then the news, so the agent writes one reply from both. */
 function sendNews(state: VoiceSpeechState): VoiceSpeechStep {
   const told = takeVoiceNote(state);
   const text = [told.note, ...state.news].filter((part) => part !== null).join("\n\n");
@@ -1253,10 +1176,6 @@ function sendNews(state: VoiceSpeechState): VoiceSpeechStep {
   };
 }
 
-/**
- * Replies that waited while Amar talked never play once his line goes out: they reach the
- * agent as unheard, and it decides what of them still matters.
- */
 function withHeldRepliesUnheard(state: VoiceSpeechState): VoiceSpeechState {
   return markUnheard(state, state.replies);
 }
@@ -1386,7 +1305,6 @@ function onSpeakFailed(
   };
 }
 
-/** A chunk that starts playing shows; a reply whose every chunk played shows whole. */
 function reveal(
   state: VoiceSpeechState,
   item: SpeechItem,
@@ -1413,7 +1331,6 @@ function allPlayed(progress: ReplyProgress): boolean {
   return progress.done && progress.played === progress.spoken;
 }
 
-/** The agent went quiet under a voice it ducked for: that voice is the user's turn. */
 function afterSpeech(
   state: VoiceSpeechState,
   atMs: number,
@@ -1435,7 +1352,6 @@ function afterSpeech(
   );
 }
 
-/** A voice now would hold his sent line's run until the gate decides. */
 function holdable(state: VoiceSpeechState, config: VoiceSpeechConfig): boolean {
   if (isTurnOpen(state.turn)) return false;
   const { pending } = state;
@@ -1533,10 +1449,6 @@ function runOpen(state: VoiceSpeechState, messageId: string): boolean {
   return run !== undefined && OPEN_RUN.has(run.status);
 }
 
-/**
- * Replies of a stopped run never play, and the agent isn't told they didn't. One with no words
- * yet waits, since a stream can start empty.
- */
 function dropStoppedReplies(state: VoiceSpeechState): VoiceSpeechState {
   const runIds = new Set(state.stopped.flatMap((stop) => runOf(state, stop.messageId)?.id ?? []));
   const dropped = state.replies.filter(
@@ -1557,7 +1469,6 @@ function runOf(state: VoiceSpeechState, messageId: string): VoiceRun | undefined
   return state.runs.find((run) => run.userMessageId === messageId);
 }
 
-/** Queues replies in thread order once Amar's turn is over; one he talked over waits, then plays. */
 function speakReplies(state: VoiceSpeechState): VoiceSpeechStep {
   const held = state.interrupt !== null && !isSpeaking(state.queue);
   if (state.engine.kind !== "listening" || isTurnOpen(state.turn) || held) return stay(state);

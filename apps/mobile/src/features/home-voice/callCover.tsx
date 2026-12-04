@@ -2,7 +2,6 @@ import { RegistryContext } from "@effect/atom-react";
 import type { Atom, AtomRegistry } from "effect/reactivity";
 import { useContext, useEffect, useState, type ReactNode } from "react";
 
-/** Whether the route sits under the open call, which covers the whole screen. */
 export function coveredByCall(
   routes: ReadonlyArray<{ readonly key: string; readonly name: string }>,
   key: string,
@@ -17,12 +16,7 @@ interface Hold {
   readonly release: () => void;
 }
 
-/**
- * The registry as a covered screen sees it: atoms stay mounted and readable, but their changes
- * reach its subscribers only on release. Everything else runs on the real registry, so atoms
- * built meanwhile never hold anything themselves.
- */
-export function holdRegistry(registry: AtomRegistry.AtomRegistry): Hold {
+export function withDeferredSubscriptions(registry: AtomRegistry.AtomRegistry): Hold {
   const held = new Set<() => void>();
   function subscribe<A>(
     atom: Atom.Atom<A>,
@@ -69,14 +63,10 @@ export function holdRegistry(registry: AtomRegistry.AtomRegistry): Hold {
   };
 }
 
-/**
- * Atom changes stop reaching the screen while `held`, so it doesn't re-render under the call;
- * when uncovered, its readers re-subscribe to the live registry and catch up in one render.
- */
 export function HeldRegistry(props: { readonly held: boolean; readonly children: ReactNode }) {
   const registry = useContext(RegistryContext);
   const [hold, setHold] = useState<Hold | null>(null);
-  if (props.held && hold === null) setHold(holdRegistry(registry));
+  if (props.held && hold === null) setHold(withDeferredSubscriptions(registry));
   if (!props.held && hold !== null) setHold(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listeners outside React that never re-subscribe still hear what changed while held
   useEffect(() => (hold === null ? undefined : hold.release), [hold]);

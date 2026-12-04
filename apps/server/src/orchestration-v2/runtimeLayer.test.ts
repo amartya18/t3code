@@ -3883,7 +3883,6 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           tagged,
         });
         assert.equal(voiceThreads.has(threadId), tagged, step);
-        // A run's thread snapshot from before the tag landed must not undo it.
         voiceThreads.noteRunThread({ id: threadId, tags: [] });
         assert.equal(voiceThreads.has(threadId), tagged, step);
       }

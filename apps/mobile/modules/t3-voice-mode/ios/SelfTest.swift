@@ -31,7 +31,6 @@ extension VoiceEngine {
       + "voice and model, and the only thing left open is the background speech test, which needs a real phone and about an hour.",
   ]
 
-  /// `dumpTo` keeps the 16 kHz audio for off-device comparison.
   func selfTest(dumpTo folder: URL? = nil) async throws -> String {
     let config = try requireConfig()
     let sentence = "Ask Paradee to check the Tailscale link before FluidAudio downloads Parakeet."
@@ -220,7 +219,6 @@ extension VoiceEngine {
     return try selfTestJSON(report)
   }
 
-  /// Logs every minute so a crash leaves a trail.
   func soak(minutes: Double) async throws -> String {
     let config = try requireConfig()
     guard ModelStore.isReady(config) else { throw VoiceModeError.modelsMissing }

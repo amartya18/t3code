@@ -8,18 +8,14 @@ export type HomeUpdate =
   | { readonly kind: "needsInput"; readonly title: string }
   | { readonly kind: "failed"; readonly title: string };
 
-/** What a session has already reported; every update derives from it, so replays stay quiet. */
 export interface HomeUpdateCursor {
   readonly startedAtMs: number;
-  /** createdAt of the newest Home message already accounted for. */
   readonly homeCursor: number;
-  /** One key per thread, run and attention state already reported or present at start. */
   readonly seenAttention: ReadonlySet<string>;
 }
 
 const TITLE_CHARS = 80;
 
-/** A finished thread isn't news: Home's own reply carries what it found. */
 type AttentionState = Extract<LaunchedThread["state"], "needsInput" | "failed">;
 
 function attentionState(thread: LaunchedThread): AttentionState | null {
@@ -29,7 +25,6 @@ function attentionState(thread: LaunchedThread): AttentionState | null {
 const attentionKey = (thread: LaunchedThread, state: AttentionState) =>
   `${state}:${thread.key}:${thread.runId ?? ""}`;
 
-/** Baseline at session start: only what changes afterwards is reported. */
 export function startHomeUpdateCursor(view: HomeView, nowMs: number): HomeUpdateCursor {
   const seenAttention = new Set<string>();
   for (const thread of view.threads) {
@@ -47,7 +42,6 @@ export function diffHomeUpdates(
   const updates: Array<HomeUpdate> = [];
   let homeCursor = cursor.homeCursor;
   const unseen = view.messages?.filter((message) => message.createdAtMs > homeCursor) ?? [];
-  // A message still streaming may be the final reply; wait so Home's answer is sent once, whole.
   if (!view.homeActive && unseen.length > 0 && unseen.every((message) => !message.streaming)) {
     homeCursor = Math.max(...unseen.map((message) => message.createdAtMs));
     const reply = unseen.findLast(
@@ -64,7 +58,6 @@ export function diffHomeUpdates(
     if (state === null) continue;
     const key = attentionKey(thread, state);
     if (seenAttention.has(key)) continue;
-    // A run that ended before the session started is old news that loaded late.
     if (
       state === "failed" &&
       thread.finishedAtMs !== null &&

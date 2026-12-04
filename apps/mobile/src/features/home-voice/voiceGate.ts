@@ -14,7 +14,6 @@ import {
 import { connectionAtomRuntime } from "../../connection/runtime";
 import { appAtomRegistry } from "../../state/atom-registry";
 
-/** The call's warm gate on the server, open exactly while something reads this. */
 export const voiceGateAtom = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
   label: "home-voice:gate",
   tag: WS_METHODS.voiceGateOpen,

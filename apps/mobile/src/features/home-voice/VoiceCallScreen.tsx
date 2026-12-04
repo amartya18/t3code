@@ -141,7 +141,6 @@ function CallControls(props: {
   );
 }
 
-/** A gradient drawn once; only its opacity and scale move, on the UI thread. */
 function CallGlow(props: { readonly wave: VoiceWave }) {
   const blue = useThemeColor("text-primary");
   const { energy, sweep } = props.wave;
@@ -197,7 +196,6 @@ function HiddenThreadNotice(props: {
 
 const ROW_ENTERING = FadeIn.duration(180);
 const ROW_LAYOUT = LinearTransition.duration(180);
-/** How close to the end still counts as reading the newest line, so new lines scroll into view. */
 const FOLLOW_SLACK = 24;
 
 function useFollowNewest() {
@@ -226,7 +224,6 @@ function useFollowNewest() {
   };
 }
 
-/** Every line of the call, pinned to the newest; scrolling up to read stops the pinning. */
 function VoiceTranscript(props: { readonly session: VoiceSession }) {
   const gt = useGT();
   const { thread } = props.session;
@@ -336,7 +333,6 @@ function SpeechNotes() {
   );
 }
 
-/** Where the on-device voice stands, when it isn't simply listening. */
 function EngineNote(props: { readonly engine: VoiceSpeechView["engine"] }) {
   const gt = useGT();
   const { engine } = props;
@@ -424,7 +420,6 @@ function SlowLoadNote() {
   );
 }
 
-/** A tool call of the voice agent, drawn as the thread's work log draws it. */
 const VoiceToolRow = memo(function VoiceToolRow(props: {
   readonly activity: ThreadFeedActivity;
   readonly environmentId: EnvironmentId;
@@ -454,7 +449,6 @@ const VoiceToolRow = memo(function VoiceToolRow(props: {
   );
 });
 
-/** One line of the call; memoized so a streamed reply redraws only its own row. */
 const TranscriptRow = memo(function TranscriptRow(props: {
   readonly kind: TranscriptLine["kind"];
   readonly text: string;
@@ -518,7 +512,6 @@ function TranscriptLineText(props: {
   );
 }
 
-/** Until this build has speech, Amar types what he would say. */
 function TypedMessageField(props: { readonly session: VoiceSession }) {
   const gt = useGT();
   const settings = useVoiceModeSettings();

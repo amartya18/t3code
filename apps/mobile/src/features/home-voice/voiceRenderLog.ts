@@ -8,7 +8,6 @@ export interface ProfiledRender {
 
 const SLOW_COMMIT_MS = 16;
 
-/** The profiler id for a root screen; Home's own thread is told apart from other threads. */
 export function screenProfileId(route: {
   readonly name: string;
   readonly params?: object | undefined;
@@ -21,7 +20,6 @@ export function screenProfileId(route: {
     : route.name;
 }
 
-/** One line for a commit slow enough to stall a voice turn, naming every profiled part's share. */
 export function describeSlowCommit(renders: ReadonlyArray<ProfiledRender>): string | null {
   const slowest = renders.reduce<ProfiledRender | null>(
     (max, render) => (max === null || render.actualMs > max.actualMs ? render : max),

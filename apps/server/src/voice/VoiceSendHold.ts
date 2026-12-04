@@ -1,7 +1,3 @@
-/**
- * Fork: while the phone's barge-in gate judges a sound Amar made after his line went out, the
- * voice agent's `t3_home_send` waits here instead of reaching Home.
- */
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -20,7 +16,6 @@ export class VoiceSendHold extends Context.Service<
   VoiceSendHold,
   {
     readonly set: (callId: string, held: boolean) => Effect.Effect<void>;
-    /** Waits until the call's sends are released; true when it had to wait. */
     readonly wait: (callId: string) => Effect.Effect<boolean>;
   }
 >()("t3/voice/VoiceSendHold") {}

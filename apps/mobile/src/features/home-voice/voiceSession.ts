@@ -35,15 +35,12 @@ import type { VoiceModeSettings } from "./voiceSettings";
 
 export const VOICE_THREAD_TAG = "voice";
 
-/** The one live voice session, in memory: its thread, Home's thread, and what it has reported. */
 export interface VoiceSession extends HomeUpdateCursor {
   readonly thread: ScopedThreadRef;
-  /** Amar's first line creates the thread; until it is queued, nothing reads the thread or sends to it. */
   readonly threadCreated: boolean;
   readonly home: ScopedThreadRef;
   readonly muted: boolean;
   readonly speaker: boolean;
-  /** When the mic first started listening; null while the voice model downloads or loads. */
   readonly liveAtMs: number | null;
 }
 
@@ -55,7 +52,6 @@ export const voiceSessionAtom = Atom.make<VoiceSession | null>(null).pipe(
 const sameThread = (left: ScopedThreadRef, right: ScopedThreadRef) =>
   left.environmentId === right.environmentId && left.threadId === right.threadId;
 
-/** Opens a silent session, replacing any live one; nothing is sent until Amar speaks. */
 export function startVoiceSession(input: {
   readonly settings: VoiceModeSettings;
   readonly home: ScopedThreadRef;
@@ -95,14 +91,12 @@ export function toggleVoiceSpeaker() {
     appAtomRegistry.set(voiceSessionAtom, { ...session, speaker: !session.speaker });
 }
 
-/** Queues what Amar said (or typed) in the voice thread, on the session's current model. */
 export async function sendVoiceMessage(
   thread: ScopedThreadRef,
   settings: VoiceModeSettings,
   text: string,
   messageId?: string,
 ) {
-  // Claimed before the write, so a line sent meanwhile can't create the thread a second time.
   const creation = markThreadCreated(thread, true)
     ? ({
         projectId: settings.projectId,
@@ -141,7 +135,6 @@ export async function sendVoiceMessage(
   }
 }
 
-/** Sets the live session's flag; true when this call changed it. */
 function markThreadCreated(thread: ScopedThreadRef, created: boolean): boolean {
   const session = appAtomRegistry.get(voiceSessionAtom);
   if (
@@ -155,10 +148,6 @@ function markThreadCreated(thread: ScopedThreadRef, created: boolean): boolean {
   return true;
 }
 
-/**
- * What changed at Home since the session last reported; repeat calls return nothing new.
- * Before Amar's first line there is no thread, so the cursor stays put and the changes wait.
- */
 export function takeHomeUpdates(thread: ScopedThreadRef, view: HomeView): ReadonlyArray<string> {
   const session = appAtomRegistry.get(voiceSessionAtom);
   if (session === null || !sameThread(session.thread, thread) || !session.threadCreated) {
@@ -166,12 +155,10 @@ export function takeHomeUpdates(thread: ScopedThreadRef, view: HomeView): Readon
   }
   const { updates, cursor } = diffHomeUpdates(view, session);
   if (cursor === session) return [];
-  // Advance before returning so a re-render while the outbox writes cannot send the same update.
   appAtomRegistry.set(voiceSessionAtom, { ...session, ...cursor });
   return updates.map(renderHomeUpdate);
 }
 
-/** Queues Home's news for the voice agent, behind the turn it is in. */
 export function sendHomeNews(thread: ScopedThreadRef, text: string) {
   const metadata = makeQueuedMessageMetadata();
   return enqueueThreadOutboxMessage({
@@ -180,7 +167,6 @@ export function sendHomeNews(thread: ScopedThreadRef, text: string) {
     commandId: CommandId.make(metadata.commandId),
     text,
     attachments: [],
-    // "auto" steers Claude mid-reply; "queue" waits for the voice agent's turn to end.
     dispatchMode: "queue",
     createdAt: metadata.createdAt,
   });
@@ -191,7 +177,6 @@ const dispatchOrchestrationCommand = createEnvironmentRpcCommand(connectionAtomR
   tag: ORCHESTRATION_V2_WS_METHODS.dispatchCommand,
 });
 
-/** Stops a run of the voice agent: a queued one never starts, a running one makes no more tool calls. */
 export async function stopVoiceRun(thread: ScopedThreadRef, runId: string, queued: boolean) {
   const command = {
     commandId: CommandId.make(makeQueuedMessageMetadata().commandId),
@@ -214,7 +199,6 @@ export async function stopVoiceRun(thread: ScopedThreadRef, runId: string, queue
 
 const taggingThreads = new Set<string>();
 
-/** Converges the voice thread onto the `voice` tag; the thread must exist before it can be tagged. */
 export function ensureVoiceTag(shell: EnvironmentThreadShell) {
   if (shell.source.tags?.includes(VOICE_THREAD_TAG) === true) return;
   const key = scopedThreadKey(shell.environmentId, shell.id);

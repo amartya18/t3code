@@ -1,8 +1,5 @@
 import Foundation
 
-/// The hold rule on per-frame speech probabilities: speech starts once voiced frames have lasted
-/// `minSpeechMs` and ends once unvoiced frames have lasted `minSilenceMs`. Positions are sample
-/// indices, and a change carries the sample where its run began: the real start or end of speech.
 struct SpeechGate {
   struct Settings: Equatable {
     let threshold: Float
@@ -34,7 +31,6 @@ struct SpeechGate {
     self.settings = settings
   }
 
-  /// `energy` is the frame's sum of squared samples.
   mutating func push(start: Int, count: Int, probability: Float, energy: Double) -> Change? {
     processedEnd = start + count
     guard (probability >= settings.threshold) != speaking else {
@@ -52,7 +48,6 @@ struct SpeechGate {
     return finish(at: run.start)
   }
 
-  /// Ends speech in progress at the last voiced frame and forgets every run.
   mutating func reset() -> Change? {
     defer {
       speaking = false

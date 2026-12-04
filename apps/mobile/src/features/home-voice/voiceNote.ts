@@ -1,12 +1,10 @@
 import { withoutEndCall } from "./endCall";
 import { speechChunks } from "./speakable";
 
-/** Opens the agent's note on what Amar heard; the transcript hides it from him. */
 const VOICE_NOTE = "[Voice note]";
 
 const QUOTED_WORDS = 8;
 
-/** A reply split after its first `heard` chunks. */
 export function heardSplit(
   text: string,
   heard: number,
@@ -15,11 +13,6 @@ export function heardSplit(
   return { heard: chunks.slice(0, heard).join(" "), unheard: chunks.slice(heard).join(" ") };
 }
 
-/**
- * One line telling the agent which of its replies Amar missed, what he said over it that didn't
- * stop it, and which tool calls a reply he stopped by talking had already made or had held back; null
- * when there is none of these.
- */
 export function voiceNote(
   cuts: ReadonlyArray<{ readonly text: string; readonly heard: number }>,
   asides: ReadonlyArray<string> = [],
@@ -59,7 +52,6 @@ export function voiceNote(
   return `${VOICE_NOTE} ${[...stopped, ...said, ...missed].join(" ")}`;
 }
 
-/** Amar's line as he said it, without a note the phone added for the agent. */
 export function withoutVoiceNote(text: string): string {
   if (!text.startsWith(VOICE_NOTE)) return text;
   const blank = text.indexOf("\n\n");

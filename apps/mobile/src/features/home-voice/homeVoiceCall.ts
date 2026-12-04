@@ -22,7 +22,6 @@ import {
   type VoiceModeSettings,
 } from "./voiceSettings";
 
-/** A link opened from a cold launch waits this long for Home's machine to connect. */
 export const VOICE_CALL_LINK_WAIT_MS = 20_000;
 
 export interface VoiceCallStart {
@@ -30,7 +29,6 @@ export interface VoiceCallStart {
   readonly homeShell: EnvironmentThreadShell;
 }
 
-/** A call can start once the Voice project and Home's thread are both known. */
 export function voiceCallStart(input: {
   readonly settings: VoiceModeSettings | null;
   readonly home: ScopedThreadRef | null;
@@ -44,7 +42,6 @@ export function voiceCallStart(input: {
   return homeShell === undefined ? null : { settings, homeShell };
 }
 
-/** The atom's first non-null value, or null once `timeoutMs` passes without one. */
 export function firstValue<A>(
   registry: AtomRegistry.AtomRegistry,
   atom: Atom.Atom<A | null>,
@@ -66,10 +63,6 @@ export function firstValue<A>(
   });
 }
 
-/**
- * Shows the voice call, first starting one with Home if none is running. `home` defaults to the
- * user's Home; `waitMs` is how long to wait for it and the Voice project to load.
- */
 export async function openHomeVoiceCall(options: {
   readonly home?: ScopedThreadRef;
   readonly waitMs: number;
@@ -129,7 +122,6 @@ function alertVoiceCallUnavailable() {
   );
 }
 
-/** `voice` opens the call from outside the app, such as the iOS control; it leaves the stack as is. */
 export function takeVoiceCallLink(
   state: PartialState<NavigationState> | undefined,
 ): PartialState<NavigationState> | undefined {

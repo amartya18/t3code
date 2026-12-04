@@ -25,10 +25,6 @@ export function voiceInstanceEnabled(
   };
 }
 
-/**
- * Claude picks run on the server's voice instances where it has them (no tool search, thinking
- * per the dev toggle); every other pick, or a server without them, sends unchanged.
- */
 export function voiceTurnSelection(
   selection: ModelSelection,
   isEnabled: (instanceId: ProviderInstanceId) => boolean,

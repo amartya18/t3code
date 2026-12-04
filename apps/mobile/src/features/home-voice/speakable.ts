@@ -13,12 +13,9 @@ const MARKDOWN_LINK = /\[([^\]]*)\]\([^)]*\)/g;
 const URL = /\b(?:https?:\/\/|www\.)[^\s)]+/gi;
 const THREAD_REF = /\b(?:thread|home(?:-launched)?|home-report):\S+/gi;
 const UUID = /\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi;
-// Requires a digit so words that happen to be hex letters, like "defaced", survive.
 const HEX_RUN = /\b(?=[0-9a-f]*\d)[0-9a-f]{7,}\b/gi;
-// A slash alone is not a path ("and/or", "TCP/IP"): it needs a root, two slashes, or a file extension.
 const FILE_PATH =
   /(?<![\w.:/@-])(?:(?:~|\.{1,2})?\/[\w.@-]+(?:\/[\w.@-]*)*|[\w.@-]+\/[\w.@-]+\/[\w.@/-]*|[\w.@-]+\/[\w@-]*\.[a-z]\w{0,4})(?::\d+)*/gi;
-// Ids like task handles interleave letters and digits; names like laptop13 end in theirs.
 const MIXED_ID = /\b(?=[a-z0-9]*\d[a-z]+\d)[a-z0-9]{7,}\b/gi;
 const MARKDOWN_MARKS = /[`*_#>|~]+/g;
 const LINE_MARKDOWN_MARKS = /[`*_#>|]+/g;
@@ -33,26 +30,15 @@ interface Unit {
   readonly closed: boolean;
 }
 
-/**
- * A finished reply as speech. The first chunk is the first sentence, with a short opener like
- * "Sure." joined to what follows until it has four words, so the voice starts soon; later chunks
- * group sentences until they reach 100 characters, so Paradee voices each while the last plays.
- */
 export function speechChunks(reply: string): ReadonlyArray<string> {
   return chunk(sentences(reply, true), true);
 }
 
-/**
- * The chunks of a still-streaming reply that are now safe to speak, after the first
- * `emitted`. Chunks only grow from the front, so a later call never revises one already
- * spoken; once the reply completes, `speechChunks(reply).slice(emitted)` is the rest.
- */
 export function nextSpeechChunks(partialReply: string, emitted: number): ReadonlyArray<string> {
   return chunk(sentences(partialReply, false), false).slice(emitted);
 }
 
 function sentences(markdown: string, complete: boolean): ReadonlyArray<string> {
-  // Streaming text that stops on a space after a period has finished that sentence.
   const endsInSpace = /\s$/.test(markdown);
   return units(markdown, complete).flatMap((unit) => {
     const text = speakableUnit(unit.text) + (!unit.closed && endsInSpace ? " " : "");
@@ -104,7 +90,6 @@ function units(markdown: string, complete: boolean): ReadonlyArray<Unit> {
   return found;
 }
 
-/** Text of a heading, list item or table row; `null` for a paragraph line. */
 function blockText(line: string): string | null {
   if (HEADING.test(line)) return line.replace(HEADING, "");
   if (LIST_ITEM.test(line)) return line.replace(LIST_ITEM, "");
@@ -118,7 +103,6 @@ function blockText(line: string): string | null {
   return cells.filter((cell) => cell !== "").join(", ");
 }
 
-/** One line the voice agent can read aloud: no ids, refs, links, hashes or markdown. */
 export function speakable(text: string, maxLength = Number.POSITIVE_INFINITY): string {
   const clean = tidy(withoutRefs(text).replace(MIXED_ID, "").replace(LINE_MARKDOWN_MARKS, ""));
   return clean.length <= maxLength ? clean : `${clean.slice(0, maxLength - 1).trimEnd()}…`;

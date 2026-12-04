@@ -38,7 +38,6 @@ const GATE_MODEL_NAMES: Record<VoiceGateModel, string> = {
   "claude-haiku-5-5": "Haiku 5.5 (slow)",
 };
 
-/** A score slides as it is stored; a time is stored in ms and slides in seconds. */
 function TuningRow(props: {
   readonly tuning: VoiceTuning;
   readonly setting: keyof VoiceTuning;
@@ -75,7 +74,6 @@ function TuningRow(props: {
   );
 }
 
-/** Opened from the gear in the call and the pill; every change is saved for later sessions. */
 export function VoiceSessionSheet() {
   const gt = useGT();
   const navigation = useNavigation();

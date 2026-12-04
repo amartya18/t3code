@@ -48,12 +48,10 @@ export function readVerdict(text: string): "stop" | "go" | null {
   return match === null ? null : (match[1]!.toLowerCase() as "stop" | "go");
 }
 
-/** Gates for one connection's calls; a call can only ask the gate its own subscription opened. */
 export const makeVoiceGates = Effect.fn("VoiceGates.make")(function* () {
   const registry = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
   const gates = new Map<string, ProviderVoiceGate>();
 
-  /** One gate until it breaks, then a fresh one, for as long as the call subscribes. */
   const open = (input: VoiceGateOpenInput): Stream.Stream<VoiceGateStatus, VoiceGateError> =>
     openOnce(input).pipe(
       Stream.catch(() => Stream.make({ ready: false })),

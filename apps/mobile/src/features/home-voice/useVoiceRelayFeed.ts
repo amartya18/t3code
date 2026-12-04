@@ -9,7 +9,6 @@ import { environmentThreadShells } from "../../state/threads";
 import { groupVoiceRelays, voiceRelayCard } from "./groupVoiceRelays";
 import { VOICE_THREAD_TAG } from "./voiceSession";
 
-// A string, so feeds re-render only when the set of voice threads changes, not on every shell update.
 const voiceThreadKeysAtom = Atom.make((get) =>
   get(environmentThreadShells.threadShellsAtom)
     .filter((shell) => shell.source.tags?.includes(VOICE_THREAD_TAG) === true)
@@ -18,7 +17,6 @@ const voiceThreadKeysAtom = Atom.make((get) =>
     .join("\n"),
 ).pipe(Atom.withLabel("home-voice:voice-thread-keys"));
 
-/** Fork hook in ThreadFeed: Home's feed with each voice session's relays folded into one card. */
 export function useVoiceRelayFeed(
   feed: ReadonlyArray<ThreadFeedEntry>,
   environmentId: EnvironmentId,
@@ -30,7 +28,6 @@ export function useVoiceRelayFeed(
   return groupVoiceRelays(feed, (id) => voiceKeys.has(scopedThreadKey(environmentId, id)));
 }
 
-/** The fold header's words for a voice card; undefined for any other message. */
 export function voiceRelayFoldLabels(
   message: ThreadFeedMessage,
   m: ReturnType<typeof useMessages>,

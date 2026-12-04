@@ -1,35 +1,22 @@
 import type { VoiceEngineEvents } from "../../../modules/t3-voice-mode";
 
-/** The send highlight crosses the wave this many times, then the wave rests. */
 export const SWEEPS = 2;
 
-// Tuned against the engine's raw mic RMS (0 to 1).
-/** Time constant of the level's rise toward a louder window. */
 const MIC_RISE_MS = 10;
-/** Time constant of the level's fall toward a quieter window. */
 export const MIC_FALL_MS = 100;
-/** Raw RMS at or below this is room noise and reads as 0. */
 export const MIC_FLOOR = 0.003;
-/** The wave turns active once the level above the floor passes this. */
 const MIC_ACTIVE_LEVEL = 0.005;
 // Measured on an iPhone with voice processing on: speech is about 0.04 typical, 0.12 loud.
-/** Active levels at or below this swing at MIC_MIN_ENERGY. */
 const MIC_QUIET_LEVEL = 0.02;
 export const MIC_LOUD_LEVEL = 0.25;
-/** The smallest swing of an active wave, so quiet speech still shows. */
 export const MIC_MIN_ENERGY = 0.1;
 
-/** One moment of the call's wave and glow, read on the UI thread. */
 export interface WaveMoment {
-  /** How much the wave swings, 0 to 1, from the mic's level. */
   readonly energy: number;
-  /** The ripple's position, in cycles. */
   readonly phase: number;
-  /** The send sweep's progress, 0 to SWEEPS; at SWEEPS it rests. */
   readonly sweep: number;
 }
 
-/** Smooths toward one raw window `dtMs` after the last, with room noise below the floor removed. */
 export function smoothMicLevel(previous: number, raw: number, dtMs: number): number {
   "worklet";
   const level = Math.max(0, raw - MIC_FLOOR);
@@ -67,7 +54,6 @@ export function followMicLevel(
   };
 }
 
-/** The pill's contour; the call's wave repeats it under a hump. */
 export const PILL_WAVE = [3, 5, 8, 5, 10, 6, 3, 7, 4, 3];
 
 export function callWaveHeights(count: number, tallest: number): ReadonlyArray<number> {
@@ -86,10 +72,6 @@ function sweepHighlight(sweep: number, at: number): number {
   return Math.max(0, 1 - Math.abs(at - head) * 5);
 }
 
-/**
- * One bar: its scale against its full height, and its tint from grey (0) to blue (1). It sits at
- * `rest`, swings toward `peak` while he talks, and bumps as the send sweep passes.
- */
 export function waveBar(
   moment: WaveMoment,
   index: number,
@@ -107,7 +89,6 @@ export function waveBar(
   };
 }
 
-/** The glow behind the controls: rises while he talks, pulses low through the sweep. */
 export function callGlow({ energy, sweep }: Pick<WaveMoment, "energy" | "sweep">): {
   readonly opacity: number;
   readonly scale: number;

@@ -9,7 +9,6 @@ export interface VoiceRelayCard {
 
 const cards = new WeakMap<ThreadFeedMessage, VoiceRelayCard>();
 
-/** The session summary when this message is a grouped voice card. */
 export function voiceRelayCard(message: ThreadFeedMessage): VoiceRelayCard | undefined {
   return cards.get(message);
 }
@@ -24,10 +23,6 @@ function relaySender(entry: ThreadFeedEntry, isVoiceThread: (id: ThreadId) => bo
   return isVoiceThread(message.senderThreadId) ? message.senderThreadId : null;
 }
 
-/**
- * Folds each voice thread's relays into one message at the first relay's position. Everything
- * else, Home's replies included, keeps its place.
- */
 export function groupVoiceRelays(
   feed: ReadonlyArray<ThreadFeedEntry>,
   isVoiceThread: (id: ThreadId) => boolean,

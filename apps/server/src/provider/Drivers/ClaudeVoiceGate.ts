@@ -129,7 +129,6 @@ export const openClaudeVoiceGate = Effect.fn("openClaudeVoiceGate")(function* (
   let stderrTail = "";
   const closed = yield* Deferred.make<void>();
 
-  /** The gate takes no more questions; its owner sees `closed` and ends the scope, killing the CLI. */
   const breakGate = (error: VoiceGateError) =>
     Effect.suspend(() => {
       broken ??= error;

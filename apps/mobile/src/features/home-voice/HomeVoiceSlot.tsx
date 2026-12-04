@@ -11,7 +11,6 @@ import { prepareVoiceOnce } from "./voicePrepare";
 import { VoiceWaveIcon } from "./VoiceWaveIcon";
 import { useVoiceModeSettings } from "./voiceSettings";
 
-/** Fork hook in ThreadComposer: in Home's thread, an empty composer's send slot starts voice mode. */
 export function HomeVoiceSlot(props: {
   readonly thread: EnvironmentThreadShell;
   readonly large: boolean;

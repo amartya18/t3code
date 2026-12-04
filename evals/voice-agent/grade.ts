@@ -1,10 +1,8 @@
 import type { VoiceCase } from "./cases.ts";
 
-/** One content block of the agent's reply, timed from when its prompt was sent. */
 export interface Block {
   readonly type: "text" | "thinking" | "tool_use";
   readonly startedAt: number;
-  /** When the first visible character arrived; absent for blocks that stayed empty. */
   readonly firstCharAt?: number;
   readonly text: string;
   readonly tool?: string;
@@ -39,7 +37,6 @@ const NOT_PLAIN: ReadonlyArray<RegExp> = [
   /\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b/i,
 ];
 
-/** The text Amar hears: text blocks only, since the app never speaks thinking. */
 export const spokenText = (sample: Sample) =>
   sample.blocks
     .filter((block) => block.type === "text")
@@ -47,7 +44,6 @@ export const spokenText = (sample: Sample) =>
     .join(" ")
     .trim();
 
-/** Where the words before the first tool call landed, or null when no tool ran. */
 export const ackBlock = (sample: Sample): "text" | "thinking" | "none" | null => {
   const firstTool = sample.blocks.findIndex((block) => block.type === "tool_use");
   if (firstTool === -1) return null;

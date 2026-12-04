@@ -10,7 +10,6 @@ export const VOICE_ENGINE_SUPPORT = voiceSupport(
   Platform.Version,
 );
 
-/** Whether this build and iOS version have on-device speech; otherwise the call takes typed messages. */
 export function isVoiceEngineAvailable(): boolean {
   return VOICE_ENGINE_SUPPORT === "available";
 }
@@ -24,12 +23,10 @@ export function paradeeVoice(stored: string | undefined): ParadeeVoiceId {
   return PARADEE_VOICES.find((voice) => voice === stored) ?? "af_heart";
 }
 
-/** Dev tuning of when the user's turn starts and ends. */
 export interface VoiceTuning {
   readonly minSpeechMs: number;
   readonly minSilenceMs: number;
   readonly turnWaitMs: number;
-  /** Smart Turn's score at or above which a pause ends the turn at once. */
   readonly sendScore: number;
 }
 

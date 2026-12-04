@@ -64,8 +64,6 @@ const sameMessages = (
   right: ReadonlyArray<QueuedThreadMessage>,
 ) => left.length === right.length && left.every((message, index) => message === right[index]);
 
-// Every outbox change rebuilds each thread's queue array; readers of one slice keep the previous
-// array when its messages are the same, so a send to one thread re-renders no other thread's screen.
 export const queuedThreadMessagesAtom = Atom.family((threadKey: string) =>
   Atom.make((get): ReadonlyArray<QueuedThreadMessage> => {
     const queue = get(threadOutboxManager.queuedMessagesByThreadKeyAtom)[threadKey] ?? EMPTY_QUEUE;
@@ -80,7 +78,6 @@ export function useQueuedThreadMessages(
   return useAtomValue(threadKey === null ? emptyQueueAtom : queuedThreadMessagesAtom(threadKey));
 }
 
-/** Queued thread creations; follow-ups to threads that exist leave it unchanged. */
 export const queuedCreationMessagesAtom = Atom.make((get): ReadonlyArray<QueuedThreadMessage> => {
   const creations = flattenQueuedThreadMessages(
     get(threadOutboxManager.queuedMessagesByThreadKeyAtom),

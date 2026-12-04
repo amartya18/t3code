@@ -12,7 +12,6 @@ func hostMs(_ hostTime: UInt64) -> Double { Double(hostTime) * msPerHostTick }
 
 func nowMs() -> Double { hostMs(mach_absolute_time()) }
 
-/// Thread-safe path from any actor or audio thread to JS events.
 final class EventSink: @unchecked Sendable {
   private let lock = NSLock()
   private weak var module: T3VoiceModeModule?
@@ -44,7 +43,6 @@ final class EventSink: @unchecked Sendable {
   }
 }
 
-/// State the synchronous JS calls change at once, read from the audio thread and the actors.
 final class Controls: @unchecked Sendable {
   private let lock = NSLock()
   private var _muted = false

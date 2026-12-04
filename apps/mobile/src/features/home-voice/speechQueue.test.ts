@@ -10,7 +10,6 @@ import {
   type SpeechQueue,
 } from "./speechQueue";
 
-/** A fake engine: plays what it was handed with `speak`, in order. */
 function engine() {
   let queue: SpeechQueue = EMPTY_SPEECH_QUEUE;
   let synthesizing: string[] = [];

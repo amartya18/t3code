@@ -83,7 +83,6 @@ actor Speaker {
     return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
   }
 
-  /// A new graph after a route change or interruption: what played on the old one is gone, queued items carry over.
   func attach(_ engine: AVAudioEngine?) {
     let lost = playing
     playing = []
@@ -96,7 +95,6 @@ actor Speaker {
     for id in lost { finish(id, "stopped") }
   }
 
-  /// Plays a short sound file through the call's route on a node of its own, so stopping speech can't cut it.
   func chime(_ url: URL) async throws {
     guard let engine, engine.isRunning else { throw VoiceModeError.notStarted }
     let file = try AVAudioFile(forReading: url)

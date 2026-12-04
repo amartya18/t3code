@@ -11,10 +11,8 @@ export type SegmentVerdict =
 export type SegmentStart = "turn" | "talkOver" | null;
 
 export interface NoiseFloor {
-  /** One quiet window's level. */
   readonly hear: (level: number) => void;
   readonly reset: () => void;
-  /** The floor, or null while still warming up. */
   readonly level: () => number | null;
   readonly judge: (peak: number) => SegmentVerdict;
 }

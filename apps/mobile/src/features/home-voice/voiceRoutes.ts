@@ -4,7 +4,6 @@ import { modalRoute, sheetRoute } from "../layout/route-options";
 import { VoiceCallScreen } from "./VoiceCallScreen";
 import { VoiceSessionSheet } from "./VoiceSessionSheet";
 
-/** Fork routes, spread into the root stack. */
 export const HOME_VOICE_SCREENS = {
   VoiceCall: createNativeStackScreen({
     screen: VoiceCallScreen,

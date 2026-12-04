@@ -1,7 +1,6 @@
 import Accelerate
 import Foundation
 
-/// The ring is written before the vad event fires, so its range is always readable from JS.
 actor Listener {
   enum Command {
     case audio([Float], start: Int)

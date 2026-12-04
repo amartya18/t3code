@@ -172,7 +172,6 @@ function RunningClock(props: { readonly liveAtMs: number; readonly className: st
   );
 }
 
-/** Ends the session; the only way a session ends. */
 export function HangUpButton(props: { readonly size: number }) {
   const gt = useGT();
   return (
@@ -195,17 +194,12 @@ export function HangUpButton(props: { readonly size: number }) {
 const WAVE_PERIOD_MS = 900;
 const SWEEP_PASS_MS = 900;
 
-/** The wave's shared values, so the call's glow can follow the same voice. */
 export interface VoiceWave {
   readonly energy: SharedValue<number>;
   readonly phase: SharedValue<number>;
   readonly sweep: SharedValue<number>;
 }
 
-/**
- * Moves the wave while the mic picks up sound and settles it when the sound stops. It follows the
- * engine's raw mic level, not voice detection, so it reacts within one tap buffer.
- */
 export function useVoiceWave(where: "call" | "pill"): VoiceWave {
   const reducedMotion = useReducedMotion();
   const level = useSharedValue(0);
@@ -248,7 +242,6 @@ export function useVoiceWave(where: "call" | "pill"): VoiceWave {
   return { energy, phase, sweep };
 }
 
-/** Runs the wave's highlight across it twice for each line Amar sends, then lets it rest. */
 export function useSendSweep(wave: VoiceWave) {
   const sent = useAtomValue(voiceSentAtom);
   const reducedMotion = useReducedMotion();
@@ -269,10 +262,6 @@ export function useSendSweep(wave: VoiceWave) {
   }, [sent, reducedMotion, sweep]);
 }
 
-/**
- * A dotted wave. Bars rest at their heights, or as dots `dot` tall when given, and swing up while
- * Amar talks.
- */
 export function MicWaveform(props: {
   readonly heights: ReadonlyArray<number>;
   readonly wave: VoiceWave;
@@ -304,7 +293,6 @@ export function MicWaveform(props: {
   );
 }
 
-/** A text colour class's value, for what animates or draws its colour itself. */
 export function useThemeColor(className: string): string {
   const { color } = useResolveClassNames(className);
   return typeof color === "string" ? color : "transparent";

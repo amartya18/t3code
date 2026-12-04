@@ -34,24 +34,18 @@ const CONFIG: VoiceSpeechConfig = {
 };
 const { minSpeechMs, minSilenceMs } = CONFIG.vad;
 
-/** The engine keeps its own clock; times it reports must come back to it unchanged. */
 const ENGINE_CLOCK_AHEAD_MS = 7_000_000;
 
 const ROOM_LEVEL = 0.002;
 const MURMUR_PEAK = 0.0015;
 const SPEECH_PEAK = 0.3;
 
-/**
- * The speech state machine wired to a fake engine on a fake clock. Engine replies queue up
- * and run after every effect of a step, the way the native module answers asynchronously.
- */
 function call(
   options: {
     readonly models?: "ready" | "missing";
     readonly startError?: string;
     readonly previous?: VoiceSpeechState;
     readonly config?: VoiceSpeechConfig;
-    /** The call's barge-in gate is warm. */
     readonly gate?: boolean;
   } = {},
 ) {
@@ -60,7 +54,6 @@ function call(
   let state: VoiceSpeechState;
   let replies: AgentReply[] = [];
   let ids = 0;
-  /** The thread has a line once the outbox delivers it; `delivering` false holds lines back. */
   const thread = {
     delivering: true,
     landed: new Set<string>(),
@@ -87,22 +80,14 @@ function call(
     hangUps: 0,
     stops: [] as number[],
     synthesizing: [] as Array<{ id: string; text: string }>,
-    /** What the mic heard of the user, on the engine's clock. */
     audio: [] as Array<{ fromMs: number; toMs: number; text: string }>,
-    /** The ranges Parakeet was asked to transcribe. */
     transcribed: [] as Array<readonly [number, number]>,
-    /** The ranges Parakeet was asked to check for words over the agent. */
     probed: [] as Array<readonly [number, number]>,
-    /** Smart Turn's score for the words of the turn so far, and the silence after them. */
     smartTurn: (_words: string, _silenceMs: number) => 0.9,
-    /** Smart Turn answers only when the test lets its scores arrive. */
     slowSmartTurn: false,
-    /** Parakeet answers only when the test lets its transcripts arrive. */
     slowParakeet: false,
-    /** While he talks, Parakeet hears one more of his words each this many ms; 0 hears them all at once. */
     wordMs: 0,
   };
-  /** Questions the gate was asked and has not answered. */
   const gate = {
     asks: [] as Array<{ id: string; heard: string; agentSaid: string; endsCall: boolean }>,
     asked: [] as string[],
@@ -244,7 +229,6 @@ function call(
     while (answers.length > 0) answers.shift()!();
   };
 
-  /** Advances the clock, ticking every 100 ms only while the machine asks for ticks. */
   const wait = (ms: number) => {
     for (let elapsed = 0; elapsed < ms; elapsed += 100) {
       now += Math.min(100, ms - elapsed);
@@ -272,7 +256,6 @@ function call(
       runs: thread.runs,
     });
 
-  /** He starts talking now; the detector reports it once the voice has held long enough. */
   const startTalking = (text: string, peak?: number) => {
     const fromMs = engineNow();
     talking = { fromMs, text, peak };
@@ -282,7 +265,6 @@ function call(
     return fromMs;
   };
 
-  /** He stops now; the detector reports it once the silence has held long enough. */
   const stopTalking = () => {
     const speech = talking!;
     talking = null;
@@ -305,7 +287,6 @@ function call(
   return {
     engine,
     gate,
-    /** The gate answers its oldest open question; null is a failed call. */
     verdict(verdict: "stop" | "go" | null) {
       const ask = gate.asks.shift()!;
       send({ type: "gated", id: ask.id, verdict, detail: verdict === null ? "socket closed" : "" });
@@ -313,7 +294,6 @@ function call(
     },
     sent,
     news,
-    /** What he said in each sent line, without the note for the agent. */
     said: () => sent.map(withoutVoiceNote),
     played,
     logs,
@@ -326,7 +306,6 @@ function call(
     startTalking,
     stopTalking,
     room,
-    /** He says `text` for `ms`; returns when the speech really started and ended, on the engine's clock. */
     talk(text: string, ms = 800, peak?: number) {
       const fromMs = startTalking(text, peak);
       wait(ms - minSpeechMs);
@@ -340,7 +319,6 @@ function call(
       for (const answer of lateTranscripts.splice(0)) answer();
       settle();
     },
-    /** A reply from `runId`, by default the run of the latest line in the thread. */
     reply(id: string, text: string, streaming = false, runId = latestRun()) {
       replies = [...replies.filter((reply) => reply.id !== id), { id, text, streaming, runId }];
       threadChanged();
@@ -354,7 +332,6 @@ function call(
     refuseStops(count: number) {
       stopRefusals.left = count;
     },
-    /** The run of a line, by default the latest in the thread, is now at `status`, having called `tools` and with `held` sends open. */
     run(
       status: VoiceRun["status"],
       tools: ReadonlyArray<string> = [],
@@ -366,7 +343,6 @@ function call(
       threadChanged();
       settle();
     },
-    /** A line typed rather than spoken: it lands in the thread without the mic. */
     type(text: string) {
       land(`typed-${thread.lines.length}`, text);
       threadChanged();
@@ -378,12 +354,10 @@ function call(
       threadChanged();
       settle();
     },
-    /** Starts the oldest sentence the engine was handed. */
     startNext() {
       send({ type: "playback", id: engine.synthesizing[0]!.id, state: "started" });
       settle();
     },
-    /** Plays the oldest sentence the engine was handed, start to finish. */
     playNext() {
       const item = engine.synthesizing.shift();
       if (item === undefined) return;

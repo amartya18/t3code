@@ -6,7 +6,6 @@ import { HOME_UPDATE } from "./homeUpdates";
 import { heardSplit, withoutVoiceNote } from "./voiceNote";
 import type { OwnLine, ReplyShown } from "./voiceSpeech";
 
-/** What the transcript takes from the speech session; null when this build has no voice. */
 export interface TranscriptSpeech {
   readonly own: OwnLine | null;
   readonly shown: ReadonlyMap<string, ReplyShown>;
@@ -23,7 +22,6 @@ export interface SentTranscriptMessage extends TranscriptMessage {
 }
 
 export type TranscriptLine =
-  /** `text` is what Amar heard of the reply, `unheard` the rest. */
   | { readonly id: string; readonly kind: "agent"; readonly text: string; readonly unheard: string }
   | { readonly id: string; readonly kind: "user"; readonly text: string }
   | { readonly id: string; readonly kind: "homeReply" }
@@ -64,7 +62,6 @@ function lineFor(
   return { id: message.id, kind: "user", text };
 }
 
-/** The agent's own tool calls as the thread's work log builds them, without its thinking or T3's setup. */
 export function voiceToolCalls(
   feed: ReadonlyArray<ThreadFeedEntry>,
 ): ReadonlyArray<ThreadFeedActivity> {
@@ -78,11 +75,6 @@ export function voiceToolCalls(
   );
 }
 
-/**
- * The call screen's lines: sent messages and the agent's tool calls in the order they happened,
- * then any messages still waiting in the outbox, then Amar's own line, which stands in for its
- * outbox and thread copies until the thread has it. A reply shows as far as the voice has spoken it.
- */
 export function voiceTranscript(
   sent: ReadonlyArray<SentTranscriptMessage>,
   tools: ReadonlyArray<ThreadFeedActivity>,

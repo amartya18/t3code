@@ -80,7 +80,6 @@ const voiceScope: McpInvocationContext.McpInvocationScope = {
   thread: { ...homeScope.thread!, threadId: voiceThreadId },
 };
 
-/** The real hold, handing the test each send's wait on it once that wait has begun. */
 const watchedHold = Effect.gen(function* () {
   const hold = yield* VoiceSendHold.make;
   const waits = yield* Deferred.make<Fiber.Fiber<boolean>>();

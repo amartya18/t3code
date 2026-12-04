@@ -11,7 +11,6 @@ import { useEnvironmentServerConfig } from "../../state/entities";
 import { isVoiceInstance } from "./voiceInstances";
 import type { VoiceModeSettings } from "./voiceSettings";
 
-// Like the composer, the first select option is the model's reasoning control.
 export function voiceReasoning(option: ModelOption | undefined, selection: ModelSelection) {
   const descriptors = resolveProviderOptionDescriptors({
     capabilities: option?.capabilities,
@@ -30,7 +29,6 @@ export function voiceReasoning(option: ModelOption | undefined, selection: Model
   };
 }
 
-// Voice replies should start fast, so a pick keeps low effort wherever the model offers it.
 export function withLowEffort(option: ModelOption): ModelSelection {
   const { options: _options, ...selection } = option.selection;
   const reasoning = voiceReasoning(option, selection);
@@ -48,7 +46,6 @@ export function splitOlderModels(options: ReadonlyArray<ModelOption>, selectedKe
   return { current, older };
 }
 
-/** The models a voice session can run on, and the one it uses now. */
 export function useVoiceModelOptions(
   settings: VoiceModeSettings | null,
   environmentId: EnvironmentId | null,

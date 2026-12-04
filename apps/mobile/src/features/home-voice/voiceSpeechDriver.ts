@@ -20,10 +20,8 @@ import {
 } from "./voiceSpeech";
 
 const TICK_MS = 100;
-/** The engine only sets a volume, so a duck steps there instead of jumping. */
 const DUCK_STEPS = 4;
 const DUCK_STEP_MS = 20;
-/** Dev logs: a JS block this long is logged with the voice step that came just before it. */
 const STALL_CHECK_MS = 100;
 const STALL_LOG_MS = 250;
 const ECHO_TAIL_MS = 500;
@@ -37,7 +35,6 @@ export interface VoiceSpeechInputs {
   readonly engineConfig: VoiceEngineConfig;
   readonly config: VoiceSpeechConfig;
   readonly speaker: boolean;
-  /** Queues Amar's words in the voice thread under `messageId`. */
   readonly send: (text: string, messageId: string) => Promise<unknown>;
   readonly askGate: (question: {
     readonly heard: string;
@@ -47,7 +44,6 @@ export interface VoiceSpeechInputs {
     readonly endsCall: boolean;
   }) => Promise<VoiceGateAnswer>;
   readonly holdSends: (held: boolean) => Promise<void>;
-  /** Queues Home's news for the voice agent. */
   readonly news: (text: string) => Promise<unknown>;
   readonly stopRun: (runId: string, queued: boolean) => Promise<unknown>;
 }
@@ -58,7 +54,6 @@ export interface VoiceSpeechDriver {
   readonly dispose: () => void;
 }
 
-/** Runs the speech state machine against the engine: its events in, its effects out. */
 export function createVoiceSpeechDriver(options: {
   readonly engine: VoiceEngine;
   readonly inputs: VoiceSpeechInputs;
@@ -94,7 +89,6 @@ export function createVoiceSpeechDriver(options: {
   let segmentOverAgent = false;
   let agentSoundAt = Number.NEGATIVE_INFINITY;
   let floorLoggedAt = Number.NEGATIVE_INFINITY;
-  /** The mic's levels while Amar talks over the agent, for the gate. */
   let interruptLevels: Array<{ readonly level: number; readonly atMs: number }> = [];
   let interruptLevelSubscription: { remove: () => void } | null = null;
   const synthText = new Map<string, string>();
@@ -168,7 +162,6 @@ export function createVoiceSpeechDriver(options: {
         engine.downloadModels().then(
           () => dispatch({ type: "models", state: "ready", part: null, fraction: 1 }),
           (error) => {
-            // A remounted session finds the first download still running; its events keep coming.
             if (errorCode(error) !== "busy") {
               dispatch({ type: "models", state: "failed", part: null, fraction: 0 });
             }
@@ -487,7 +480,6 @@ export function createVoiceSpeechDriver(options: {
       speechLevelSubscription?.remove();
       for (const subscription of subscriptions) subscription.remove();
       engine.stopSpeech(0);
-      // The end chime plays on the call's own route, so it goes before the engine stops.
       const stop = () => engine.stop().catch(() => {});
       stopping = wentLive ? chime("end").then(stop) : stop();
     },
@@ -515,7 +507,6 @@ function splitStage(name: string): readonly [string, string] {
   return colon === -1 ? [name, ""] : [name.slice(0, colon), name.slice(colon + 1)];
 }
 
-/** Stamps a dev log line with the time since this session's engine opened. */
 function sinceOpen(ms: number): string {
   return `+${(ms / 1000).toFixed(3)}s`;
 }

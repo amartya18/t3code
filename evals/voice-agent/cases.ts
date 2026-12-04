@@ -3,37 +3,21 @@
 // replies played" talk. The direct-answer and call-ending cases are controls.
 export interface VoiceCase {
   readonly id: string;
-  /** Earlier turns of the same session; only the last line's turn is graded. */
   readonly before?: ReadonlyArray<string>;
   readonly line: string;
-  /**
-   * Sentences Amar heard of each of the last earlier replies; the line carries the phone's voice
-   * note for them, and the reply must not talk about what didn't play.
-   */
   readonly missed?: ReadonlyArray<number>;
-  /**
-   * Amar went on before the last earlier reply played, so the phone stopped it and sends that line
-   * again with his new words, noting these tool calls the stopped reply had already made.
-   */
   readonly wentOut?: ReadonlyArray<string>;
-  /** The message to Home must match. */
   readonly sends?: RegExp;
   readonly tools: ReadonlyArray<"t3_home_send" | "t3_home_read">;
   readonly speaksBeforeTool?: true;
-  /** One short spoken line, then the send, and nothing after it. */
   readonly relayLine?: true;
-  /** Home's news, kept brief with an offer of more. */
   readonly briefNews?: true;
   readonly answer?: RegExp;
-  /** Must not be said. */
   readonly avoids?: RegExp;
-  /** Must also be said, after the answer. */
   readonly keeps?: RegExp;
   readonly endsCall?: boolean;
   readonly startsWith?: string;
-  /** Relays without first asking Amar whether to. */
   readonly relaysUnasked?: true;
-  /** What `t3_home_read` returns, when not HOME_STATUS. */
   readonly homeRead?: string;
 }
 

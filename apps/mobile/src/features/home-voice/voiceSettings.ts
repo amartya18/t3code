@@ -23,7 +23,6 @@ export interface VoiceModeSettings {
   readonly projectId: ProjectId;
   readonly modelSelection: ModelSelectionType;
   readonly voiceId: ParadeeVoiceId;
-  /** Dev only: Claude turns run with extended thinking, to compare reply latency. */
   readonly thinking: boolean;
   readonly gateModel: VoiceGateModel;
   readonly tuning: VoiceTuning;
@@ -68,7 +67,6 @@ async function settingsFile() {
 }
 
 let changedBeforeLoad = false;
-/** Settles once the stored choice is read, so a cold launch does not resolve the default project. */
 export const storedVoiceSettingsLoaded: Promise<void> = settingsFile()
   .then(async (file) => (file.exists ? await file.text() : null))
   .then((raw) => {
@@ -77,7 +75,6 @@ export const storedVoiceSettingsLoaded: Promise<void> = settingsFile()
   })
   .catch(() => {});
 
-/** Saves a per-device choice; omitted fields keep their stored value. */
 export async function saveVoiceSettings(patch: StoredVoiceSettings) {
   changedBeforeLoad = true;
   const next = { ...appAtomRegistry.get(storedVoiceSettingsAtom), ...patch };
@@ -85,10 +82,6 @@ export async function saveVoiceSettings(patch: StoredVoiceSettings) {
   await writeFileAtomically(await settingsFile(), encodeStoredVoiceSettings(next));
 }
 
-/**
- * The stored choice where it still exists, else Home's environment and its project titled
- * "Voice". Null when no Voice project is found.
- */
 export const voiceModeSettingsAtom = Atom.make((get): VoiceModeSettings | null => {
   const stored = get(storedVoiceSettingsAtom);
   const home = userHomeThreadRef(get(userHomeAtom));
@@ -106,7 +99,6 @@ export const voiceModeSettingsAtom = Atom.make((get): VoiceModeSettings | null =
   return project === undefined ? null : voiceModeSettings(stored, project);
 }).pipe(Atom.withLabel("home-voice:mode-settings"));
 
-/** Per device and independent of the voice project, so a phone without one still cleans up. */
 export const voiceDiagnosticsSettingsAtom = Atom.make((get) => {
   const stored = get(storedVoiceSettingsAtom);
   return { diagnostics: stored.diagnostics ?? false, audio: stored.diagnosticsAudio ?? false };

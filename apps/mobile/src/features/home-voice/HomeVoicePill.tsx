@@ -21,7 +21,6 @@ import { VoiceRenderProfiler } from "./voiceRenderProfiler";
 import { voiceSessionAtom, type VoiceSession } from "./voiceSession";
 import { useVoiceModeSettings } from "./voiceSettings";
 
-/** Fork hook on Home's thread: the minimized call, below the header. Tap returns to the call. */
 export function HomeVoicePill(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;

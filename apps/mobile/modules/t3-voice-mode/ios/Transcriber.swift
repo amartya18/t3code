@@ -27,7 +27,6 @@ struct Transcript: Sendable {
   let replaced: [Swap]
 }
 
-/// Calls are serialized.
 actor Transcriber {
   private var asr: AsrManager?
   private var ctc: CtcModels?

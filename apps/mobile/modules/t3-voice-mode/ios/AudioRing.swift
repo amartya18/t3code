@@ -1,7 +1,5 @@
 import Foundation
 
-/// The last stretch of 16 kHz mono mic audio, stamped on the engine clock. Sample indices count
-/// every sample since creation and never reset, so an index taken before `clear()` stays unambiguous.
 final class AudioRing: @unchecked Sendable {
   static let samplesPerMs = 16.0
 
@@ -27,7 +25,6 @@ final class AudioRing: @unchecked Sendable {
     }
   }
 
-  /// Stores samples whose first one was captured at `ms` and returns that sample's index.
   func append(_ samples: [Float], atMs ms: Double) -> Int {
     lock.withLock {
       let start = written
@@ -62,7 +59,6 @@ final class AudioRing: @unchecked Sendable {
     }
   }
 
-  /// The stored audio between two engine times, clamped to what the ring still holds.
   func samples(fromMs: Double, toMs: Double) -> [Float] {
     lock.withLock {
       let start = index(atMs: fromMs)

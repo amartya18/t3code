@@ -8,11 +8,9 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
-/** What the voice session reads from Home: its messages and the threads it launched. */
 export interface HomeView {
   readonly homeActive: boolean;
   readonly homeNeedsInput: boolean;
-  /** Null while Home's thread detail is loading. */
   readonly messages: ReadonlyArray<HomeMessage> | null;
   readonly threads: ReadonlyArray<LaunchedThread>;
 }
@@ -22,7 +20,6 @@ export interface HomeMessage {
   readonly text: string;
   readonly createdAtMs: number;
   readonly streaming: boolean;
-  /** The thread whose agent sent this message to Home, such as the voice thread. */
   readonly senderThreadId: string | null;
 }
 

@@ -3,7 +3,6 @@ import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts";
 import type { AgentReply, VoiceRun, VoiceSpeechEvent } from "./voiceSpeech";
 
 const MCP_TOOL = /^mcp__.+?__(.+)$/;
-/** A send to Home still open when the phone stops its run is held on the server, so it never goes out. */
 const HELD: ReadonlySet<string> = new Set(["running", "waiting", "interrupted"]);
 
 export function threadEvent(
@@ -34,7 +33,6 @@ export function voiceReplies(
     }));
 }
 
-/** Each run with the MCP calls it made, which are the ones that reach past the call: to Home. */
 function voiceRuns(
   runs: OrchestrationV2ThreadProjection["runs"],
   items: OrchestrationV2ThreadProjection["turnItems"],

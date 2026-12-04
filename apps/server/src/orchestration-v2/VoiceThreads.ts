@@ -3,10 +3,8 @@ import * as Context from "effect/Context";
 
 const VOICE_THREAD_TAG = "voice";
 
-/** Threads tagged `voice` by the phone's voice call; their replies stream as they arrive. */
 export class VoiceThreads extends Context.Reference<{
   readonly has: (threadId: string) => boolean;
-  /** A run's thread can predate the tag landing, so it only ever adds. */
   readonly noteRunThread: (thread: Pick<OrchestrationV2AppThread, "id" | "tags">) => void;
   readonly noteStoredEvents: (events: ReadonlyArray<OrchestrationV2StoredEvent>) => void;
 }>("t3/orchestration-v2/VoiceThreads", {

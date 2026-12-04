@@ -20,7 +20,6 @@ import {
   type VoiceSession,
 } from "./voiceSession";
 
-/** Fork hook at the app root: runs the live session whether its call screen is open or not. */
 export function VoiceSessionRunner() {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- diagnostics follow the session atom and app state for the app's life
   useEffect(startVoiceDiagnostics, []);
@@ -39,13 +38,11 @@ export function VoiceSessionRunner() {
   );
 }
 
-/** Listens and speaks; its own component so streamed replies re-render only this. */
 function SpokenVoiceSession(props: { readonly session: VoiceSession }) {
   useVoiceSpeech(props.session);
   return null;
 }
 
-/** Without on-device speech the goodbye is only read, so the call ends as soon as it arrives. */
 function TypedVoiceSession(props: { readonly session: VoiceSession }) {
   const state = useVoiceThread(props.session);
   const { queued } = useVoiceConnection(props.session.thread);
@@ -60,7 +57,6 @@ function TypedVoiceSession(props: { readonly session: VoiceSession }) {
   return null;
 }
 
-/** Tags the voice thread and relays what changes at Home. */
 function LiveVoiceSession(props: { readonly session: VoiceSession }) {
   const { thread, home, threadCreated } = props.session;
   const voiceShell = useThreadShell(thread);

@@ -393,7 +393,6 @@ actor VoiceEngine {
   }
 }
 
-/// The app's version, build number and git commit, so the voice log shows which native build ran.
 private let buildStamp: String = {
   let info = Bundle.main.infoDictionary ?? [:]
   let value = { (key: String) in info[key] as? String ?? "?" }
@@ -434,9 +433,6 @@ final class MicConverter: @unchecked Sendable {
   }
 }
 
-/// Sends `micLevel` for each window the mic hears, and a single 0 when it goes quiet (muted,
-/// stopped or interrupted) so the wave never keeps a stale level. Sending under the lock keeps
-/// that 0 after every level sent before it.
 final class MicLevelEvents: @unchecked Sendable {
   private let lock = NSLock()
   private let events: EventSink

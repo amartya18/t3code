@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
-import { coveredByCall, HeldRegistry, holdRegistry } from "./callCover";
+import { coveredByCall, HeldRegistry, withDeferredSubscriptions } from "./callCover";
 
 describe("coveredByCall", () => {
   const routes = [
@@ -26,11 +26,11 @@ describe("coveredByCall", () => {
   });
 });
 
-describe("holdRegistry", () => {
+describe("withDeferredSubscriptions", () => {
   it("keeps a change from its listeners until release, then delivers the latest value once", () => {
     const registry = AtomRegistry.make();
     const count = Atom.make(0);
-    const { registry: held, release } = holdRegistry(registry);
+    const { registry: held, release } = withDeferredSubscriptions(registry);
     const heard: number[] = [];
     held.subscribe(count, (value) => heard.push(value));
 
@@ -47,7 +47,7 @@ describe("holdRegistry", () => {
   it("drops a held change once its listener unsubscribes", () => {
     const registry = AtomRegistry.make();
     const count = Atom.make(0);
-    const { registry: held, release } = holdRegistry(registry);
+    const { registry: held, release } = withDeferredSubscriptions(registry);
     const heard: number[] = [];
     const unsubscribe = held.subscribe(count, (value) => heard.push(value));
     registry.set(count, 1);
@@ -60,7 +60,7 @@ describe("holdRegistry", () => {
     const registry = AtomRegistry.make();
     const count = Atom.make(5);
     const heard: number[] = [];
-    holdRegistry(registry).registry.subscribe(count, (value) => heard.push(value), {
+    withDeferredSubscriptions(registry).registry.subscribe(count, (value) => heard.push(value), {
       immediate: true,
     });
     expect(heard).toEqual([5]);
@@ -73,7 +73,7 @@ describe("holdRegistry", () => {
       get.subscribe(source, (value) => get.setSelf(value * 2));
       return get.once(source) * 2;
     });
-    const { registry: held, release } = holdRegistry(registry);
+    const { registry: held, release } = withDeferredSubscriptions(registry);
     expect(held.get(mirror)).toBe(2);
     const unsubscribeHeld = held.subscribe(mirror, () => {});
 

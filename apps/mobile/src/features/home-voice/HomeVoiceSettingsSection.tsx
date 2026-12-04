@@ -31,7 +31,6 @@ import {
   voiceDiagnosticsSettingsAtom,
 } from "./voiceSettings";
 
-/** Fork: the project and model a voice session starts with, on this device. */
 export function HomeVoiceSettingsSection() {
   const gt = useGT();
   const settings = useVoiceModeSettings();
@@ -141,7 +140,6 @@ export function VoiceDiagnosticsSection() {
   );
 }
 
-/** The on-device speech models: their size on disk, and a way to free it. */
 function VoiceDownloadRow(props: { readonly voiceId: string; readonly tuning: VoiceTuning }) {
   const gt = useGT();
   const sessionLive = useAtomValue(voiceSessionAtom) !== null;

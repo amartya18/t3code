@@ -1,10 +1,5 @@
 name: Fork iOS compile check
 
-# Builds the development client for an arm64 iOS Simulator on a free GitHub-hosted
-# runner: prebuild, pod install, unsigned xcodebuild. It proves the voice-mode
-# module, its SwiftPM dependency and the app link before an EAS build is spent,
-# then runs the module's self-test on a simulator with the real models. A manual run can
-# add a Paradee soak: back-to-back synthesis for `soak_minutes`.
 on:
   push:
     branches-ignore: [main]

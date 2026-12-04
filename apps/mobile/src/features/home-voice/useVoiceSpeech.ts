@@ -40,7 +40,6 @@ import {
 import type { TranscriptSpeech } from "./voiceTranscript";
 import { VOICE_VOCABULARY } from "./voiceVocabulary";
 
-/** What the call screen draws of the speech session. */
 export interface VoiceSpeechView {
   readonly engine: VoiceEngineStatus;
   readonly own: OwnLine | null;
@@ -52,13 +51,11 @@ export const voiceSpeechAtom = Atom.make<VoiceSpeechView | null>(null).pipe(
   Atom.withLabel("home-voice:speech"),
 );
 
-/** The id of Amar's latest line sent by voice; changes once per sent line. */
 export const voiceSentAtom = Atom.make(
   (get): string | null =>
     get(voiceSpeechAtom)?.own?.messageId ?? Option.getOrNull(get.self<string | null>()),
 ).pipe(Atom.withLabel("home-voice:sent"));
 
-/** What the transcript draws of the session; changes once a line or a chunk, not every word. */
 export const voiceTranscriptSpeechAtom = Atom.make((get): TranscriptSpeech | null => {
   const view = get(voiceSpeechAtom);
   if (view === null) return null;
@@ -69,20 +66,17 @@ export const voiceTranscriptSpeechAtom = Atom.make((get): TranscriptSpeech | nul
 }).pipe(Atom.withLabel("home-voice:transcript-speech"));
 
 let live: VoiceSpeechDriver | null = null;
-/** Outlives a remount of the runner, so a restarted engine never repeats a reply. */
 let remembered: { readonly key: string; readonly state: VoiceSpeechState } | null = null;
 
 export function retryVoiceEngine() {
   live?.dispatch({ type: "retry" });
 }
 
-/** Hands Home's news to the speech session, which picks when the agent gets it; without one it goes now. */
 export function voiceNews(thread: ScopedThreadRef, text: string) {
   if (live === null) void sendHomeNews(thread, text);
   else live.dispatch({ type: "news", text });
 }
 
-/** Runs on-device speech for the session's whole life, whether its call screen is open or not. */
 export function useVoiceSpeech(session: VoiceSession) {
   const { thread, muted, speaker } = session;
   const settings = useVoiceModeSettings();

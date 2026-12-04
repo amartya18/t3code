@@ -5,7 +5,6 @@ interface Log {
   readonly line: string;
 }
 
-/** One turn's milestones, logged from the end of his speech. */
 export interface TurnTiming {
   readonly turn: number;
   readonly speechEndMs: number;
@@ -14,7 +13,6 @@ export interface TurnTiming {
   readonly waited: boolean;
   readonly transcribedMs: number | null;
   readonly sentMs: number | null;
-  /** Replies already in the thread when the message was sent; the next new one answers it. */
   readonly repliesBefore: ReadonlySet<string> | null;
   readonly replyId: string | null;
   readonly firstTextMs: number | null;
@@ -42,7 +40,6 @@ export function scoreLine(effect: Extract<TurnEffect, { type: "score" }>): strin
     : `${score} after ${(effect.silenceMs / 1000).toFixed(1)} s silence: ${effect.decision}`;
 }
 
-/** `firstAudioMs` is null when the reply never played, and "no words" when the turn had none. */
 export function timingLog(timing: TurnTiming, firstAudioMs: number | null | "no words"): Log {
   const after = (atMs: number | null) =>
     atMs === null ? "-" : `+${Math.round(atMs - timing.speechEndMs)}ms`;

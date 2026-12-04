@@ -95,7 +95,6 @@ async function copyProject(): Promise<string> {
   return dir;
 }
 
-// What the server returns a voice thread's send, ids aside.
 const SEND_RESULT = JSON.stringify({
   environmentId: "env-1",
   threadId: "home:1",
@@ -128,7 +127,6 @@ const env: Record<string, string | undefined> = {
 // Subscription login only: never let a key in the environment bill the API.
 for (const name of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE"]) delete env[name];
 
-/** Runs the case's earlier turns, then its line; only the line's turn is kept. */
 async function runSample(voiceCase: VoiceCase, cwd: string): Promise<Sample> {
   const calls: ToolCall[] = [];
   const blocks: Array<{ -readonly [K in keyof Block]: Block[K] }> = [];
@@ -169,11 +167,9 @@ async function runSample(voiceCase: VoiceCase, cwd: string): Promise<Sample> {
       includePartialMessages: true,
       permissionMode: "bypassPermissions",
       allowDangerouslySkipPermissions: true,
-      // The voice wrapper turns this into --thinking=disabled, as T3 does for voice threads.
       thinking: { type: "adaptive", display: "summarized" },
       env,
       mcpServers: { "t3-code": homeServer(calls, voiceCase.homeRead ?? HOME_STATUS) },
-      // T3 ends a voice thread's turn once it messages Home.
       hooks: { PostToolUse: [endVoiceTurnAfterHomeSend(() => true)] },
       ...(values.claude ? { pathToClaudeCodeExecutable: values.claude } : {}),
       systemPrompt: {
