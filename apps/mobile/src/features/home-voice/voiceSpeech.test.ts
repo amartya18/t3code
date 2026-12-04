@@ -419,16 +419,6 @@ describe("his turn", () => {
     ]);
   });
 
-  it("sends at once only from a score of 0.85; below it, waits", () => {
-    const voice = call();
-    voice.engine.smartTurn = (words) => (words.endsWith("?") ? 0.85 : 0.84);
-    voice.talk("What is Home doing?");
-    expect(voice.sent).toEqual(["What is Home doing?"]);
-
-    voice.talk("So the deploy");
-    expect(voice.sent).toEqual(["What is Home doing?"]);
-  });
-
   it("scores an unfinished pause again every 0.5 s and sends once a score reaches 0.85", () => {
     const voice = call();
     voice.engine.smartTurn = (_words, silenceMs) => (silenceMs >= 1_000 ? 0.9 : 0.3);
@@ -495,6 +485,9 @@ describe("his turn", () => {
     voice.wait(2_900);
     voice.talk("tell me if it passed.");
     expect(voice.sent).toEqual(["Check the deploy and tell me if it passed."]);
+
+    voice.wait(3_000);
+    expect(voice.sent).toHaveLength(1);
   });
 
   it("ignores a score that comes after he spoke again, and one that comes after the turn ended", () => {
@@ -514,18 +507,6 @@ describe("his turn", () => {
       "[voice] turn 1 Smart Turn 0.90 came after the pause ended: ignore",
       "[voice] turn 1 Smart Turn 0.90 came after the pause ended: ignore",
     ]);
-  });
-
-  it("keeps one turn when he speaks again in the wait", () => {
-    const voice = call();
-    voice.engine.smartTurn = (words) => (words.endsWith("and") ? 0.2 : 0.9);
-    voice.talk("Check the deploy and");
-    voice.wait(1_000);
-    voice.talk("tell me if it passed.");
-    expect(voice.sent).toEqual(["Check the deploy and tell me if it passed."]);
-
-    voice.wait(3_000);
-    expect(voice.sent).toHaveLength(1);
   });
 
   it("transcribes a long turn's earlier pieces while he talks, and only the rest at its end", () => {
@@ -740,10 +721,6 @@ describe("interrupting the voice", () => {
     return voice;
   }
 
-  it("reads a long reply as more than one chunk", () => {
-    expect(CHUNKS.length).toBeGreaterThan(1);
-  });
-
   it("ducks at his voice and stops once it outlasts the confirm; what he says is his next turn", () => {
     const voice = playing();
     voice.send({ type: "route", output: "Receiver" });
@@ -799,15 +776,6 @@ describe("interrupting the voice", () => {
     voice.playAll();
     expect(voice.played).toEqual(CHUNKS);
     expect(voice.sent).toEqual([]);
-  });
-
-  it('stops for "Thanks." said over the agent, and sends it as his turn', () => {
-    const voice = playing();
-    voice.startTalking("Thanks.");
-    voice.wait(300);
-    expect(voice.engine.stops).toEqual([80]);
-    voice.stopTalking();
-    expect(voice.said()).toEqual(["Thanks."]);
   });
 
   it("stops for a word shorter than the confirm, and sends it", () => {

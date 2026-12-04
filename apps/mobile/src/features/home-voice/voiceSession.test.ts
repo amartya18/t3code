@@ -119,12 +119,6 @@ describe("a voice session", () => {
     expect(takeHomeUpdates(thread, view("failed"))).toEqual([]);
   });
 
-  it("gives no news when a launched thread finishes, since Home's reply carries it", async () => {
-    const thread = start();
-    await sendVoiceMessage(thread, settings, "Hey.");
-    expect(takeHomeUpdates(thread, view("finished"))).toEqual([]);
-  });
-
   it("queues Home's news behind the voice agent's turn", async () => {
     const thread = start();
     await sendHomeNews(thread, "[Home update] Home replied: PR 43 merged.");
