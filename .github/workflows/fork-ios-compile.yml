@@ -111,7 +111,7 @@ jobs:
             if [ -f "$binary" ]; then nm -U "$binary" | xcrun swift-demangle >> "$RUNNER_TEMP/symbols.txt"; fi
           done
           wc -l "$RUNNER_TEMP/symbols.txt"
-          for symbol in T3VoiceMode.T3VoiceModeModule T3VoiceMode.VoiceSelfTestLauncher FluidAudio.AsrManager FluidAudio.VocabularyBoostingSession FluidAudio.ParadeeManager; do
+          for symbol in T3VoiceMode.T3VoiceModeModule T3VoiceMode.VoiceSelfTestLauncher FluidAudio.AsrManager FluidAudio.VocabularyBoostingSession FluidAudio.ParadeeManager T3Diagnostics.T3DiagnosticsModule T3Diagnostics.T3DiagnosticsSubscriber T3Diagnostics.DiagnosticPayloadReceiver; do
             if ! grep -m 1 -F "$symbol" "$RUNNER_TEMP/symbols.txt"; then
               echo "::error::$symbol is not in the app binary"
               exit 1
@@ -121,12 +121,6 @@ jobs:
       # The subscriber only runs if autolinking registered it with the app delegate.
       - name: Check the diagnostics module is linked
         run: |
-          for symbol in T3Diagnostics.T3DiagnosticsModule T3Diagnostics.T3DiagnosticsSubscriber T3Diagnostics.DiagnosticPayloadReceiver; do
-            if ! grep -m 1 -F "$symbol" "$RUNNER_TEMP/symbols.txt"; then
-              echo "::error::$symbol is not in the app binary"
-              exit 1
-            fi
-          done
           providers="$(find apps/mobile/ios "$RUNNER_TEMP/derived" -name ExpoModulesProvider.swift 2>/dev/null)"
           echo "$providers"
           [ -n "$providers" ] || { echo "::error::No ExpoModulesProvider.swift found"; exit 1; }
