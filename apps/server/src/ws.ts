@@ -210,6 +210,8 @@ import * as StorageCleanup from "./storageCleanup.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
 import * as FleetService from "./home/FleetService.ts";
 import * as HomeService from "./home/HomeService.ts";
+import { makeVoiceGates } from "./voice/VoiceGates.ts";
+import * as VoiceSendHold from "./voice/VoiceSendHold.ts";
 import { makePrepareTerminalLaunch } from "./workspace/restoreMissingWorktree.ts";
 import { terminalOutputStream, withOutputWindow } from "./terminal/OutputProtocol.ts";
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
@@ -268,6 +270,7 @@ import * as AnalyticsService from "./telemetry/AnalyticsService.ts";
 import { commandFeatureUsage, featureUsage } from "./telemetry/FeatureUsage.ts";
 import type { TelemetryOwner } from "./telemetry/Identify.ts";
 import * as UsageService from "./usage/UsageService.ts";
+import * as ClientDiagnostics from "./diagnostics/ClientDiagnostics.ts";
 import * as TraceDiagnostics from "./diagnostics/TraceDiagnostics.ts";
 import * as TriageService from "./triage/TriageService.ts";
 import * as PullRequestService from "./pullRequest/PullRequestService.ts";
@@ -1581,6 +1584,8 @@ export const layerWsRpc = (
       const portDiscovery = yield* PortScanner.PortDiscovery;
       const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
       const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
+      const voiceGates = yield* makeVoiceGates();
+      const voiceSendHold = yield* VoiceSendHold.VoiceSendHold;
       const acpRegistryCatalog = yield* AcpRegistrySupport.AcpRegistryCatalog;
       const acpRegistryRuntimeCoordinator =
         yield* AcpRegistryRuntimeCoordinator.AcpRegistryRuntimeCoordinator;
@@ -1642,6 +1647,7 @@ export const layerWsRpc = (
       const sessions = yield* SessionStore.SessionStore;
       const processDiagnostics = yield* ProcessDiagnostics.ProcessDiagnostics;
       const triage = yield* TriageService.TriageService;
+      const clientDiagnostics = yield* ClientDiagnostics.ClientDiagnostics;
       const hostResources = yield* HostResources.HostResources;
       const processResourceMonitor = yield* ProcessResourceMonitor.ProcessResourceMonitor;
       const resourceTelemetry = yield* ResourceTelemetry.ResourceTelemetry;
@@ -2927,6 +2933,7 @@ export const layerWsRpc = (
             ),
             Effect.orDie,
           ),
+        [WS_METHODS.clientDiagnosticsSubmit]: (input) => clientDiagnostics.submit(input),
         [WS_METHODS.serverReportClientActivity]: (input, metadata) =>
           Ref.update(rpcClientIds, (clientIds) => {
             const next = new Set(clientIds);
@@ -3535,6 +3542,10 @@ export const layerWsRpc = (
         [WS_METHODS.homeEnable]: (input) => home.enable(input),
         [WS_METHODS.homeDisable]: (_input) => home.disable,
         [WS_METHODS.homeStartFresh]: (_input) => home.startFresh,
+        [WS_METHODS.voiceGateOpen]: (input) =>
+          voiceGates.open(input).pipe(Stream.ensuring(voiceSendHold.set(input.callId, false))),
+        [WS_METHODS.voiceGateAsk]: (input) => voiceGates.ask(input),
+        [WS_METHODS.voiceGateHold]: (input) => voiceSendHold.set(input.callId, input.held),
         [WS_METHODS.subscribePreviewEvents]: (_input) => previewManager.events,
         [WS_METHODS.deviceConfigure]: (input) => deviceService.configure(input),
         [WS_METHODS.deviceTestHost]: (input) => deviceService.testHost(input),
@@ -3852,6 +3863,7 @@ export const layer = Layer.unwrap(
     const homeLayer = Layer.mergeAll(
       Layer.succeed(HomeService.HomeService, yield* HomeService.HomeService),
       Layer.succeed(FleetService.FleetService, yield* FleetService.FleetService),
+      Layer.succeed(VoiceSendHold.VoiceSendHold, yield* VoiceSendHold.VoiceSendHold),
     );
     const serverSelfUpdate = yield* ServerSelfUpdate.ServerSelfUpdate;
     const providerMaintenanceRunner = yield* ProviderMaintenanceRunner.ProviderMaintenanceRunner;

@@ -50,7 +50,11 @@ const makeHome = () => {
   // Each thread's visible messages, oldest first; an item's position is its index.
   const timeline = new Map<
     string,
-    Array<{ readonly type: "user_message" | "assistant_message"; readonly text: string }>
+    Array<{
+      readonly type: "user_message" | "assistant_message";
+      readonly text: string;
+      readonly status?: "running";
+    }>
   >();
   const shell = (threadId: ThreadId) =>
     ({
@@ -123,10 +127,10 @@ const makeHome = () => {
                 sourceThreadId: threadId,
                 sourceItemId: `item-${position}`,
                 item: {
+                  status: "completed",
                   ...message,
                   messageId: `message-${position}`,
                   runId: null,
-                  status: "completed",
                   title: null,
                   updatedAt: DateTime.makeUnsafe(position * 1_000),
                 },
@@ -543,6 +547,23 @@ it.effect("read returns Home's newest messages whole and the threads it launched
     expect(full.agent?.children.running[0]?.latestReply).toBe("Opened\n\nthe PR.");
     // Reading never wakes or changes anything.
     expect([launched.length, sent, dispatched]).toEqual([1, [], []]);
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("read marks the reply Home is still writing", () => {
+  const { layer, timeline } = makeHome();
+  return Effect.gen(function* () {
+    const home = yield* HomeService.HomeService;
+    const { threadId } = yield* home.enable({ modelSelection });
+    timeline.set(threadId, [
+      { type: "user_message", text: "Research scooter plans." },
+      { type: "assistant_message", text: "Riders lose about", status: "running" },
+    ]);
+    const read = yield* home.read({ link: () => "" });
+    expect(read.agent?.messages.map(({ text, streaming }) => ({ text, streaming }))).toEqual([
+      { text: "Research scooter plans.", streaming: undefined },
+      { text: "Riders lose about", streaming: true },
+    ]);
   }).pipe(Effect.provide(layer));
 });
 
