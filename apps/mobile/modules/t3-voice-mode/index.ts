@@ -1,6 +1,6 @@
 import { requireOptionalNativeModule, type EventSubscription } from "expo";
 
-/** `aec` applies on the next `start()`; the rest at once. */
+/** `aec` and `callKitOwnsAudioSession` apply on the next `start()`; the rest at once. */
 export interface VoiceEngineConfig {
   readonly vad: {
     readonly threshold: number;
@@ -13,6 +13,11 @@ export interface VoiceEngineConfig {
   };
   readonly aec: { readonly enabled: boolean };
   readonly logStages: boolean;
+  /**
+   * For an agent call: the engine leaves the audio session's category and activation to CallKit,
+   * and starts only after the call's `audioActivated`.
+   */
+  readonly callKitOwnsAudioSession?: boolean;
 }
 
 export interface VoiceModelStatus {
