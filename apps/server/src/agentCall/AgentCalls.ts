@@ -40,6 +40,7 @@ import * as Stream from "effect/Stream";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import { VoiceThreads } from "../orchestration-v2/VoiceThreads.ts";
 import * as DirectApnsClient from "../relay/DirectApnsClient.ts";
 import * as DirectApnsDevices from "../relay/DirectApnsDevices.ts";
 import {
@@ -172,6 +173,7 @@ const make = Effect.gen(function* () {
   const apns = yield* DirectApnsClient.DirectApnsClient;
   const devices = yield* DirectApnsDevices.DirectApnsDevices;
   const environmentId = yield* (yield* ServerEnvironment.ServerEnvironment).getEnvironmentId;
+  const voiceThreads = yield* VoiceThreads;
   const layerScope = yield* Effect.scope;
   const filePath = path.join(config.stateDir, CALLS_FILE);
   // Every change reads and writes `calls` under this lock, so the first answer wins.
@@ -410,6 +412,9 @@ const make = Effect.gen(function* () {
   });
 
   for (const call of calls.values()) {
+    if (call.state === "connected" && call.voiceThreadId !== undefined) {
+      voiceThreads.notePeer(call.voiceThreadId, call.callerThreadId);
+    }
     yield* armTimers(call);
   }
 

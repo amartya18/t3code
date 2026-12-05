@@ -446,6 +446,18 @@ describe("a voice call's relay", () => {
     }).pipe(Effect.provide(layer), Effect.provideService(VoiceThreads, voiceThreads));
   });
 
+  it.effect("shows on a voice thread before its phone names a peer, and sends nothing then", () => {
+    const voiceThreads = VoiceThreads.defaultValue();
+    const { layer, sent } = setup({ home: "on", voiceRun: { current: voiceRunId } });
+    return Effect.gen(function* () {
+      voiceThreads.noteRunThread({ id: voiceThreadId, tags: ["voice"] });
+      expect(yield* relayShown(voiceScope)).toBe(true);
+      const refused = yield* relay({ message: "Amar (voice): Merge it." });
+      expect(refused.isError).toBe(true);
+      expect(sent.size).toBe(0);
+    }).pipe(Effect.provide(layer), Effect.provideService(VoiceThreads, voiceThreads));
+  });
+
   it.effect("shows only on a thread whose phone named a peer", () => {
     const voiceThreads = VoiceThreads.defaultValue();
     return Effect.gen(function* () {

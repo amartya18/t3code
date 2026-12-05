@@ -73,15 +73,16 @@ const HomeSendTool = Tool.make("t3_home_send", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.OpenWorld, true);
 
+// Providers list tools once per session: the tag survives a server restart, and the gate's
+// peer arrives before the tag lands on a new voice thread.
 const shownOnVoiceCalls = (): boolean => {
   const fiber = Fiber.getCurrent();
   if (fiber === undefined) return false;
   const scope = Context.getOrUndefined(fiber.context, McpInvocationContext.McpInvocationContext);
   const threadId = scope?.thread?.threadId;
-  return (
-    threadId !== undefined &&
-    Context.get(fiber.context, VoiceThreads).peerOf(threadId) !== undefined
-  );
+  if (threadId === undefined) return false;
+  const voiceThreads = Context.get(fiber.context, VoiceThreads);
+  return voiceThreads.has(threadId) || voiceThreads.peerOf(threadId) !== undefined;
 };
 
 const VoiceRelayTool = Tool.make("t3_voice_relay", {
