@@ -9,11 +9,10 @@ import { devSimulatorPushToken } from "../agent-awareness/devSimulatorPushToken"
 import { refreshAgentAwarenessRegistration } from "../agent-awareness/remoteRegistration";
 import { openHomeVoiceCall, VOICE_CALL_LINK_WAIT_MS } from "../home-voice/homeVoiceCall";
 import { voiceLog } from "../home-voice/voiceDiagnostics";
-import { isVoiceEngineAvailable, voiceEngineConfig } from "../home-voice/voiceEngine";
+import { isVoiceEngineAvailable, liveSince, voiceEngineConfig } from "../home-voice/voiceEngine";
 import { prepareVoice } from "../home-voice/voicePrepare";
 import {
   endVoiceSession,
-  markVoiceLive,
   setVoiceMuted,
   voiceSessionAtom,
   type VoiceSession,
@@ -44,12 +43,12 @@ const voice: AgentCallPorts["voice"] = {
       return prepareVoice(engine, voiceEngineConfig(voiceId, tuning), voiceLog, Date.now);
     });
   },
-  busy: (callId) => {
+  otherSessionLive: (callId) => {
     const session = appAtomRegistry.get(voiceSessionAtom);
     return session !== null && session.call?.callId !== callId;
   },
-  start: async (call, brief) => {
-    const started = await openHomeVoiceCall({
+  start: (call, brief) =>
+    openHomeVoiceCall({
       waitMs: VOICE_CALL_LINK_WAIT_MS,
       call: {
         callId: AgentCallId.make(call.callId),
@@ -58,11 +57,7 @@ const voice: AgentCallPorts["voice"] = {
         reason: brief.reason,
         opener: brief.opener,
       },
-    });
-    // A typed session has no voice to load; it is live once open.
-    if (started && !isVoiceEngineAvailable()) markVoiceLive(Date.now());
-    return started;
-  },
+    }),
   end: (callId) => {
     if (sessionFor(callId) !== null) endVoiceSession();
   },
@@ -81,12 +76,11 @@ function followSessions(controller: AgentCallController): () => void {
       controller.sessionEnded(before.call.callId);
     }
     if (session === null || call === null) return;
-    if (session.liveAtMs !== null) controller.sessionLive(call.callId, session.thread.threadId);
+    if (liveSince(session) !== null) controller.sessionLive(call.callId, session.thread.threadId);
     if (before?.muted !== session.muted) controller.sessionMuted(call.callId, session.muted);
   });
 }
 
-/** Servers ring the phone on its VoIP token, which they get only while agent calls are on. */
 function followVoipToken(native: VoipCalls) {
   let token: string | null = null;
   let setting: boolean | undefined;

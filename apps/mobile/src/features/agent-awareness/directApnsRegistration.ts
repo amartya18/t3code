@@ -43,7 +43,6 @@ export function toPushDeviceRegistration(
   };
 }
 
-/** Whether agents may call this phone; servers only hold a VoIP token once calls were on. */
 export type DirectVoip =
   | { readonly kind: "neverOn" }
   | { readonly kind: "off" }
@@ -211,7 +210,6 @@ async function reconcileEnabledEnvironments(
   );
 }
 
-/** Servers hold the VoIP token only beside the device, so this waits for its registration. */
 export async function setDirectApnsVoip(next: DirectVoip): Promise<void> {
   voip = next;
   if (lastRequest) await reconcileEnabledEnvironments(lastRequest);

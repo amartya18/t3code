@@ -42,7 +42,6 @@ export function whenProtectedDataAvailable(): Promise<void> {
   return protectedDataAvailable;
 }
 
-/** Resolves once startup can read its secrets: at once after they moved, else on unlock. */
 export async function whenSecretsReadable(
   keychain: SecretKeychain = SecureStore,
   unlocked: () => Promise<void> = whenProtectedDataAvailable,

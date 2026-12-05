@@ -25,7 +25,6 @@ const PRIVATE_KEY_PATH_ENV = "T3CODE_APNS_PRIVATE_KEY_PATH";
 const KEY_ID_SECRET = "apns-key-id";
 const TEAM_ID_SECRET = "apns-team-id";
 const PRIVATE_KEY_SECRET = "apns-private-key";
-/** Dev only: a directory each push is written to instead of being sent to Apple. */
 const DEV_SINK_ENV = "T3CODE_DEV_APNS_SINK";
 
 const PERMANENT_TOKEN_REASONS = new Set([

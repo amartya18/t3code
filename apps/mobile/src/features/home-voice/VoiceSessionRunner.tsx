@@ -57,11 +57,10 @@ function TypedVoiceSession(props: { readonly session: VoiceSession }) {
     if (goodbye) endVoiceSession();
   }, [goodbye]);
 
-  return props.session.call === null ? null : <OpenVoiceGate thread={props.session.thread} />;
+  return props.session.call === null ? null : <HoldAnsweredCall thread={props.session.thread} />;
 }
 
-/** The server ends an answered call when no voice session holds its gate open. */
-function OpenVoiceGate(props: { readonly thread: ScopedThreadRef }) {
+function HoldAnsweredCall(props: { readonly thread: ScopedThreadRef }) {
   const model = useVoiceModeSettings()?.gateModel ?? DEFAULT_VOICE_GATE_MODEL;
   useAtomValue(
     voiceGateAtom({

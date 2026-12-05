@@ -285,7 +285,6 @@ const INITIAL: VoiceSpeechState = {
 /** Longer than any one chunk takes to synthesize and play, so only a lost playback event trips it. */
 const SPEECH_STALL_MS = 30_000;
 
-/** `opener` is spoken first, once; a reopened session has already said it. */
 export function openVoiceSpeech(
   previous: VoiceSpeechState | null,
   opener: Notice | null = null,

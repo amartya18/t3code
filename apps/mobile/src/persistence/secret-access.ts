@@ -17,7 +17,6 @@ export const SECRET_KEYS = {
   dpopProofKey: "t3code.cloud.dpop-proof-key",
 } as const;
 
-/** Readable while the phone is locked, once it has been unlocked since it started. */
 export const SECRET_ACCESS: SecureStore.SecureStoreOptions = {
   keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
 };

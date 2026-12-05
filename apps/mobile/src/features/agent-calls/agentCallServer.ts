@@ -128,7 +128,7 @@ function watch(call: VoipCall, onStatus: (status: AgentCallStatus) => void): () 
 }
 
 export const agentCallServer: AgentCallPorts["server"] = {
-  wake: () => wakeConnectionsForCall(),
+  wakeConnection: () => wakeConnectionsForCall(),
   answer,
   report,
   watch,

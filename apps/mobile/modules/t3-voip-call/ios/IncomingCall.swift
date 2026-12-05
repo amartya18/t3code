@@ -6,7 +6,6 @@ struct IncomingCall: Equatable {
   let callId: String
   let callerName: String
   let callerThreadId: String
-  /// The server that placed the call, which JS answers on.
   let environmentId: String
   let expiresAt: Date
 

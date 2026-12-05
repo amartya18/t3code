@@ -6,7 +6,6 @@ export interface CallBriefSource {
   readonly opener: string;
 }
 
-/** What the voice agent learns about an agent's call, ahead of Amar's first line in it. */
 export function withCallBrief(call: CallBriefSource, text: string): string {
   const brief = [
     CALL_BRIEF,

@@ -25,7 +25,6 @@ const audioActivated: VoipCallEvent = { type: "audioActivated" };
 const ended = (reason: "completed" | "declined" | "missed" | "filtered" | "failed") =>
   ({ ...CALL, type: "ended", reason }) as const;
 
-/** The nth `next()` resolves once a port has been called n times, however early that was. */
 function portSteps() {
   let calls = 0;
   let awaited = 0;
@@ -64,7 +63,7 @@ function phone(options: { readonly busy?: boolean; readonly sessionStarts?: bool
   const reports: AgentCallReport[] = [];
   const watching = { onStatus: null as ((status: AgentCallStatus) => void) | null, stops: 0 };
   const server = {
-    wake: vi.fn(),
+    wakeConnection: vi.fn(),
     answer: vi.fn(() => answer.promise),
     report: vi.fn(async (_call: VoipCall, report: AgentCallReport) => {
       reports.push(report);
@@ -78,7 +77,7 @@ function phone(options: { readonly busy?: boolean; readonly sessionStarts?: bool
   };
   const voice = {
     prepare: vi.fn(),
-    busy: vi.fn(() => options.busy ?? false),
+    otherSessionLive: vi.fn(() => options.busy ?? false),
     start: vi.fn(async () => {
       steps.called();
       return options.sessionStarts ?? true;
@@ -115,7 +114,7 @@ describe("an agent call that rings", () => {
     const test = phone();
     test.controller.handle(incoming);
 
-    expect(test.server.wake).toHaveBeenCalledWith(CALL);
+    expect(test.server.wakeConnection).toHaveBeenCalledWith(CALL);
     expect(test.voice.prepare).toHaveBeenCalled();
     expect(test.server.watch).toHaveBeenCalledWith(CALL, expect.any(Function));
   });

@@ -49,7 +49,6 @@ const StoredVoiceSettings = Schema.Struct({
   minSilenceMs: Schema.optional(Schema.Number),
   turnWaitMs: Schema.optional(Schema.Number),
   sendScore: Schema.optional(Schema.Number),
-  /** Unset until Amar first turns agent calls on or off. */
   agentCalls: Schema.optional(Schema.Boolean),
 });
 type StoredVoiceSettings = typeof StoredVoiceSettings.Type;
@@ -106,7 +105,6 @@ export const voiceDiagnosticsSettingsAtom = Atom.make((get) => {
   return { diagnostics: stored.diagnostics ?? false, audio: stored.diagnosticsAudio ?? false };
 }).pipe(Atom.withLabel("home-voice:diagnostics-settings"));
 
-/** What the voice engine loads, known before the Voice project's environment connects. */
 export const voiceEngineSettingsAtom = Atom.make((get) => {
   const stored = get(storedVoiceSettingsAtom);
   return { voiceId: paradeeVoice(stored.voiceId), tuning: voiceTuning(stored) };

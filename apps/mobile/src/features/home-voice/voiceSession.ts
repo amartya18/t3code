@@ -37,7 +37,6 @@ import type { VoiceModeSettings } from "./voiceSettings";
 
 export const VOICE_THREAD_TAG = "voice";
 
-/** An agent's call Amar answered; it opens the session. */
 export interface VoiceSessionCall extends CallBriefSource {
   readonly callId: AgentCallId;
   readonly callerThreadId: ThreadId;

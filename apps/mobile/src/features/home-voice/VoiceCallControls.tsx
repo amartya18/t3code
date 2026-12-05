@@ -28,7 +28,7 @@ import { useVoiceClock } from "./useVoiceCall";
 import { voiceSentAtom } from "./useVoiceSpeech";
 import { logWave, WAVE_LOG } from "./waveLog";
 import { VoiceCallSymbol } from "./VoiceCallSymbol";
-import { VOICE_ENGINE_SUPPORT } from "./voiceEngine";
+import { liveSince } from "./voiceEngine";
 import {
   endVoiceSession,
   toggleVoiceMuted,
@@ -148,9 +148,7 @@ export function VoiceClockTitle(props: {
   readonly className: string;
 }) {
   const gt = useGT();
-  const liveAtMs =
-    props.session.liveAtMs ??
-    (VOICE_ENGINE_SUPPORT === "available" ? null : props.session.startedAtMs);
+  const liveAtMs = liveSince(props.session);
   const className = cn("tabular-nums text-foreground", props.className);
   if (liveAtMs === null) {
     return (

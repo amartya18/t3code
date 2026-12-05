@@ -3,7 +3,6 @@ import { uuidv4 } from "../../lib/uuid";
 
 const RING_MS = 30_000;
 
-/** `debug/incoming-call?callId=…&callerName=…&callerThreadId=…&environmentId=…&expiresAt=…` */
 export function debugCallPayload(path: string, nowMs: number): Record<string, unknown> | null {
   const [route = "", query = ""] = path.replace(/^\/+/, "").split("?");
   if (route.replace(/\/+$/, "") !== "debug/incoming-call") return null;

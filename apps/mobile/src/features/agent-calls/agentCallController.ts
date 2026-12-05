@@ -12,14 +12,11 @@ import type {
   VoipCalls,
 } from "../../../modules/t3-voip-call";
 
-/** One call's place on this phone; `ended` absorbs every later event. */
 export type AgentCallPhase =
   | "ringing"
   | "answering"
-  /** The server gave this phone the call; CallKit has yet to activate the audio. */
-  | "answered"
-  /** The voice session is up and loading its voice. */
-  | "starting"
+  | "awaitingAudio"
+  | "loadingVoice"
   | "connected"
   | "ended";
 
@@ -40,18 +37,14 @@ export interface AgentCallPorts {
     "fulfillAnswer" | "failAnswer" | "reportConnected" | "endCall" | "hangUp" | "setMuted"
   >;
   readonly server: {
-    /** Brings up the connection to the call's server while the app runs in the background. */
-    readonly wake: (call: VoipCall) => void;
-    /** Rejects when the server can't be reached in time. */
+    readonly wakeConnection: (call: VoipCall) => void;
     readonly answer: (call: VoipCall) => Promise<AgentCallAnswerResult>;
     readonly report: (call: VoipCall, report: AgentCallReport) => Promise<void>;
     readonly watch: (call: VoipCall, onStatus: (status: AgentCallStatus) => void) => () => void;
   };
   readonly voice: {
     readonly prepare: () => void;
-    /** A voice session not for this call is live. */
-    readonly busy: (callId: string) => boolean;
-    /** False when no session started for the call. */
+    readonly otherSessionLive: (callId: string) => boolean;
     readonly start: (call: VoipCall, brief: AgentCallBrief) => Promise<boolean>;
     readonly end: (callId: string) => void;
     readonly setMuted: (callId: string, muted: boolean) => void;
@@ -62,8 +55,7 @@ export interface AgentCallPorts {
 interface CallEntry {
   readonly call: VoipCall;
   readonly phase: AgentCallPhase;
-  /** CallKit's mute, which the session follows. */
-  readonly muted: boolean;
+  readonly callKitMuted: boolean;
   readonly brief: AgentCallBrief | null;
 }
 
@@ -79,7 +71,6 @@ const REMOTE_END_REASONS: Record<AgentCallEndReason, VoipCallRemoteEndReason> = 
   failed: "failed",
 };
 
-/** CallKit's reason for a call the server ended before this phone answered it. */
 function remoteEndReason(status: AgentCallStatus): VoipCallRemoteEndReason | null {
   if (status.state === "connecting" || status.state === "connected") return "answeredElsewhere";
   if (status.state !== "ended") return null;
@@ -95,7 +86,7 @@ const callOf = ({ callId, callerName, callerThreadId, environmentId, expiresAt }
 });
 
 const answeredHere = (phase: AgentCallPhase) =>
-  phase === "answered" || phase === "starting" || phase === "connected";
+  phase === "awaitingAudio" || phase === "loadingVoice" || phase === "connected";
 
 export function createAgentCallController(ports: AgentCallPorts) {
   const calls = new Map<string, CallEntry>();
@@ -132,9 +123,9 @@ export function createAgentCallController(ports: AgentCallPorts) {
   };
 
   const ring = (call: VoipCall) => {
-    calls.set(call.callId, { call, phase: "ringing", muted: false, brief: null });
-    ports.server.wake(call);
-    if (ports.voice.busy(call.callId)) {
+    calls.set(call.callId, { call, phase: "ringing", callKitMuted: false, brief: null });
+    ports.server.wakeConnection(call);
+    if (ports.voice.otherSessionLive(call.callId)) {
       void ports.native.endCall(call.callId, "remoteEnded");
       endHere(call, "busy");
       return;
@@ -157,7 +148,10 @@ export function createAgentCallController(ports: AgentCallPorts) {
       move(callId, "ended");
       return;
     }
-    if ((entry.phase === "answered" || entry.phase === "starting") && status.state === "ended") {
+    if (
+      (entry.phase === "awaitingAudio" || entry.phase === "loadingVoice") &&
+      status.state === "ended"
+    ) {
       ports.log(`[agent-call] ${callId} ended on the server before it connected`);
       void ports.native.endCall(callId, "failed");
       move(callId, "ended");
@@ -185,14 +179,14 @@ export function createAgentCallController(ports: AgentCallPorts) {
       return;
     }
     const { callerName, callerThreadId, reason, opener } = result;
-    move(call.callId, "answered", { callerName, callerThreadId, reason, opener });
+    move(call.callId, "awaitingAudio", { callerName, callerThreadId, reason, opener });
     await ports.native.fulfillAnswer(call.callId);
   };
 
   const startSession = async (entry: CallEntry, brief: AgentCallBrief) => {
-    move(entry.call.callId, "starting");
+    move(entry.call.callId, "loadingVoice");
     if (await ports.voice.start(entry.call, brief)) return;
-    if (calls.get(entry.call.callId)?.phase !== "starting") return;
+    if (calls.get(entry.call.callId)?.phase !== "loadingVoice") return;
     ports.log(`[agent-call] ${entry.call.callId} found no voice session to open`);
     void ports.native.endCall(entry.call.callId, "failed");
     endHere(entry.call, "failed");
@@ -213,14 +207,14 @@ export function createAgentCallController(ports: AgentCallPorts) {
         return;
       }
       case "audioActivated": {
-        const answered = [...calls.values()].find((entry) => entry.phase === "answered");
+        const answered = [...calls.values()].find((entry) => entry.phase === "awaitingAudio");
         if (answered?.brief) void startSession(answered, answered.brief);
         return;
       }
       case "muted": {
         const entry = calls.get(event.callId);
         if (entry === undefined || entry.phase === "ended") return;
-        calls.set(event.callId, { ...entry, muted: event.muted });
+        calls.set(event.callId, { ...entry, callKitMuted: event.muted });
         ports.voice.setMuted(event.callId, event.muted);
         return;
       }
@@ -229,7 +223,7 @@ export function createAgentCallController(ports: AgentCallPorts) {
         if (entry?.phase === "ended") return;
         const phase = entry?.phase ?? "ringing";
         const hungUpEarly =
-          event.reason === "declined" && (phase === "answered" || phase === "starting");
+          event.reason === "declined" && (phase === "awaitingAudio" || phase === "loadingVoice");
         endHere(entry?.call ?? callOf(event), hungUpEarly ? "failed" : event.reason);
         return;
       }
@@ -243,22 +237,20 @@ export function createAgentCallController(ports: AgentCallPorts) {
 
   return {
     handle,
-    /** The call's voice can speak; CallKit and the server count it connected from here. */
     sessionLive(callId: string, voiceThreadId: string) {
       const entry = calls.get(callId);
-      if (entry?.phase !== "starting") return;
+      if (entry?.phase !== "loadingVoice") return;
       move(callId, "connected");
       void ports.native.reportConnected(callId);
       report(entry.call, { event: "connected", voiceThreadId });
     },
-    /** The app hung up the call's session; CallKit then reports how it ended. */
     sessionEnded(callId: string) {
       const entry = calls.get(callId);
       if (entry !== undefined && answeredHere(entry.phase)) void ports.native.hangUp(callId);
     },
     sessionMuted(callId: string, muted: boolean) {
       const entry = calls.get(callId);
-      if (entry !== undefined && answeredHere(entry.phase) && entry.muted !== muted) {
+      if (entry !== undefined && answeredHere(entry.phase) && entry.callKitMuted !== muted) {
         void ports.native.setMuted(callId, muted);
       }
     },

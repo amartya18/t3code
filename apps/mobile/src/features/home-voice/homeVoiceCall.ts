@@ -63,7 +63,6 @@ export function firstValue<A>(
   });
 }
 
-/** False when no session could start, or one not for `call` is already live. */
 export async function openHomeVoiceCall(options: {
   readonly home?: ScopedThreadRef;
   readonly waitMs: number;
