@@ -30,6 +30,12 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.notificationsRegisterDevice]: AuthOrchestrationReadScope,
   [WS_METHODS.notificationsUnregisterDevice]: AuthOrchestrationReadScope,
   [WS_METHODS.notificationsRegisterLiveActivity]: AuthOrchestrationReadScope,
+  [WS_METHODS.notificationsRegisterVoipToken]: AuthOrchestrationReadScope,
+  [WS_METHODS.notificationsClearVoipToken]: AuthOrchestrationReadScope,
+  // Answering hands the phone the caller's reason and opener, which its grant can already read.
+  [WS_METHODS.agentCallAnswer]: AuthOrchestrationReadScope,
+  [WS_METHODS.agentCallReport]: AuthOrchestrationReadScope,
+  [WS_METHODS.agentCallWatch]: AuthOrchestrationReadScope,
   // Saves files on the server's disk, so a guest that can only read threads may not.
   [WS_METHODS.clientDiagnosticsSubmit]: AuthOrchestrationOperateScope,
   [WS_METHODS.serverRunStorageCleanup]: AuthSettingsWriteScope,

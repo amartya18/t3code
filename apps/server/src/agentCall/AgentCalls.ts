@@ -1,0 +1,334 @@
+/**
+ * Agent calls: an agent rings the user's phone, the first device to answer takes the call, and
+ * the outcome goes back to the calling thread. The calls live in a JSON file in the state
+ * directory, because a fork-only SQLite migration would collide with upstream's numbering.
+ */
+import {
+  AgentCall,
+  type AgentCallAnswerInput,
+  type AgentCallAnswerResult,
+  AgentCallId,
+  type AgentCallReportInput,
+  type AgentCallStatus,
+  type CallUserInput,
+  type CallUserResult,
+  isHomeThreadId,
+  type ThreadId,
+} from "@t3tools/contracts";
+import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
+import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import * as PubSub from "effect/PubSub";
+import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
+
+import * as ServerConfig from "../config.ts";
+import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import {
+  type AgentCallEvent,
+  CONNECTING_TIMEOUT_MS,
+  isAnsweredBy,
+  RING_BACKSTOP_GRACE_MS,
+  RING_WINDOW_MS,
+  transition,
+} from "./agentCallMachine.ts";
+
+const CALLS_FILE = "agent-calls.json";
+/** Ended calls stay this long, so a late report or a retried request still finds its call. */
+const ENDED_RETENTION_MS = 7 * 24 * 60 * 60 * 1_000;
+const VOICE_SESSION_GRACE_MS = 60_000;
+
+const CALLER_NAME_MAX_LENGTH = 30;
+const UNTITLED_CALLER = "T3 agent";
+const BUSY_MESSAGE =
+  "Amar is already on a call or in a voice session. Nothing rang. Message him in this thread instead, or call again later.";
+
+const CallsJson = Schema.fromJsonString(Schema.Array(AgentCall));
+const decodeCalls = Schema.decodeUnknownEffect(CallsJson);
+const encodeCalls = Schema.encodeEffect(CallsJson);
+
+export class AgentCallStoreError extends Schema.TaggedError<AgentCallStoreError>()(
+  "AgentCallStoreError",
+  { cause: Schema.Defect() },
+) {
+  override get message(): string {
+    return "Agent calls could not be saved.";
+  }
+}
+
+/** The caller line the phone shows: Home, or the thread's title without Markdown or ids. */
+export function callerNameFor(threadId: ThreadId, title: string | undefined): string {
+  if (isHomeThreadId(threadId)) return "Home";
+  const plain = (title ?? "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, " ")
+    .replace(/\b[0-9a-f]{7,}\b/gi, " ")
+    .replace(/#\d+/g, " ")
+    .replace(/[*_`#>~|[\]()]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (plain === "" || plain.toLowerCase() === "new thread") return UNTITLED_CALLER;
+  if (plain.length <= CALLER_NAME_MAX_LENGTH) return plain;
+  const cut = plain.slice(0, CALLER_NAME_MAX_LENGTH + 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  return (lastSpace > 0 ? cut.slice(0, lastSpace) : cut.slice(0, CALLER_NAME_MAX_LENGTH)).trim();
+}
+
+const statusOf = (call: AgentCall): AgentCallStatus => ({
+  state: call.state,
+  ...(call.endReason === undefined ? {} : { endReason: call.endReason }),
+  ...(call.answeredByDeviceId === undefined ? {} : { answeredByDeviceId: call.answeredByDeviceId }),
+});
+
+export class AgentCalls extends Context.Service<
+  AgentCalls,
+  {
+    /** Rings the phone for the calling thread, or says why nothing rang. */
+    readonly place: (
+      input: CallUserInput & { readonly callerThreadId: ThreadId },
+    ) => Effect.Effect<CallUserResult, AgentCallStoreError>;
+    /** The first device to answer takes the call; a repeat from it gets the same answer. */
+    readonly answer: (
+      input: AgentCallAnswerInput,
+    ) => Effect.Effect<AgentCallAnswerResult, AgentCallStoreError>;
+    readonly report: (input: AgentCallReportInput) => Effect.Effect<void, AgentCallStoreError>;
+    /** The call's state now and on every change, ending with `ended`. */
+    readonly watch: (callId: AgentCallId) => Stream.Stream<AgentCallStatus>;
+    /** Held while a voice session is open on this server; calls are busy meanwhile. */
+    readonly voiceSession: Effect.Effect<void, never, Scope.Scope>;
+  }
+>()("t3/agentCall/AgentCalls") {}
+
+const make = Effect.gen(function* () {
+  const config = yield* ServerConfig.ServerConfig;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const threads = yield* ThreadManagementService.ThreadManagementService;
+  const random = yield* SecureRandom.SecureRandom;
+  const layerScope = yield* Effect.scope;
+  const filePath = path.join(config.stateDir, CALLS_FILE);
+  // Every change reads and writes `calls` under this lock, so the first answer wins.
+  const lock = yield* Semaphore.make(1);
+  const changes = yield* PubSub.unbounded<AgentCall>();
+  const voiceSessions = yield* Ref.make(0);
+
+  const loaded = yield* fileSystem.readFileString(filePath).pipe(
+    Effect.flatMap(decodeCalls),
+    Effect.catchTags({
+      PlatformError: (error) =>
+        error.reason._tag === "NotFound"
+          ? Effect.succeed<ReadonlyArray<AgentCall>>([])
+          : Effect.fail(error),
+    }),
+    Effect.catch((cause) =>
+      Effect.logWarning("agent calls could not be read; starting with none", { cause }).pipe(
+        Effect.as<ReadonlyArray<AgentCall>>([]),
+      ),
+    ),
+  );
+  const calls = new Map(loaded.map((call) => [call.id, call]));
+  const isoAt = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms));
+  const now = Clock.currentTimeMillis.pipe(Effect.map(isoAt));
+
+  const persist = Effect.gen(function* () {
+    const nowMs = yield* Clock.currentTimeMillis;
+    for (const call of calls.values()) {
+      if (call.endedAt !== undefined && nowMs - Date.parse(call.endedAt) > ENDED_RETENTION_MS) {
+        calls.delete(call.id);
+      }
+    }
+    const contents = yield* encodeCalls([...calls.values()]).pipe(Effect.orDie);
+    yield* writeFileStringAtomically({ filePath, contents }).pipe(
+      Effect.mapError((cause) => new AgentCallStoreError({ cause })),
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
+  });
+
+  const save = Effect.fnUntraced(function* (call: AgentCall) {
+    const previous = calls.get(call.id);
+    calls.set(call.id, call);
+    yield* persist.pipe(
+      Effect.tapError(() =>
+        Effect.sync(() =>
+          previous === undefined ? calls.delete(call.id) : calls.set(call.id, previous),
+        ),
+      ),
+    );
+    yield* PubSub.publish(changes, call);
+  });
+
+  const after = (delayMs: number, effect: Effect.Effect<unknown, AgentCallStoreError>) =>
+    Effect.sleep(Math.max(0, delayMs)).pipe(
+      Effect.andThen(effect),
+      Effect.catch((cause) => Effect.logWarning("an agent call timer failed", { cause })),
+      Effect.forkIn(layerScope),
+      Effect.asVoid,
+    );
+
+  const msUntil = (iso: string, plusMs: number) =>
+    Clock.currentTimeMillis.pipe(Effect.map((nowMs) => Date.parse(iso) + plusMs - nowMs));
+
+  // Connected calls end when no voice session is open: the phone may have died without a report.
+  const endAbandonedCalls: Effect.Effect<void, AgentCallStoreError> = Effect.gen(function* () {
+    if ((yield* Ref.get(voiceSessions)) > 0) return;
+    for (const call of calls.values()) {
+      if (call.state !== "connected") continue;
+      yield* apply(call.id, { type: "abandoned", at: yield* now });
+    }
+  });
+
+  const armTimers = Effect.fnUntraced(function* (call: AgentCall) {
+    switch (call.state) {
+      case "ringing":
+        return yield* after(
+          yield* msUntil(call.expiresAt, RING_BACKSTOP_GRACE_MS),
+          now.pipe(Effect.flatMap((at) => apply(call.id, { type: "ringTimeout", at }))),
+        );
+      case "connecting":
+        return yield* after(
+          yield* msUntil(call.answeredAt ?? call.createdAt, CONNECTING_TIMEOUT_MS),
+          now.pipe(Effect.flatMap((at) => apply(call.id, { type: "connectTimeout", at }))),
+        );
+      case "connected":
+        return yield* after(VOICE_SESSION_GRACE_MS, endAbandonedCalls);
+      case "ended":
+        return;
+    }
+  });
+
+  const apply = (
+    callId: AgentCallId,
+    event: AgentCallEvent,
+  ): Effect.Effect<AgentCall | undefined, AgentCallStoreError> =>
+    lock.withPermits(1)(
+      Effect.gen(function* () {
+        const call = calls.get(callId);
+        if (call === undefined) return undefined;
+        const next = transition(call, event);
+        if (next === call) return call;
+        yield* save(next);
+        yield* armTimers(next);
+        return next;
+      }),
+    );
+
+  const isBusy = Effect.gen(function* () {
+    if ((yield* Ref.get(voiceSessions)) > 0) return true;
+    return [...calls.values()].some((call) => call.state !== "ended");
+  });
+
+  for (const call of calls.values()) {
+    yield* armTimers(call);
+  }
+
+  return AgentCalls.of({
+    place: Effect.fn("AgentCalls.place")(function* (input) {
+      return yield* lock.withPermits(1)(
+        Effect.gen(function* (): Effect.fn.Return<CallUserResult, AgentCallStoreError> {
+          const earlier =
+            input.clientRequestId === undefined
+              ? undefined
+              : [...calls.values()].find(
+                  (call) =>
+                    call.callerThreadId === input.callerThreadId &&
+                    call.clientRequestId === input.clientRequestId,
+                );
+          if (earlier !== undefined) return { status: "ringing", callId: earlier.id };
+          if (yield* isBusy) return { status: "busy", message: BUSY_MESSAGE };
+          const shell = yield* threads
+            .getThreadShell(input.callerThreadId)
+            .pipe(Effect.orElseSucceed(() => null));
+          const nowMs = yield* Clock.currentTimeMillis;
+          const call: AgentCall = {
+            id: AgentCallId.make(yield* random.uuidV4().pipe(Effect.orDie)),
+            callerThreadId: input.callerThreadId,
+            callerName: callerNameFor(input.callerThreadId, shell?.title),
+            reason: input.reason,
+            opener: input.opener,
+            createdAt: isoAt(nowMs),
+            expiresAt: isoAt(nowMs + RING_WINDOW_MS),
+            state: "ringing",
+            ...(input.clientRequestId === undefined
+              ? {}
+              : { clientRequestId: input.clientRequestId }),
+          };
+          yield* save(call);
+          yield* armTimers(call);
+          return { status: "ringing", callId: call.id };
+        }),
+      );
+    }),
+    answer: Effect.fn("AgentCalls.answer")(function* (input) {
+      const call = yield* apply(input.callId, {
+        type: "answer",
+        deviceId: input.deviceId,
+        at: yield* now,
+      });
+      if (call === undefined) return { kind: "gone", state: "ended" } as const;
+      if (!isAnsweredBy(call, input.deviceId)) {
+        return {
+          kind: "gone",
+          state: call.state,
+          ...(call.endReason === undefined ? {} : { endReason: call.endReason }),
+        } as const;
+      }
+      return {
+        kind: "ok",
+        callerThreadId: call.callerThreadId,
+        callerName: call.callerName,
+        reason: call.reason,
+        opener: call.opener,
+      } as const;
+    }),
+    report: Effect.fn("AgentCalls.report")(function* (input) {
+      const at = yield* now;
+      yield* apply(
+        input.callId,
+        input.event === "connected"
+          ? { type: "connected", deviceId: input.deviceId, at }
+          : { type: "end", reason: input.endReason, deviceId: input.deviceId, at },
+      );
+    }),
+    watch: (callId) =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const subscription = yield* PubSub.subscribe(changes);
+          const current = calls.get(callId);
+          if (current === undefined) {
+            const gone: AgentCallStatus = { state: "ended" };
+            return Stream.make(gone);
+          }
+          return Stream.concat(
+            Stream.make(current),
+            Stream.fromSubscription(subscription).pipe(Stream.filter((call) => call.id === callId)),
+          ).pipe(
+            // A change between subscribing and reading the call arrives twice.
+            Stream.changes,
+            Stream.map(statusOf),
+            Stream.takeUntil((status) => status.state === "ended"),
+          );
+        }),
+      ),
+    voiceSession: Effect.acquireRelease(
+      Ref.update(voiceSessions, (count) => count + 1),
+      () =>
+        Ref.updateAndGet(voiceSessions, (count) => count - 1).pipe(
+          Effect.flatMap((count) =>
+            count === 0 ? after(VOICE_SESSION_GRACE_MS, endAbandonedCalls) : Effect.void,
+          ),
+        ),
+    ).pipe(Effect.asVoid),
+  });
+});
+
+export const layer = Layer.effect(AgentCalls, make);

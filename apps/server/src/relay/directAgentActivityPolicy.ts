@@ -42,6 +42,7 @@ export interface DirectPushDevice extends PushDeviceRegistration {
   readonly activityPushToken?: string | undefined;
   /** When the current activity token was registered, so a fresh card is not ended before its first state. */
   readonly activityArmedAt?: string | undefined;
+  readonly voipToken?: string | undefined;
 }
 
 /** What the card for one activity token last showed; a new token starts with nothing delivered. */

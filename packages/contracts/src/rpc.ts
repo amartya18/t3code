@@ -97,6 +97,7 @@ import {
   PushDeviceId,
   PushDeviceRegistration,
   PushLiveActivityRegistration,
+  PushVoipRegistration,
 } from "./pushNotifications.ts";
 import {
   FilesystemGetMetadataInput,
@@ -382,6 +383,13 @@ import {
   VoiceGateOpenInput,
   VoiceGateStatus,
 } from "./voiceGate.ts";
+import {
+  AgentCallAnswerInput,
+  AgentCallAnswerResult,
+  AgentCallReportInput,
+  AgentCallStatus,
+  AgentCallWatchInput,
+} from "./agentCall.ts";
 import {
   ServerConfigStreamEvent,
   DesktopUpdateCommitInput,
@@ -693,6 +701,11 @@ export const WS_METHODS = {
   notificationsRegisterDevice: "notifications.registerDevice",
   notificationsUnregisterDevice: "notifications.unregisterDevice",
   notificationsRegisterLiveActivity: "notifications.registerLiveActivity",
+  notificationsRegisterVoipToken: "notifications.registerVoipToken",
+  notificationsClearVoipToken: "notifications.clearVoipToken",
+  agentCallAnswer: "agentCall.answer",
+  agentCallReport: "agentCall.report",
+  agentCallWatch: "agentCall.watch",
   clientDiagnosticsSubmit: "clientDiagnostics.submit",
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
@@ -1268,6 +1281,34 @@ const WsNotificationsRegisterLiveActivityRpc = Rpc.make(
     error: EnvironmentAuthorizationError,
   },
 );
+
+const WsNotificationsRegisterVoipTokenRpc = Rpc.make(WS_METHODS.notificationsRegisterVoipToken, {
+  payload: PushVoipRegistration,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsNotificationsClearVoipTokenRpc = Rpc.make(WS_METHODS.notificationsClearVoipToken, {
+  payload: Schema.Struct({ deviceId: PushDeviceId }),
+  error: EnvironmentAuthorizationError,
+});
+
+const WsAgentCallAnswerRpc = Rpc.make(WS_METHODS.agentCallAnswer, {
+  payload: AgentCallAnswerInput,
+  success: AgentCallAnswerResult,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsAgentCallReportRpc = Rpc.make(WS_METHODS.agentCallReport, {
+  payload: AgentCallReportInput,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsAgentCallWatchRpc = Rpc.make(WS_METHODS.agentCallWatch, {
+  payload: AgentCallWatchInput,
+  success: AgentCallStatus,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
 
 const WsClientDiagnosticsSubmitRpc = Rpc.make(WS_METHODS.clientDiagnosticsSubmit, {
   payload: ClientDiagnosticSubmitInput,
@@ -2814,6 +2855,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsVoiceGateOpenRpc,
   WsVoiceGateAskRpc,
   WsVoiceGateHoldRpc,
+  WsNotificationsRegisterVoipTokenRpc,
+  WsNotificationsClearVoipTokenRpc,
+  WsAgentCallAnswerRpc,
+  WsAgentCallReportRpc,
+  WsAgentCallWatchRpc,
   WsSubscribePreviewEventsRpc,
   WsPreviewStopLocalServerRpc,
   WsSubscribeDiscoveredLocalServersRpc,

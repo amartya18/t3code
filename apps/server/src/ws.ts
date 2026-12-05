@@ -287,6 +287,7 @@ import * as OtlpEndpointCheck from "./observability/OtlpEndpointCheck.ts";
 import * as TextGenerators from "./textGeneration/TextGenerators.ts";
 import * as DirectAgentActivity from "./relay/DirectAgentActivity.ts";
 import * as DirectApnsDevices from "./relay/DirectApnsDevices.ts";
+import * as AgentCalls from "./agentCall/AgentCalls.ts";
 import * as SourceControlRepositoryService from "./sourceControl/SourceControlRepositoryService.ts";
 import * as SourceControlSignIn from "./sourceControl/SourceControlSignIn.ts";
 import * as SourceControlBuiltInDrivers from "./sourceControl/builtInDrivers.ts";
@@ -1636,6 +1637,7 @@ export const layerWsRpc = (
       const otlpEndpointCheck = yield* OtlpEndpointCheck.OtlpEndpointCheck;
       const textGenerators = yield* TextGenerators.TextGenerators;
       const directApnsDevices = yield* DirectApnsDevices.DirectApnsDevices;
+      const agentCalls = yield* AgentCalls.AgentCalls;
       const directAgentActivity = yield* DirectAgentActivity.DirectAgentActivity;
       const sourceControlRepositories =
         yield* SourceControlRepositoryService.SourceControlRepositoryService;
@@ -2933,6 +2935,22 @@ export const layerWsRpc = (
             ),
             Effect.orDie,
           ),
+        [WS_METHODS.notificationsRegisterVoipToken]: (input) =>
+          directApnsDevices.setVoipToken(input).pipe(
+            Effect.tapError((cause) =>
+              Effect.logWarning("VoIP token registration failed", { cause }),
+            ),
+            Effect.orDie,
+            Effect.asVoid,
+          ),
+        [WS_METHODS.notificationsClearVoipToken]: (input) =>
+          directApnsDevices.clearVoipToken(input).pipe(
+            Effect.tapError((cause) => Effect.logWarning("VoIP token removal failed", { cause })),
+            Effect.orDie,
+          ),
+        [WS_METHODS.agentCallAnswer]: (input) => agentCalls.answer(input).pipe(Effect.orDie),
+        [WS_METHODS.agentCallReport]: (input) => agentCalls.report(input).pipe(Effect.orDie),
+        [WS_METHODS.agentCallWatch]: (input) => agentCalls.watch(input.callId),
         [WS_METHODS.clientDiagnosticsSubmit]: (input) => clientDiagnostics.submit(input),
         [WS_METHODS.serverReportClientActivity]: (input, metadata) =>
           Ref.update(rpcClientIds, (clientIds) => {
@@ -3543,7 +3561,15 @@ export const layerWsRpc = (
         [WS_METHODS.homeDisable]: (_input) => home.disable,
         [WS_METHODS.homeStartFresh]: (_input) => home.startFresh,
         [WS_METHODS.voiceGateOpen]: (input) =>
-          voiceGates.open(input).pipe(Stream.ensuring(voiceSendHold.set(input.callId, false))),
+          Stream.unwrap(
+            agentCalls.voiceSession.pipe(
+              Effect.as(
+                voiceGates
+                  .open(input)
+                  .pipe(Stream.ensuring(voiceSendHold.set(input.callId, false))),
+              ),
+            ),
+          ),
         [WS_METHODS.voiceGateAsk]: (input) => voiceGates.ask(input),
         [WS_METHODS.voiceGateHold]: (input) => voiceSendHold.set(input.callId, input.held),
         [WS_METHODS.subscribePreviewEvents]: (_input) => previewManager.events,
@@ -3864,6 +3890,7 @@ export const layer = Layer.unwrap(
       Layer.succeed(HomeService.HomeService, yield* HomeService.HomeService),
       Layer.succeed(FleetService.FleetService, yield* FleetService.FleetService),
       Layer.succeed(VoiceSendHold.VoiceSendHold, yield* VoiceSendHold.VoiceSendHold),
+      Layer.succeed(AgentCalls.AgentCalls, yield* AgentCalls.AgentCalls),
     );
     const serverSelfUpdate = yield* ServerSelfUpdate.ServerSelfUpdate;
     const providerMaintenanceRunner = yield* ProviderMaintenanceRunner.ProviderMaintenanceRunner;

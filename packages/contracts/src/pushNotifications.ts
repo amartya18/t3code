@@ -30,3 +30,10 @@ export const PushLiveActivityRegistration = Schema.Struct({
   activityPushToken: ApnsToken,
 });
 export type PushLiveActivityRegistration = typeof PushLiveActivityRegistration.Type;
+
+/** Present while the device lets agents call it; clearing it is how the phone turns calls off. */
+export const PushVoipRegistration = Schema.Struct({
+  deviceId: PushDeviceId,
+  voipToken: ApnsToken,
+});
+export type PushVoipRegistration = typeof PushVoipRegistration.Type;
