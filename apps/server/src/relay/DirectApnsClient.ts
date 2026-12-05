@@ -13,6 +13,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as ServerConfig from "../config.ts";
 import type { DirectApnsRequest, DirectPushDevice } from "./directAgentActivityPolicy.ts";
 
 const APNS_PRODUCTION_ORIGIN = "https://api.push.apple.com";
@@ -226,10 +227,18 @@ const readCredentials = Effect.gen(function* () {
   });
 });
 
+// Fork releases build on the dev telemetry channel, so only a server the dev runner started
+// (`devUrl`) may divert pushes from Apple.
+const readDevSink = ServerConfig.ServerConfig.pipe(
+  Effect.flatMap(({ devUrl }) =>
+    devUrl === undefined ? Effect.succeed(Option.none<string>()) : readConfig(DEV_SINK_ENV),
+  ),
+);
+
 /** Whether direct APNs pushes would be sent; the same read the client's `isConfigured` uses. */
 export const readDirectApnsConfigured = Effect.zipWith(
   readCredentials,
-  readConfig(DEV_SINK_ENV),
+  readDevSink,
   (credentials, sink) => Option.isSome(credentials) || Option.isSome(sink),
 );
 
@@ -248,7 +257,7 @@ const make = Effect.gen(function* () {
   const secrets = yield* ServerSecretStore.ServerSecretStore;
   const configProvider = yield* ConfigProvider.ConfigProvider;
   const providerTokens = makeApnsProviderTokenCache();
-  const sink = yield* readConfig(DEV_SINK_ENV);
+  const sink = yield* readDevSink;
   let sunk = 0;
 
   const sendToSink = Effect.fn("DirectApnsClient.sendToSink")(function* (

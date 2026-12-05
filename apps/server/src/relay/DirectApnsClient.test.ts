@@ -11,6 +11,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as ServerConfig from "../config.ts";
 import * as DirectApnsClient from "./DirectApnsClient.ts";
 import type { DirectApnsRequest, DirectPushDevice } from "./directAgentActivityPolicy.ts";
 
@@ -72,6 +73,7 @@ const isTransportError = Schema.is(DirectApnsClient.DirectApnsTransportError);
 
 const makeHarness = (options: {
   readonly env?: Record<string, string>;
+  readonly devServer?: boolean;
   readonly secrets?: Record<string, string>;
   readonly respond?: (
     request: DirectApnsClient.ApnsHttp2Request,
@@ -99,6 +101,11 @@ const makeHarness = (options: {
     Layer.provide(fileSystemWith({ "/keys/AuthKey.p8": PRIVATE_PEM }, writes)),
     Layer.provide(secretsWith(options.secrets)),
     Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: options.env ?? ENV }))),
+    Layer.provide(
+      Layer.succeed(ServerConfig.ServerConfig, {
+        devUrl: options.devServer === true ? new URL("http://127.0.0.1:5733") : undefined,
+      } as ServerConfig.ServerConfig["Service"]),
+    ),
   );
   return { requests, writes, layer };
 };
@@ -279,7 +286,7 @@ describe("DirectApnsClient", () => {
   });
 
   it.effect("writes each push to the dev sink instead of Apple, without its token", () => {
-    const harness = makeHarness({ env: { T3CODE_DEV_APNS_SINK: "/tmp/sink" } });
+    const harness = makeHarness({ env: { T3CODE_DEV_APNS_SINK: "/tmp/sink" }, devServer: true });
     return Effect.gen(function* () {
       const client = yield* DirectApnsClient.DirectApnsClient;
       assert.strictEqual(yield* client.isConfigured, true);
@@ -303,6 +310,16 @@ describe("DirectApnsClient", () => {
         },
         payload: voipRequest.payload,
       });
+    }).pipe(Effect.provide(harness.layer));
+  });
+
+  it.effect("sends to Apple, never the dev sink, on a server the dev runner didn't start", () => {
+    const harness = makeHarness({ env: { ...ENV, T3CODE_DEV_APNS_SINK: "/tmp/sink" } });
+    return Effect.gen(function* () {
+      const result = yield* send({ device: device(), request: voipRequest });
+      assert.strictEqual(result.outcome, "sent");
+      assert.strictEqual(harness.requests.length, 1);
+      assert.strictEqual(harness.writes.size, 0);
     }).pipe(Effect.provide(harness.layer));
   });
 
