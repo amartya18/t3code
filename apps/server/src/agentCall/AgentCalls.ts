@@ -14,9 +14,9 @@ import {
   type AgentCallStatus,
   type CallUserInput,
   type CallUserResult,
+  callerNameFor,
   CommandId,
   type EnvironmentId,
-  isHomeThreadId,
   MessageId,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -57,8 +57,6 @@ const CALLS_FILE = "agent-calls.json";
 const ENDED_RETENTION_MS = 7 * 24 * 60 * 60 * 1_000;
 const VOICE_SESSION_GRACE_MS = 60_000;
 
-const CALLER_NAME_MAX_LENGTH = 30;
-const UNTITLED_CALLER = "T3 agent";
 const BUSY_MESSAGE =
   "The user is already on a call or in a voice session. Nothing rang. Write in this thread instead, or call again later.";
 
@@ -130,24 +128,6 @@ export class AgentCallStoreError extends Schema.TaggedError<AgentCallStoreError>
   override get message(): string {
     return "Agent calls could not be saved.";
   }
-}
-
-/** The caller line the phone shows: Home, or the thread's title without Markdown or ids. */
-export function callerNameFor(threadId: ThreadId, title: string | undefined): string {
-  if (isHomeThreadId(threadId)) return "Home";
-  const plain = (title ?? "")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, " ")
-    .replace(/\b[0-9a-f]{7,}\b/gi, " ")
-    .replace(/#\d+/g, " ")
-    .replace(/[*_`#>~|[\]()]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (plain === "" || plain.toLowerCase() === "new thread") return UNTITLED_CALLER;
-  if (plain.length <= CALLER_NAME_MAX_LENGTH) return plain;
-  const cut = plain.slice(0, CALLER_NAME_MAX_LENGTH + 1);
-  const lastSpace = cut.lastIndexOf(" ");
-  return (lastSpace > 0 ? cut.slice(0, lastSpace) : cut.slice(0, CALLER_NAME_MAX_LENGTH)).trim();
 }
 
 const statusOf = (call: AgentCall): AgentCallStatus => ({

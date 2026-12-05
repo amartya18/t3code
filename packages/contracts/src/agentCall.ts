@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { EnvironmentId, IsoDateTime, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { isHomeThreadId } from "./home.ts";
 import { PushDeviceId } from "./pushNotifications.ts";
 
 /** Also the CallKit call UUID and the VoIP push's `apns-id`. */
@@ -140,3 +141,23 @@ export const CallUserResult = Schema.Union([
   }),
 ]);
 export type CallUserResult = typeof CallUserResult.Type;
+
+const CALLER_NAME_MAX_LENGTH = 30;
+const UNTITLED_CALLER = "T3 agent";
+
+export function callerNameFor(threadId: string, title: string | undefined): string {
+  if (isHomeThreadId(threadId)) return "Home";
+  const plain = (title ?? "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, " ")
+    .replace(/\b[0-9a-f]{7,}\b/gi, " ")
+    .replace(/#\d+/g, " ")
+    .replace(/[*_`#>~|[\]()]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (plain === "" || plain.toLowerCase() === "new thread") return UNTITLED_CALLER;
+  if (plain.length <= CALLER_NAME_MAX_LENGTH) return plain;
+  const cut = plain.slice(0, CALLER_NAME_MAX_LENGTH + 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  return (lastSpace > 0 ? cut.slice(0, lastSpace) : cut.slice(0, CALLER_NAME_MAX_LENGTH)).trim();
+}

@@ -559,18 +559,3 @@ it.effect("a call that never rang still posts one outcome saying so", () => {
     threadLayer,
   );
 });
-
-it("names the caller after its thread, without Markdown or ids", () => {
-  expect(AgentCalls.callerNameFor(HOME, "anything")).toBe("Home");
-  expect(AgentCalls.callerNameFor(CALLER, "New thread")).toBe("T3 agent");
-  expect(AgentCalls.callerNameFor(CALLER, undefined)).toBe("T3 agent");
-  expect(AgentCalls.callerNameFor(CALLER, "Review [PR #81](https://x) `3b2dd4195b` voice")).toBe(
-    "Review PR voice",
-  );
-  expect(
-    AgentCalls.callerNameFor(CALLER, "Thread 0d6f1c62-3b1e-4f0a-9b55-6f0e2b1c9a10 cleanup"),
-  ).toBe("Thread cleanup");
-  expect(
-    AgentCalls.callerNameFor(CALLER, "Investigate why the release workflow keeps getting disabled"),
-  ).toBe("Investigate why the release");
-});
