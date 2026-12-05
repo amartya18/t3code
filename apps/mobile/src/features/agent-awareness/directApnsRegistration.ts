@@ -4,6 +4,7 @@ import type {
   PushLiveActivityRegistration,
 } from "@t3tools/contracts";
 import type { RelayDeviceRegistrationRequest } from "@t3tools/contracts/relay";
+import { isAuthorizationFailure } from "@t3tools/client-runtime/rpc";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
@@ -160,25 +161,27 @@ async function sendState(environmentId: EnvironmentId, state: DirectApnsState) {
   );
   if (registered._tag !== "Success" || state.voip === null) return registered;
   const { deviceId } = state.registration;
-  if (state.voip.kind === "set") {
-    return runAtomCommand(
-      appAtomRegistry,
-      serverEnvironment.registerPushVoipToken,
-      { environmentId, input: { deviceId, voipToken: state.voip.token } },
-      QUIET,
-    );
-  }
-  const cleared = await runAtomCommand(
-    appAtomRegistry,
-    serverEnvironment.clearPushVoipToken,
-    { environmentId, input: { deviceId } },
-    QUIET,
-  );
-  return cleared._tag === "Success" || lacksAgentCalls(cleared) ? registered : cleared;
+  const voipSent =
+    state.voip.kind === "set"
+      ? await runAtomCommand(
+          appAtomRegistry,
+          serverEnvironment.registerPushVoipToken,
+          { environmentId, input: { deviceId, voipToken: state.voip.token } },
+          QUIET,
+        )
+      : await runAtomCommand(
+          appAtomRegistry,
+          serverEnvironment.clearPushVoipToken,
+          { environmentId, input: { deviceId } },
+          QUIET,
+        );
+  return voipSent._tag === "Success" || takesNoCalls(voipSent) ? registered : voipSent;
 }
 
-// A server from before agent calls holds no VoIP token, and Effect RPC dies on a method it lacks.
-function lacksAgentCalls(failure: { readonly cause: Cause.Cause<unknown> }): boolean {
+// A session that may not take calls holds no VoIP token, nor does a server from before agent
+// calls, where Effect RPC dies on the method it lacks. Asking again would only fail again.
+function takesNoCalls(failure: { readonly cause: Cause.Cause<unknown> }): boolean {
+  if (isAuthorizationFailure(failure.cause)) return true;
   const defect = Cause.squash(failure.cause);
   return typeof defect === "string" && defect.startsWith("Unknown request tag:");
 }

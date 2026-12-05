@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { EnvironmentId } from "@t3tools/contracts";
+import { scopeRequiredError } from "@t3tools/client-runtime/rpc";
+import { AuthOrchestrationOperateScope, EnvironmentId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import type { RelayDeviceRegistrationRequest } from "@t3tools/contracts/relay";
 
@@ -457,11 +458,13 @@ describe("letting agents call", () => {
     expect(voipCalls()).toEqual([]);
   });
 
-  it("asks a server again when it refused the token", async () => {
+  it("asks a server again when the token did not reach it", async () => {
     mocks.environmentIds = [ENV_A];
     await registerDirectApnsDevice(request());
     mocks.runAtomCommand.mockImplementation(async (_registry, command) =>
-      command.label === "register-voip" ? { _tag: "Failure" } : { _tag: "Success" },
+      command.label === "register-voip"
+        ? { _tag: "Failure", cause: Cause.fail(new Error("socket closed")) }
+        : { _tag: "Success" },
     );
     await setDirectApnsVoip({ kind: "on", token: VOIP });
     mocks.runAtomCommand.mockReset().mockResolvedValue({ _tag: "Success" });
@@ -471,6 +474,50 @@ describe("letting agents call", () => {
       ["register-voip", ENV_A, { deviceId: "device-1", voipToken: VOIP }],
     ]);
   });
+
+  it.each([
+    {
+      server: "will not let this session take calls",
+      voip: { kind: "on", token: VOIP },
+      refused: "register-voip",
+      cause: Cause.fail(scopeRequiredError(AuthOrchestrationOperateScope)),
+    },
+    {
+      server: "will not let this session turn calls off",
+      voip: { kind: "off" },
+      refused: "clear-voip",
+      cause: Cause.fail(scopeRequiredError(AuthOrchestrationOperateScope)),
+    },
+    {
+      server: "predates agent calls",
+      voip: { kind: "on", token: VOIP },
+      refused: "register-voip",
+      cause: Cause.die("Unknown request tag: notifications.registerVoipToken"),
+    },
+  ] as const)(
+    "a server that $server still alerts the device and updates its card, without asking again",
+    async ({ voip, refused, cause }) => {
+      mocks.environmentIds = [ENV_A];
+      const card = { deviceId: "device-1", activityPushToken: "ef".repeat(40) };
+      await registerDirectLiveActivity(card);
+      await setDirectApnsVoip(voip);
+      mocks.runAtomCommand.mockImplementation(async (_registry, command) =>
+        command.label === refused ? { _tag: "Failure", cause } : { _tag: "Success" },
+      );
+
+      await registerDirectApnsDevice(request());
+      expect(isDirectApnsRegistered()).toBe(true);
+      expect(sent().map(([label]) => label)).toEqual([
+        "register",
+        refused,
+        "register-live-activity",
+      ]);
+
+      mocks.runAtomCommand.mockClear();
+      await registerDirectApnsDevice(request());
+      expect(sent()).toEqual([]);
+    },
+  );
 
   it("keeps the device on every server while agents may call, with alerts, Live Activities and cards off", async () => {
     mocks.shownCards = 0;
