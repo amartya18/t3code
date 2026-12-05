@@ -122,10 +122,11 @@ export type AgentCallStatus = typeof AgentCallStatus.Type;
 
 export const CallUserInput = Schema.Struct({
   reason: TrimmedNonEmptyString.check(Schema.isMaxLength(AGENT_CALL_REASON_MAX_LENGTH)).annotate({
-    description: "Why you are calling, one short sentence. Shown and spoken to Amar.",
+    description:
+      "Why you are calling, one short sentence. Briefs the voice agent, and shows on the user's phone if they miss the call.",
   }),
   opener: TrimmedNonEmptyString.check(Schema.isMaxLength(AGENT_CALL_OPENER_MAX_LENGTH)).annotate({
-    description: "The first thing Amar hears when he answers, spoken aloud. Plain speech.",
+    description: "The first thing the user hears when they answer, spoken aloud. Plain speech.",
   }),
   clientRequestId: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(128))),
 });

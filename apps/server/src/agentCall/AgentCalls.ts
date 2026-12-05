@@ -60,12 +60,12 @@ const VOICE_SESSION_GRACE_MS = 60_000;
 const CALLER_NAME_MAX_LENGTH = 30;
 const UNTITLED_CALLER = "T3 agent";
 const BUSY_MESSAGE =
-  "Amar is already on a call or in a voice session. Nothing rang. Message him in this thread instead, or call again later.";
+  "The user is already on a call or in a voice session. Nothing rang. Write in this thread instead, or call again later.";
 
 const NO_DIRECT_APNS_MESSAGE =
   "Agent calls need this server to push to iOS with its own APNs key, and it has none. The managed relay does not carry calls. Nothing rang.";
 const NO_CALLABLE_DEVICE_MESSAGE =
-  'No phone lets agents call it: Amar turns on "Let agents call me" in the iOS app\'s Voice settings. Nothing rang.';
+  'No phone lets agents call it: the user turns on "Let agents call me" in the iOS app\'s Voice settings. Nothing rang.';
 const UNDELIVERABLE_MESSAGE = "Apple's push service did not take the call, so nothing rang.";
 
 const AGENT_CALL_MESSAGE_ID_PREFIX = "agent-call:";
@@ -81,26 +81,26 @@ const NOTIFICATION_OUTCOMES = {
 } as const satisfies Record<AgentCallEndReason, string>;
 
 const OUTCOME_SUMMARIES: Record<AgentCallEndReason, string> = {
-  completed: "Call with Amar ended",
-  declined: "Amar declined the call",
-  missed: "Amar missed the call",
+  completed: "Call ended",
+  declined: "Declined the call",
+  missed: "Missed the call",
   filtered: "Focus silenced the call",
-  busy: "Amar's phone was busy",
+  busy: "Phone was busy",
   cancelled: "Call cancelled",
   failed: "Call failed",
 };
 
 const OUTCOME_LINES: Record<AgentCallEndReason, string> = {
-  completed: "Amar answered your call and you talked by voice.",
-  declined: "Amar declined your call.",
-  missed: "Amar didn't answer your call. His phone shows that you tried to call.",
+  completed: "The user answered your call and you talked by voice.",
+  declined: "The user declined your call.",
+  missed: "The user didn't answer your call. Their phone shows that you tried to call.",
   filtered:
-    "Focus silenced your call on Amar's phone, so it didn't ring. His phone shows that you tried to call.",
-  busy: "Amar's phone was busy, so your call didn't ring through.",
-  cancelled: "Your call was cancelled before Amar answered.",
-  failed: "Your call failed: Amar's phone answered but could not connect to it.",
+    "Focus silenced your call on the user's phone, so it didn't ring. Their phone shows that you tried to call.",
+  busy: "The user's phone was busy, so your call didn't ring through.",
+  cancelled: "Your call was cancelled before the user answered.",
+  failed: "Your call failed: the user's phone answered but could not connect to it.",
 };
-const UNREACHED_LINE = "Your call failed: it never reached Amar's phone, so nothing rang.";
+const UNREACHED_LINE = "Your call failed: it never reached the user's phone, so nothing rang.";
 
 function outcomeText(call: StoredCall, environmentId: EnvironmentId): string {
   const reason = call.endReason ?? "failed";

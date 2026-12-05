@@ -462,8 +462,8 @@ it.effect("a missed call posts one outcome to its thread and one alert to the ph
           {
             commandId: `agent-call:${callId}`,
             threadId: CALLER,
-            summary: "Amar missed the call",
-            text: `Call outcome: Amar didn't answer your call. His phone shows that you tried to call. You called because: "${call.reason}"`,
+            summary: "Missed the call",
+            text: `Call outcome: The user didn't answer your call. Their phone shows that you tried to call. You called because: "${call.reason}"`,
           },
         ]);
         const alerts = phones.pushes.filter((push) => push.request.pushType === "alert");
@@ -496,7 +496,7 @@ it.effect("a completed call's outcome points to the voice thread, and sends no a
         yield* calls.report({ callId, deviceId: "iphone", event: "ended", endReason: "completed" });
         yield* TestClock.adjust("1 millis");
         const [outcome] = outcomes(threads.dispatched);
-        expect(outcome?.summary).toBe("Call with Amar ended");
+        expect(outcome?.summary).toBe("Call ended");
         expect(outcome?.text).toContain("t3-thread://");
         expect(outcome?.text).toContain("voice-1");
         expect(phones.pushes.filter((push) => push.request.pushType === "alert")).toEqual([]);
@@ -552,7 +552,7 @@ it.effect("a call that never rang still posts one outcome saying so", () => {
         expect((yield* calls.place({ callerThreadId: CALLER, ...call })).status).toBe("failed");
         yield* TestClock.adjust("2 minutes");
         expect(outcomes(threads.dispatched).map((outcome) => outcome.text)).toEqual([
-          `Call outcome: Your call failed: it never reached Amar's phone, so nothing rang. You called because: "${call.reason}"`,
+          `Call outcome: Your call failed: it never reached the user's phone, so nothing rang. You called because: "${call.reason}"`,
         ]);
       }),
     makePhones({ respond: () => ({ outcome: "error", removeToken: false }) }).layer,
