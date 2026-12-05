@@ -6,6 +6,8 @@ export interface VoipCall {
   readonly callId: string;
   readonly callerName: string;
   readonly callerThreadId: string;
+  /** The server that placed the call, and the one to answer on. */
+  readonly environmentId: string;
   /** Unix ms. The phone stops ringing then on its own, even if JS never loaded. */
   readonly expiresAt: number;
 }

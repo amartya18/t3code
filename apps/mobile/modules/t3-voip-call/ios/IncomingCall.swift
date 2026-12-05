@@ -6,6 +6,8 @@ struct IncomingCall: Equatable {
   let callId: String
   let callerName: String
   let callerThreadId: String
+  /// The server that placed the call, which JS answers on.
+  let environmentId: String
   let expiresAt: Date
 
   init?(payload: [AnyHashable: Any]) {
@@ -14,19 +16,21 @@ struct IncomingCall: Equatable {
       let uuid = UUID(uuidString: callId),
       let callerName = nonEmptyText(payload["callerName"]),
       let callerThreadId = nonEmptyText(payload["callerThreadId"]),
+      let environmentId = nonEmptyText(payload["environmentId"]),
       let expiresAt = timestamp(payload["expiresAt"])
     else { return nil }
     self.uuid = uuid
     self.callId = callId
     self.callerName = callerName
     self.callerThreadId = callerThreadId
+    self.environmentId = environmentId
     self.expiresAt = expiresAt
   }
 
   var fields: [String: Any] {
     [
       "callId": callId, "callerName": callerName, "callerThreadId": callerThreadId,
-      "expiresAt": expiresAt.timeIntervalSince1970 * 1000,
+      "environmentId": environmentId, "expiresAt": expiresAt.timeIntervalSince1970 * 1000,
     ]
   }
 }

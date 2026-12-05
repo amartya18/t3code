@@ -12,7 +12,7 @@ func check(_ condition: Bool, _ message: String, line: Int = #line) {
 let id = "a7f3c1d2-5b6e-4f80-9a1b-2c3d4e5f6a7b"
 let now = Date(timeIntervalSince1970: 1_800_000_000)
 let payload: [AnyHashable: Any] = [
-  "callId": id, "callerName": "Home", "callerThreadId": "thread-1",
+  "callId": id, "callerName": "Home", "callerThreadId": "thread-1", "environmentId": "env-1",
   "expiresAt": NSNumber(value: (now.timeIntervalSince1970 + 30) * 1000),
 ]
 
@@ -29,7 +29,7 @@ do {
   iso["expiresAt"] = "2027-01-15T08:00:30Z"
   check(IncomingCall(payload: iso)?.expiresAt == now.addingTimeInterval(30), "expiresAt reads ISO 8601 without fractions")
 
-  for key in ["callId", "callerName", "callerThreadId", "expiresAt"] {
+  for key in ["callId", "callerName", "callerThreadId", "environmentId", "expiresAt"] {
     var missing = payload
     missing[key] = nil
     check(IncomingCall(payload: missing) == nil, "a push without \(key) is malformed")
@@ -74,7 +74,9 @@ do {
   let call = IncomingCall(payload: payload)!
   let ended = VoipEvent.ended(call, .declined).body
   check(ended["type"] as? String == "ended" && ended["reason"] as? String == "declined", "ended carries its reason")
-  check(ended["callId"] as? String == id && ended["callerThreadId"] as? String == "thread-1", "ended carries the push fields")
+  check(
+    ended["callId"] as? String == id && ended["callerThreadId"] as? String == "thread-1"
+      && ended["environmentId"] as? String == "env-1", "ended carries the push fields")
   let muted = VoipEvent.muted(call, true).body
   check(muted["type"] as? String == "muted" && muted["muted"] as? Bool == true, "muted carries the state")
   check(VoipEvent.audioActivated.body["type"] as? String == "audioActivated", "audio events name themselves")

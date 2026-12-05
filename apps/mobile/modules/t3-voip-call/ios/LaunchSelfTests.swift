@@ -149,7 +149,7 @@
     private func payload(_ id: UUID, expiresAt: Date) -> [AnyHashable: Any] {
       [
         "callId": id.uuidString.lowercased(), "callerName": "Self-test", "callerThreadId": "self-test",
-        "expiresAt": NSNumber(value: expiresAt.timeIntervalSince1970 * 1000),
+        "environmentId": "self-test", "expiresAt": NSNumber(value: expiresAt.timeIntervalSince1970 * 1000),
       ]
     }
 
