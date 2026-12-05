@@ -51,8 +51,9 @@ export interface VoipCalls {
   /** Hex. */
   currentVoipToken(): Promise<string | null>;
   /**
-   * Lets the held answer go through; CallKit then activates the audio session. False when the call
-   * no longer waits on an answer. If `audioActivated` never comes, the call ends `failed`.
+   * Lets the held answer go through; CallKit then activates the audio session unless it already is
+   * active. False when the call no longer waits on an answer. If `audioActivated` never comes, the
+   * call ends `failed`.
    */
   fulfillAnswer(callId: string): Promise<boolean>;
   failAnswer(callId: string): Promise<void>;

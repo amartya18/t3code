@@ -91,6 +91,7 @@ const answeredHere = (phase: AgentCallPhase) =>
 export function createAgentCallController(ports: AgentCallPorts) {
   const calls = new Map<string, CallEntry>();
   const watches = new Map<string, () => void>();
+  let audioActive = false;
 
   const move = (callId: string, phase: AgentCallPhase, brief?: AgentCallBrief) => {
     const entry = calls.get(callId);
@@ -179,8 +180,17 @@ export function createAgentCallController(ports: AgentCallPorts) {
       return;
     }
     const { callerName, callerThreadId, reason, opener } = result;
-    move(call.callId, "awaitingAudio", { callerName, callerThreadId, reason, opener });
-    await ports.native.fulfillAnswer(call.callId);
+    const brief = { callerName, callerThreadId, reason, opener };
+    move(call.callId, "awaitingAudio", brief);
+    const held = await ports.native.fulfillAnswer(call.callId);
+    const answered = calls.get(call.callId);
+    if (answered?.phase !== "awaitingAudio") return;
+    if (!held) {
+      ports.log(`[agent-call] ${call.callId} no longer held its answer`);
+      endHere(call, "failed");
+      return;
+    }
+    if (audioActive) void startSession(answered, brief);
   };
 
   const startSession = async (entry: CallEntry, brief: AgentCallBrief) => {
@@ -207,10 +217,14 @@ export function createAgentCallController(ports: AgentCallPorts) {
         return;
       }
       case "audioActivated": {
+        audioActive = true;
         const answered = [...calls.values()].find((entry) => entry.phase === "awaitingAudio");
         if (answered?.brief) void startSession(answered, answered.brief);
         return;
       }
+      case "audioDeactivated":
+        audioActive = false;
+        return;
       case "muted": {
         const entry = calls.get(event.callId);
         if (entry === undefined || entry.phase === "ended") return;
@@ -227,7 +241,6 @@ export function createAgentCallController(ports: AgentCallPorts) {
         endHere(entry?.call ?? callOf(event), hungUpEarly ? "failed" : event.reason);
         return;
       }
-      case "audioDeactivated":
       case "voipToken":
       case "voipTokenInvalidated":
       case "startCallFromRecents":

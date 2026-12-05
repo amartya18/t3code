@@ -19,6 +19,13 @@ const ANSWERED: AgentCallAnswerResult = {
   opener: "Hi Amar, the relay deploy failed." as never,
 };
 
+const BRIEF = {
+  callerName: "Fix relay",
+  callerThreadId: "relay-thread",
+  reason: "The deploy failed",
+  opener: "Hi Amar, the relay deploy failed.",
+};
+
 const incoming: VoipCallEvent = { ...CALL, type: "incoming" };
 const answerRequested: VoipCallEvent = { ...CALL, type: "answerRequested" };
 const audioActivated: VoipCallEvent = { type: "audioActivated" };
@@ -43,8 +50,15 @@ function portSteps() {
   };
 }
 
-function phone(options: { readonly busy?: boolean; readonly sessionStarts?: boolean } = {}) {
+function phone(
+  options: {
+    readonly busy?: boolean;
+    readonly sessionStarts?: boolean;
+    readonly answerHeld?: boolean;
+  } = {},
+) {
   const steps = portSteps();
+  const reported = portSteps();
   const step =
     <A extends ReadonlyArray<unknown>, R>(result: R) =>
     (..._args: A) => {
@@ -52,7 +66,7 @@ function phone(options: { readonly busy?: boolean; readonly sessionStarts?: bool
       return Promise.resolve(result);
     };
   const native = {
-    fulfillAnswer: vi.fn(step<[string], boolean>(true)),
+    fulfillAnswer: vi.fn(step<[string], boolean>(options.answerHeld ?? true)),
     failAnswer: vi.fn(step<[string], void>(undefined)),
     reportConnected: vi.fn(step<[string], void>(undefined)),
     endCall: vi.fn(step<[string, string], void>(undefined)),
@@ -67,6 +81,7 @@ function phone(options: { readonly busy?: boolean; readonly sessionStarts?: bool
     answer: vi.fn(() => answer.promise),
     report: vi.fn(async (_call: VoipCall, report: AgentCallReport) => {
       reports.push(report);
+      reported.called();
     }),
     watch: vi.fn((_call: VoipCall, onStatus: (status: AgentCallStatus) => void) => {
       watching.onStatus = onStatus;
@@ -95,6 +110,7 @@ function phone(options: { readonly busy?: boolean; readonly sessionStarts?: bool
     watching,
     answer,
     nextStep: () => steps.next(),
+    nextReport: () => reported.next(),
     serverSays: (status: AgentCallStatus) => watching.onStatus?.(status),
   };
 }
@@ -191,18 +207,38 @@ describe("answering", () => {
 
     test.controller.handle(audioActivated);
     await test.nextStep();
-    expect(test.voice.start).toHaveBeenCalledWith(CALL, {
-      callerName: "Fix relay",
-      callerThreadId: "relay-thread",
-      reason: "The deploy failed",
-      opener: "Hi Amar, the relay deploy failed.",
-    });
+    expect(test.voice.start).toHaveBeenCalledWith(CALL, BRIEF);
     expect(test.native.reportConnected).not.toHaveBeenCalled();
 
     test.controller.sessionLive(CALL.callId, "voice-thread");
     expect(test.native.reportConnected).toHaveBeenCalledWith(CALL.callId);
     expect(test.reports).toEqual([{ event: "connected", voiceThreadId: "voice-thread" }]);
     expect(test.watching.stops).toBe(1);
+  });
+
+  it("opens the voice session when CallKit activated audio before the answer went through", async () => {
+    const test = phone();
+    test.controller.handle(incoming);
+    test.controller.handle(answerRequested);
+    test.controller.handle(audioActivated);
+    test.answer.resolve(ANSWERED);
+    await test.nextStep();
+    await test.nextStep();
+
+    expect(test.native.fulfillAnswer).toHaveBeenCalledWith(CALL.callId);
+    expect(test.voice.start).toHaveBeenCalledWith(CALL, expect.objectContaining(BRIEF));
+  });
+
+  it("ends the call when CallKit no longer held its answer", async () => {
+    const test = phone({ answerHeld: false });
+    test.controller.handle(incoming);
+    test.controller.handle(answerRequested);
+    test.answer.resolve(ANSWERED);
+    await test.nextReport();
+    test.controller.handle(audioActivated);
+
+    expect(test.reports).toEqual([{ event: "ended", endReason: "failed" }]);
+    expect(test.voice.start).not.toHaveBeenCalled();
   });
 
   it("fails the answer when the call is gone from the server", async () => {

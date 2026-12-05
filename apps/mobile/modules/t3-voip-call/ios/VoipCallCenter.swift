@@ -213,6 +213,7 @@ extension VoipCallCenter: PKPushRegistryDelegate {
 
 extension VoipCallCenter: CXProviderDelegate {
   func providerDidReset(_ provider: CXProvider) {
+    if audioActive { events.send(.audioDeactivated) }
     audioActive = false
     for id in Array(calls.keys) { finish(id, reporting: nil, emitting: .failed) }
   }
