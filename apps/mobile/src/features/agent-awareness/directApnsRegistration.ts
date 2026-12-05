@@ -1,10 +1,12 @@
-import type {
-  EnvironmentId,
-  PushDeviceRegistration,
-  PushLiveActivityRegistration,
+import {
+  AuthOrchestrationOperateScope,
+  type EnvironmentId,
+  type PushDeviceRegistration,
+  type PushLiveActivityRegistration,
 } from "@t3tools/contracts";
 import type { RelayDeviceRegistrationRequest } from "@t3tools/contracts/relay";
 import { isAuthorizationFailure } from "@t3tools/client-runtime/rpc";
+import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
@@ -12,6 +14,7 @@ import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../../connection/catalog";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { environmentSession } from "../../state/session";
 import { serverEnvironment } from "../../state/server";
 import { dismissEndedAgentLiveActivities, getAgentLiveActivities } from "./agentLiveActivity";
 import { devSimulatorPushToken } from "./devSimulatorPushToken";
@@ -175,13 +178,24 @@ async function sendState(environmentId: EnvironmentId, state: DirectApnsState) {
           { environmentId, input: { deviceId } },
           QUIET,
         );
-  return voipSent._tag === "Success" || takesNoCalls(voipSent) ? registered : voipSent;
+  return voipSent._tag === "Success" || takesNoCalls(environmentId, voipSent)
+    ? registered
+    : voipSent;
 }
 
-// A session that may not take calls holds no VoIP token, nor does a server from before agent
+// A session the host denies calls holds no VoIP token, nor does a server from before agent
 // calls, where Effect RPC dies on the method it lacks. Asking again would only fail again.
-function takesNoCalls(failure: { readonly cause: Cause.Cause<unknown> }): boolean {
-  if (isAuthorizationFailure(failure.cause)) return true;
+// A refusal from a session lookup that merely failed is retried.
+function takesNoCalls(
+  environmentId: EnvironmentId,
+  failure: { readonly cause: Cause.Cause<unknown> },
+): boolean {
+  if (isAuthorizationFailure(failure.cause)) {
+    return sessionDeniesScope(
+      appAtomRegistry.get(environmentSession.sessionStateAtom(environmentId)),
+      AuthOrchestrationOperateScope,
+    );
+  }
   const defect = Cause.squash(failure.cause);
   return typeof defect === "string" && defect.startsWith("Unknown request tag:");
 }

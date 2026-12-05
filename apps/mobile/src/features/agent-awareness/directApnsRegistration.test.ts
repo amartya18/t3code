@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   generations: new Map<string, number>(),
   catalogListeners: [] as Array<() => void>,
   shownCards: 1,
+  grantsOperate: false as boolean | null,
 }));
 
 vi.mock("./devSimulatorPushToken", () => ({ devSimulatorPushToken: () => null }));
@@ -32,14 +33,31 @@ vi.mock("../../connection/catalog", () => ({
 }));
 vi.mock("../../state/atom-registry", () => ({
   appAtomRegistry: {
-    get: (atom: unknown) =>
-      typeof atom === "object" && atom !== null && "generationOf" in atom
-        ? (mocks.generations.get(String(atom.generationOf)) ?? 1)
-        : {},
+    get: (atom: unknown) => {
+      if (typeof atom !== "object" || atom === null) return {};
+      if ("generationOf" in atom) return mocks.generations.get(String(atom.generationOf)) ?? 1;
+      if ("sessionOf" in atom) {
+        return mocks.grantsOperate === null
+          ? { _tag: "Failure", cause: Cause.fail(new Error("network")) }
+          : {
+              _tag: "Success",
+              value: {
+                authenticated: true,
+                scopes: mocks.grantsOperate ? ["orchestration:operate"] : [],
+              },
+            };
+      }
+      return {};
+    },
     subscribe: (_atom: unknown, listener: () => void) => {
       mocks.catalogListeners.push(listener);
       return () => undefined;
     },
+  },
+}));
+vi.mock("../../state/session", () => ({
+  environmentSession: {
+    sessionStateAtom: (environmentId: string) => ({ sessionOf: environmentId }),
   },
 }));
 vi.mock("../../state/server", () => ({
@@ -93,6 +111,7 @@ beforeEach(() => {
   mocks.generations.clear();
   mocks.catalogListeners.length = 0;
   mocks.shownCards = 1;
+  mocks.grantsOperate = false;
   __resetDirectApnsRegistrationForTest();
 });
 
@@ -518,6 +537,24 @@ describe("letting agents call", () => {
       expect(sent()).toEqual([]);
     },
   );
+
+  it("asks again when a refusal came from a session lookup that failed, not from the host", async () => {
+    mocks.environmentIds = [ENV_A];
+    mocks.grantsOperate = null;
+    await setDirectApnsVoip({ kind: "on", token: VOIP });
+    mocks.runAtomCommand.mockImplementation(async (_registry, command) =>
+      command.label === "register-voip"
+        ? { _tag: "Failure", cause: Cause.fail(scopeRequiredError(AuthOrchestrationOperateScope)) }
+        : { _tag: "Success" },
+    );
+
+    await registerDirectApnsDevice(request());
+    mocks.runAtomCommand.mockClear();
+    await registerDirectApnsDevice(request());
+    expect(voipCalls()).toEqual([
+      ["register-voip", ENV_A, { deviceId: "device-1", voipToken: VOIP }],
+    ]);
+  });
 
   it("keeps the device on every server while agents may call, with alerts, Live Activities and cards off", async () => {
     mocks.shownCards = 0;
