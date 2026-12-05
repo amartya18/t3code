@@ -6,6 +6,7 @@ import type {
 import type { RelayDeviceRegistrationRequest } from "@t3tools/contracts/relay";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import * as Cause from "effect/Cause";
 import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../../connection/catalog";
@@ -167,14 +168,19 @@ async function sendState(environmentId: EnvironmentId, state: DirectApnsState) {
       QUIET,
     );
   }
-  // A server without agent calls refuses this, and holds no token to clear.
-  void runAtomCommand(
+  const cleared = await runAtomCommand(
     appAtomRegistry,
     serverEnvironment.clearPushVoipToken,
     { environmentId, input: { deviceId } },
     QUIET,
   );
-  return registered;
+  return cleared._tag === "Success" || lacksAgentCalls(cleared) ? registered : cleared;
+}
+
+// A server from before agent calls holds no VoIP token, and Effect RPC dies on a method it lacks.
+function lacksAgentCalls(failure: { readonly cause: Cause.Cause<unknown> }): boolean {
+  const defect = Cause.squash(failure.cause);
+  return typeof defect === "string" && defect.startsWith("Unknown request tag:");
 }
 
 async function reconcileEnabledEnvironments(

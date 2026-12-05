@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { EnvironmentId } from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
 import type { RelayDeviceRegistrationRequest } from "@t3tools/contracts/relay";
 
 const mocks = vi.hoisted(() => ({
@@ -426,6 +427,34 @@ describe("letting agents call", () => {
     await vi.waitFor(() =>
       expect(voipCalls()).toContainEqual(["clear-voip", ENV_B, { deviceId: "device-1" }]),
     );
+  });
+
+  const clearFails = (cause: Cause.Cause<unknown>) =>
+    mocks.runAtomCommand.mockImplementation(async (_registry, command) =>
+      command.label === "clear-voip" ? { _tag: "Failure", cause } : { _tag: "Success" },
+    );
+
+  it("clears the token again on a server that failed to clear it", async () => {
+    mocks.environmentIds = [ENV_A];
+    await registerDirectApnsDevice(request());
+    await setDirectApnsVoip({ kind: "on", token: VOIP });
+    clearFails(Cause.fail(new Error("socket closed")));
+    await setDirectApnsVoip({ kind: "off" });
+    mocks.runAtomCommand.mockReset().mockResolvedValue({ _tag: "Success" });
+
+    await registerDirectApnsDevice(request());
+    expect(voipCalls()).toEqual([["clear-voip", ENV_A, { deviceId: "device-1" }]]);
+  });
+
+  it("counts a server without agent calls as holding no token to clear", async () => {
+    mocks.environmentIds = [ENV_A];
+    await registerDirectApnsDevice(request());
+    clearFails(Cause.die("Unknown request tag: notifications.clearVoipToken"));
+    await setDirectApnsVoip({ kind: "off" });
+    mocks.runAtomCommand.mockReset().mockResolvedValue({ _tag: "Success" });
+
+    await registerDirectApnsDevice(request());
+    expect(voipCalls()).toEqual([]);
   });
 
   it("asks a server again when it refused the token", async () => {
