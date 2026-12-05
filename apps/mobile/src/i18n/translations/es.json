@@ -5801,5 +5801,8 @@
   "e7b83bfbae700ae0": "Después de cada llamada de voz, envía a tu servidor T3 lo que el teléfono oyó e hizo, para ayudar a corregir problemas de voz. Incluye palabras que oyó pero no envió. El servidor lo guarda durante un tiempo limitado y nada va a ningún otro sitio.",
   "2576782c40a5355b": "Incluir audio de la llamada",
   "fe7736108a189873": "También envía una grabación de tu lado de la llamada.",
-  "04678de09058b131": "El audio de la llamada necesita voz en el dispositivo, que este teléfono no tiene."
+  "04678de09058b131": "El audio de la llamada necesita voz en el dispositivo, que este teléfono no tiene.",
+  "42806f4a4eb6db1d": "Permitir que los agentes me llamen",
+  "d79a3404d4978c91": "Los agentes pueden llamar a este teléfono cuando te necesiten; al contestar empieza una llamada de voz.",
+  "445511757fcd365a": "Conectando…"
 }

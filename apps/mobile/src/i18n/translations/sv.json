@@ -5807,5 +5807,8 @@
   "e7b83bfbae700ae0": "Efter varje röstsamtal skickas det telefonen hörde och gjorde till din T3-server, för att hjälpa till att åtgärda röstproblem. Det inkluderar ord den hörde men inte skickade. Servern sparar det under en begränsad tid, och inget skickas någon annanstans.",
   "2576782c40a5355b": "Inkludera samtalsljud",
   "fe7736108a189873": "Skickar också en inspelning av din sida av samtalet.",
-  "04678de09058b131": "Samtalsljud kräver röst på enheten, vilket den här telefonen inte har."
+  "04678de09058b131": "Samtalsljud kräver röst på enheten, vilket den här telefonen inte har.",
+  "42806f4a4eb6db1d": "Låt agenter ringa mig",
+  "d79a3404d4978c91": "Agenter kan ringa den här telefonen när de behöver dig; svarar du startar ett röstsamtal.",
+  "445511757fcd365a": "Ansluter…"
 }

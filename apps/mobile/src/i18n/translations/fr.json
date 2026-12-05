@@ -5801,5 +5801,8 @@
   "e7b83bfbae700ae0": "Après chaque appel vocal, envoie à ton serveur T3 ce que le téléphone a entendu et fait, pour aider à corriger les problèmes vocaux. Cela inclut des mots entendus mais non envoyés. Le serveur les conserve pendant une durée limitée, et rien ne part ailleurs.",
   "2576782c40a5355b": "Inclure l’audio de l’appel",
   "fe7736108a189873": "Envoie aussi un enregistrement de ton côté de l’appel.",
-  "04678de09058b131": "L’audio de l’appel nécessite la voix sur l’appareil, que ce téléphone n’a pas."
+  "04678de09058b131": "L’audio de l’appel nécessite la voix sur l’appareil, que ce téléphone n’a pas.",
+  "42806f4a4eb6db1d": "Laisser les agents m’appeler",
+  "d79a3404d4978c91": "Les agents peuvent faire sonner ce téléphone quand ils ont besoin de vous ; répondre lance un appel vocal.",
+  "445511757fcd365a": "Connexion…"
 }

@@ -5809,5 +5809,8 @@
   "e7b83bfbae700ae0": "After each voice call, sends what the phone heard and did to your T3 server, to help fix voice problems. This includes words it heard but didn't send. The server keeps it for a limited time, and nothing goes anywhere else.",
   "2576782c40a5355b": "Include call audio",
   "fe7736108a189873": "Also sends a recording of your side of the call.",
-  "04678de09058b131": "Call audio needs on-device voice, which this phone doesn't have."
+  "04678de09058b131": "Call audio needs on-device voice, which this phone doesn't have.",
+  "42806f4a4eb6db1d": "Let agents call me",
+  "d79a3404d4978c91": "Agents can ring this phone when they need you; answering starts a voice call.",
+  "445511757fcd365a": "Connecting…"
 }

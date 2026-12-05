@@ -12,6 +12,7 @@ import { environmentCatalog } from "../../connection/catalog";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { serverEnvironment } from "../../state/server";
 import { dismissEndedAgentLiveActivities, getAgentLiveActivities } from "./agentLiveActivity";
+import { devSimulatorPushToken } from "./devSimulatorPushToken";
 
 // Forks whose bundle ID the official relay's APNs key cannot reach run their own
 // push sender on each T3 server. That server needs this device's token, which
@@ -42,22 +43,48 @@ export function toPushDeviceRegistration(
   };
 }
 
+/** Whether agents may call this phone; servers only hold a VoIP token once calls were on. */
+export type DirectVoip =
+  | { readonly kind: "neverOn" }
+  | { readonly kind: "off" }
+  | { readonly kind: "on"; readonly token: string | null };
+
+type VoipToken = { readonly kind: "set"; readonly token: string } | { readonly kind: "clear" };
+
 type DirectApnsState =
-  | { readonly kind: "registered"; readonly registration: PushDeviceRegistration }
+  | {
+      readonly kind: "registered";
+      readonly registration: PushDeviceRegistration;
+      readonly voip: VoipToken | null;
+    }
   | { readonly kind: "unregistered"; readonly deviceId: string };
+
+function voipToken(voip: DirectVoip): VoipToken | null {
+  switch (voip.kind) {
+    case "on":
+      return voip.token === null ? null : { kind: "set", token: voip.token };
+    case "off":
+      return { kind: "clear" };
+    case "neverOn":
+      return null;
+  }
+}
 
 // Only iOS reaches the server's list; Android pushes go through the relay. iOS issues a token
 // without notification permission, so a missing one is a failed lookup, not a way out. With
-// notifications off the device stays card-only (notificationsEnabled false). With Live
-// Activities off too, it stays only until the server has ended the card still showing.
+// notifications off the device stays card-only. With Live Activities off too, it stays only
+// while a card still shows or agents may call it.
 function desiredState(request: RelayDeviceRegistrationRequest): DirectApnsState | null {
   if (request.platform !== "ios") return null;
   const { notificationsEnabled, liveActivitiesEnabled } = request.preferences;
-  if (!notificationsEnabled && !liveActivitiesEnabled && !cardShown()) {
+  if (!notificationsEnabled && !liveActivitiesEnabled && voip.kind !== "on" && !cardShown()) {
     return { kind: "unregistered", deviceId: request.deviceId };
   }
-  const registration = toPushDeviceRegistration(request);
-  return registration === null ? null : { kind: "registered", registration };
+  const pushToken = request.pushToken ?? devSimulatorPushToken("alert");
+  const registration = toPushDeviceRegistration(
+    pushToken === null ? request : { ...request, pushToken },
+  );
+  return registration === null ? null : { kind: "registered", registration, voip: voipToken(voip) };
 }
 
 interface SentState {
@@ -74,6 +101,7 @@ let lastRequest: RelayDeviceRegistrationRequest | null = null;
 // A card can start before any server holds the device (cold start, reconnect); the server
 // that takes the device next must still get the card's token, or nothing updates the card.
 let lastLiveActivity: PushLiveActivityRegistration | null = null;
+let voip: DirectVoip = { kind: "neverOn" };
 let watchingSessions = false;
 const registeredListeners = new Set<() => void>();
 const FORGET_TIMEOUT_MS = 3_000;
@@ -113,21 +141,41 @@ function updateSentStates(change: () => void): void {
   }
 }
 
-function sendState(environmentId: EnvironmentId, state: DirectApnsState) {
-  const options = { reportFailure: false, reportDefect: false };
-  return state.kind === "registered"
-    ? runAtomCommand(
-        appAtomRegistry,
-        serverEnvironment.registerPushDevice,
-        { environmentId, input: state.registration },
-        options,
-      )
-    : runAtomCommand(
-        appAtomRegistry,
-        serverEnvironment.unregisterPushDevice,
-        { environmentId, input: { deviceId: state.deviceId } },
-        options,
-      );
+const QUIET = { reportFailure: false, reportDefect: false };
+
+async function sendState(environmentId: EnvironmentId, state: DirectApnsState) {
+  if (state.kind === "unregistered") {
+    return runAtomCommand(
+      appAtomRegistry,
+      serverEnvironment.unregisterPushDevice,
+      { environmentId, input: { deviceId: state.deviceId } },
+      QUIET,
+    );
+  }
+  const registered = await runAtomCommand(
+    appAtomRegistry,
+    serverEnvironment.registerPushDevice,
+    { environmentId, input: state.registration },
+    QUIET,
+  );
+  if (registered._tag !== "Success" || state.voip === null) return registered;
+  const { deviceId } = state.registration;
+  if (state.voip.kind === "set") {
+    return runAtomCommand(
+      appAtomRegistry,
+      serverEnvironment.registerPushVoipToken,
+      { environmentId, input: { deviceId, voipToken: state.voip.token } },
+      QUIET,
+    );
+  }
+  // A server without agent calls refuses this, and holds no token to clear.
+  void runAtomCommand(
+    appAtomRegistry,
+    serverEnvironment.clearPushVoipToken,
+    { environmentId, input: { deviceId } },
+    QUIET,
+  );
+  return registered;
 }
 
 async function reconcileEnabledEnvironments(
@@ -161,6 +209,16 @@ async function reconcileEnabledEnvironments(
       }
     }),
   );
+}
+
+/** Servers hold the VoIP token only beside the device, so this waits for its registration. */
+export async function setDirectApnsVoip(next: DirectVoip): Promise<void> {
+  voip = next;
+  if (lastRequest) await reconcileEnabledEnvironments(lastRequest);
+}
+
+export function hasDirectApnsDevice(): boolean {
+  return lastRequest !== null;
 }
 
 export async function registerDirectApnsDevice(
@@ -236,7 +294,7 @@ function sendLiveActivity(
     appAtomRegistry,
     serverEnvironment.registerPushLiveActivity,
     { environmentId, input: registration },
-    { reportFailure: false, reportDefect: false },
+    QUIET,
   );
 }
 
@@ -257,5 +315,6 @@ export function __resetDirectApnsRegistrationForTest(): void {
   registeredListeners.clear();
   lastRequest = null;
   lastLiveActivity = null;
+  voip = { kind: "neverOn" };
   watchingSessions = false;
 }

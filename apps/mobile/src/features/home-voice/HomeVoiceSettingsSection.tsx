@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Pressable } from "react-native";
 
 import { voiceEngine } from "../../../modules/t3-voice-mode";
+import { voipCalls } from "../../../modules/t3-voip-call";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import * as Dialog from "../../components/ui/Dialog";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
@@ -26,6 +27,7 @@ import { setVoiceDiagnostics } from "./voiceDiagnostics";
 import { VoiceMenuRow, VoiceReasoningRow } from "./VoiceMenuRow";
 import { voiceSessionAtom } from "./voiceSession";
 import {
+  agentCallsSettingAtom,
   saveVoiceSettings,
   useVoiceModeSettings,
   voiceDiagnosticsSettingsAtom,
@@ -39,6 +41,7 @@ export function HomeVoiceSettingsSection() {
   const projects = useProjects().filter((project) => project.environmentId === environmentId);
   const { options: modelOptions, selected: model } = useVoiceModelOptions(settings, environmentId);
   const project = projects.find((candidate) => candidate.id === settings?.projectId);
+  const agentCalls = useAtomValue(agentCallsSettingAtom) === true;
 
   return (
     <SettingsSection
@@ -96,6 +99,17 @@ export function HomeVoiceSettingsSection() {
       />
       {settings === null ? null : (
         <VoiceReasoningRow model={model} selection={settings.modelSelection} />
+      )}
+      {voipCalls === null ? null : (
+        <ListToggleRow
+          icon={{ ios: "phone", android: "smartphone" }}
+          label={gt("Let agents call me")}
+          description={gt(
+            "Agents can ring this phone when they need you; answering starts a voice call.",
+          )}
+          value={agentCalls}
+          onValueChange={(on) => void saveVoiceSettings({ agentCalls: on })}
+        />
       )}
       {voiceEngine === null ? null : (
         <VoiceDownloadRow

@@ -5801,5 +5801,8 @@
   "e7b83bfbae700ae0": "Depois de cada chamada de voz, envia ao seu servidor T3 o que o telefone ouviu e fez, para ajudar a corrigir problemas de voz. Isso inclui palavras que ele ouviu, mas não enviou. O servidor guarda isso por tempo limitado, e nada vai para outro lugar.",
   "2576782c40a5355b": "Incluir áudio da chamada",
   "fe7736108a189873": "Também envia uma gravação do seu lado da chamada.",
-  "04678de09058b131": "O áudio da chamada precisa de voz no dispositivo, que este telefone não tem."
+  "04678de09058b131": "O áudio da chamada precisa de voz no dispositivo, que este telefone não tem.",
+  "42806f4a4eb6db1d": "Permitir que agentes me liguem",
+  "d79a3404d4978c91": "Os agentes podem ligar para este telefone quando precisarem de você; ao atender, começa uma chamada de voz.",
+  "445511757fcd365a": "Conectando…"
 }

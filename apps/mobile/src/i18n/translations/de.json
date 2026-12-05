@@ -5807,5 +5807,8 @@
   "e7b83bfbae700ae0": "Sendet nach jedem Sprachanruf, was das Telefon gehört und getan hat, an deinen T3-Server, damit Sprachprobleme behoben werden können. Dazu gehören auch Wörter, die es gehört, aber nicht gesendet hat. Der Server bewahrt sie eine begrenzte Zeit auf, und nichts geht anderswohin.",
   "2576782c40a5355b": "Anrufaudio einschließen",
   "fe7736108a189873": "Sendet außerdem eine Aufnahme deiner Seite des Anrufs.",
-  "04678de09058b131": "Anrufaudio benötigt Sprache auf dem Gerät, die dieses Telefon nicht hat."
+  "04678de09058b131": "Anrufaudio benötigt Sprache auf dem Gerät, die dieses Telefon nicht hat.",
+  "42806f4a4eb6db1d": "Agenten dürfen mich anrufen",
+  "d79a3404d4978c91": "Agenten können dieses Telefon klingeln lassen, wenn sie dich brauchen; wenn du annimmst, beginnt ein Sprachanruf.",
+  "445511757fcd365a": "Verbinde…"
 }
