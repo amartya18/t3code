@@ -45,10 +45,12 @@ const ENV = {
   T3CODE_APNS_PRIVATE_KEY_PATH: "/keys/AuthKey.p8",
 };
 
-const fileSystemWith = (files: Record<string, string>) =>
+const fileSystemWith = (files: Record<string, string>, writes = new Map<string, string>()) =>
   FileSystem.layerNoop({
     readFileString: (path) =>
       path in files ? Effect.succeed(files[path]!) : Effect.die(`unexpected read of ${path}`),
+    makeDirectory: () => Effect.void,
+    writeFileString: (path, data) => Effect.sync(() => void writes.set(path, data)),
   });
 
 const secretsWith = (values: Record<string, string> = {}) =>
@@ -77,6 +79,7 @@ const makeHarness = (options: {
   ) => DirectApnsClient.ApnsHttp2Response | DirectApnsClient.DirectApnsTransportError;
 }) => {
   const requests: DirectApnsClient.ApnsHttp2Request[] = [];
+  const writes = new Map<string, string>();
   const transport = Layer.succeed(
     DirectApnsClient.DirectApnsTransport,
     DirectApnsClient.DirectApnsTransport.of({
@@ -93,11 +96,11 @@ const makeHarness = (options: {
   );
   const layer = DirectApnsClient.layer.pipe(
     Layer.provide(transport),
-    Layer.provide(fileSystemWith({ "/keys/AuthKey.p8": PRIVATE_PEM })),
+    Layer.provide(fileSystemWith({ "/keys/AuthKey.p8": PRIVATE_PEM }, writes)),
     Layer.provide(secretsWith(options.secrets)),
     Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: options.env ?? ENV }))),
   );
-  return { requests, layer };
+  return { requests, writes, layer };
 };
 
 const timedOut = new DirectApnsClient.DirectApnsTransportError({
@@ -272,6 +275,34 @@ describe("DirectApnsClient", () => {
       const result = yield* send({ device: device(), request: voipRequest });
       assert.deepStrictEqual(result, { outcome: "error", removeToken: false });
       assert.strictEqual(harness.requests.length, 1);
+    }).pipe(Effect.provide(harness.layer));
+  });
+
+  it.effect("writes each push to the dev sink instead of Apple, without its token", () => {
+    const harness = makeHarness({ env: { T3CODE_DEV_APNS_SINK: "/tmp/sink" } });
+    return Effect.gen(function* () {
+      const client = yield* DirectApnsClient.DirectApnsClient;
+      assert.strictEqual(yield* client.isConfigured, true);
+      assert.deepStrictEqual(yield* client.send({ device: device(), request: voipRequest }), {
+        outcome: "sent",
+      });
+      assert.strictEqual(harness.requests.length, 0);
+      const [[path, written] = []] = [...harness.writes];
+      assert.match(path ?? "", /^\/tmp\/sink\/\d+-1-voip\.json$/);
+      assert.notInclude(written ?? "", voipRequest.token);
+      assert.deepStrictEqual(JSON.parse(written ?? ""), {
+        deviceId: "iphone",
+        apsEnvironment: "sandbox",
+        headers: {
+          "apns-push-type": "voip",
+          "apns-topic": "com.example.t3code.voip",
+          "apns-priority": "10",
+          "content-type": "application/json",
+          "apns-expiration": "0",
+          "apns-id": voipRequest.apnsId,
+        },
+        payload: voipRequest.payload,
+      });
     }).pipe(Effect.provide(harness.layer));
   });
 

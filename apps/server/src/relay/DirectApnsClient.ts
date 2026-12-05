@@ -25,6 +25,8 @@ const PRIVATE_KEY_PATH_ENV = "T3CODE_APNS_PRIVATE_KEY_PATH";
 const KEY_ID_SECRET = "apns-key-id";
 const TEAM_ID_SECRET = "apns-team-id";
 const PRIVATE_KEY_SECRET = "apns-private-key";
+/** Dev only: a directory each push is written to instead of being sent to Apple. */
+const DEV_SINK_ENV = "T3CODE_DEV_APNS_SINK";
 
 const PERMANENT_TOKEN_REASONS = new Set([
   "BadDeviceToken",
@@ -226,7 +228,20 @@ const readCredentials = Effect.gen(function* () {
 });
 
 /** Whether direct APNs pushes would be sent; the same read the client's `isConfigured` uses. */
-export const readDirectApnsConfigured = readCredentials.pipe(Effect.map(Option.isSome));
+export const readDirectApnsConfigured = Effect.zipWith(
+  readCredentials,
+  readConfig(DEV_SINK_ENV),
+  (credentials, sink) => Option.isSome(credentials) || Option.isSome(sink),
+);
+
+const pushHeaders = (device: DirectPushDevice, request: DirectApnsRequest) => ({
+  "apns-push-type": request.pushType,
+  "apns-topic": topicFor(device.bundleId, request.pushType),
+  "apns-priority": request.priority,
+  "content-type": "application/json",
+  // A call rings now or never: APNs must not hold it, and a resent push would ring twice.
+  ...(request.pushType === "voip" ? { "apns-expiration": "0", "apns-id": request.apnsId } : {}),
+});
 
 const make = Effect.gen(function* () {
   const transport = yield* DirectApnsTransport;
@@ -234,6 +249,32 @@ const make = Effect.gen(function* () {
   const secrets = yield* ServerSecretStore.ServerSecretStore;
   const configProvider = yield* ConfigProvider.ConfigProvider;
   const providerTokens = makeApnsProviderTokenCache();
+  const sink = yield* readConfig(DEV_SINK_ENV);
+  let sunk = 0;
+
+  const sendToSink = Effect.fn("DirectApnsClient.sendToSink")(function* (
+    directory: string,
+    device: DirectPushDevice,
+    request: DirectApnsRequest,
+  ) {
+    sunk += 1;
+    const name = `${yield* Clock.currentTimeMillis}-${sunk}-${request.pushType}.json`;
+    const push = {
+      deviceId: device.deviceId,
+      apsEnvironment: device.apsEnvironment,
+      headers: pushHeaders(device, request),
+      payload: request.payload,
+    };
+    return yield* fileSystem.makeDirectory(directory, { recursive: true }).pipe(
+      Effect.andThen(fileSystem.writeFileString(`${directory}/${name}`, encodeJson(push))),
+      Effect.as({ outcome: "sent" } as const),
+      Effect.catch((cause) =>
+        Effect.logWarning("dev APNs sink could not write a push", { cause }).pipe(
+          Effect.as({ outcome: "error", removeToken: false } as const),
+        ),
+      ),
+    );
+  });
 
   // The send path runs outside the layer's context, so pin the services it was built with.
   const readPinnedCredentials = readCredentials.pipe(
@@ -246,6 +287,7 @@ const make = Effect.gen(function* () {
     device,
     request,
   }) {
+    if (Option.isSome(sink)) return yield* sendToSink(sink.value, device, request);
     const credentials = yield* readPinnedCredentials;
     if (Option.isNone(credentials)) {
       yield* Effect.logDebug("direct APNs push skipped; credentials not configured");
@@ -265,17 +307,7 @@ const make = Effect.gen(function* () {
       // store build can both be registered with one server.
       origin: device.apsEnvironment === "production" ? APNS_PRODUCTION_ORIGIN : APNS_SANDBOX_ORIGIN,
       path: `/3/device/${request.token}`,
-      headers: {
-        authorization: `bearer ${jwt.value}`,
-        "apns-push-type": request.pushType,
-        "apns-topic": topicFor(device.bundleId, request.pushType),
-        "apns-priority": request.priority,
-        "content-type": "application/json",
-        // A call rings now or never: APNs must not hold it, and a resent push would ring twice.
-        ...(request.pushType === "voip"
-          ? { "apns-expiration": "0", "apns-id": request.apnsId }
-          : {}),
-      },
+      headers: { authorization: `bearer ${jwt.value}`, ...pushHeaders(device, request) },
       body: encodeJson(request.payload),
     });
     const response = yield* post.pipe(
@@ -322,7 +354,9 @@ const make = Effect.gen(function* () {
   });
 
   return DirectApnsClient.of({
-    isConfigured: readPinnedCredentials.pipe(Effect.map(Option.isSome)),
+    isConfigured: Option.isSome(sink)
+      ? Effect.succeed(true)
+      : readPinnedCredentials.pipe(Effect.map(Option.isSome)),
     send,
   });
 });
