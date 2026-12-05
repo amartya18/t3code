@@ -4,6 +4,8 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SecureStore from "expo-secure-store";
 
+import { SECRET_ACCESS } from "./secret-access";
+
 const MobileSecureStorageOperation = Schema.Literals(["read", "write", "delete"]);
 
 export class MobileSecureStorageError extends Schema.TaggedError<MobileSecureStorageError>()(
@@ -37,7 +39,7 @@ const make = MobileSecureStorage.of({
   ),
   setItem: Effect.fn("MobileSecureStorage.setItem")((key, value) =>
     Effect.tryPromise({
-      try: () => SecureStore.setItemAsync(key, value),
+      try: () => SecureStore.setItemAsync(key, value, SECRET_ACCESS),
       catch: (cause) => new MobileSecureStorageError({ operation: "write", key, cause }),
     }),
   ),

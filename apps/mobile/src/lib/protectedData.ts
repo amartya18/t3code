@@ -1,5 +1,12 @@
 import { requireOptionalNativeModule } from "expo";
+import * as SecureStore from "expo-secure-store";
 import { AppState, Platform } from "react-native";
+
+import {
+  moveSecretsToAfterFirstUnlock,
+  secretsMoved,
+  type SecretKeychain,
+} from "../persistence/secret-access";
 
 const NativeControls = requireOptionalNativeModule<{
   readonly isProtectedDataAvailable?: () => Promise<boolean>;
@@ -33,4 +40,16 @@ export function whenProtectedDataAvailable(): Promise<void> {
     );
   });
   return protectedDataAvailable;
+}
+
+/** Resolves once startup can read its secrets: at once after they moved, else on unlock. */
+export async function whenSecretsReadable(
+  keychain: SecretKeychain = SecureStore,
+  unlocked: () => Promise<void> = whenProtectedDataAvailable,
+): Promise<void> {
+  if (await secretsMoved(keychain)) return;
+  await unlocked();
+  await moveSecretsToAfterFirstUnlock(keychain).catch((error: unknown) => {
+    console.warn("[protected-data] moving secrets to after-first-unlock failed", error);
+  });
 }
