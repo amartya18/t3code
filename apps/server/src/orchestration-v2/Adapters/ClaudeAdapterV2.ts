@@ -5718,7 +5718,7 @@ interface ActiveClaudeTurnContext {
   heldResult: SDKResultMessage | undefined;
   // Claude can run another model than requested, such as when an organization disallows it.
   executedModel: string | undefined;
-  readonly settledWithWorkLeft: Deferred.Deferred<boolean>;
+  readonly closeAfterStop: Deferred.Deferred<boolean>;
 }
 
 interface ActiveClaudeProviderRetry {
@@ -10230,12 +10230,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               : requested;
           const stoppedProcess =
             input.status === "interrupted" ? yield* Ref.get(queryContext) : null;
-          const workLeft =
-            stoppedProcess?.lastTurn === input.context &&
-            !stoppedProcess.stopping &&
-            (input.context.pendingSteers.size > 0 ||
-              scheduledWakeupsByNativeThread.has(stoppedProcess.nativeThreadId) ||
-              (yield* liveProcessRunsBackgroundWork(stoppedProcess)));
+          const closeAfterStop =
+            input.status !== "interrupted" ||
+            (stoppedProcess?.lastTurn === input.context &&
+              !stoppedProcess.stopping &&
+              (input.context.pendingSteers.size > 0 ||
+                scheduledWakeupsByNativeThread.has(stoppedProcess.nativeThreadId) ||
+                (yield* liveProcessRunsBackgroundWork(stoppedProcess))));
           input.context.steersClosed = true;
           if (connectingTurn === input.context) {
             connectingTurn = undefined;
@@ -10626,7 +10627,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             next.delete(input.context.providerTurnId);
             return next;
           });
-          yield* Deferred.succeed(input.context.settledWithWorkLeft, workLeft);
+          yield* Deferred.succeed(input.context.closeAfterStop, closeAfterStop);
         });
 
         const emitAssistantTextArtifacts = Effect.fnUntraced(function* (input: {
@@ -14670,7 +14671,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               steerUuids: new Set(),
               heldResult: undefined,
               executedModel: undefined,
-              settledWithWorkLeft: yield* Deferred.make<boolean>(),
+              closeAfterStop: yield* Deferred.make<boolean>(),
             };
             const attachTurn = Effect.gen(function* () {
               // Set before claiming: a query that exits after the claim finalizes this turn; one that exits before it fails the start.
@@ -14983,10 +14984,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 currentTurn.promptUuid !== null &&
                 currentTurn.promptEcho === "confirmed"
               ) {
-                const workLeft = yield* Deferred.await(currentTurn.settledWithWorkLeft).pipe(
+                const close = yield* Deferred.await(currentTurn.closeAfterStop).pipe(
                   Effect.timeoutOption(CLAUDE_STOP_CONFIRM_TIMEOUT_MS),
                 );
-                if (Option.isSome(workLeft) && !workLeft.value) return;
+                if (Option.isSome(close) && !close.value) return;
               }
               yield* existing.query.close.pipe(Effect.ignore);
             }

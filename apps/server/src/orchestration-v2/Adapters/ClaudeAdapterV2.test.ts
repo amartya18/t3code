@@ -16454,6 +16454,75 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     ),
   );
 
+  it.effect("closes Claude after stopping a turn it failed for going silent", () =>
+    Effect.gen(function* () {
+      let closes = 0;
+      let acknowledge = Effect.void;
+      const harness = yield* makeWakeHarnessWithOptions({
+        freshQueueOnReopen: true,
+        interrupt: Effect.suspend(() => acknowledge),
+        close: (messages) =>
+          Effect.sync(() => {
+            closes++;
+          }).pipe(Effect.andThen(Queue.shutdown(messages))),
+      });
+      yield* harness.runtime.startTurn(
+        makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("silent-turn-stop"),
+          text: "Work until the API goes quiet",
+          attachments: [],
+        }),
+      );
+      yield* harness.offerAndWait(
+        claudeSdkFrame({
+          ...makeAssistantTextFrame({
+            uuid: "00000000-0000-4000-8000-000000000624",
+            text: "Working.",
+          }),
+          user_message_uuids: [harness.promptUuid(0)],
+        }),
+      );
+      yield* harness.offerAndWait(wakeTaskStarted);
+      yield* harness.offerAndWait(
+        claudeSdkFrame({
+          type: "system",
+          subtype: "status",
+          status: "requesting",
+          uuid: "00000000-0000-4000-8000-000000000625",
+          session_id: WAKE_NATIVE_SESSION,
+        }),
+      );
+      acknowledge = harness.offerAndWait(
+        makeResultFrame({
+          uuid: "00000000-0000-4000-8000-000000000626",
+          result: "",
+          subtype: "error_during_execution",
+          errors: ["Error: Request was aborted."],
+          terminalReason: "aborted_tools",
+        }),
+      );
+      yield* TestClock.adjust(PROVIDER_RETRY_BUDGET_MS);
+      yield* yieldTicks(50);
+      assert.deepEqual(
+        harness.terminalEvents().map((event) => event.status),
+        ["failed"],
+      );
+      assert.equal(closes, 1);
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
   it.effect("preserves settled background work until an explicit stop", () =>
     Effect.gen(function* () {
       let closes = 0;
