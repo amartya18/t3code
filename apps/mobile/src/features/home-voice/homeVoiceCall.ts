@@ -84,6 +84,7 @@ export async function openVoiceCall(options: {
   readonly peer?: VoicePeerTarget;
   readonly waitMs: number;
   readonly call?: VoiceSessionCall;
+  readonly stillWanted?: () => boolean;
 }): Promise<boolean> {
   if (appAtomRegistry.get(voiceSessionAtom) === null) {
     await storedVoiceSettingsLoaded;
@@ -95,6 +96,7 @@ export async function openVoiceCall(options: {
       }),
     );
     const start = await firstValue(appAtomRegistry, ready, options.waitMs);
+    if (options.stillWanted?.() === false) return false;
     if (start === null) {
       alertVoiceCallUnavailable(options.peer ?? null);
       return false;

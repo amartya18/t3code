@@ -256,6 +256,26 @@ describe("openVoiceCall for an agent's call", () => {
     expect(spies.alert).toHaveBeenCalledWith("That thread isn't connected", expect.any(String));
   });
 
+  it("starts nothing for a call that ended while its thread was coming online", async () => {
+    let wanted = true;
+    const opened = openVoiceCall({ peer: home, waitMs: 1_000, call, stillWanted: () => wanted });
+    wanted = false;
+    homeConnects();
+    await vi.advanceTimersByTimeAsync(0);
+    await expect(opened).resolves.toBe(false);
+    expect(appAtomRegistry.get(voiceSessionAtom)).toBeNull();
+    expect(spies.navigate).not.toHaveBeenCalled();
+  });
+
+  it("raises no alert for a call that ended before its thread came online", async () => {
+    let wanted = true;
+    const opened = openVoiceCall({ peer: caller, waitMs: 1_000, call, stillWanted: () => wanted });
+    wanted = false;
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect(opened).resolves.toBe(false);
+    expect(spies.alert).not.toHaveBeenCalled();
+  });
+
   it("refuses while Amar's own session is live", async () => {
     homeConnects();
     const running = { peer: home, call: null } as unknown as VoiceSession;

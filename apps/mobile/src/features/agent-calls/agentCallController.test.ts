@@ -93,7 +93,7 @@ function phone(
   const voice = {
     prepare: vi.fn(),
     otherSessionLive: vi.fn(() => options.busy ?? false),
-    start: vi.fn(async () => {
+    start: vi.fn(async (_call: VoipCall, _brief: unknown, _stillWanted: () => boolean) => {
       steps.called();
       return options.sessionStarts ?? true;
     }),
@@ -207,7 +207,7 @@ describe("answering", () => {
 
     test.controller.handle(audioActivated);
     await test.nextStep();
-    expect(test.voice.start).toHaveBeenCalledWith(CALL, BRIEF);
+    expect(test.voice.start).toHaveBeenCalledWith(CALL, BRIEF, expect.any(Function));
     expect(test.native.reportConnected).not.toHaveBeenCalled();
 
     test.controller.sessionLive(CALL.callId, "voice-thread");
@@ -226,7 +226,7 @@ describe("answering", () => {
     await test.nextStep();
 
     expect(test.native.fulfillAnswer).toHaveBeenCalledWith(CALL.callId);
-    expect(test.voice.start).toHaveBeenCalledWith(CALL, expect.objectContaining(BRIEF));
+    expect(test.voice.start).toHaveBeenCalledWith(CALL, BRIEF, expect.any(Function));
   });
 
   it("ends the call when CallKit no longer held its answer", async () => {
@@ -288,6 +288,30 @@ describe("answering", () => {
 
     expect(test.native.endCall).toHaveBeenCalledWith(CALL.callId, "failed");
     expect(test.voice.end).toHaveBeenCalledWith(CALL.callId);
+  });
+
+  it.each([
+    [
+      "Amar hangs up",
+      (test: ReturnType<typeof phone>) => test.controller.handle(ended("declined")),
+    ],
+    [
+      "the server ends it",
+      (test: ReturnType<typeof phone>) => test.serverSays({ state: "ended", endReason: "failed" }),
+    ],
+  ])("stops wanting the voice it is loading once %s", async (_name, endCall) => {
+    const test = phone();
+    test.controller.handle(incoming);
+    test.controller.handle(answerRequested);
+    test.answer.resolve(ANSWERED);
+    await test.nextStep();
+    test.controller.handle(audioActivated);
+    await test.nextStep();
+    const stillWanted = test.voice.start.mock.calls[0]![2];
+    expect(stillWanted()).toBe(true);
+
+    endCall(test);
+    expect(stillWanted()).toBe(false);
   });
 
   it("counts a hang-up before the voice was ready as failed, not declined", async () => {

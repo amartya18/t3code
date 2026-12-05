@@ -45,7 +45,12 @@ export interface AgentCallPorts {
   readonly voice: {
     readonly prepare: () => void;
     readonly otherSessionLive: (callId: string) => boolean;
-    readonly start: (call: VoipCall, brief: AgentCallBrief) => Promise<boolean>;
+    /** Starts nothing once `stillWanted` turns false. */
+    readonly start: (
+      call: VoipCall,
+      brief: AgentCallBrief,
+      stillWanted: () => boolean,
+    ) => Promise<boolean>;
     readonly end: (callId: string) => void;
     readonly setMuted: (callId: string, muted: boolean) => void;
   };
@@ -194,9 +199,11 @@ export function createAgentCallController(ports: AgentCallPorts) {
   };
 
   const startSession = async (entry: CallEntry, brief: AgentCallBrief) => {
-    move(entry.call.callId, "loadingVoice");
-    if (await ports.voice.start(entry.call, brief)) return;
-    if (calls.get(entry.call.callId)?.phase !== "loadingVoice") return;
+    const { callId } = entry.call;
+    move(callId, "loadingVoice");
+    const stillWanted = () => calls.get(callId)?.phase === "loadingVoice";
+    if (await ports.voice.start(entry.call, brief, stillWanted)) return;
+    if (!stillWanted()) return;
     ports.log(`[agent-call] ${entry.call.callId} found no voice session to open`);
     void ports.native.endCall(entry.call.callId, "failed");
     endHere(entry.call, "failed");

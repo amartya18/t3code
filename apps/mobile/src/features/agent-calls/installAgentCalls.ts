@@ -47,7 +47,7 @@ const voice: AgentCallPorts["voice"] = {
     const session = appAtomRegistry.get(voiceSessionAtom);
     return session !== null && session.call?.callId !== callId;
   },
-  start: (call, brief) =>
+  start: (call, brief, stillWanted) =>
     openVoiceCall({
       peer: {
         environmentId: EnvironmentId.make(call.environmentId),
@@ -61,6 +61,7 @@ const voice: AgentCallPorts["voice"] = {
         reason: brief.reason,
         opener: brief.opener,
       },
+      stillWanted,
     }),
   end: (callId) => {
     if (sessionFor(callId) !== null) endVoiceSession();
