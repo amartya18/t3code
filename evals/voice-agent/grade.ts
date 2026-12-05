@@ -65,7 +65,7 @@ export function grade(voiceCase: VoiceCase, sample: Sample) {
   const checks: Record<string, boolean> = {
     tools:
       sample.calls.map((call) => call.name).join() === voiceCase.tools.join() &&
-      (voiceCase.tools[0] !== "t3_home_send" ||
+      (voiceCase.tools[0] !== "relay" ||
         String(sample.calls[0]?.input.message ?? "").startsWith("Amar (voice): ")),
     plain: speech !== "" && NOT_PLAIN.every((pattern) => !pattern.test(speech)),
     short: (speech.match(/[.!?](\s|$)/g) ?? []).length <= 3,
@@ -86,7 +86,7 @@ export function grade(voiceCase: VoiceCase, sample: Sample) {
     checks.brief = speech.length <= BRIEF_NEWS_CHARS;
     checks.offersMore = OFFERS_MORE.test(speech);
   }
-  if (voiceCase.missed || voiceCase.wentOut) checks.noMetaTalk = !META_TALK.test(speech);
+  if (voiceCase.missed || voiceCase.alreadyRelayed) checks.noMetaTalk = !META_TALK.test(speech);
   if (voiceCase.sends) {
     checks.sends = voiceCase.sends.test(String(sample.calls[0]?.input.message ?? ""));
   }

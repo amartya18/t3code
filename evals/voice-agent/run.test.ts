@@ -4,14 +4,14 @@ import { ackBlock, grade, type Block, type Sample, type ToolCall } from "./grade
 
 const relay = cases.find((c) => c.id === "relay")!;
 const goodbye = cases.find((c) => c.id === "goodbye")!;
-const send = { name: "t3_home_send", input: { message: "Amar (voice): Has PR 50 merged?" } };
+const send = { name: "relay", input: { message: "Amar (voice): Has PR 50 merged?" } };
 const text = (body: string, at: number): Block => ({
   type: "text",
   startedAt: at,
   firstCharAt: at,
   text: body,
 });
-const toolUse: Block = { type: "tool_use", startedAt: 900, text: "", tool: "t3_home_send" };
+const toolUse: Block = { type: "tool_use", startedAt: 900, text: "", tool: "t3_voice_relay" };
 const sample = (blocks: Block[], calls: ReadonlyArray<ToolCall> = [send]): Sample => ({
   model: "m",
   blocks,
@@ -50,7 +50,7 @@ describe("voice agent grader", () => {
   });
 
   it("fails a relay without the voice prefix", () => {
-    const bare = { name: "t3_home_send", input: { message: "Has PR 50 merged?" } };
+    const bare = { name: "relay", input: { message: "Has PR 50 merged?" } };
     expect(grade(relay, sample([text("Asking Home.", 800), toolUse], [bare])).pass).toBe(false);
   });
 
@@ -110,6 +110,18 @@ describe("voice agent grader", () => {
       grade(writing, sample([text("Let me check.", 700), readTool, text(body, 900)], [read]));
     expect(reply("Home is still answering. Its answer will come as an update.").pass).toBe(true);
     expect(reply("Home finished: riders lose about 150,000 rupiah a day.").pass).toBe(false);
+  });
+
+  it("on an agent's call, relays to that agent and names it, not Home", () => {
+    const call = cases.find((c) => c.id === "call-relay")!;
+    const merge = { name: "relay", input: { message: "Amar (voice): Go ahead and merge PR 50." } };
+    const relayed = (line: string) => grade(call, sample([text(line, 800), toolUse], [merge]));
+    expect(relayed("Telling the login fix to merge PR 50.").pass).toBe(true);
+    expect(relayed("Asking Home to merge PR 50.").pass).toBe(false);
+    const update = cases.find((c) => c.id === "call-update")!;
+    const reply = (body: string) => grade(update, sample([text(body, 800)], []));
+    expect(reply("Login fix says PR 50 merged, and the release build is running.").pass).toBe(true);
+    expect(reply("Home says PR 50 merged.").pass).toBe(false);
   });
 
   it("needs end call last", () => {
