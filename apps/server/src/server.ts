@@ -740,10 +740,8 @@ const layerServerRestart = Layer.effect(
   }),
 );
 
-// One DirectApnsDevices instance serves the RPC handlers and the pusher, so its
-// write lock covers every registration and rejection.
 const layerDirectAgentActivity = DirectAgentActivity.layer.pipe(
-  Layer.provide(DirectApnsClient.layer.pipe(Layer.provide(DirectApnsClient.transportLayer))),
+  Layer.provideMerge(DirectApnsClient.layer.pipe(Layer.provide(DirectApnsClient.transportLayer))),
   Layer.provideMerge(DirectApnsDevices.layer),
 );
 

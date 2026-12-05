@@ -107,7 +107,7 @@ const make = Effect.gen(function* () {
       const tokenGone = result.outcome === "rejected" && result.removeToken;
       if (push.kind === "alert") {
         if (tokenGone) {
-          yield* devices.removeRejectedToken({
+          yield* devices.rejectAlertToken({
             deviceId: device.deviceId,
             apnsToken: device.apnsToken,
           });

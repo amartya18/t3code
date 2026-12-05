@@ -8,6 +8,7 @@ import {
   type AgentCallAnswerInput,
   type AgentCallAnswerResult,
   AgentCallId,
+  AgentCallPush,
   type AgentCallReportInput,
   type AgentCallStatus,
   type CallUserInput,
@@ -32,7 +33,10 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as DirectApnsClient from "../relay/DirectApnsClient.ts";
+import * as DirectApnsDevices from "../relay/DirectApnsDevices.ts";
 import {
   type AgentCallEvent,
   CONNECTING_TIMEOUT_MS,
@@ -52,6 +56,13 @@ const UNTITLED_CALLER = "T3 agent";
 const BUSY_MESSAGE =
   "Amar is already on a call or in a voice session. Nothing rang. Message him in this thread instead, or call again later.";
 
+const NO_DIRECT_APNS_MESSAGE =
+  "Agent calls need this server to push to iOS with its own APNs key, and it has none. The managed relay does not carry calls. Nothing rang.";
+const NO_CALLABLE_DEVICE_MESSAGE =
+  'No phone lets agents call it: Amar turns on "Let agents call me" in the iOS app\'s Voice settings. Nothing rang.';
+const UNDELIVERABLE_MESSAGE = "Apple's push service did not take the call, so nothing rang.";
+
+const encodePush = Schema.encodeSync(AgentCallPush);
 const CallsJson = Schema.fromJsonString(Schema.Array(AgentCall));
 const decodeCalls = Schema.decodeUnknownEffect(CallsJson);
 const encodeCalls = Schema.encodeEffect(CallsJson);
@@ -114,6 +125,9 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const random = yield* SecureRandom.SecureRandom;
+  const apns = yield* DirectApnsClient.DirectApnsClient;
+  const devices = yield* DirectApnsDevices.DirectApnsDevices;
+  const environmentId = yield* (yield* ServerEnvironment.ServerEnvironment).getEnvironmentId;
   const layerScope = yield* Effect.scope;
   const filePath = path.join(config.stateDir, CALLS_FILE);
   // Every change reads and writes `calls` under this lock, so the first answer wins.
@@ -222,6 +236,53 @@ const make = Effect.gen(function* () {
       }),
     );
 
+  const callableDevices = devices.list.pipe(
+    Effect.map((listed) =>
+      listed.flatMap((device) =>
+        device.voipToken === undefined ? [] : [{ device, voipToken: device.voipToken }],
+      ),
+    ),
+    Effect.catch((cause) =>
+      Effect.logWarning("push devices could not be read for a call", { cause }).pipe(Effect.as([])),
+    ),
+  );
+
+  const phonesReached = Effect.fnUntraced(function* (call: AgentCall) {
+    const payload = encodePush({
+      callId: call.id,
+      callerName: call.callerName,
+      callerThreadId: call.callerThreadId,
+      environmentId,
+      expiresAt: call.expiresAt,
+    });
+    const results = yield* Effect.forEach(
+      yield* callableDevices,
+      ({ device, voipToken }) =>
+        apns
+          .send({
+            device,
+            request: {
+              pushType: "voip",
+              token: voipToken,
+              priority: "10",
+              payload,
+              apnsId: call.id,
+            },
+          })
+          .pipe(
+            Effect.tap((result) =>
+              result.outcome === "rejected" && result.removeToken
+                ? devices
+                    .rejectVoipToken({ deviceId: device.deviceId, voipToken })
+                    .pipe(Effect.ignore({ log: true }))
+                : Effect.void,
+            ),
+          ),
+      { concurrency: "unbounded" },
+    );
+    return results.filter((result) => result.outcome === "sent").length;
+  });
+
   const isBusy = Effect.gen(function* () {
     if ((yield* Ref.get(voiceSessions)) > 0) return true;
     return [...calls.values()].some((call) => call.state !== "ended");
@@ -233,8 +294,11 @@ const make = Effect.gen(function* () {
 
   return AgentCalls.of({
     place: Effect.fn("AgentCalls.place")(function* (input) {
-      return yield* lock.withPermits(1)(
-        Effect.gen(function* (): Effect.fn.Return<CallUserResult, AgentCallStoreError> {
+      const placed = yield* lock.withPermits(1)(
+        Effect.gen(function* (): Effect.fn.Return<
+          CallUserResult | { readonly status: "placed"; readonly call: AgentCall },
+          AgentCallStoreError
+        > {
           const earlier =
             input.clientRequestId === undefined
               ? undefined
@@ -244,6 +308,12 @@ const make = Effect.gen(function* () {
                     call.clientRequestId === input.clientRequestId,
                 );
           if (earlier !== undefined) return { status: "ringing", callId: earlier.id };
+          if (!(yield* apns.isConfigured)) {
+            return { status: "not_allowed", message: NO_DIRECT_APNS_MESSAGE };
+          }
+          if ((yield* callableDevices).length === 0) {
+            return { status: "not_allowed", message: NO_CALLABLE_DEVICE_MESSAGE };
+          }
           if (yield* isBusy) return { status: "busy", message: BUSY_MESSAGE };
           const shell = yield* threads
             .getThreadShell(input.callerThreadId)
@@ -264,9 +334,14 @@ const make = Effect.gen(function* () {
           };
           yield* save(call);
           yield* armTimers(call);
-          return { status: "ringing", callId: call.id };
+          return { status: "placed", call };
         }),
       );
+      if (placed.status !== "placed") return placed;
+      if ((yield* phonesReached(placed.call)) > 0)
+        return { status: "ringing", callId: placed.call.id };
+      yield* apply(placed.call.id, { type: "undeliverable", at: yield* now });
+      return { status: "failed", message: UNDELIVERABLE_MESSAGE };
     }),
     answer: Effect.fn("AgentCalls.answer")(function* (input) {
       const call = yield* apply(input.callId, {

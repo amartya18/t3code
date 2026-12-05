@@ -4,6 +4,7 @@ import { expect, it } from "@effect/vitest";
 import {
   type AgentCallId,
   type CallUserResult,
+  EnvironmentId,
   type OrchestrationV2ThreadShell,
   ThreadId,
 } from "@t3tools/contracts";
@@ -16,19 +17,82 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerConfig from "../config.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import * as DirectApnsClient from "../relay/DirectApnsClient.ts";
+import * as DirectApnsDevices from "../relay/DirectApnsDevices.ts";
+import type { DirectApnsRequest, DirectPushDevice } from "../relay/directAgentActivityPolicy.ts";
 import * as AgentCalls from "./AgentCalls.ts";
 
 const CALLER = ThreadId.make("thread-1");
 const HOME = ThreadId.make("home:hub");
 const call = { reason: "The deploy needs your OK", opener: "Hi Amar, the deploy is waiting." };
 
-const callsLayer = (baseDir: string) =>
+const phone = (deviceId: string, voipToken?: string): DirectPushDevice => ({
+  deviceId,
+  apnsToken: "ab".repeat(32),
+  apsEnvironment: "sandbox",
+  bundleId: "com.example.t3code",
+  platform: "ios",
+  liveActivitiesEnabled: true,
+  notificationsEnabled: true,
+  notifyOnApproval: true,
+  notifyOnInput: true,
+  notifyOnCompletion: true,
+  notifyOnFailure: true,
+  ...(voipToken === undefined ? {} : { voipToken }),
+});
+
+const makePhones = (
+  overrides: {
+    readonly configured?: boolean;
+    readonly devices?: Array<DirectPushDevice>;
+    readonly respond?: (device: DirectPushDevice) => DirectApnsClient.DirectApnsSendResult;
+  } = {},
+) => {
+  const phones = {
+    configured: overrides.configured ?? true,
+    devices: overrides.devices ?? [phone("iphone", "cd".repeat(32))],
+    pushes: [] as Array<{ readonly deviceId: string; readonly request: DirectApnsRequest }>,
+  };
+  const respond = overrides.respond ?? (() => ({ outcome: "sent" }) as const);
+  const layer = Layer.mergeAll(
+    Layer.mock(DirectApnsClient.DirectApnsClient)({
+      isConfigured: Effect.sync(() => phones.configured),
+      send: ({ device, request }) =>
+        Effect.sync(() => {
+          phones.pushes.push({ deviceId: device.deviceId, request });
+          return respond(device);
+        }),
+    }),
+    Layer.mock(DirectApnsDevices.DirectApnsDevices)({
+      list: Effect.sync(() => phones.devices),
+      rejectVoipToken: ({ deviceId, voipToken }) =>
+        Effect.sync(() => {
+          phones.devices = phones.devices.map((device) =>
+            device.deviceId === deviceId && device.voipToken === voipToken
+              ? phone(deviceId)
+              : device,
+          );
+        }),
+    }),
+  );
+  return { phones, layer };
+};
+
+const callsLayer = (
+  baseDir: string,
+  phones: Layer.Layer<DirectApnsClient.DirectApnsClient | DirectApnsDevices.DirectApnsDevices>,
+) =>
   AgentCalls.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
+        phones,
         NodeCrypto.layer,
         ServerConfig.layerTest(process.cwd(), baseDir),
+        Layer.mock(ServerEnvironment.ServerEnvironment)({
+          getEnvironmentId: Effect.succeed(EnvironmentId.make("laptop13")),
+        }),
         Layer.mock(ThreadManagement.ThreadManagementService)({
           getThreadShell: (threadId) =>
             Effect.succeed({
@@ -45,18 +109,22 @@ const callsLayer = (baseDir: string) =>
 const onServer = <A, E>(
   baseDir: string,
   use: (calls: AgentCalls.AgentCalls["Service"]) => Effect.Effect<A, E>,
+  phones = makePhones().layer,
 ) =>
   Effect.scoped(
-    Layer.build(callsLayer(baseDir)).pipe(
+    Layer.build(callsLayer(baseDir, phones)).pipe(
       Effect.flatMap((context) => use(Context.get(context, AgentCalls.AgentCalls))),
     ),
   );
 
-const withServer = <A, E>(use: (calls: AgentCalls.AgentCalls["Service"]) => Effect.Effect<A, E>) =>
+const withServer = <A, E>(
+  use: (calls: AgentCalls.AgentCalls["Service"]) => Effect.Effect<A, E>,
+  phones = makePhones().layer,
+) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-agent-calls-" });
-    return yield* onServer(baseDir, use);
+    return yield* onServer(baseDir, use, phones);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 
 const ringing = (result: CallUserResult): AgentCallId => {
@@ -264,6 +332,74 @@ it.effect("a call is busy while another call or a voice session is live", () =>
     }),
   ),
 );
+
+it.effect("a call rings every phone that lets agents call it, with only what CallKit needs", () => {
+  const { phones, layer } = makePhones({
+    devices: [phone("iphone", "cd".repeat(32)), phone("ipad"), phone("mini", "ef".repeat(32))],
+  });
+  return withServer(
+    (calls) =>
+      Effect.gen(function* () {
+        const callId = ringing(yield* calls.place({ callerThreadId: CALLER, ...call }));
+        expect(phones.pushes.map((push) => push.deviceId).sort()).toEqual(["iphone", "mini"]);
+        expect(phones.pushes[0]?.request).toEqual({
+          pushType: "voip",
+          token: "cd".repeat(32),
+          priority: "10",
+          apnsId: callId,
+          payload: {
+            callId,
+            callerName: "Fix the flaky checkout test in",
+            callerThreadId: CALLER,
+            environmentId: "laptop13",
+            expiresAt: "1970-01-01T00:00:30.000Z",
+          },
+        });
+      }),
+    layer,
+  );
+});
+
+it.effect("nothing rings without a callable phone or this server's own APNs key", () => {
+  const unconfigured = makePhones({ configured: false });
+  const noVoip = makePhones({ devices: [phone("iphone")] });
+  return Effect.gen(function* () {
+    for (const { phones, layer } of [unconfigured, noVoip]) {
+      yield* withServer(
+        (calls) =>
+          Effect.gen(function* () {
+            expect((yield* calls.place({ callerThreadId: CALLER, ...call })).status).toBe(
+              "not_allowed",
+            );
+            expect(phones.pushes).toEqual([]);
+          }),
+        layer,
+      );
+    }
+  });
+});
+
+it.effect("a call APNs refuses everywhere fails at once and forgets the dead VoIP token", () => {
+  const { phones, layer } = makePhones({
+    respond: () => ({
+      outcome: "rejected",
+      status: 400,
+      reason: "BadDeviceToken",
+      removeToken: true,
+    }),
+  });
+  return withServer(
+    (calls) =>
+      Effect.gen(function* () {
+        expect((yield* calls.place({ callerThreadId: CALLER, ...call })).status).toBe("failed");
+        expect(phones.devices[0]?.voipToken).toBeUndefined();
+        expect((yield* calls.place({ callerThreadId: CALLER, ...call })).status).toBe(
+          "not_allowed",
+        );
+      }),
+    layer,
+  );
+});
 
 it("names the caller after its thread, without Markdown or ids", () => {
   expect(AgentCalls.callerNameFor(HOME, "anything")).toBe("Home");

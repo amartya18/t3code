@@ -68,10 +68,18 @@ export class DirectApnsDevices extends Context.Service<
     readonly clearVoipToken: (input: {
       readonly deviceId: string;
     }) => Effect.Effect<void, ServerSecretStore.SecretStoreError>;
-    /** Forgets a device whose alert token APNs rejected, unless it has since registered a new token. */
-    readonly removeRejectedToken: (input: {
+    /**
+     * Stops alerts to a token APNs rejected, unless the device has since registered a new one.
+     * A device agents can still call stays, alert-free; any other is forgotten.
+     */
+    readonly rejectAlertToken: (input: {
       readonly deviceId: string;
       readonly apnsToken: string;
+    }) => Effect.Effect<void, ServerSecretStore.SecretStoreError>;
+    /** Stops calls to a VoIP token APNs rejected, unless the device has since sent a new one. */
+    readonly rejectVoipToken: (input: {
+      readonly deviceId: string;
+      readonly voipToken: string;
     }) => Effect.Effect<void, ServerSecretStore.SecretStoreError>;
   }
 >()("t3/relay/DirectApnsDevices") {}
@@ -185,12 +193,22 @@ const make = Effect.gen(function* () {
         return rest;
       });
     }),
-    removeRejectedToken: Effect.fn("DirectApnsDevices.removeRejectedToken")(function* (input) {
+    rejectAlertToken: Effect.fn("DirectApnsDevices.rejectAlertToken")(function* (input) {
       yield* modify((devices) =>
-        devices.filter(
-          (device) => !(device.deviceId === input.deviceId && device.apnsToken === input.apnsToken),
-        ),
+        devices.flatMap((device) => {
+          if (device.deviceId !== input.deviceId || device.apnsToken !== input.apnsToken) {
+            return [device];
+          }
+          return device.voipToken === undefined ? [] : [{ ...device, notificationsEnabled: false }];
+        }),
       );
+    }),
+    rejectVoipToken: Effect.fn("DirectApnsDevices.rejectVoipToken")(function* (input) {
+      yield* updateDevice(input.deviceId, (device) => {
+        if (device.voipToken !== input.voipToken) return device;
+        const { voipToken: _token, ...rest } = device;
+        return rest;
+      });
     }),
   });
 });

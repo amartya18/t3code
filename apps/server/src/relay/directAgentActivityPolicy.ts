@@ -52,12 +52,20 @@ export interface DeliveredLiveActivity {
   readonly deliveredAtMs: number;
 }
 
-export interface DirectApnsRequest {
-  readonly pushType: "alert" | "liveactivity";
-  readonly token: string;
-  readonly priority: "5" | "10";
-  readonly payload: unknown;
-}
+export type DirectApnsRequest =
+  | {
+      readonly pushType: "alert" | "liveactivity";
+      readonly token: string;
+      readonly priority: "5" | "10";
+      readonly payload: unknown;
+    }
+  | {
+      readonly pushType: "voip";
+      readonly token: string;
+      readonly priority: "10";
+      readonly payload: unknown;
+      readonly apnsId: string;
+    };
 
 export type DirectPush =
   | { readonly kind: "alert"; readonly request: DirectApnsRequest }

@@ -15,6 +15,7 @@ export type AgentCallEvent =
       readonly deviceId: string;
       readonly at: string;
     }
+  | { readonly type: "undeliverable"; readonly at: string }
   | { readonly type: "ringTimeout"; readonly at: string }
   | { readonly type: "connectTimeout"; readonly at: string }
   | { readonly type: "abandoned"; readonly at: string };
@@ -64,6 +65,8 @@ export function transition(call: AgentCall, event: AgentCallEvent): AgentCall {
         ? ended(call, event.reason, event.at)
         : call;
     }
+    case "undeliverable":
+      return call.state === "ringing" ? ended(call, "failed", event.at) : call;
     case "ringTimeout":
       return call.state === "ringing" ? ended(call, "missed", event.at) : call;
     case "connectTimeout":
