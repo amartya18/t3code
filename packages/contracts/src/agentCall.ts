@@ -40,6 +40,7 @@ export const AgentCall = Schema.Struct({
   answeredByDeviceId: Schema.optional(PushDeviceId),
   answeredAt: Schema.optional(IsoDateTime),
   clientRequestId: Schema.optional(TrimmedNonEmptyString),
+  voiceThreadId: Schema.optional(ThreadId),
 });
 export type AgentCall = typeof AgentCall.Type;
 

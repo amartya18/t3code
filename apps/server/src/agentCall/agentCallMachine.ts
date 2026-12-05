@@ -1,4 +1,4 @@
-import type { AgentCall, AgentCallEndReason } from "@t3tools/contracts";
+import type { AgentCall, AgentCallEndReason, ThreadId } from "@t3tools/contracts";
 
 /** How long the phone rings before CallKit gives up. */
 export const RING_WINDOW_MS = 30_000;
@@ -8,7 +8,12 @@ export const CONNECTING_TIMEOUT_MS = 45_000;
 
 export type AgentCallEvent =
   | { readonly type: "answer"; readonly deviceId: string; readonly at: string }
-  | { readonly type: "connected"; readonly deviceId: string; readonly at: string }
+  | {
+      readonly type: "connected";
+      readonly deviceId: string;
+      readonly at: string;
+      readonly voiceThreadId?: ThreadId | undefined;
+    }
   | {
       readonly type: "end";
       readonly reason: AgentCallEndReason;
@@ -30,7 +35,7 @@ const RINGING_END_REASONS: ReadonlySet<AgentCallEndReason> = new Set([
 ]);
 const ANSWERED_END_REASONS: ReadonlySet<AgentCallEndReason> = new Set(["completed", "failed"]);
 
-const ended = (call: AgentCall, reason: AgentCallEndReason, at: string): AgentCall => ({
+const ended = <C extends AgentCall>(call: C, reason: AgentCallEndReason, at: string): C => ({
   ...call,
   state: "ended",
   endReason: reason,
@@ -41,7 +46,7 @@ const ended = (call: AgentCall, reason: AgentCallEndReason, at: string): AgentCa
  * The one place a call changes state. It returns `call` itself when the event changes nothing,
  * so a repeated event is a no-op and `ended` absorbs everything after it.
  */
-export function transition(call: AgentCall, event: AgentCallEvent): AgentCall {
+export function transition<C extends AgentCall>(call: C, event: AgentCallEvent): C {
   if (call.state === "ended") return call;
   switch (event.type) {
     case "answer":
@@ -55,7 +60,11 @@ export function transition(call: AgentCall, event: AgentCallEvent): AgentCall {
         : call;
     case "connected":
       return call.state === "connecting" && call.answeredByDeviceId === event.deviceId
-        ? { ...call, state: "connected" }
+        ? {
+            ...call,
+            state: "connected",
+            ...(event.voiceThreadId === undefined ? {} : { voiceThreadId: event.voiceThreadId }),
+          }
         : call;
     case "end": {
       if (call.state === "ringing") {

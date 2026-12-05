@@ -39,6 +39,7 @@
       "mcp__claude-artifacts",
       "mcp__llm-wiki",
       "mcp__plugin_cloudflare_cloudflare",
+      "mcp__t3-code__call_user",
       "mcp__t3-code__ci_logs",
       "mcp__t3-code__ci_rerun",
       "mcp__t3-code__comment_on_issue",

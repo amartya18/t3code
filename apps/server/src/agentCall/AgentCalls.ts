@@ -10,13 +10,18 @@ import {
   AgentCallId,
   AgentCallPush,
   type AgentCallReportInput,
+  type AgentCallEndReason,
   type AgentCallStatus,
   type CallUserInput,
   type CallUserResult,
+  CommandId,
+  type EnvironmentId,
   isHomeThreadId,
+  MessageId,
   type ThreadId,
 } from "@t3tools/contracts";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
+import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -37,6 +42,7 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as DirectApnsClient from "../relay/DirectApnsClient.ts";
 import * as DirectApnsDevices from "../relay/DirectApnsDevices.ts";
+import { missedCallAlertRequest } from "../relay/directAgentActivityPolicy.ts";
 import {
   type AgentCallEvent,
   CONNECTING_TIMEOUT_MS,
@@ -62,8 +68,58 @@ const NO_CALLABLE_DEVICE_MESSAGE =
   'No phone lets agents call it: Amar turns on "Let agents call me" in the iOS app\'s Voice settings. Nothing rang.';
 const UNDELIVERABLE_MESSAGE = "Apple's push service did not take the call, so nothing rang.";
 
+const AGENT_CALL_MESSAGE_ID_PREFIX = "agent-call:";
+
+const NOTIFICATION_OUTCOMES = {
+  completed: "completed",
+  declined: "updated",
+  missed: "updated",
+  filtered: "updated",
+  busy: "updated",
+  cancelled: "cancelled",
+  failed: "failed",
+} as const satisfies Record<AgentCallEndReason, string>;
+
+const OUTCOME_SUMMARIES: Record<AgentCallEndReason, string> = {
+  completed: "Call with Amar ended",
+  declined: "Amar declined the call",
+  missed: "Amar missed the call",
+  filtered: "Focus silenced the call",
+  busy: "Amar's phone was busy",
+  cancelled: "Call cancelled",
+  failed: "Call failed",
+};
+
+const OUTCOME_LINES: Record<AgentCallEndReason, string> = {
+  completed: "Amar answered your call and you talked by voice.",
+  declined: "Amar declined your call.",
+  missed: "Amar didn't answer your call. His phone shows that you tried to call.",
+  filtered:
+    "Focus silenced your call on Amar's phone, so it didn't ring. His phone shows that you tried to call.",
+  busy: "Amar's phone was busy, so your call didn't ring through.",
+  cancelled: "Your call was cancelled before Amar answered.",
+  failed: "Your call failed: Amar's phone answered but could not connect to it.",
+};
+const UNREACHED_LINE = "Your call failed: it never reached Amar's phone, so nothing rang.";
+
+function outcomeText(call: StoredCall, environmentId: EnvironmentId): string {
+  const reason = call.endReason ?? "failed";
+  const voiceThread =
+    reason === "completed" && call.voiceThreadId !== undefined
+      ? ` The conversation is in ${formatThreadLink({ environmentId, threadId: call.voiceThreadId }, "the voice thread")}.`
+      : "";
+  const line =
+    reason === "failed" && call.answeredAt === undefined ? UNREACHED_LINE : OUTCOME_LINES[reason];
+  return `Call outcome: ${line}${voiceThread} You called because: ${JSON.stringify(call.reason)}`;
+}
+
 const encodePush = Schema.encodeSync(AgentCallPush);
-const CallsJson = Schema.fromJsonString(Schema.Array(AgentCall));
+const StoredCall = Schema.Struct({
+  ...AgentCall.fields,
+  outcomeDelivered: Schema.optional(Schema.Boolean),
+});
+type StoredCall = typeof StoredCall.Type;
+const CallsJson = Schema.fromJsonString(Schema.Array(StoredCall));
 const decodeCalls = Schema.decodeUnknownEffect(CallsJson);
 const encodeCalls = Schema.encodeEffect(CallsJson);
 
@@ -132,7 +188,7 @@ const make = Effect.gen(function* () {
   const filePath = path.join(config.stateDir, CALLS_FILE);
   // Every change reads and writes `calls` under this lock, so the first answer wins.
   const lock = yield* Semaphore.make(1);
-  const changes = yield* PubSub.unbounded<AgentCall>();
+  const changes = yield* PubSub.unbounded<StoredCall>();
   const voiceSessions = yield* Ref.make(0);
 
   const loaded = yield* fileSystem.readFileString(filePath).pipe(
@@ -140,12 +196,12 @@ const make = Effect.gen(function* () {
     Effect.catchTags({
       PlatformError: (error) =>
         error.reason._tag === "NotFound"
-          ? Effect.succeed<ReadonlyArray<AgentCall>>([])
+          ? Effect.succeed<ReadonlyArray<StoredCall>>([])
           : Effect.fail(error),
     }),
     Effect.catch((cause) =>
       Effect.logWarning("agent calls could not be read; starting with none", { cause }).pipe(
-        Effect.as<ReadonlyArray<AgentCall>>([]),
+        Effect.as<ReadonlyArray<StoredCall>>([]),
       ),
     ),
   );
@@ -168,7 +224,7 @@ const make = Effect.gen(function* () {
     );
   });
 
-  const save = Effect.fnUntraced(function* (call: AgentCall) {
+  const save = Effect.fnUntraced(function* (call: StoredCall) {
     const previous = calls.get(call.id);
     calls.set(call.id, call);
     yield* persist.pipe(
@@ -201,7 +257,7 @@ const make = Effect.gen(function* () {
     }
   });
 
-  const armTimers = Effect.fnUntraced(function* (call: AgentCall) {
+  const armTimers = Effect.fnUntraced(function* (call: StoredCall) {
     switch (call.state) {
       case "ringing":
         return yield* after(
@@ -216,14 +272,16 @@ const make = Effect.gen(function* () {
       case "connected":
         return yield* after(VOICE_SESSION_GRACE_MS, endAbandonedCalls);
       case "ended":
-        return;
+        return call.outcomeDelivered === true
+          ? undefined
+          : yield* after(0, deliverOutcome(call.id));
     }
   });
 
   const apply = (
     callId: AgentCallId,
     event: AgentCallEvent,
-  ): Effect.Effect<AgentCall | undefined, AgentCallStoreError> =>
+  ): Effect.Effect<StoredCall | undefined, AgentCallStoreError> =>
     lock.withPermits(1)(
       Effect.gen(function* () {
         const call = calls.get(callId);
@@ -235,6 +293,77 @@ const make = Effect.gen(function* () {
         return next;
       }),
     );
+
+  const postOutcomeToCaller = Effect.fnUntraced(function* (
+    call: StoredCall,
+    endReason: AgentCallEndReason,
+  ) {
+    const shell = yield* threads.getThreadShell(call.callerThreadId);
+    if (shell === null || shell.deletedAt !== null || shell.archivedAt !== null) return;
+    const id = `${AGENT_CALL_MESSAGE_ID_PREFIX}${call.id}`;
+    const text = outcomeText(call, environmentId);
+    yield* threads.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make(id),
+      threadId: call.callerThreadId,
+      messageId: MessageId.make(id),
+      text,
+      notification: {
+        source: { kind: "system" },
+        outcome: NOTIFICATION_OUTCOMES[endReason],
+        summary: OUTCOME_SUMMARIES[endReason],
+        detail: text,
+      },
+      attachments: [],
+      dispatchMode: { type: "queue_after_active" },
+      createdBy: "agent",
+      creationSource: "server",
+    });
+  });
+
+  const deliverOutcome = Effect.fn("AgentCalls.deliverOutcome")(
+    function* (callId: AgentCallId) {
+      const call = calls.get(callId);
+      if (call?.endReason === undefined || call.outcomeDelivered === true) return;
+      yield* postOutcomeToCaller(call, call.endReason);
+      if (call.endReason === "missed" || call.endReason === "filtered") {
+        yield* alertMissedCall(call);
+      }
+      yield* lock.withPermits(1)(
+        Effect.suspend(() => {
+          const current = calls.get(callId);
+          return current === undefined ? Effect.void : save({ ...current, outcomeDelivered: true });
+        }),
+      );
+    },
+    (effect, callId) =>
+      effect.pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("an agent call's outcome could not be delivered; retrying on restart", {
+            callId,
+            cause,
+          }),
+        ),
+      ),
+  );
+
+  const alertMissedCall = Effect.fnUntraced(function* (call: StoredCall) {
+    const listed = yield* devices.list.pipe(Effect.orElseSucceed(() => []));
+    yield* Effect.forEach(
+      listed.filter((device) => device.voipToken !== undefined && device.notificationsEnabled),
+      (device) =>
+        apns.send({
+          device,
+          request: missedCallAlertRequest(device.apnsToken, {
+            callerName: call.callerName,
+            reason: call.reason,
+            environmentId,
+            threadId: call.callerThreadId,
+          }),
+        }),
+      { concurrency: "unbounded", discard: true },
+    );
+  });
 
   const callableDevices = devices.list.pipe(
     Effect.map((listed) =>
@@ -370,7 +499,12 @@ const make = Effect.gen(function* () {
       yield* apply(
         input.callId,
         input.event === "connected"
-          ? { type: "connected", deviceId: input.deviceId, at }
+          ? {
+              type: "connected",
+              deviceId: input.deviceId,
+              at,
+              voiceThreadId: input.voiceThreadId,
+            }
           : { type: "end", reason: input.endReason, deviceId: input.deviceId, at },
       );
     }),

@@ -2,9 +2,10 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
-  type AgentCallId,
+  AgentCallId,
   type CallUserResult,
   EnvironmentId,
+  type OrchestrationV2ServerCommand,
   type OrchestrationV2ThreadShell,
   ThreadId,
 } from "@t3tools/contracts";
@@ -80,9 +81,36 @@ const makePhones = (
   return { phones, layer };
 };
 
+const makeThreads = (options: { failures?: number } = {}) => {
+  const threads = {
+    failures: options.failures ?? 0,
+    dispatched: [] as Array<OrchestrationV2ServerCommand>,
+  };
+  const layer = Layer.mock(ThreadManagement.ThreadManagementService)({
+    getThreadShell: (threadId) =>
+      Effect.succeed({
+        id: threadId,
+        title: "Fix the **flaky** checkout test in CI",
+        deletedAt: null,
+        archivedAt: null,
+      } as unknown as OrchestrationV2ThreadShell),
+    dispatch: (command) =>
+      Effect.suspend(() => {
+        if (threads.failures > 0) {
+          threads.failures -= 1;
+          return Effect.die("orchestrator unavailable");
+        }
+        threads.dispatched.push(command);
+        return Effect.succeed({} as never);
+      }),
+  });
+  return { threads, layer };
+};
+
 const callsLayer = (
   baseDir: string,
   phones: Layer.Layer<DirectApnsClient.DirectApnsClient | DirectApnsDevices.DirectApnsDevices>,
+  threads: Layer.Layer<ThreadManagement.ThreadManagementService>,
 ) =>
   AgentCalls.layer.pipe(
     Layer.provide(
@@ -93,13 +121,7 @@ const callsLayer = (
         Layer.mock(ServerEnvironment.ServerEnvironment)({
           getEnvironmentId: Effect.succeed(EnvironmentId.make("laptop13")),
         }),
-        Layer.mock(ThreadManagement.ThreadManagementService)({
-          getThreadShell: (threadId) =>
-            Effect.succeed({
-              id: threadId,
-              title: "Fix the **flaky** checkout test in CI",
-            } as unknown as OrchestrationV2ThreadShell),
-        }),
+        threads,
       ),
     ),
     Layer.provide(NodeServices.layer),
@@ -110,9 +132,10 @@ const onServer = <A, E>(
   baseDir: string,
   use: (calls: AgentCalls.AgentCalls["Service"]) => Effect.Effect<A, E>,
   phones = makePhones().layer,
+  threads = makeThreads().layer,
 ) =>
   Effect.scoped(
-    Layer.build(callsLayer(baseDir, phones)).pipe(
+    Layer.build(callsLayer(baseDir, phones, threads)).pipe(
       Effect.flatMap((context) => use(Context.get(context, AgentCalls.AgentCalls))),
     ),
   );
@@ -120,12 +143,21 @@ const onServer = <A, E>(
 const withServer = <A, E>(
   use: (calls: AgentCalls.AgentCalls["Service"]) => Effect.Effect<A, E>,
   phones = makePhones().layer,
+  threads = makeThreads().layer,
 ) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-agent-calls-" });
-    return yield* onServer(baseDir, use, phones);
+    return yield* onServer(baseDir, use, phones, threads);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
+
+/** Every change saves under one lock, so a report for no call returns once earlier saves land. */
+const afterPendingSaves = (calls: AgentCalls.AgentCalls["Service"]) =>
+  calls.report({
+    callId: AgentCallId.make("00000000-0000-4000-8000-000000000000"),
+    deviceId: "nobody",
+    event: "connected",
+  });
 
 const ringing = (result: CallUserResult): AgentCallId => {
   if (result.status !== "ringing") throw new Error(`expected a ringing call, got ${result.status}`);
@@ -299,7 +331,8 @@ it.effect("a restarted server ends the calls it can no longer finish", () =>
       Effect.gen(function* () {
         yield* TestClock.adjust("1 millis");
         expect(yield* stateOf(calls, missed)).toEqual({ state: "ended", endReason: "busy" });
-        expect(yield* stateOf(calls, stillRinging)).toEqual({
+        const ended = yield* calls.watch(stillRinging).pipe(Stream.runLast);
+        expect(ended._tag === "Some" ? ended.value : undefined).toEqual({
           state: "ended",
           endReason: "missed",
         });
@@ -398,6 +431,132 @@ it.effect("a call APNs refuses everywhere fails at once and forgets the dead VoI
         );
       }),
     layer,
+  );
+});
+
+const outcomes = (dispatched: ReadonlyArray<OrchestrationV2ServerCommand>) =>
+  dispatched.flatMap((command) =>
+    command.type === "message.dispatch"
+      ? [
+          {
+            commandId: command.commandId,
+            threadId: command.threadId,
+            summary: command.notification?.summary,
+            text: command.text,
+          },
+        ]
+      : [],
+  );
+
+it.effect("a missed call posts one outcome to its thread and one alert to the phone", () => {
+  const { phones, layer: phoneLayer } = makePhones();
+  const { threads, layer: threadLayer } = makeThreads();
+  return withServer(
+    (calls) =>
+      Effect.gen(function* () {
+        const callId = ringing(yield* calls.place({ callerThreadId: CALLER, ...call }));
+        yield* calls.report({ callId, deviceId: "iphone", event: "ended", endReason: "missed" });
+        yield* calls.report({ callId, deviceId: "iphone", event: "ended", endReason: "missed" });
+        yield* TestClock.adjust("2 minutes");
+        expect(outcomes(threads.dispatched)).toEqual([
+          {
+            commandId: `agent-call:${callId}`,
+            threadId: CALLER,
+            summary: "Amar missed the call",
+            text: `Call outcome: Amar didn't answer your call. His phone shows that you tried to call. You called because: "${call.reason}"`,
+          },
+        ]);
+        const alerts = phones.pushes.filter((push) => push.request.pushType === "alert");
+        expect(alerts).toHaveLength(1);
+        expect(alerts[0]?.request.payload).toMatchObject({
+          aps: {
+            alert: { title: "Fix the flaky checkout test in tried to call", body: call.reason },
+          },
+        });
+      }),
+    phoneLayer,
+    threadLayer,
+  );
+});
+
+it.effect("a completed call's outcome points to the voice thread, and sends no alert", () => {
+  const { phones, layer: phoneLayer } = makePhones();
+  const { threads, layer: threadLayer } = makeThreads();
+  return withServer(
+    (calls) =>
+      Effect.gen(function* () {
+        const callId = ringing(yield* calls.place({ callerThreadId: CALLER, ...call }));
+        yield* calls.answer({ callId, deviceId: "iphone" });
+        yield* calls.report({
+          callId,
+          deviceId: "iphone",
+          event: "connected",
+          voiceThreadId: ThreadId.make("voice-1"),
+        });
+        yield* calls.report({ callId, deviceId: "iphone", event: "ended", endReason: "completed" });
+        yield* TestClock.adjust("1 millis");
+        const [outcome] = outcomes(threads.dispatched);
+        expect(outcome?.summary).toBe("Call with Amar ended");
+        expect(outcome?.text).toContain("t3-thread://");
+        expect(outcome?.text).toContain("voice-1");
+        expect(phones.pushes.filter((push) => push.request.pushType === "alert")).toEqual([]);
+      }),
+    phoneLayer,
+    threadLayer,
+  );
+});
+
+it.effect("an outcome that could not be posted is posted once after a restart", () => {
+  const first = makeThreads({ failures: 1 });
+  const second = makeThreads();
+  return Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-agent-calls-" });
+    const callId = yield* onServer(
+      baseDir,
+      (calls) =>
+        Effect.gen(function* () {
+          const callId = ringing(yield* calls.place({ callerThreadId: CALLER, ...call }));
+          yield* calls.report({
+            callId,
+            deviceId: "iphone",
+            event: "ended",
+            endReason: "declined",
+          });
+          yield* TestClock.adjust("1 millis");
+          return callId;
+        }),
+      makePhones().layer,
+      first.layer,
+    );
+    expect(first.threads.dispatched).toEqual([]);
+    for (const _restart of [1, 2]) {
+      yield* onServer(
+        baseDir,
+        (calls) => TestClock.adjust("1 millis").pipe(Effect.andThen(afterPendingSaves(calls))),
+        makePhones().layer,
+        second.layer,
+      );
+    }
+    expect(outcomes(second.threads.dispatched).map((outcome) => outcome.commandId)).toEqual([
+      `agent-call:${callId}`,
+    ]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
+});
+
+it.effect("a call that never rang still posts one outcome saying so", () => {
+  const { threads, layer: threadLayer } = makeThreads();
+  return withServer(
+    (calls) =>
+      Effect.gen(function* () {
+        expect((yield* calls.place({ callerThreadId: CALLER, ...call })).status).toBe("failed");
+        yield* TestClock.adjust("2 minutes");
+        expect(outcomes(threads.dispatched).map((outcome) => outcome.text)).toEqual([
+          `Call outcome: Your call failed: it never reached Amar's phone, so nothing rang. You called because: "${call.reason}"`,
+        ]);
+      }),
+    makePhones({ respond: () => ({ outcome: "error", removeToken: false }) }).layer,
+    threadLayer,
   );
 });
 
