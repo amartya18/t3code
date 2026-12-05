@@ -78,6 +78,7 @@ import * as RunFinalizationService from "./RunFinalizationService.ts";
 import * as RuntimeRequestService from "./RuntimeRequestService.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
+import { VoiceThreads } from "./VoiceThreads.ts";
 import * as ThreadTitleRegenerationService from "./ThreadTitleRegenerationService.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
@@ -3388,6 +3389,27 @@ effectIt.effect("fails the run without a retry when the provider needs sign-in",
         },
       },
     ]);
+  }),
+);
+
+effectIt.effect("a voice thread's provider session opens knowing the thread is a voice call", () =>
+  Effect.gen(function* () {
+    const harness = makeLocalCommandHarness({ text: "Continue", interruptOpen: true });
+    const thread = harness.projection().thread;
+    harness.setProjection({ ...harness.projection(), thread: { ...thread, tags: ["voice"] } });
+    const afterRestart = VoiceThreads.defaultValue();
+    const open = harness.open.getMockImplementation()!;
+    let voiceWhenOpened: boolean | undefined;
+    harness.open.mockImplementation(() =>
+      Effect.suspend(() => {
+        voiceWhenOpened = afterRestart.has(thread.id);
+        return open();
+      }),
+    );
+
+    yield* Effect.exit(harness.start.pipe(Effect.provideService(VoiceThreads, afterRestart)));
+
+    expect(voiceWhenOpened).toBe(true);
   }),
 );
 
