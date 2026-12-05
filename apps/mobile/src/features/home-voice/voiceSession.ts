@@ -7,8 +7,10 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import {
   CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
+  isHomeThreadId,
   MessageId,
   ORCHESTRATION_V2_WS_METHODS,
+  type ProjectId,
   RunId,
   ThreadId,
   type AgentCallId,
@@ -23,10 +25,10 @@ import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { serverEnvironment } from "../../state/server";
 import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
-import { withCallBrief, type CallBriefSource } from "./callBrief";
+import { withCallBackBrief, withCallBrief, type CallBriefSource } from "./callBrief";
 import {
   diffHomeUpdates,
-  renderHomeUpdate,
+  renderPeerUpdate,
   startHomeUpdateCursor,
   type HomeUpdateCursor,
 } from "./homeUpdates";
@@ -44,8 +46,10 @@ export interface VoiceSessionCall extends CallBriefSource {
 
 export interface VoiceSession extends HomeUpdateCursor {
   readonly thread: ScopedThreadRef;
+  readonly projectId: ProjectId;
   readonly threadCreated: boolean;
-  readonly home: ScopedThreadRef;
+  readonly peer: ScopedThreadRef;
+  readonly peerName: string;
   readonly call: VoiceSessionCall | null;
   readonly muted: boolean;
   readonly speaker: boolean;
@@ -62,15 +66,18 @@ const sameThread = (left: ScopedThreadRef, right: ScopedThreadRef) =>
 
 export function startVoiceSession(input: {
   readonly settings: VoiceModeSettings;
-  readonly home: ScopedThreadRef;
+  readonly peer: ScopedThreadRef;
+  readonly peerName: string;
   readonly view: HomeView;
   readonly nowMs: number;
   readonly call?: VoiceSessionCall | null;
 }) {
   appAtomRegistry.set(voiceSessionAtom, {
     thread: { environmentId: input.settings.environmentId, threadId: ThreadId.make(uuidv4()) },
+    projectId: input.settings.projectId,
     threadCreated: false,
-    home: input.home,
+    peer: input.peer,
+    peerName: input.peerName,
     call: input.call ?? null,
     muted: false,
     speaker: false,
@@ -114,7 +121,7 @@ export async function sendVoiceMessage(
   messageId?: string,
 ) {
   const session = appAtomRegistry.get(voiceSessionAtom);
-  const call = session !== null && sameThread(session.thread, thread) ? session.call : null;
+  const own = session !== null && sameThread(session.thread, thread) ? session : null;
   // Claimed before the write, so a line sent meanwhile can't create the thread a second time.
   const creation = markThreadCreated(thread, true)
     ? ({
@@ -139,7 +146,7 @@ export async function sendVoiceMessage(
       ...thread,
       messageId: MessageId.make(messageId ?? metadata.messageId),
       commandId: CommandId.make(metadata.commandId),
-      text: creation === null || call === null ? text : withCallBrief(call, text),
+      text: creation === null || own === null ? text : withPeerBrief(own, text),
       attachments: [],
       modelSelection,
       // Home's MCP access check refuses senders in a narrower mode; the project's deny list keeps tools narrow.
@@ -167,7 +174,12 @@ function markThreadCreated(thread: ScopedThreadRef, created: boolean): boolean {
   return true;
 }
 
-export function takeHomeUpdates(thread: ScopedThreadRef, view: HomeView): ReadonlyArray<string> {
+function withPeerBrief(session: VoiceSession, text: string): string {
+  if (session.call !== null) return withCallBrief(session.call, text);
+  return isHomeThreadId(session.peer.threadId) ? text : withCallBackBrief(session.peerName, text);
+}
+
+export function takePeerUpdates(thread: ScopedThreadRef, view: HomeView): ReadonlyArray<string> {
   const session = appAtomRegistry.get(voiceSessionAtom);
   if (session === null || !sameThread(session.thread, thread) || !session.threadCreated) {
     return [];
@@ -176,10 +188,10 @@ export function takeHomeUpdates(thread: ScopedThreadRef, view: HomeView): Readon
   if (cursor === session) return [];
   // Advance before returning so a re-render while the outbox writes cannot send the same update.
   appAtomRegistry.set(voiceSessionAtom, { ...session, ...cursor });
-  return updates.map(renderHomeUpdate);
+  return updates.map((update) => renderPeerUpdate(update, session.peerName));
 }
 
-export function sendHomeNews(thread: ScopedThreadRef, text: string) {
+export function sendPeerNews(thread: ScopedThreadRef, text: string) {
   const metadata = makeQueuedMessageMetadata();
   return enqueueThreadOutboxMessage({
     ...thread,

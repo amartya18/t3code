@@ -3,7 +3,7 @@ import { turnItemIsWorkspacePreparation } from "@t3tools/client-runtime/state/tu
 import type { ThreadFeedActivity, ThreadFeedEntry } from "../../lib/threadActivity";
 import { withoutCallBrief } from "./callBrief";
 import { withoutEndCall } from "./endCall";
-import { HOME_UPDATE } from "./homeUpdates";
+import { readPeerUpdate } from "./homeUpdates";
 import { heardSplit, withoutVoiceNote } from "./voiceNote";
 import type { OwnLine, ReplyShown } from "./voiceSpeech";
 
@@ -25,11 +25,9 @@ export interface SentTranscriptMessage extends TranscriptMessage {
 export type TranscriptLine =
   | { readonly id: string; readonly kind: "agent"; readonly text: string; readonly unheard: string }
   | { readonly id: string; readonly kind: "user"; readonly text: string }
-  | { readonly id: string; readonly kind: "homeReply" }
-  | { readonly id: string; readonly kind: "homeNote"; readonly text: string }
+  | { readonly id: string; readonly kind: "peerReply"; readonly name: string }
+  | { readonly id: string; readonly kind: "peerNote"; readonly text: string }
   | { readonly id: string; readonly kind: "tool"; readonly activity: ThreadFeedActivity };
-
-const HOME_REPLY = "Home replied:";
 
 function lineFor(
   message: TranscriptMessage,
@@ -56,11 +54,11 @@ function lineFor(
       unheard: "",
     };
   }
-  if (text.startsWith(HOME_UPDATE)) {
-    const note = text.slice(HOME_UPDATE.length).trim();
-    return note.startsWith(HOME_REPLY)
-      ? { id: message.id, kind: "homeReply" }
-      : { id: message.id, kind: "homeNote", text: note };
+  const update = readPeerUpdate(text);
+  if (update !== null) {
+    return update.kind === "reply"
+      ? { id: message.id, kind: "peerReply", name: update.name }
+      : { id: message.id, kind: "peerNote", text: update.text };
   }
   return { id: message.id, kind: "user", text };
 }

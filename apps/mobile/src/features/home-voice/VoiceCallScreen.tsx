@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { type EnvironmentId, isHomeThreadId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { useGT, useLocale, useMessages } from "gt-react-native";
@@ -66,7 +66,7 @@ import {
   voiceSessionAtom,
   type VoiceSession,
 } from "./voiceSession";
-import { useVoiceModeSettings } from "./voiceSettings";
+import { useVoiceSessionSettings } from "./voiceSettings";
 import { voiceToolCalls, voiceTranscript, type TranscriptLine } from "./voiceTranscript";
 
 export function VoiceCallScreen() {
@@ -227,6 +227,7 @@ function useFollowNewest() {
 function VoiceTranscript(props: { readonly session: VoiceSession }) {
   const gt = useGT();
   const { thread } = props.session;
+  const fromHome = isHomeThreadId(props.session.peer.threadId);
   const state = useVoiceThread(props.session);
   const connection = useVoiceConnection(thread);
   const speech = useAtomValue(voiceTranscriptSpeechAtom);
@@ -288,7 +289,8 @@ function VoiceTranscript(props: { readonly session: VoiceSession }) {
               <TranscriptRow
                 key={line.id}
                 kind={line.kind}
-                text={line.kind === "homeReply" ? "" : line.text}
+                fromHome={fromHome}
+                text={line.kind === "peerReply" ? line.name : line.text}
                 unheard={line.kind === "agent" ? line.unheard : ""}
                 newest={index === lines.length - 1}
               />
@@ -452,6 +454,7 @@ const VoiceToolRow = memo(function VoiceToolRow(props: {
 
 const TranscriptRow = memo(function TranscriptRow(props: {
   readonly kind: TranscriptLine["kind"];
+  readonly fromHome: boolean;
   readonly text: string;
   readonly unheard: string;
   readonly newest: boolean;
@@ -465,22 +468,27 @@ const TranscriptRow = memo(function TranscriptRow(props: {
 
 function TranscriptLineText(props: {
   readonly kind: TranscriptLine["kind"];
+  readonly fromHome: boolean;
   readonly text: string;
   readonly unheard: string;
   readonly newest: boolean;
 }) {
   const gt = useGT();
-  if (props.kind === "homeReply" || props.kind === "homeNote") {
+  if (props.kind === "peerReply" || props.kind === "peerNote") {
     return (
       <View className="flex-row items-center gap-1.5">
         <SymbolView
-          name="house"
+          name={props.fromHome ? "house" : "bubble.left"}
           size={12}
           tintColorClassName="accent-icon-muted"
           type="monochrome"
         />
         <Text numberOfLines={2} className="shrink text-xs text-foreground-muted">
-          {props.kind === "homeReply" ? gt("Home replied") : props.text}
+          {props.kind === "peerNote"
+            ? props.text
+            : props.fromHome
+              ? gt("Home replied")
+              : gt("{name} replied", { name: props.text })}
         </Text>
       </View>
     );
@@ -515,11 +523,11 @@ function TranscriptLineText(props: {
 
 function TypedMessageField(props: { readonly session: VoiceSession }) {
   const gt = useGT();
-  const settings = useVoiceModeSettings();
+  const settings = useVoiceSessionSettings(props.session);
   const [text, setText] = useState("");
   const send = () => {
     const message = text.trim();
-    if (message === "" || settings === null) return;
+    if (message === "") return;
     setText("");
     void sendVoiceMessage(props.session.thread, settings, message).catch(() => {
       setText(message);

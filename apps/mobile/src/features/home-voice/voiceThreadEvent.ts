@@ -45,7 +45,7 @@ function voiceRuns(
     if (name === undefined) continue;
     const call = `${name} with ${JSON.stringify(item.input)}`;
     if (item.status === "completed") add(tools, item.runId, call);
-    else if (name === "t3_home_send" && HELD.has(item.status)) add(held, item.runId, call);
+    else if (name === "t3_voice_relay" && HELD.has(item.status)) add(held, item.runId, call);
   }
   return runs.map((run) => ({
     id: run.id,

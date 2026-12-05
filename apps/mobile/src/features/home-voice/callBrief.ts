@@ -19,6 +19,11 @@ export function withCallBrief(call: CallBriefSource, text: string): string {
   return `${brief}\n\n${text}`;
 }
 
+export function withCallBackBrief(name: string, text: string): string {
+  // oxlint-disable-next-line t3code/no-untranslated-copy -- sent to the voice agent, which reads English
+  return `${CALL_BRIEF} Amar called ${oneLine(name)} back.\n\n${text}`;
+}
+
 export function withoutCallBrief(text: string): string {
   if (!text.startsWith(CALL_BRIEF)) return text;
   const blank = text.indexOf("\n\n");

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { DEFAULT_VOICE_GATE_MODEL, type ScopedThreadRef } from "@t3tools/contracts";
+import { isHomeThreadId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { useEffect } from "react";
 
@@ -13,12 +13,12 @@ import { useVoiceSpeech, voiceNews } from "./useVoiceSpeech";
 import { VoiceRenderProfiler } from "./voiceRenderProfiler";
 import { isVoiceEngineAvailable } from "./voiceEngine";
 import { voiceGateAtom } from "./voiceGate";
-import { useVoiceModeSettings } from "./voiceSettings";
+import { useVoiceSessionSettings } from "./voiceSettings";
 import { voiceReplies } from "./voiceThreadEvent";
 import {
   endVoiceSession,
   ensureVoiceTag,
-  takeHomeUpdates,
+  takePeerUpdates,
   voiceSessionAtom,
   type VoiceSession,
 } from "./voiceSession";
@@ -57,30 +57,31 @@ function TypedVoiceSession(props: { readonly session: VoiceSession }) {
     if (goodbye) endVoiceSession();
   }, [goodbye]);
 
-  return props.session.call === null ? null : <HoldAnsweredCall thread={props.session.thread} />;
+  return <HoldVoiceGate session={props.session} />;
 }
 
-function HoldAnsweredCall(props: { readonly thread: ScopedThreadRef }) {
-  const model = useVoiceModeSettings()?.gateModel ?? DEFAULT_VOICE_GATE_MODEL;
+function HoldVoiceGate(props: { readonly session: VoiceSession }) {
+  const { thread, peer } = props.session;
+  const { gateModel } = useVoiceSessionSettings(props.session);
   useAtomValue(
     voiceGateAtom({
-      environmentId: props.thread.environmentId,
-      input: { callId: props.thread.threadId, model },
+      environmentId: thread.environmentId,
+      input: { callId: thread.threadId, model: gateModel, peer: peer.threadId },
     }),
   );
   return null;
 }
 
 function LiveVoiceSession(props: { readonly session: VoiceSession }) {
-  const { thread, home, threadCreated } = props.session;
+  const { thread, peer, threadCreated } = props.session;
   const voiceShell = useThreadShell(thread);
-  const homeShell = useThreadShell(home);
-  const homeState = useEnvironmentThread(home.environmentId, home.threadId);
+  const peerShell = useThreadShell(peer);
+  const peerState = useEnvironmentThread(peer.environmentId, peer.threadId);
   const shells = useThreadShells();
   const view = readHomeView({
-    homeShell,
-    homeMessages: Option.getOrNull(Option.map(homeState.data, (data) => data.messages)),
-    shells,
+    homeShell: peerShell,
+    homeMessages: Option.getOrNull(Option.map(peerState.data, (data) => data.messages)),
+    shells: isHomeThreadId(peer.threadId) ? shells : [],
   });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the voice thread's tag lives on the server
@@ -88,10 +89,10 @@ function LiveVoiceSession(props: { readonly session: VoiceSession }) {
     if (voiceShell !== null) ensureVoiceTag(voiceShell);
   }, [voiceShell]);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Home's changes go out through the outbox
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the peer's changes go out through the outbox
   useEffect(() => {
     if (!threadCreated) return;
-    for (const text of takeHomeUpdates(thread, view)) voiceNews(thread, text);
+    for (const text of takePeerUpdates(thread, view)) voiceNews(thread, text);
   }, [thread, view, threadCreated]);
 
   return null;

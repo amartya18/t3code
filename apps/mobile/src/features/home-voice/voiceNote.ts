@@ -45,7 +45,7 @@ export function voiceNote(
               : `, but that turn had already called ${sentBefore.join(", then ")}`,
             heldBack.length === 0
               ? ""
-              : `. Its ${heldBack.join(", then ")} was held while he spoke and never reached Home`,
+              : `. Its ${heldBack.join(", then ")} was held while he spoke and never went out`,
             ".",
           ].join(""),
         ];

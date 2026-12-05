@@ -121,9 +121,26 @@ describe("voiceTranscript", () => {
     ).toEqual([
       { id: "u", kind: "user", text: "Ask Home about PR 43." },
       { id: "g", kind: "agent", text: "I've asked Home.", unheard: "" },
-      { id: "h", kind: "homeReply" },
-      { id: "f", kind: "homeNote", text: '"Fix relay" failed.' },
+      { id: "h", kind: "peerReply", name: "Home" },
+      { id: "f", kind: "peerNote", text: '"Fix relay" failed.' },
       { id: "s", kind: "agent", text: "Home says PR 43 merged.", unheard: "" },
+    ]);
+  });
+
+  it("shows a calling thread's reply under its name, and hides the call's brief", () => {
+    expect(
+      voiceTranscript(
+        [
+          user("u", "[Call] Amar called Fix relay back.\n\nDid the rollback work?"),
+          user("h", "[Fix relay update] Fix relay replied: Rolled back."),
+        ],
+        [],
+        [],
+        null,
+      ),
+    ).toEqual([
+      { id: "u", kind: "user", text: "Did the rollback work?" },
+      { id: "h", kind: "peerReply", name: "Fix relay" },
     ]);
   });
 
@@ -155,7 +172,7 @@ describe("voiceTranscript", () => {
       '[Voice note] Amar heard your reply only up to "…Home is idle."; the rest didn\'t play.';
     const news = "[Home update] Home replied: PR 43 merged.";
     expect(voiceTranscript([user("h", `${note}\n\n${news}`)], [], [], null)).toEqual([
-      { id: "h", kind: "homeReply" },
+      { id: "h", kind: "peerReply", name: "Home" },
     ]);
   });
 
@@ -179,7 +196,7 @@ describe("voiceTranscript", () => {
     expect(lines.map((line) => `${line.kind}:${line.id}`)).toEqual([
       "user:u",
       "tool:local:voice-1:send",
-      "homeReply:h",
+      "peerReply:h",
       "tool:local:voice-1:read",
       "agent:a",
     ]);

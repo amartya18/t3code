@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { isHomeThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
@@ -6,10 +7,10 @@ import { Pressable, View } from "react-native";
 
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { cn } from "../../lib/cn";
-import { openHomeVoiceCall } from "./homeVoiceCall";
+import { openVoiceCall } from "./homeVoiceCall";
 import { prepareVoiceOnce } from "./voicePrepare";
 import { VoiceWaveIcon } from "./VoiceWaveIcon";
-import { useVoiceModeSettings } from "./voiceSettings";
+import { voiceModeSettingsOnAtom } from "./voiceSettings";
 
 export function HomeVoiceSlot(props: {
   readonly thread: EnvironmentThreadShell;
@@ -26,7 +27,7 @@ function HomeVoiceButton(props: {
   readonly large: boolean;
 }) {
   const gt = useGT();
-  const settings = useVoiceModeSettings();
+  const settings = useAtomValue(voiceModeSettingsOnAtom(props.home.environmentId));
   const { scale } = useAndroidControlSizing();
   const circleSize = Math.round((props.large ? 44 : 30) * scale);
   const unavailable = settings === null;
@@ -35,8 +36,8 @@ function HomeVoiceButton(props: {
   useEffect(() => prepareVoiceOnce(settings), [settings]);
 
   const start = () =>
-    void openHomeVoiceCall({
-      home: { environmentId: props.home.environmentId, threadId: props.home.id },
+    void openVoiceCall({
+      peer: { environmentId: props.home.environmentId, threadId: props.home.id },
       waitMs: 0,
     });
 

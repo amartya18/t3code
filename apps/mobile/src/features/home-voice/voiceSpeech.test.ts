@@ -1612,7 +1612,7 @@ describe("Amar goes on before the reply plays or its run ends", () => {
     expect(voice.logs).toContain("[voice] hold capped at 3000ms: words stop the agent");
   });
 
-  it("tells the agent a send its stopped run had held never reached Home", () => {
+  it("tells the agent a send its stopped run had held never went out", () => {
     const voice = call({ gate: true });
     voice.talk("Ask Home whether PR 43 merged");
     voice.run("running");
@@ -1624,7 +1624,7 @@ describe("Amar goes on before the reply plays or its run ends", () => {
     voice.stopTalking();
 
     expect(voice.sent.at(-1)).toBe(
-      `[Voice note] Amar kept talking before your reply to his line finished, so it was stopped. Its ${SENT} was held while he spoke and never reached Home.\n\nAsk Home whether PR 43 merged No, don't ask Home.`,
+      `[Voice note] Amar kept talking before your reply to his line finished, so it was stopped. Its ${SENT} was held while he spoke and never went out.\n\nAsk Home whether PR 43 merged No, don't ask Home.`,
     );
   });
 

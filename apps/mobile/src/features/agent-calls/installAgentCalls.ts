@@ -1,4 +1,4 @@
-import { AgentCallId, ThreadId } from "@t3tools/contracts";
+import { AgentCallId, EnvironmentId, ThreadId } from "@t3tools/contracts";
 
 import { voiceEngine } from "../../../modules/t3-voice-mode";
 import { voipCalls, type VoipCallEvent, type VoipCalls } from "../../../modules/t3-voip-call";
@@ -7,7 +7,7 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { hasDirectApnsDevice, setDirectApnsVoip } from "../agent-awareness/directApnsRegistration";
 import { devSimulatorPushToken } from "../agent-awareness/devSimulatorPushToken";
 import { refreshAgentAwarenessRegistration } from "../agent-awareness/remoteRegistration";
-import { openHomeVoiceCall, VOICE_CALL_LINK_WAIT_MS } from "../home-voice/homeVoiceCall";
+import { openVoiceCall, VOICE_CALL_LINK_WAIT_MS } from "../home-voice/homeVoiceCall";
 import { voiceLog } from "../home-voice/voiceDiagnostics";
 import { isVoiceEngineAvailable, liveSince, voiceEngineConfig } from "../home-voice/voiceEngine";
 import { prepareVoice } from "../home-voice/voicePrepare";
@@ -48,7 +48,11 @@ const voice: AgentCallPorts["voice"] = {
     return session !== null && session.call?.callId !== callId;
   },
   start: (call, brief) =>
-    openHomeVoiceCall({
+    openVoiceCall({
+      peer: {
+        environmentId: EnvironmentId.make(call.environmentId),
+        threadId: ThreadId.make(brief.callerThreadId),
+      },
       waitMs: VOICE_CALL_LINK_WAIT_MS,
       call: {
         callId: AgentCallId.make(call.callId),
@@ -143,7 +147,10 @@ export function installAgentCalls(): () => void {
         return voip.tokenChanged(null);
       case "startCallFromRecents":
         voiceLog(`[agent-call] call-back to ${event.threadId} from Recents`);
-        void openHomeVoiceCall({ waitMs: VOICE_CALL_LINK_WAIT_MS });
+        void openVoiceCall({
+          peer: ThreadId.make(event.threadId),
+          waitMs: VOICE_CALL_LINK_WAIT_MS,
+        });
         return;
       default:
         return controller.handle(event);
