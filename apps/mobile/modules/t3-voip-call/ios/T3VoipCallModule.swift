@@ -66,7 +66,7 @@ public final class T3VoipCallModule: Module {
 
     AsyncFunction("simulateIncoming") { (payload: [String: Any]) in
       #if DEBUG
-        VoipCallCenter.shared.receive(payload) {}
+        VoipCallCenter.shared.receive(payload) { _ in }
       #endif
     }.runOnQueue(.main)
   }

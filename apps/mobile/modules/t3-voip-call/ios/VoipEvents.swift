@@ -9,8 +9,14 @@ final class VoipEvents {
   private static let limit = 64
   private weak var listener: T3VoipCallModule?
   private var pending: [[String: Any]] = []
+  #if DEBUG
+    var observer: ((VoipEvent) -> Void)?
+  #endif
 
   func send(_ event: VoipEvent) {
+    #if DEBUG
+      observer?(event)
+    #endif
     let body = event.body
     if let listener { return listener.sendEvent(voipCallEventName, body) }
     pending.append(body)

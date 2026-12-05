@@ -29,11 +29,17 @@ public enum ReactPrestart {
   public static func adopt(into windowScene: UIWindowScene) -> UIWindow? {
     guard let prestarted = window else { return nil }
     window = nil
+    #if DEBUG
+      PrestartProbe.shared?.holdSceneUntilMounted(in: prestarted)
+    #endif
     guard let root = prestarted.rootViewController else { return nil }
     prestarted.rootViewController = nil
     let adopted = UIWindow(windowScene: windowScene)
     adopted.rootViewController = root
     adopted.makeKeyAndVisible()
+    #if DEBUG
+      PrestartProbe.shared?.didAdopt(adopted)
+    #endif
     return adopted
   }
 }

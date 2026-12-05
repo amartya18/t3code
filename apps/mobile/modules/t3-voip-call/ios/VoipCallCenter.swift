@@ -34,8 +34,8 @@ final class VoipCallCenter: NSObject {
     registry?.pushToken(for: .voIP).map(hex)
   }
 
-  /// Reports before anything else on every path; `completion` runs once CallKit has the report.
-  func receive(_ payload: [AnyHashable: Any], completion: @escaping () -> Void) {
+  /// Reports before anything else on every path.
+  func receive(_ payload: [AnyHashable: Any], completion: @escaping (Error?) -> Void) {
     // Before iOS 27, provider(_:didActivate:) sometimes never fires unless the configuration is
     // set again before each report (Apple forum thread 835520).
     provider.configuration = Self.configuration()
@@ -47,7 +47,7 @@ final class VoipCallCenter: NSObject {
     case let .endAtOnce(id, callerName, handle, missed):
       provider.reportNewIncomingCall(with: id, update: Self.update(callerName: callerName, handle: handle)) { error in
         if error == nil { self.provider.reportCall(with: id, endedAt: nil, reason: missed ? .unanswered : .failed) }
-        completion()
+        completion(error)
       }
       remember(id)
     }
@@ -87,7 +87,7 @@ final class VoipCallCenter: NSObject {
     controller.request(CXTransaction(action: CXSetMutedCallAction(call: id, muted: muted))) { _ in }
   }
 
-  private func ring(_ call: IncomingCall, completion: @escaping () -> Void) {
+  private func ring(_ call: IncomingCall, completion: @escaping (Error?) -> Void) {
     remember(call.uuid)
     calls[call.uuid] = LiveCall(call: call)
     enter(.ringing, call.uuid)
@@ -99,17 +99,17 @@ final class VoipCallCenter: NSObject {
         let filtered = code == .filteredByDoNotDisturb || code == .filteredByBlockList
         self.finish(call.uuid, reporting: nil, emitting: filtered ? .filtered : .failed)
       }
-      completion()
+      completion(error)
     }
     DispatchQueue.main.async { ReactPrestart.startIfNoScene() }
   }
 
   /// A report that succeeds means CallKit had already dropped the call, so end the one it just showed.
-  private func reportAgain(_ call: IncomingCall, completion: @escaping () -> Void) {
+  private func reportAgain(_ call: IncomingCall, completion: @escaping (Error?) -> Void) {
     let update = Self.update(callerName: call.callerName, handle: call.callerThreadId)
     provider.reportNewIncomingCall(with: call.uuid, update: update) { error in
       if error == nil { self.finish(call.uuid, reporting: .failed, emitting: .failed) }
-      completion()
+      completion(error)
     }
   }
 
@@ -207,7 +207,7 @@ extension VoipCallCenter: PKPushRegistryDelegate {
     _ registry: PKPushRegistry, didReceiveIncomingPushWith payload: PKPushPayload, for type: PKPushType,
     completion: @escaping () -> Void
   ) {
-    receive(payload.dictionaryPayload, completion: completion)
+    receive(payload.dictionaryPayload) { _ in completion() }
   }
 }
 

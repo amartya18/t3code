@@ -7,8 +7,17 @@ public final class T3VoipCallSubscriber: ExpoAppDelegateSubscriber {
     _ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
     VoipCallCenter.shared.registerForPushes()
+    #if DEBUG
+      LaunchSelfTests.runIfRequested()
+    #endif
     return true
   }
+
+  #if DEBUG
+    public func customizeRootView(_ rootView: UIView) {
+      PrestartProbe.shared?.rootViewCreated()
+    }
+  #endif
 
   public func application(
     _ application: UIApplication, continue userActivity: NSUserActivity,
