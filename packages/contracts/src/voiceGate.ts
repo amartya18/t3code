@@ -4,7 +4,7 @@
  */
 import * as Schema from "effect/Schema";
 
-import { TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 /** The models the gate may run; decoding is the allow-list the server passes to the CLI. */
 export const VoiceGateModel = Schema.Literals([
@@ -19,6 +19,8 @@ export const DEFAULT_VOICE_GATE_MODEL: VoiceGateModel = "claude-sonnet-5-5";
 export const VoiceGateOpenInput = Schema.Struct({
   callId: TrimmedNonEmptyString,
   model: Schema.optionalKey(VoiceGateModel),
+  /** The thread the voice agent relays to on this server; an older phone names none, meaning Home. */
+  peer: Schema.optionalKey(ThreadId),
 });
 export type VoiceGateOpenInput = typeof VoiceGateOpenInput.Type;
 

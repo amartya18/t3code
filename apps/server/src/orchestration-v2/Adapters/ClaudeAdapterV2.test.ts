@@ -1046,8 +1046,7 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
 });
 
 describe("ClaudeAdapterV2 voice threads", () => {
-  it("ends a voice thread's turn once it messages Home, even when its tag lands after the session opens", async () => {
-    let voice = false;
+  it("ends a voice call's turn once it relays, and no other tool's", async () => {
     const hooks = ClaudeAdapterV2.makeClaudeQueryOptions({
       modelSelection: {
         instanceId: ProviderInstanceId.make("claudeAgent"),
@@ -1057,7 +1056,6 @@ describe("ClaudeAdapterV2 voice threads", () => {
       resume: false,
       cwd: "/workspace",
       environment: {},
-      isVoiceThread: () => voice,
     }).hooks?.PostToolUse;
     const afterTool = (toolName: string) =>
       Promise.all(
@@ -1082,9 +1080,8 @@ describe("ClaudeAdapterV2 voice threads", () => {
             ),
           ),
       );
-    assert.deepEqual(await afterTool("mcp__t3-code__t3_home_send"), [{}]);
-    voice = true;
-    assert.deepEqual(await afterTool("mcp__t3-code__t3_home_send"), [{ continue: false }]);
+    assert.deepEqual(await afterTool("mcp__t3-code__t3_voice_relay"), [{ continue: false }]);
+    assert.deepEqual(await afterTool("mcp__t3-code__t3_home_send"), []);
     assert.deepEqual(await afterTool("mcp__t3-code__t3_home_read"), []);
   });
 });

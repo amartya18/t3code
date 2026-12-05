@@ -7,10 +7,13 @@ import {
   OrchestratorMcpFailure,
   ThreadId,
 } from "@t3tools/contracts";
+import * as Context from "effect/Context";
+import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
+import { VoiceThreads } from "../../../orchestration-v2/VoiceThreads.ts";
 import { homeRoutingDependencies } from "../../homeRouting.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
@@ -70,4 +73,39 @@ const HomeSendTool = Tool.make("t3_home_send", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.OpenWorld, true);
 
-export const HomeToolkit = Toolkit.make(ThreadWatchTool, HomeReadTool, HomeSendTool);
+const shownOnVoiceCalls = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  if (fiber === undefined) return false;
+  const scope = Context.getOrUndefined(fiber.context, McpInvocationContext.McpInvocationContext);
+  const threadId = scope?.thread?.threadId;
+  return (
+    threadId !== undefined &&
+    Context.get(fiber.context, VoiceThreads).peerOf(threadId) !== undefined
+  );
+};
+
+const VoiceRelayTool = Tool.make("t3_voice_relay", {
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    OrchestratorMcpService.OrchestratorMcpService,
+    ...homeRoutingDependencies,
+  ],
+  description:
+    "Message the agent this voice call is with: Home, or the agent that called. If it is idle, the message starts a turn. If it is working, it joins that turn at its next tool call, without cutting off its reply or its planned tool calls.",
+  parameters: HomeSendInput,
+  success: HomeSendResult,
+})
+  .annotate(Tool.Title, "Relay to the call's agent")
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, shownOnVoiceCalls);
+
+export const HomeToolkit = Toolkit.make(
+  ThreadWatchTool,
+  HomeReadTool,
+  HomeSendTool,
+  VoiceRelayTool,
+);

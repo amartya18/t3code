@@ -8,6 +8,7 @@ import {
   ThreadId,
   type OrchestratorMcpThreadSendResult,
 } from "@t3tools/contracts";
+import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -34,6 +35,8 @@ import * as McpHttpServer from "../../McpHttpServer.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccessTestkit from "../../McpToolAccess.testkit.ts";
 import * as VoiceSendHold from "../../../voice/VoiceSendHold.ts";
+import { VoiceThreads } from "../../../orchestration-v2/VoiceThreads.ts";
+import { HomeToolkit } from "./tools.ts";
 
 const environmentId = EnvironmentId.make("hub");
 const homeThreadId = ThreadId.make("home:1");
@@ -385,6 +388,74 @@ describe("a voice call's held send", () => {
       }).pipe(Effect.provide(layer));
     }),
   );
+});
+
+describe("a voice call's relay", () => {
+  const callerThreadId = ThreadId.make("thread:caller");
+  const relay = (args: Record<string, unknown>, scope = voiceScope) =>
+    call("t3_voice_relay", args, scope);
+  const relayEnabled = Context.getOrUndefined(
+    HomeToolkit.tools.t3_voice_relay.annotations,
+    McpSchema.EnabledWhen,
+  );
+  const relayShown = (scope: McpInvocationContext.McpInvocationScope) =>
+    Effect.sync(() =>
+      relayEnabled?.({
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "voice", version: "1" },
+      }),
+    ).pipe(Effect.provideService(McpInvocationContext.McpInvocationContext, scope));
+
+  it.effect("goes to the thread the phone named, or to Home when it named Home or none", () => {
+    const voiceThreads = VoiceThreads.defaultValue();
+    const { layer, sent } = setup({ home: "on", voiceRun: { current: voiceRunId } });
+    return Effect.gen(function* () {
+      voiceThreads.notePeer(voiceThreadId, callerThreadId);
+      const toCaller = yield* relay({ message: "Amar (voice): Merge it." });
+      expect(toCaller.structuredContent).toMatchObject({ threadId: callerThreadId });
+      voiceThreads.notePeer(voiceThreadId, homeThreadId);
+      yield* relay({ message: "Amar (voice): Has PR 43 merged?" });
+      voiceThreads.notePeer(voiceThreadId, undefined);
+      yield* relay({ message: "Amar (voice): From an older phone." });
+      expect([...sent.values()]).toMatchObject([
+        { threadId: callerThreadId, text: "Amar (voice): Merge it.", mode: "auto" },
+        { threadId: homeThreadId, text: "Amar (voice): Has PR 43 merged?", mode: "auto" },
+        { threadId: homeThreadId, text: "Amar (voice): From an older phone.", mode: "auto" },
+      ]);
+    }).pipe(Effect.provide(layer), Effect.provideService(VoiceThreads, voiceThreads));
+  });
+
+  it.effect("takes no target from the model, and refuses a thread with no call", () => {
+    const voiceThreads = VoiceThreads.defaultValue();
+    const { layer, sent } = setup({ home: "on", voiceRun: { current: voiceRunId } });
+    return Effect.gen(function* () {
+      voiceThreads.notePeer(voiceThreadId, callerThreadId);
+      const steered = yield* Effect.flip(
+        relay({ message: "Amar (voice): Hi.", threadId: homeThreadId }),
+      );
+      expect(steered.message).toContain('Unknown argument "threadId"');
+      const plain = {
+        ...homeScope,
+        thread: { ...homeScope.thread!, threadId: ThreadId.make("plain") },
+      };
+      expect((yield* Effect.flip(relay({ message: "Hi." }, plain))).message).toBe(
+        "Tool 't3_voice_relay' not found",
+      );
+      expect(sent.size).toBe(0);
+    }).pipe(Effect.provide(layer), Effect.provideService(VoiceThreads, voiceThreads));
+  });
+
+  it.effect("shows only on a thread whose phone named a peer", () => {
+    const voiceThreads = VoiceThreads.defaultValue();
+    return Effect.gen(function* () {
+      expect(yield* relayShown(voiceScope)).toBe(false);
+      voiceThreads.notePeer(voiceThreadId, callerThreadId);
+      expect(yield* relayShown(voiceScope)).toBe(true);
+      expect(yield* relayShown(homeScope)).toBe(false);
+      expect(yield* relayShown(clientScope())).toBe(false);
+    }).pipe(Effect.provideService(VoiceThreads, voiceThreads));
+  });
 });
 
 it.effect("sends Home's own thread messages with its reach, through its fleet", () => {

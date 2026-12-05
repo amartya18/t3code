@@ -1,12 +1,15 @@
 import {
+  type HomeSendInput,
   isHomeLaunchedThreadId,
   type OrchestrationV2ThreadShell,
   OrchestratorMcpFailure,
+  type ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 import * as HomeService from "../../../home/HomeService.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
+import { VoiceThreads } from "../../../orchestration-v2/VoiceThreads.ts";
 import * as VoiceSendHold from "../../../voice/VoiceSendHold.ts";
 import { callerIsHome, readHomeChangeCaller } from "../../homeRouting.ts";
 import { assertSameLink } from "../../linkOrigin.ts";
@@ -48,6 +51,57 @@ const waitOutVoiceHold = Effect.fn("t3_home_send.waitOutVoiceHold")(function* (
   });
 });
 
+const deliver = Effect.fn("t3_home_send.deliver")(function* (
+  hold: VoiceSendHold.VoiceSendHold["Service"],
+  threadId: ThreadId,
+  input: HomeSendInput,
+) {
+  const caller = yield* loadCaller();
+  if (caller.caller !== undefined) yield* waitOutVoiceHold(hold, caller.caller);
+  const target = yield* caller.threads.getThreadShell(threadId).pipe(Effect.mapError(unavailable));
+  if (target !== null) yield* assertSameLink(caller, target);
+  const sent = yield* (yield* OrchestratorMcpService.OrchestratorMcpService).sendToThread(
+    caller.scope,
+    {
+      threadId,
+      message: input.message,
+      mode: "auto",
+      ...(input.clientRequestId === undefined ? {} : { clientRequestId: input.clientRequestId }),
+    },
+  );
+  return {
+    environmentId: caller.scope.environmentId,
+    threadId,
+    link: sent.link ?? McpInvocationContext.threadLinkFor(caller.scope, threadId, target?.title),
+    messageId: sent.messageId,
+    runId: sent.runId,
+    delivery: DELIVERY[sent.delivery],
+  };
+});
+
+const sendToHome = (hold: VoiceSendHold.VoiceSendHold["Service"]) => (input: HomeSendInput) =>
+  Effect.gen(function* () {
+    if (yield* callerIsHome())
+      return yield* new OrchestratorMcpFailure({
+        code: "capability_denied",
+        message: "Home cannot message itself.",
+      });
+    const callerThreadId = (yield* McpInvocationContext.McpInvocationContext).thread?.threadId;
+    const threadId = yield* (yield* HomeService.HomeService).liveThreadId.pipe(
+      Effect.mapError(
+        (error) =>
+          new OrchestratorMcpFailure({
+            code: "thread_not_found",
+            message:
+              callerThreadId !== undefined && isHomeLaunchedThreadId(callerThreadId)
+                ? HOME_ELSEWHERE
+                : error.message,
+          }),
+      ),
+    );
+    return yield* deliver(hold, threadId, input);
+  });
+
 const handlers = (
   hold: VoiceSendHold.VoiceSendHold["Service"],
 ): McpToolAccess.Handlers<typeof HomeToolkit.tools> => ({
@@ -74,54 +128,22 @@ const handlers = (
     }),
   ),
   // Home's thread is known only here, so its target checks run here too.
-  t3_home_send: McpToolAccess.writesThreads(
+  t3_home_send: McpToolAccess.writesThreads(() => [], sendToHome(hold)),
+  t3_voice_relay: McpToolAccess.writesThreads(
     () => [],
     (input) =>
       Effect.gen(function* () {
-        if (yield* callerIsHome())
+        const callerThreadId = (yield* McpInvocationContext.McpInvocationContext).thread?.threadId;
+        const peer =
+          callerThreadId === undefined ? undefined : (yield* VoiceThreads).peerOf(callerThreadId);
+        if (peer === undefined)
           return yield* new OrchestratorMcpFailure({
             code: "capability_denied",
-            message: "Home cannot message itself.",
+            message: "Not sent: this thread is not on a voice call.",
           });
-        const callerThreadId = (yield* McpInvocationContext.McpInvocationContext).thread?.threadId;
-        const threadId = yield* (yield* HomeService.HomeService).liveThreadId.pipe(
-          Effect.mapError(
-            (error) =>
-              new OrchestratorMcpFailure({
-                code: "thread_not_found",
-                message:
-                  callerThreadId !== undefined && isHomeLaunchedThreadId(callerThreadId)
-                    ? HOME_ELSEWHERE
-                    : error.message,
-              }),
-          ),
-        );
-        const caller = yield* loadCaller();
-        if (caller.caller !== undefined) yield* waitOutVoiceHold(hold, caller.caller);
-        const target = yield* caller.threads
-          .getThreadShell(threadId)
-          .pipe(Effect.mapError(unavailable));
-        if (target !== null) yield* assertSameLink(caller, target);
-        const sent = yield* (yield* OrchestratorMcpService.OrchestratorMcpService).sendToThread(
-          caller.scope,
-          {
-            threadId,
-            message: input.message,
-            mode: "auto",
-            ...(input.clientRequestId === undefined
-              ? {}
-              : { clientRequestId: input.clientRequestId }),
-          },
-        );
-        return {
-          environmentId: caller.scope.environmentId,
-          threadId,
-          link:
-            sent.link ?? McpInvocationContext.threadLinkFor(caller.scope, threadId, target?.title),
-          messageId: sent.messageId,
-          runId: sent.runId,
-          delivery: DELIVERY[sent.delivery],
-        };
+        return yield* peer.kind === "home"
+          ? sendToHome(hold)(input)
+          : deliver(hold, peer.threadId, input);
       }),
   ),
   t3_thread_watch: McpToolAccess.writes((input) =>
