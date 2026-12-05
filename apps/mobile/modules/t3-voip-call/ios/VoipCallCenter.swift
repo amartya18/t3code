@@ -101,6 +101,7 @@ final class VoipCallCenter: NSObject {
       }
       completion()
     }
+    DispatchQueue.main.async { ReactPrestart.startIfNoScene() }
   }
 
   /// A report that succeeds means CallKit had already dropped the call, so end the one it just showed.
