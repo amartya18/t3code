@@ -77,6 +77,18 @@ describe("RPC authorization scopes", () => {
     }
   });
 
+  it("takes thread-operating access to be called by agents or to answer or end a call", () => {
+    for (const method of [
+      WS_METHODS.notificationsRegisterVoipToken,
+      WS_METHODS.notificationsClearVoipToken,
+      WS_METHODS.agentCallAnswer,
+      WS_METHODS.agentCallReport,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
+    }
+    expect(requiredScopeForRpcMethod(WS_METHODS.agentCallWatch)).toBe(AuthOrchestrationReadScope);
+  });
+
   it("separates passive terminal observation from operations that can change a shell", () => {
     for (const method of [WS_METHODS.terminalObserve, WS_METHODS.subscribeTerminalMetadata]) {
       expect(requiredScopeForRpcMethod(method)).toBe(AuthTerminalReadScope);

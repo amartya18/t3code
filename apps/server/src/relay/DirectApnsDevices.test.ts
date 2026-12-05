@@ -210,9 +210,30 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("DirectApnsDevice
     withDevices((devices) =>
       Effect.gen(function* () {
         yield* devices.register(registration(), SESSION);
-        yield* devices.setVoipToken({ deviceId: "iphone", voipToken: TOKEN_B });
+        yield* devices.setVoipToken({ deviceId: "iphone", voipToken: TOKEN_B }, SESSION);
         yield* devices.register(registration({ notifyOnCompletion: false }), SESSION);
         assert.strictEqual((yield* devices.list)[0]?.voipToken, TOKEN_B);
+      }),
+    ),
+  );
+
+  it.effect("lets only the session that registered a device turn its calls on or off", () =>
+    withDevices((devices) =>
+      Effect.gen(function* () {
+        const guest = AuthSessionId.make("guest-session");
+        yield* devices.register(registration(), SESSION);
+        const refused = yield* devices.setVoipToken(
+          { deviceId: "iphone", voipToken: TOKEN_B },
+          guest,
+        );
+        assert.isTrue(Option.isNone(refused));
+        assert.strictEqual((yield* devices.list)[0]?.voipToken, undefined);
+
+        yield* devices.setVoipToken({ deviceId: "iphone", voipToken: TOKEN_B }, SESSION);
+        yield* devices.clearVoipToken({ deviceId: "iphone" }, guest);
+        assert.strictEqual((yield* devices.list)[0]?.voipToken, TOKEN_B);
+        yield* devices.clearVoipToken({ deviceId: "iphone" }, SESSION);
+        assert.strictEqual((yield* devices.list)[0]?.voipToken, undefined);
       }),
     ),
   );
@@ -221,7 +242,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("DirectApnsDevice
     withDevices((devices) =>
       Effect.gen(function* () {
         yield* devices.register(registration(), SESSION);
-        yield* devices.setVoipToken({ deviceId: "iphone", voipToken: TOKEN_B });
+        yield* devices.setVoipToken({ deviceId: "iphone", voipToken: TOKEN_B }, SESSION);
         yield* devices.rejectAlertToken({ deviceId: "iphone", apnsToken: TOKEN_A });
         const [kept] = yield* devices.list;
         assert.strictEqual(kept?.voipToken, TOKEN_B);
@@ -239,7 +260,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("DirectApnsDevice
           activityPushToken: TOKEN_C,
           armedAt: "2026-12-05T00:00:00.000Z",
         });
-        yield* devices.setVoipToken({ deviceId: "iphone", voipToken: TOKEN_B });
+        yield* devices.setVoipToken({ deviceId: "iphone", voipToken: TOKEN_B }, SESSION);
         yield* devices.rejectVoipToken({ deviceId: "iphone", voipToken: TOKEN_A });
         assert.strictEqual((yield* devices.list)[0]?.voipToken, TOKEN_B);
         yield* devices.rejectVoipToken({ deviceId: "iphone", voipToken: TOKEN_B });

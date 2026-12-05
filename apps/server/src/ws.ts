@@ -2938,7 +2938,7 @@ export const layerWsRpc = (
             Effect.orDie,
           ),
         [WS_METHODS.notificationsRegisterVoipToken]: (input) =>
-          directApnsDevices.setVoipToken(input).pipe(
+          directApnsDevices.setVoipToken(input, currentSessionId).pipe(
             Effect.tapError((cause) =>
               Effect.logWarning("VoIP token registration failed", { cause }),
             ),
@@ -2946,7 +2946,7 @@ export const layerWsRpc = (
             Effect.asVoid,
           ),
         [WS_METHODS.notificationsClearVoipToken]: (input) =>
-          directApnsDevices.clearVoipToken(input).pipe(
+          directApnsDevices.clearVoipToken(input, currentSessionId).pipe(
             Effect.tapError((cause) => Effect.logWarning("VoIP token removal failed", { cause })),
             Effect.orDie,
           ),
