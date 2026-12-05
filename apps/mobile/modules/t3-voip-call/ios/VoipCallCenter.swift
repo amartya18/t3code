@@ -3,7 +3,8 @@ import CallKit
 import PushKit
 
 /// Owns the app's one CXProvider and the VoIP push registry. Main queue only: PushKit, CallKit and
-/// the call controller deliver there, and the module's functions run there.
+/// the call controller deliver there (CallKit runs `reportNewIncomingCall`'s completion on the
+/// delegate queue), and the module's functions run there.
 final class VoipCallCenter: NSObject {
   static let shared = VoipCallCenter()
   private static let seenLimit = 64
@@ -151,6 +152,7 @@ final class VoipCallCenter: NSObject {
   }
 
   private func finish(_ id: UUID, reporting reason: CXCallEndedReason?, emitting endReason: CallEndReason?) {
+    assert(Thread.isMainThread)
     guard let live = calls.removeValue(forKey: id) else { return }
     live.deadline?.cancel()
     if case .answering(let action) = live.phase { action.fail() }
