@@ -149,7 +149,7 @@ describe("an agent call that rings", () => {
     const test = phone();
     test.controller.handle(incoming);
     test.serverSays({ state: "ringing" });
-    test.serverSays({ state: "connecting", answeredByDeviceId: "ipad" as never });
+    test.serverSays({ state: "connecting" });
 
     expect(test.native.endCall).toHaveBeenCalledOnce();
     expect(test.native.endCall).toHaveBeenCalledWith(CALL.callId, "answeredElsewhere");

@@ -121,11 +121,13 @@ export type AgentCallReportInput = typeof AgentCallReportInput.Type;
 export const AgentCallWatchInput = Schema.Struct({ callId: AgentCallId });
 export type AgentCallWatchInput = typeof AgentCallWatchInput.Type;
 
-/** What a ringing phone needs to end its CallKit call: cancelled, answered elsewhere, or missed. */
+/**
+ * What a ringing phone needs to end its CallKit call: cancelled, answered elsewhere, or missed.
+ * Read access can watch it, so it never names a device: a device id is enough to unregister one.
+ */
 export const AgentCallStatus = Schema.Struct({
   state: AgentCallState,
   endReason: Schema.optional(AgentCallEndReason),
-  answeredByDeviceId: Schema.optional(PushDeviceId),
 });
 export type AgentCallStatus = typeof AgentCallStatus.Type;
 

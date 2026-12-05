@@ -217,6 +217,25 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("DirectApnsDevice
     ),
   );
 
+  it.effect("a registration from another session does not take over the device's calls", () =>
+    withDevices((devices) =>
+      Effect.gen(function* () {
+        const guest = AuthSessionId.make("guest-session");
+        yield* devices.register(registration(), SESSION);
+        yield* devices.setVoipToken({ deviceId: "iphone", voipToken: TOKEN_B }, SESSION);
+        yield* devices.register(registration({ apnsToken: TOKEN_C }), guest);
+        assert.strictEqual((yield* devices.list)[0]?.voipToken, undefined);
+
+        yield* devices.register(registration(), SESSION);
+        const restored = yield* devices.setVoipToken(
+          { deviceId: "iphone", voipToken: TOKEN_B },
+          SESSION,
+        );
+        assert.strictEqual(Option.getOrUndefined(restored)?.voipToken, TOKEN_B);
+      }),
+    ),
+  );
+
   it.effect("lets only the session that registered a device turn its calls on or off", () =>
     withDevices((devices) =>
       Effect.gen(function* () {

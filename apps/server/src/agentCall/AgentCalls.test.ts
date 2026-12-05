@@ -189,7 +189,6 @@ it.effect("a repeated answer or report from the answering phone changes nothing"
       yield* calls.report({ callId, deviceId: "iphone", event: "connected" });
       expect(yield* stateOf(calls, callId)).toEqual({
         state: "connected",
-        answeredByDeviceId: "iphone",
       });
 
       yield* calls.report({ callId, deviceId: "iphone", event: "ended", endReason: "completed" });
@@ -197,7 +196,6 @@ it.effect("a repeated answer or report from the answering phone changes nothing"
       expect(yield* stateOf(calls, callId)).toEqual({
         state: "ended",
         endReason: "completed",
-        answeredByDeviceId: "iphone",
       });
     }),
   ),
@@ -225,7 +223,6 @@ it.effect("the first of two phones to answer takes the call", () =>
       expect(yield* stateOf(calls, callId)).toEqual({
         state: "ended",
         endReason: "failed",
-        answeredByDeviceId: winner,
       });
       expect((yield* Fiber.join(watched)).map((status) => status.state)).toEqual([
         "ringing",
@@ -359,7 +356,6 @@ it.effect("an answered call fails when the phone never reports it connected", ()
       expect(yield* stateOf(calls, callId)).toEqual({
         state: "ended",
         endReason: "failed",
-        answeredByDeviceId: "iphone",
       });
     }),
   ),
@@ -382,7 +378,6 @@ it.effect("a connected call completes once no voice session has been open for a 
       expect(yield* stateOf(calls, callId)).toEqual({
         state: "ended",
         endReason: "completed",
-        answeredByDeviceId: "iphone",
       });
     }),
   ),

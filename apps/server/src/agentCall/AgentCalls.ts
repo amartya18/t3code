@@ -142,7 +142,6 @@ export class AgentCallStoreError extends Schema.TaggedError<AgentCallStoreError>
 const statusOf = (call: AgentCall): AgentCallStatus => ({
   state: call.state,
   ...(call.endReason === undefined ? {} : { endReason: call.endReason }),
-  ...(call.answeredByDeviceId === undefined ? {} : { answeredByDeviceId: call.answeredByDeviceId }),
 });
 
 export class AgentCalls extends Context.Service<

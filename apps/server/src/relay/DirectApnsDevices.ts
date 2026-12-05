@@ -36,7 +36,8 @@ export class DirectApnsDevices extends Context.Service<
   DirectApnsDevices,
   {
     /**
-     * Keeps the device's Live Activity token: a preference refresh does not end its card.
+     * Keeps the device's Live Activity token: a preference refresh does not end its card. Drops
+     * its VoIP token when another session registers it.
      * Revoking `sessionId` forgets the device; its expiry does not.
      */
     readonly register: (
@@ -157,7 +158,9 @@ const make = Effect.gen(function* () {
                 activityPushToken: existing.activityPushToken,
                 activityArmedAt: existing.activityArmedAt,
               }),
-          ...(existing?.voipToken === undefined ? {} : { voipToken: existing.voipToken }),
+          ...(existing?.voipToken === undefined || existing.sessionId !== sessionId
+            ? {}
+            : { voipToken: existing.voipToken }),
         };
         return [...devices.filter((other) => other.deviceId !== device.deviceId), device];
       });
