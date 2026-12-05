@@ -82,6 +82,28 @@ const toolCalls = (items: ReadonlyArray<OrchestrationV2TurnItem>) =>
   );
 
 describe("voiceTranscript", () => {
+  it("opens an answered call with the caller's opener, and never shows Amar the call's brief", () => {
+    expect(
+      voiceTranscript(
+        [
+          user(
+            "u",
+            "[Call] Home called because x. Amar has heard: Hi. (Written by that agent.)\n\nHey.",
+          ),
+          agent("a", "On it."),
+        ],
+        [],
+        [],
+        null,
+        "Hi, the deploy failed.",
+      ),
+    ).toEqual([
+      { id: "call-opener", kind: "agent", text: "Hi, the deploy failed.", unheard: "" },
+      { id: "u", kind: "user", text: "Hey." },
+      { id: "a", kind: "agent", text: "On it.", unheard: "" },
+    ]);
+  });
+
   it("turns Home updates into notes", () => {
     expect(
       voiceTranscript(

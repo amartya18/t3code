@@ -1,6 +1,7 @@
 import { turnItemIsWorkspacePreparation } from "@t3tools/client-runtime/state/turn-item-presentation";
 
 import type { ThreadFeedActivity, ThreadFeedEntry } from "../../lib/threadActivity";
+import { withoutCallBrief } from "./callBrief";
 import { withoutEndCall } from "./endCall";
 import { HOME_UPDATE } from "./homeUpdates";
 import { heardSplit, withoutVoiceNote } from "./voiceNote";
@@ -35,7 +36,9 @@ function lineFor(
   speech: TranscriptSpeech | null,
 ): TranscriptLine | null {
   const text = (
-    message.role === "assistant" ? withoutEndCall(message.text) : withoutVoiceNote(message.text)
+    message.role === "assistant"
+      ? withoutEndCall(message.text)
+      : withoutVoiceNote(withoutCallBrief(message.text))
   ).trim();
   if (text === "" || message.role === "system") return null;
   if (message.role === "assistant") {
@@ -80,6 +83,7 @@ export function voiceTranscript(
   tools: ReadonlyArray<ThreadFeedActivity>,
   queued: ReadonlyArray<TranscriptMessage>,
   speech: TranscriptSpeech | null,
+  opener: string | null = null,
 ): ReadonlyArray<TranscriptLine> {
   const own = speech?.own ?? null;
   const shownIds = new Set([...sent.map((message) => message.id), own?.messageId]);
@@ -93,6 +97,9 @@ export function voiceTranscript(
     })),
   ].sort((left, right) => left.atMs - right.atMs);
   const lines = [
+    opener === null
+      ? null
+      : { id: "call-opener", kind: "agent" as const, text: opener, unheard: "" },
     ...happened.map((entry) => entry.line),
     ...queued
       .filter((message) => !shownIds.has(message.id))

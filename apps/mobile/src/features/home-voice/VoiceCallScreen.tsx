@@ -265,6 +265,7 @@ function VoiceTranscript(props: { readonly session: VoiceSession }) {
       text: message.text,
     })),
     speech,
+    props.session.call?.opener ?? null,
   );
 
   return (

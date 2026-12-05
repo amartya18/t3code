@@ -46,6 +46,7 @@ function call(
     readonly previous?: VoiceSpeechState;
     readonly config?: VoiceSpeechConfig;
     readonly gate?: boolean;
+    readonly opener?: string;
   } = {},
 ) {
   let now = 1_000;
@@ -279,7 +280,12 @@ function call(
     return toMs;
   };
 
-  apply(openVoiceSpeech(options.previous ?? null));
+  apply(
+    openVoiceSpeech(
+      options.previous ?? null,
+      options.opener === undefined ? null : { id: "opener", text: options.opener },
+    ),
+  );
   settle();
   if (options.gate === true) send({ type: "gate", ready: true });
 
@@ -1400,6 +1406,27 @@ describe("Home's news", () => {
     voice.playAll();
     expect(voice.news).toHaveLength(1);
     expect(voice.news[0]).toContain(`${NEWS}\n\n[Home update] "Fix CI" failed.`);
+  });
+});
+
+describe("an answered call", () => {
+  it("speaks the caller's opener first, without sending it to the agent", () => {
+    const voice = call({ opener: "Hi Amar, the relay deploy failed." });
+    voice.playAll();
+    voice.reply("r1", ONE);
+    voice.playAll();
+
+    expect(voice.played).toEqual(["Hi Amar, the relay deploy failed.", ONE]);
+    expect(voice.sent).toEqual([]);
+  });
+
+  it("never repeats the opener when the session's speech reopens", () => {
+    const first = call({ opener: "Hi Amar." });
+    first.playAll();
+
+    const reopened = call({ previous: first.state(), opener: "Hi Amar." });
+    reopened.playAll();
+    expect(reopened.played).toEqual([]);
   });
 });
 

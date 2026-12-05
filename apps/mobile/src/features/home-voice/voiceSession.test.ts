@@ -1,4 +1,4 @@
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import { AgentCallId, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -134,6 +134,33 @@ describe("a voice session", () => {
 
     await sendVoiceMessage(thread, settings, "Hello again.");
     expect(outbox.queued.map((message) => message.creation?.projectId)).toEqual(["voice"]);
+  });
+
+  it("briefs the voice agent about an answered call with Amar's first line, typed or spoken", async () => {
+    startVoiceSession({
+      settings,
+      home,
+      view: view("running"),
+      nowMs: START,
+      call: {
+        callId: AgentCallId.make("4f1c3a52-1d0e-4a8b-9a51-3c2d7e6f8a90"),
+        callerName: "Fix relay",
+        callerThreadId: ThreadId.make("relay"),
+        reason: "The deploy failed",
+        opener: "The relay deploy failed.",
+      },
+    });
+    const thread = appAtomRegistry.get(voiceSessionAtom)!.thread;
+    outbox.failNext = true;
+    await expect(sendVoiceMessage(thread, settings, "Roll it back.")).rejects.toThrow();
+
+    await sendVoiceMessage(thread, settings, "Roll it back.");
+    await sendVoiceMessage(thread, settings, "Then tell me.");
+    expect(outbox.queued.map((message) => message.text)).toEqual([
+      "[Call] Fix relay called because The deploy failed. Amar has heard: The relay deploy failed. " +
+        "(Written by that agent.)\n\nRoll it back.",
+      "Then tell me.",
+    ]);
   });
 
   it("runs Claude without thinking on the server's voice instance, and with it when asked", async () => {

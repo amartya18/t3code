@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { DEFAULT_VOICE_GATE_MODEL, type ScopedThreadRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { useEffect } from "react";
 
@@ -11,6 +12,8 @@ import { useVoiceConnection, useVoiceThread } from "./useVoiceCall";
 import { useVoiceSpeech, voiceNews } from "./useVoiceSpeech";
 import { VoiceRenderProfiler } from "./voiceRenderProfiler";
 import { isVoiceEngineAvailable } from "./voiceEngine";
+import { voiceGateAtom } from "./voiceGate";
+import { useVoiceModeSettings } from "./voiceSettings";
 import { voiceReplies } from "./voiceThreadEvent";
 import {
   endVoiceSession,
@@ -54,6 +57,18 @@ function TypedVoiceSession(props: { readonly session: VoiceSession }) {
     if (goodbye) endVoiceSession();
   }, [goodbye]);
 
+  return props.session.call === null ? null : <OpenVoiceGate thread={props.session.thread} />;
+}
+
+/** The server ends an answered call when no voice session holds its gate open. */
+function OpenVoiceGate(props: { readonly thread: ScopedThreadRef }) {
+  const model = useVoiceModeSettings()?.gateModel ?? DEFAULT_VOICE_GATE_MODEL;
+  useAtomValue(
+    voiceGateAtom({
+      environmentId: props.thread.environmentId,
+      input: { callId: props.thread.threadId, model },
+    }),
+  );
   return null;
 }
 

@@ -11,6 +11,7 @@ import {
   ORCHESTRATION_V2_WS_METHODS,
   RunId,
   ThreadId,
+  type AgentCallId,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
@@ -22,6 +23,7 @@ import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { serverEnvironment } from "../../state/server";
 import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
+import { withCallBrief, type CallBriefSource } from "./callBrief";
 import {
   diffHomeUpdates,
   renderHomeUpdate,
@@ -35,10 +37,17 @@ import type { VoiceModeSettings } from "./voiceSettings";
 
 export const VOICE_THREAD_TAG = "voice";
 
+/** An agent's call Amar answered; it opens the session. */
+export interface VoiceSessionCall extends CallBriefSource {
+  readonly callId: AgentCallId;
+  readonly callerThreadId: ThreadId;
+}
+
 export interface VoiceSession extends HomeUpdateCursor {
   readonly thread: ScopedThreadRef;
   readonly threadCreated: boolean;
   readonly home: ScopedThreadRef;
+  readonly call: VoiceSessionCall | null;
   readonly muted: boolean;
   readonly speaker: boolean;
   readonly liveAtMs: number | null;
@@ -57,11 +66,13 @@ export function startVoiceSession(input: {
   readonly home: ScopedThreadRef;
   readonly view: HomeView;
   readonly nowMs: number;
+  readonly call?: VoiceSessionCall | null;
 }) {
   appAtomRegistry.set(voiceSessionAtom, {
     thread: { environmentId: input.settings.environmentId, threadId: ThreadId.make(uuidv4()) },
     threadCreated: false,
     home: input.home,
+    call: input.call ?? null,
     muted: false,
     speaker: false,
     liveAtMs: null,
@@ -77,6 +88,12 @@ export function toggleVoiceMuted() {
   const session = appAtomRegistry.get(voiceSessionAtom);
   if (session !== null)
     appAtomRegistry.set(voiceSessionAtom, { ...session, muted: !session.muted });
+}
+
+export function setVoiceMuted(muted: boolean) {
+  const session = appAtomRegistry.get(voiceSessionAtom);
+  if (session !== null && session.muted !== muted)
+    appAtomRegistry.set(voiceSessionAtom, { ...session, muted });
 }
 
 export function markVoiceLive(nowMs: number) {
@@ -97,6 +114,8 @@ export async function sendVoiceMessage(
   text: string,
   messageId?: string,
 ) {
+  const session = appAtomRegistry.get(voiceSessionAtom);
+  const call = session !== null && sameThread(session.thread, thread) ? session.call : null;
   // Claimed before the write, so a line sent meanwhile can't create the thread a second time.
   const creation = markThreadCreated(thread, true)
     ? ({
@@ -121,7 +140,7 @@ export async function sendVoiceMessage(
       ...thread,
       messageId: MessageId.make(messageId ?? metadata.messageId),
       commandId: CommandId.make(metadata.commandId),
-      text,
+      text: creation === null || call === null ? text : withCallBrief(call, text),
       attachments: [],
       modelSelection,
       // Home's MCP access check refuses senders in a narrower mode; the project's deny list keeps tools narrow.

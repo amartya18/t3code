@@ -155,7 +155,7 @@ export function VoiceClockTitle(props: {
   if (liveAtMs === null) {
     return (
       <AppText accessibilityRole="header" numberOfLines={1} className={className}>
-        {gt("Voice · Getting ready")}
+        {props.session.call === null ? gt("Voice · Getting ready") : gt("Connecting…")}
       </AppText>
     );
   }

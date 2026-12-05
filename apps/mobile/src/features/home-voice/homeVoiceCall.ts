@@ -15,7 +15,7 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { userHomeAtom } from "../../state/home";
 import { environmentThreads, environmentThreadShells } from "../../state/threads";
 import { readHomeView } from "./homeView";
-import { startVoiceSession, voiceSessionAtom } from "./voiceSession";
+import { startVoiceSession, voiceSessionAtom, type VoiceSessionCall } from "./voiceSession";
 import {
   storedVoiceSettingsLoaded,
   voiceModeSettingsAtom,
@@ -63,10 +63,12 @@ export function firstValue<A>(
   });
 }
 
+/** False when no session could start, or one not for `call` is already live. */
 export async function openHomeVoiceCall(options: {
   readonly home?: ScopedThreadRef;
   readonly waitMs: number;
-}): Promise<void> {
+  readonly call?: VoiceSessionCall;
+}): Promise<boolean> {
   if (appAtomRegistry.get(voiceSessionAtom) === null) {
     await storedVoiceSettingsLoaded;
     const ready = Atom.make((get) =>
@@ -79,14 +81,17 @@ export async function openHomeVoiceCall(options: {
     const start = await firstValue(appAtomRegistry, ready, options.waitMs);
     if (start === null) {
       alertVoiceCallUnavailable();
-      return;
+      return false;
     }
-    if (appAtomRegistry.get(voiceSessionAtom) === null) startCall(start);
+    if (appAtomRegistry.get(voiceSessionAtom) === null) startCall(start, options.call ?? null);
   }
+  const live = appAtomRegistry.get(voiceSessionAtom)?.call?.callId;
+  if (options.call !== undefined && live !== options.call.callId) return false;
   whenRootNavigationReady(() => rootNavigationRef.navigate("VoiceCall"));
+  return true;
 }
 
-function startCall({ settings, homeShell }: VoiceCallStart) {
+function startCall({ settings, homeShell }: VoiceCallStart, call: VoiceSessionCall | null) {
   const home = { environmentId: homeShell.environmentId, threadId: homeShell.id };
   const homeState = AsyncResult.getOrElse(
     appAtomRegistry.get(environmentThreads.stateAtom(home.environmentId, home.threadId)),
@@ -101,6 +106,7 @@ function startCall({ settings, homeShell }: VoiceCallStart) {
       shells: appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
     }),
     nowMs: Date.now(),
+    call,
   });
 }
 

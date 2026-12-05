@@ -78,7 +78,7 @@ export function voiceNews(thread: ScopedThreadRef, text: string) {
 }
 
 export function useVoiceSpeech(session: VoiceSession) {
-  const { thread, muted, speaker } = session;
+  const { thread, muted, speaker, call } = session;
   const settings = useVoiceModeSettings();
   const threadState = useVoiceThread(session);
   const runtime = useRemoteEnvironmentRuntime(thread.environmentId);
@@ -98,7 +98,10 @@ export function useVoiceSpeech(session: VoiceSession) {
   const gateReady = AsyncResult.isSuccess(gate) && gate.value.ready;
   const tuning = settings?.tuning ?? DEFAULT_VOICE_TUNING;
   const inputs: VoiceSpeechInputs = {
-    engineConfig: voiceEngineConfig(settings?.voiceId ?? "af_heart", tuning),
+    engineConfig: {
+      ...voiceEngineConfig(settings?.voiceId ?? "af_heart", tuning),
+      callKitOwnsAudioSession: call !== null,
+    },
     config: voiceSpeechConfig(tuning),
     speaker,
     send: (text, messageId) =>
@@ -128,6 +131,7 @@ export function useVoiceSpeech(session: VoiceSession) {
       engine,
       inputs: latest.current,
       previous: remembered?.key === key ? remembered.state : null,
+      opener: call === null ? null : { id: `opener:${call.callId}`, text: call.opener },
       vocabulary: VOICE_VOCABULARY,
       now: Date.now,
       newMessageId: uuidv4,
@@ -149,7 +153,7 @@ export function useVoiceSpeech(session: VoiceSession) {
       if (live === driver) live = null;
       appAtomRegistry.set(voiceSpeechAtom, null);
     };
-  }, [key, threadId]);
+  }, [key, threadId, call]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- call reviews tell gate models apart in the diagnostics log
   useEffect(() => {
