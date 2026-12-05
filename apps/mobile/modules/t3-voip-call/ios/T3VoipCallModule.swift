@@ -40,8 +40,28 @@ public final class T3VoipCallModule: Module {
       VoipCallCenter.shared.voipToken
     }.runOnQueue(.main)
 
+    AsyncFunction("fulfillAnswer") { (callId: String) -> Bool in
+      VoipCallCenter.shared.fulfillAnswer(callId)
+    }.runOnQueue(.main)
+
+    AsyncFunction("failAnswer") { (callId: String) in
+      VoipCallCenter.shared.failAnswer(callId)
+    }.runOnQueue(.main)
+
+    AsyncFunction("reportConnected") { (callId: String) in
+      VoipCallCenter.shared.reportConnected(callId)
+    }.runOnQueue(.main)
+
     AsyncFunction("endCall") { (callId: String, reason: RemoteEndReason) in
       VoipCallCenter.shared.endCall(callId, reason: reason.callKit)
+    }.runOnQueue(.main)
+
+    AsyncFunction("hangUp") { (callId: String) in
+      VoipCallCenter.shared.hangUp(callId)
+    }.runOnQueue(.main)
+
+    AsyncFunction("setMuted") { (callId: String, muted: Bool) in
+      VoipCallCenter.shared.setMuted(callId, muted)
     }.runOnQueue(.main)
 
     AsyncFunction("simulateIncoming") { (payload: [String: Any]) in

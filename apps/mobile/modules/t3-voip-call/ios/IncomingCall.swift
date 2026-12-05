@@ -64,7 +64,11 @@ enum CallEndReason: String {
 
 enum VoipEvent {
   case incoming(IncomingCall)
+  case answerRequested(IncomingCall)
+  case muted(IncomingCall, Bool)
   case ended(IncomingCall, CallEndReason)
+  case audioActivated
+  case audioDeactivated
   case voipToken(String)
   case voipTokenInvalidated
   case startCallFromRecents(threadId: String)
@@ -73,8 +77,16 @@ enum VoipEvent {
     switch self {
     case .incoming(let call):
       return call.fields.merging(["type": "incoming"]) { $1 }
+    case .answerRequested(let call):
+      return call.fields.merging(["type": "answerRequested"]) { $1 }
+    case .muted(let call, let muted):
+      return call.fields.merging(["type": "muted", "muted": muted]) { $1 }
     case .ended(let call, let reason):
       return call.fields.merging(["type": "ended", "reason": reason.rawValue]) { $1 }
+    case .audioActivated:
+      return ["type": "audioActivated"]
+    case .audioDeactivated:
+      return ["type": "audioDeactivated"]
     case .voipToken(let token):
       return ["type": "voipToken", "token": token]
     case .voipTokenInvalidated:

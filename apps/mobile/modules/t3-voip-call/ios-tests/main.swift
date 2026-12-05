@@ -75,6 +75,9 @@ do {
   let ended = VoipEvent.ended(call, .declined).body
   check(ended["type"] as? String == "ended" && ended["reason"] as? String == "declined", "ended carries its reason")
   check(ended["callId"] as? String == id && ended["callerThreadId"] as? String == "thread-1", "ended carries the push fields")
+  let muted = VoipEvent.muted(call, true).body
+  check(muted["type"] as? String == "muted" && muted["muted"] as? Bool == true, "muted carries the state")
+  check(VoipEvent.audioActivated.body["type"] as? String == "audioActivated", "audio events name themselves")
 }
 
 print(failures == 0 ? "T3_VOIP_CALL_OK" : "T3_VOIP_CALL_FAILED \(failures)")

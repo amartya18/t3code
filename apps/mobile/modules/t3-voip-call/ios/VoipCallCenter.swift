@@ -1,3 +1,4 @@
+import AVFoundation
 import CallKit
 import PushKit
 
@@ -6,12 +7,16 @@ import PushKit
 final class VoipCallCenter: NSObject {
   static let shared = VoipCallCenter()
   private static let seenLimit = 64
+  private static let answerTimeout: TimeInterval = 20
+  private static let activationTimeout: TimeInterval = 10
 
   let events = VoipEvents()
   private let provider = CXProvider(configuration: VoipCallCenter.configuration())
+  private let controller = CXCallController(queue: .main)
   private var registry: PKPushRegistry?
   private var calls: [UUID: LiveCall] = [:]
   private var seen: [UUID] = []
+  private var audioActive = false
 
   override private init() {
     super.init()
@@ -40,17 +45,46 @@ final class VoipCallCenter: NSObject {
     case .reportAgain(let call):
       reportAgain(call, completion: completion)
     case let .endAtOnce(id, callerName, handle, missed):
-      remember(id)
       provider.reportNewIncomingCall(with: id, update: Self.update(callerName: callerName, handle: handle)) { error in
         if error == nil { self.provider.reportCall(with: id, endedAt: nil, reason: missed ? .unanswered : .failed) }
         completion()
       }
+      remember(id)
     }
+  }
+
+  func fulfillAnswer(_ callId: String) -> Bool {
+    guard let id = UUID(uuidString: callId), case .answering(let action)? = calls[id]?.phase else { return false }
+    action.fulfill(withDateConnected: Date())
+    enter(.answered, id)
+    return true
+  }
+
+  func failAnswer(_ callId: String) {
+    guard let id = UUID(uuidString: callId), case .answering? = calls[id]?.phase else { return }
+    finish(id, reporting: .failed, emitting: nil)
+  }
+
+  func reportConnected(_ callId: String) {
+    guard let id = UUID(uuidString: callId), case .answered? = calls[id]?.phase else { return }
+    enter(.connected, id)
   }
 
   func endCall(_ callId: String, reason: CXCallEndedReason) {
     guard let id = UUID(uuidString: callId) else { return }
     finish(id, reporting: reason, emitting: nil)
+  }
+
+  func hangUp(_ callId: String) {
+    guard let id = UUID(uuidString: callId), calls[id] != nil else { return }
+    controller.request(CXTransaction(action: CXEndCallAction(call: id))) { error in
+      if error != nil { self.finish(id, reporting: .failed, emitting: .failed) }
+    }
+  }
+
+  func setMuted(_ callId: String, _ muted: Bool) {
+    guard let id = UUID(uuidString: callId), calls[id] != nil else { return }
+    controller.request(CXTransaction(action: CXSetMutedCallAction(call: id, muted: muted))) { _ in }
   }
 
   private func ring(_ call: IncomingCall, completion: @escaping () -> Void) {
@@ -96,9 +130,13 @@ final class VoipCallCenter: NSObject {
   }
 
   /// JS may never load on a cold launch from a push to a locked phone, so the ring ends here.
+  /// Once answered, CallKit sometimes never activates the audio session (Apple forum thread 835520).
   private func timeout(for live: LiveCall) -> TimeInterval? {
     switch live.phase {
     case .ringing: return max(0, live.call.expiresAt.timeIntervalSinceNow)
+    case .answering: return Self.answerTimeout
+    case .answered: return audioActive ? nil : Self.activationTimeout
+    case .connected: return nil
     }
   }
 
@@ -106,12 +144,15 @@ final class VoipCallCenter: NSObject {
     guard let live = calls[id] else { return }
     switch live.phase {
     case .ringing: finish(id, reporting: .unanswered, emitting: .missed)
+    case .answering, .answered: finish(id, reporting: .failed, emitting: .failed)
+    case .connected: break
     }
   }
 
   private func finish(_ id: UUID, reporting reason: CXCallEndedReason?, emitting endReason: CallEndReason?) {
     guard let live = calls.removeValue(forKey: id) else { return }
     live.deadline?.cancel()
+    if case .answering(let action) = live.phase { action.fail() }
     if let reason { provider.reportCall(with: id, endedAt: nil, reason: reason) }
     if let endReason { events.send(.ended(live.call, endReason)) }
   }
@@ -142,6 +183,9 @@ final class VoipCallCenter: NSObject {
 private struct LiveCall {
   enum Phase {
     case ringing
+    case answering(CXAnswerCallAction)
+    case answered
+    case connected
   }
 
   let call: IncomingCall
@@ -168,12 +212,55 @@ extension VoipCallCenter: PKPushRegistryDelegate {
 
 extension VoipCallCenter: CXProviderDelegate {
   func providerDidReset(_ provider: CXProvider) {
+    audioActive = false
     for id in Array(calls.keys) { finish(id, reporting: nil, emitting: .failed) }
   }
 
+  /// Sets the category for VoiceEngine's call path but leaves activation to CallKit.
+  func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
+    guard let live = calls[action.callUUID], case .ringing = live.phase else { return action.fail() }
+    do {
+      try AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP])
+    } catch {
+      action.fail()
+      return finish(action.callUUID, reporting: .failed, emitting: .failed)
+    }
+    enter(.answering(action), action.callUUID)
+    events.send(.answerRequested(live.call))
+  }
+
   func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
-    finish(action.callUUID, reporting: nil, emitting: .declined)
+    let reason: CallEndReason
+    switch calls[action.callUUID]?.phase {
+    case .connected?: reason = .completed
+    default: reason = .declined
+    }
+    finish(action.callUUID, reporting: nil, emitting: reason)
     action.fulfill()
+  }
+
+  func provider(_ provider: CXProvider, perform action: CXSetMutedCallAction) {
+    guard let live = calls[action.callUUID] else { return action.fail() }
+    action.fulfill()
+    events.send(.muted(live.call, action.isMuted))
+  }
+
+  func provider(_ provider: CXProvider, timedOutPerforming action: CXAction) {
+    guard let answer = action as? CXAnswerCallAction, case .answering? = calls[answer.callUUID]?.phase else { return }
+    finish(answer.callUUID, reporting: .failed, emitting: .failed)
+  }
+
+  func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
+    audioActive = true
+    for (id, live) in calls {
+      if case .answered = live.phase { enter(.answered, id) }
+    }
+    events.send(.audioActivated)
+  }
+
+  func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {
+    audioActive = false
+    events.send(.audioDeactivated)
   }
 }
 
