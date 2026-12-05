@@ -352,8 +352,9 @@ export function createVoiceSpeechDriver(options: {
           `[voice] mic while speaking: ${levelSummary(speechLevels)}, on ${state.output ?? "unknown"}`,
         );
         const peak = Math.max(...speechLevels);
-        dispatch({ type: "segment", fromMs: segmentFromMs, peak, verdict: noiseFloor.judge(peak) });
-        if (!segmentOverAgent) {
+        const verdict = noiseFloor.judge(peak);
+        dispatch({ type: "segment", fromMs: segmentFromMs, peak, verdict });
+        if (!segmentOverAgent && !(verdict.kind === "judged" && verdict.nearSilent)) {
           speakingPeaks.push(peak);
           if (speakingPeaks.length > SPEAKING_PEAKS_KEPT) speakingPeaks.shift();
         }

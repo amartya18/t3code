@@ -306,6 +306,63 @@ it("tells the gate how loud his words over the agent were, and how loud his own 
   driver.dispose();
 });
 
+it("in development, leaves voices at room level out of how loud his turns usually peak", async () => {
+  const listeners = new Map<string, Set<(event: unknown) => void>>();
+  const engine: VoiceEngine = {
+    ...fakeEngine().engine,
+    stop: async () => {},
+    transcribe: async () => ({ text: "Okay." }),
+    addListener: (name, listener) => {
+      const named = listeners.get(name) ?? new Set();
+      named.add(listener as (event: unknown) => void);
+      listeners.set(name, named);
+      return { remove: () => named.delete(listener as (event: unknown) => void) };
+    },
+  };
+  const emit = (name: string, event: unknown) => {
+    for (const listener of listeners.get(name) ?? []) listener(event);
+  };
+  const asked: Array<unknown> = [];
+  const driver = open(
+    engine,
+    () => 0,
+    null,
+    async () => {},
+    {
+      inputs: {
+        ...inputs(engineConfig(true), async () => {}),
+        askGate: (question) => {
+          asked.push(question);
+          return new Promise(() => {});
+        },
+      },
+    },
+  );
+  await settle();
+  driver.dispatch({ type: "gate", ready: true });
+  for (let index = 0; index < 70; index++) emit("micLevel", { level: 0.002, atMs: 0 });
+  for (const peak of [0.004, 0.004, 0.004, 0.3]) {
+    emit("vad", { speaking: true, atMs: 1_000 });
+    emit("micLevel", { level: peak, atMs: 1_000 });
+    emit("vad", { speaking: false, atMs: 1_100 });
+  }
+  await settle();
+  driver.dispatch({
+    type: "thread",
+    replies: [{ id: "r1", text: "A long answer that keeps going.", streaming: false, runId: null }],
+    userMessageIds: new Set(["m1"]),
+    runs: [],
+    atMs: 0,
+  });
+  emit("vad", { speaking: true, atMs: 5_000 });
+  emit("micLevel", { level: 0.024, atMs: 5_000 });
+  emit("vad", { speaking: false, atMs: 5_100 });
+  await settle();
+
+  expect(asked).toMatchObject([{ heard: "Okay.", speakingPeak: 0.3 }]);
+  driver.dispose();
+});
+
 it("hands Smart Turn and Parakeet the engine's own times for his speech, and sends what Parakeet heard", async () => {
   const listeners = new Map<string, (event: unknown) => void>();
   const asked: string[] = [];
