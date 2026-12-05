@@ -25,6 +25,23 @@ export type AgentCallEndReason = typeof AgentCallEndReason.Type;
 const AGENT_CALL_REASON_MAX_LENGTH = 200;
 const AGENT_CALL_OPENER_MAX_LENGTH = 500;
 
+/** The reasons a phone may end a call with; `cancelled` belongs to the server. */
+export const AgentCallDeviceEndReason = Schema.Literals([
+  "completed",
+  "declined",
+  "missed",
+  "filtered",
+  "busy",
+  "failed",
+]);
+export type AgentCallDeviceEndReason = typeof AgentCallDeviceEndReason.Type;
+
+export const AgentCallRing = Schema.Struct({
+  deviceId: PushDeviceId,
+  endReason: Schema.optional(AgentCallDeviceEndReason),
+});
+export type AgentCallRing = typeof AgentCallRing.Type;
+
 export const AgentCall = Schema.Struct({
   id: AgentCallId,
   callerThreadId: ThreadId,
@@ -42,6 +59,8 @@ export const AgentCall = Schema.Struct({
   answeredAt: Schema.optional(IsoDateTime),
   clientRequestId: Schema.optional(TrimmedNonEmptyString),
   voiceThreadId: Schema.optional(ThreadId),
+  /** Each device the call rang, and why it stopped ringing there unanswered. */
+  rings: Schema.optional(Schema.Array(AgentCallRing)),
 });
 export type AgentCall = typeof AgentCall.Type;
 
@@ -78,17 +97,6 @@ export const AgentCallAnswerResult = Schema.Union([
   }),
 ]);
 export type AgentCallAnswerResult = typeof AgentCallAnswerResult.Type;
-
-/** The reasons a phone may end a call with; `cancelled` belongs to the server. */
-export const AgentCallDeviceEndReason = Schema.Literals([
-  "completed",
-  "declined",
-  "missed",
-  "filtered",
-  "busy",
-  "failed",
-]);
-export type AgentCallDeviceEndReason = typeof AgentCallDeviceEndReason.Type;
 
 const AgentCallReportTarget = {
   callId: AgentCallId,

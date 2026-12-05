@@ -1,4 +1,10 @@
-import type { AgentCall, AgentCallEndReason, ThreadId } from "@t3tools/contracts";
+import type {
+  AgentCall,
+  AgentCallDeviceEndReason,
+  AgentCallEndReason,
+  AgentCallRing,
+  ThreadId,
+} from "@t3tools/contracts";
 
 /** How long the phone rings before CallKit gives up. */
 export const RING_WINDOW_MS = 30_000;
@@ -20,19 +26,18 @@ export type AgentCallEvent =
       readonly deviceId: string;
       readonly at: string;
     }
-  | { readonly type: "undeliverable"; readonly at: string }
+  | { readonly type: "unreached"; readonly deviceIds: ReadonlyArray<string>; readonly at: string }
   | { readonly type: "ringTimeout"; readonly at: string }
   | { readonly type: "connectTimeout"; readonly at: string }
   | { readonly type: "abandoned"; readonly at: string };
 
-const RINGING_END_REASONS: ReadonlySet<AgentCallEndReason> = new Set([
-  "declined",
+const ENDS_EVERY_RING: ReadonlySet<AgentCallEndReason> = new Set(["declined", "cancelled"]);
+const RING_ENDS_MOST_TELLING_FIRST: ReadonlyArray<AgentCallDeviceEndReason> = [
+  "busy",
   "missed",
   "filtered",
-  "busy",
-  "cancelled",
   "failed",
-]);
+];
 const ANSWERED_END_REASONS: ReadonlySet<AgentCallEndReason> = new Set(["completed", "failed"]);
 
 const ended = <C extends AgentCall>(call: C, reason: AgentCallEndReason, at: string): C => ({
@@ -41,6 +46,27 @@ const ended = <C extends AgentCall>(call: C, reason: AgentCallEndReason, at: str
   endReason: reason,
   endedAt: at,
 });
+
+const mostTelling = (rings: ReadonlyArray<AgentCallRing>): AgentCallEndReason =>
+  RING_ENDS_MOST_TELLING_FIRST.find((reason) =>
+    rings.some((ring) => (ring.endReason ?? "missed") === reason),
+  ) ?? "missed";
+
+function endRings<C extends AgentCall>(
+  call: C,
+  deviceIds: ReadonlyArray<string>,
+  reason: AgentCallDeviceEndReason,
+  at: string,
+): C {
+  if (call.rings === undefined) return ended(call, reason, at);
+  const endsHere = (ring: AgentCallRing) =>
+    ring.endReason === undefined && deviceIds.includes(ring.deviceId);
+  if (!call.rings.some(endsHere)) return call;
+  const rings = call.rings.map((ring) => (endsHere(ring) ? { ...ring, endReason: reason } : ring));
+  return rings.some((ring) => ring.endReason === undefined)
+    ? { ...call, rings }
+    : ended({ ...call, rings }, mostTelling(rings), at);
+}
 
 /**
  * The one place a call changes state. It returns `call` itself when the event changes nothing,
@@ -68,16 +94,18 @@ export function transition<C extends AgentCall>(call: C, event: AgentCallEvent):
         : call;
     case "end": {
       if (call.state === "ringing") {
-        return RINGING_END_REASONS.has(event.reason) ? ended(call, event.reason, event.at) : call;
+        if (ENDS_EVERY_RING.has(event.reason)) return ended(call, event.reason, event.at);
+        const reason = RING_ENDS_MOST_TELLING_FIRST.find((candidate) => candidate === event.reason);
+        return reason === undefined ? call : endRings(call, [event.deviceId], reason, event.at);
       }
       return event.deviceId === call.answeredByDeviceId && ANSWERED_END_REASONS.has(event.reason)
         ? ended(call, event.reason, event.at)
         : call;
     }
-    case "undeliverable":
-      return call.state === "ringing" ? ended(call, "failed", event.at) : call;
+    case "unreached":
+      return call.state === "ringing" ? endRings(call, event.deviceIds, "failed", event.at) : call;
     case "ringTimeout":
-      return call.state === "ringing" ? ended(call, "missed", event.at) : call;
+      return call.state === "ringing" ? ended(call, mostTelling(call.rings ?? []), event.at) : call;
     case "connectTimeout":
       return call.state === "connecting" ? ended(call, "failed", event.at) : call;
     case "abandoned":

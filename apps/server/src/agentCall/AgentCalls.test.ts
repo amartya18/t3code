@@ -235,6 +235,86 @@ it.effect("the first of two phones to answer takes the call", () =>
   ),
 );
 
+const twoPhones = () =>
+  makePhones({ devices: [phone("iphone", "cd".repeat(32)), phone("ipad", "ef".repeat(32))] });
+
+it.effect("one phone turning a call away leaves it ringing on the others", () =>
+  withServer(
+    (calls) =>
+      Effect.gen(function* () {
+        const callId = ringing(yield* calls.place({ callerThreadId: CALLER, ...call }));
+        yield* calls.report({ callId, deviceId: "ipad", event: "ended", endReason: "filtered" });
+        yield* calls.report({ callId, deviceId: "ipad", event: "ended", endReason: "busy" });
+        expect(yield* stateOf(calls, callId)).toEqual({ state: "ringing" });
+        expect(yield* calls.answer({ callId, deviceId: "iphone" })).toMatchObject({ kind: "ok" });
+      }),
+    twoPhones().layer,
+  ),
+);
+
+it.effect("a decline on any phone ends the call on every phone", () =>
+  withServer(
+    (calls) =>
+      Effect.gen(function* () {
+        const callId = ringing(yield* calls.place({ callerThreadId: CALLER, ...call }));
+        yield* calls.report({ callId, deviceId: "ipad", event: "ended", endReason: "declined" });
+        expect(yield* stateOf(calls, callId)).toEqual({ state: "ended", endReason: "declined" });
+      }),
+    twoPhones().layer,
+  ),
+);
+
+it.effect("a call every phone turned away ends with the reason that says most", () =>
+  withServer(
+    (calls) =>
+      Effect.gen(function* () {
+        const missed = ringing(yield* calls.place({ callerThreadId: CALLER, ...call }));
+        yield* calls.report({
+          callId: missed,
+          deviceId: "ipad",
+          event: "ended",
+          endReason: "filtered",
+        });
+        yield* calls.report({
+          callId: missed,
+          deviceId: "iphone",
+          event: "ended",
+          endReason: "missed",
+        });
+        expect(yield* stateOf(calls, missed)).toEqual({ state: "ended", endReason: "missed" });
+
+        const busy = ringing(yield* calls.place({ callerThreadId: CALLER, ...call }));
+        yield* calls.report({
+          callId: busy,
+          deviceId: "iphone",
+          event: "ended",
+          endReason: "busy",
+        });
+        yield* TestClock.adjust("50 seconds");
+        expect(yield* stateOf(calls, busy)).toEqual({ state: "ended", endReason: "busy" });
+      }),
+    twoPhones().layer,
+  ),
+);
+
+it.effect("a phone the push never reached doesn't hold the call open", () =>
+  withServer(
+    (calls) =>
+      Effect.gen(function* () {
+        const callId = ringing(yield* calls.place({ callerThreadId: CALLER, ...call }));
+        yield* calls.report({ callId, deviceId: "ipad", event: "ended", endReason: "filtered" });
+        expect(yield* stateOf(calls, callId)).toEqual({ state: "ended", endReason: "filtered" });
+      }),
+    makePhones({
+      devices: [phone("iphone", "cd".repeat(32)), phone("ipad", "ef".repeat(32))],
+      respond: (device) =>
+        device.deviceId === "iphone"
+          ? { outcome: "error", removeToken: false }
+          : { outcome: "sent" },
+    }).layer,
+  ),
+);
+
 it.effect("an ended call ignores every later answer and report", () =>
   withServer((calls) =>
     Effect.gen(function* () {

@@ -42,7 +42,10 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as DirectApnsClient from "../relay/DirectApnsClient.ts";
 import * as DirectApnsDevices from "../relay/DirectApnsDevices.ts";
-import { missedCallAlertRequest } from "../relay/directAgentActivityPolicy.ts";
+import {
+  type DirectPushDevice,
+  missedCallAlertRequest,
+} from "../relay/directAgentActivityPolicy.ts";
 import {
   type AgentCallEvent,
   CONNECTING_TIMEOUT_MS,
@@ -109,6 +112,11 @@ function outcomeText(call: StoredCall, environmentId: EnvironmentId): string {
   const line =
     reason === "failed" && call.answeredAt === undefined ? UNREACHED_LINE : OUTCOME_LINES[reason];
   return `Call outcome: ${line}${voiceThread} You called because: ${JSON.stringify(call.reason)}`;
+}
+
+interface CallableDevice {
+  readonly device: DirectPushDevice;
+  readonly voipToken: string;
 }
 
 const encodePush = Schema.encodeSync(AgentCallPush);
@@ -269,7 +277,7 @@ const make = Effect.gen(function* () {
         const next = transition(call, event);
         if (next === call) return call;
         yield* save(next);
-        yield* armTimers(next);
+        if (next.state !== call.state) yield* armTimers(next);
         return next;
       }),
     );
@@ -347,7 +355,7 @@ const make = Effect.gen(function* () {
 
   const callableDevices = devices.list.pipe(
     Effect.map((listed) =>
-      listed.flatMap((device) =>
+      listed.flatMap((device): Array<CallableDevice> =>
         device.voipToken === undefined ? [] : [{ device, voipToken: device.voipToken }],
       ),
     ),
@@ -356,7 +364,10 @@ const make = Effect.gen(function* () {
     ),
   );
 
-  const phonesReached = Effect.fnUntraced(function* (call: AgentCall) {
+  const ring = Effect.fnUntraced(function* (
+    call: AgentCall,
+    callable: ReadonlyArray<CallableDevice>,
+  ) {
     const payload = encodePush({
       callId: call.id,
       callerName: call.callerName,
@@ -364,8 +375,8 @@ const make = Effect.gen(function* () {
       environmentId,
       expiresAt: call.expiresAt,
     });
-    const results = yield* Effect.forEach(
-      yield* callableDevices,
+    const unreached = yield* Effect.forEach(
+      callable,
       ({ device, voipToken }) =>
         apns
           .send({
@@ -386,10 +397,11 @@ const make = Effect.gen(function* () {
                     .pipe(Effect.ignore({ log: true }))
                 : Effect.void,
             ),
+            Effect.map((result) => (result.outcome === "sent" ? [] : [device.deviceId])),
           ),
       { concurrency: "unbounded" },
     );
-    return results.filter((result) => result.outcome === "sent").length;
+    return unreached.flat();
   });
 
   const isBusy = Effect.gen(function* () {
@@ -405,7 +417,12 @@ const make = Effect.gen(function* () {
     place: Effect.fn("AgentCalls.place")(function* (input) {
       const placed = yield* lock.withPermits(1)(
         Effect.gen(function* (): Effect.fn.Return<
-          CallUserResult | { readonly status: "placed"; readonly call: AgentCall },
+          | CallUserResult
+          | {
+              readonly status: "placed";
+              readonly call: AgentCall;
+              readonly callable: ReadonlyArray<CallableDevice>;
+            },
           AgentCallStoreError
         > {
           const earlier =
@@ -420,7 +437,8 @@ const make = Effect.gen(function* () {
           if (!(yield* apns.isConfigured)) {
             return { status: "not_allowed", message: NO_DIRECT_APNS_MESSAGE };
           }
-          if ((yield* callableDevices).length === 0) {
+          const callable = yield* callableDevices;
+          if (callable.length === 0) {
             return { status: "not_allowed", message: NO_CALLABLE_DEVICE_MESSAGE };
           }
           if (yield* isBusy) return { status: "busy", message: BUSY_MESSAGE };
@@ -437,20 +455,24 @@ const make = Effect.gen(function* () {
             createdAt: isoAt(nowMs),
             expiresAt: isoAt(nowMs + RING_WINDOW_MS),
             state: "ringing",
+            rings: callable.map(({ device }) => ({ deviceId: device.deviceId })),
             ...(input.clientRequestId === undefined
               ? {}
               : { clientRequestId: input.clientRequestId }),
           };
           yield* save(call);
           yield* armTimers(call);
-          return { status: "placed", call };
+          return { status: "placed", call, callable };
         }),
       );
       if (placed.status !== "placed") return placed;
-      if ((yield* phonesReached(placed.call)) > 0)
-        return { status: "ringing", callId: placed.call.id };
-      yield* apply(placed.call.id, { type: "undeliverable", at: yield* now });
-      return { status: "failed", message: UNDELIVERABLE_MESSAGE };
+      const unreached = yield* ring(placed.call, placed.callable);
+      if (unreached.length > 0) {
+        yield* apply(placed.call.id, { type: "unreached", deviceIds: unreached, at: yield* now });
+      }
+      return unreached.length < placed.callable.length
+        ? { status: "ringing", callId: placed.call.id }
+        : { status: "failed", message: UNDELIVERABLE_MESSAGE };
     }),
     answer: Effect.fn("AgentCalls.answer")(function* (input) {
       const call = yield* apply(input.callId, {
