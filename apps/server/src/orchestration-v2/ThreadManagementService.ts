@@ -103,7 +103,17 @@ export function withCreationProvenance(
       } = command;
       return { ...rest, ...provenance };
     }
-    case "message.dispatch":
+    case "message.dispatch": {
+      // Only the server says a message came from elsewhere than the user.
+      const {
+        senderThreadId: _senderThreadId,
+        linkedSender: _linkedSender,
+        scheduledTaskId: _scheduledTaskId,
+        voiceRelay: _voiceRelay,
+        ...rest
+      } = command;
+      return { ...rest, ...provenance };
+    }
     case "thread.fork":
     case "thread.merge_back":
     case "delegated_task.request":
