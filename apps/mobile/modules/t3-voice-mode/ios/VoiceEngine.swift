@@ -24,6 +24,7 @@ actor VoiceEngine {
   private var restart: Task<Void, Never>?
   private var settling: Task<Void, Never>?
   private var speakerOverride = false
+  private var callKitOwnsAudioSession = false
 
   init() {
     let events = EventSink()
@@ -90,6 +91,7 @@ actor VoiceEngine {
     guard !running else { return }
     let config = try requireConfig()
     running = true
+    callKitOwnsAudioSession = config.callKitOwnsAudioSession
     controls.speaker = false
     do {
       guard await AVAudioApplication.requestRecordPermission() else { throw VoiceModeError.permissionDenied }
@@ -149,13 +151,16 @@ actor VoiceEngine {
     settling?.cancel()
     for observer in sessionObservers { NotificationCenter.default.removeObserver(observer) }
     sessionObservers.removeAll()
+    let releasesSession = !callKitOwnsAudioSession
     let task = Task {
       await self.teardownAudio()
       self.recorder.stop()
       await self.speaker.stopAll()
       self.listener.input.yield(.reset)
       await self.leaveRoute()
-      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      if releasesSession {
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      }
     }
     stopping = task
     await task.value
@@ -215,7 +220,9 @@ actor VoiceEngine {
     input.isVoiceProcessingInputMuted = controls.muted
   }
 
+  /// On an agent call, t3-voip-call sets the category on answer and CallKit activates the session.
   func activateSession(_ config: VoiceConfig) throws {
+    guard !callKitOwnsAudioSession else { return }
     let session = AVAudioSession.sharedInstance()
     try session.setCategory(.playAndRecord, mode: config.aec ? .voiceChat : .default, options: [.allowBluetoothHFP])
     try session.setActive(true)

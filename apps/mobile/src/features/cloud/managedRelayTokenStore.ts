@@ -3,7 +3,9 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SecureStore from "expo-secure-store";
 
-const MANAGED_RELAY_TOKEN_CACHE_KEY = "t3code.cloud.relay-access-tokens";
+import { SECRET_ACCESS, SECRET_KEYS } from "../../persistence/secret-access";
+
+const MANAGED_RELAY_TOKEN_CACHE_KEY = SECRET_KEYS.managedRelayTokens;
 const MANAGED_RELAY_TOKEN_CACHE_VERSION = 1;
 
 const ManagedRelayAccessTokenCacheEntrySchema = Schema.Struct({
@@ -95,7 +97,7 @@ const saveManagedRelayAccessTokens = (
     ),
     Effect.flatMap((encoded) =>
       Effect.tryPromise({
-        try: () => SecureStore.setItemAsync(MANAGED_RELAY_TOKEN_CACHE_KEY, encoded),
+        try: () => SecureStore.setItemAsync(MANAGED_RELAY_TOKEN_CACHE_KEY, encoded, SECRET_ACCESS),
         catch: (cause) =>
           new ManagedRelayTokenStoreError({
             operation: "write",

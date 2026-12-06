@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
-import { DEFAULT_VOICE_GATE_MODEL, type ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import * as Haptics from "expo-haptics";
@@ -13,18 +13,18 @@ import { useQuietThreadShell } from "../../state/entities";
 import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-registry";
 import { useVoiceThread } from "./useVoiceCall";
 import { playVoiceChime } from "./voiceChime";
-import { DEFAULT_VOICE_TUNING, voiceEngineConfig, voiceSpeechConfig } from "./voiceEngine";
+import { voiceEngineConfig, voiceSpeechConfig } from "./voiceEngine";
 import { askVoiceGate, holdVoiceSends, voiceGateAtom } from "./voiceGate";
 import { voiceLog, withDiagnosticsRecording } from "./voiceDiagnostics";
 import {
   endVoiceSession,
   markVoiceLive,
-  sendHomeNews,
+  sendPeerNews,
   sendVoiceMessage,
   stopVoiceRun,
   type VoiceSession,
 } from "./voiceSession";
-import { useVoiceModeSettings } from "./voiceSettings";
+import { useVoiceSessionSettings } from "./voiceSettings";
 import { threadEvent } from "./voiceThreadEvent";
 import {
   type OwnLine,
@@ -73,13 +73,13 @@ export function retryVoiceEngine() {
 }
 
 export function voiceNews(thread: ScopedThreadRef, text: string) {
-  if (live === null) void sendHomeNews(thread, text);
+  if (live === null) void sendPeerNews(thread, text);
   else live.dispatch({ type: "news", text });
 }
 
 export function useVoiceSpeech(session: VoiceSession) {
-  const { thread, muted, speaker } = session;
-  const settings = useVoiceModeSettings();
+  const { thread, muted, speaker, call, peer } = session;
+  const settings = useVoiceSessionSettings(session);
   const threadState = useVoiceThread(session);
   const runtime = useRemoteEnvironmentRuntime(thread.environmentId);
   const online = runtime === null || runtime.connectionState === "connected";
@@ -88,26 +88,26 @@ export function useVoiceSpeech(session: VoiceSession) {
   const messages = projection?.messages;
   const runs = projection?.runs;
   const turnItems = projection?.turnItems;
-  const gateModel = settings?.gateModel ?? DEFAULT_VOICE_GATE_MODEL;
+  const { gateModel } = settings;
   const gate = useAtomValue(
     voiceGateAtom({
       environmentId: thread.environmentId,
-      input: { callId: thread.threadId, model: gateModel },
+      input: { callId: thread.threadId, model: gateModel, peer: peer.threadId },
     }),
   );
   const gateReady = AsyncResult.isSuccess(gate) && gate.value.ready;
-  const tuning = settings?.tuning ?? DEFAULT_VOICE_TUNING;
+  const { tuning } = settings;
   const inputs: VoiceSpeechInputs = {
-    engineConfig: voiceEngineConfig(settings?.voiceId ?? "af_heart", tuning),
+    engineConfig: {
+      ...voiceEngineConfig(settings.voiceId, tuning),
+      callKitOwnsAudioSession: call !== null,
+    },
     config: voiceSpeechConfig(tuning),
     speaker,
-    send: (text, messageId) =>
-      settings === null
-        ? Promise.reject(new Error("No voice project"))
-        : sendVoiceMessage(thread, settings, text, messageId),
+    send: (text, messageId) => sendVoiceMessage(thread, settings, text, messageId),
     askGate: (question) => askVoiceGate(thread, question),
     holdSends: (held) => holdVoiceSends(thread, held),
-    news: (text) => sendHomeNews(thread, text),
+    news: (text) => sendPeerNews(thread, text),
     stopRun: (runId, queued) => stopVoiceRun(thread, runId, queued),
   };
   const latest = useRef(inputs);
@@ -128,6 +128,7 @@ export function useVoiceSpeech(session: VoiceSession) {
       engine,
       inputs: latest.current,
       previous: remembered?.key === key ? remembered.state : null,
+      opener: call === null ? null : { id: `opener:${call.callId}`, text: call.opener },
       vocabulary: VOICE_VOCABULARY,
       now: Date.now,
       newMessageId: uuidv4,
@@ -149,7 +150,7 @@ export function useVoiceSpeech(session: VoiceSession) {
       if (live === driver) live = null;
       appAtomRegistry.set(voiceSpeechAtom, null);
     };
-  }, [key, threadId]);
+  }, [key, threadId, call]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- call reviews tell gate models apart in the diagnostics log
   useEffect(() => {

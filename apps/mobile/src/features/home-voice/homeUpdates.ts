@@ -1,8 +1,6 @@
 import type { HomeView, LaunchedThread } from "./homeView";
 import { speakable } from "./speakable";
 
-export const HOME_UPDATE = "[Home update]";
-
 export type HomeUpdate =
   | { readonly kind: "reply"; readonly text: string }
   | { readonly kind: "needsInput"; readonly title: string }
@@ -77,14 +75,30 @@ export function diffHomeUpdates(
   };
 }
 
-export function renderHomeUpdate(update: HomeUpdate): string {
+export function renderPeerUpdate(update: HomeUpdate, name: string): string {
+  const label = `[${name} update]`;
   switch (update.kind) {
     case "reply":
-      // oxlint-disable-next-line t3code/no-untranslated-copy -- sent to the voice agent, which matches this English
-      return `[Home update] Home replied: ${update.text}`;
+      return `${label} ${name} replied: ${update.text}`;
     case "needsInput":
-      return `[Home update] "${update.title}" needs you.`;
+      return `${label} "${update.title}" needs you.`;
     case "failed":
-      return `[Home update] "${update.title}" failed.`;
+      return `${label} "${update.title}" failed.`;
   }
+}
+
+const UPDATE_LABEL = /^\[([^\]\n]+) update\] /;
+
+export type PeerUpdateLine =
+  | { readonly kind: "reply"; readonly name: string }
+  | { readonly kind: "note"; readonly text: string };
+
+export function readPeerUpdate(text: string): PeerUpdateLine | null {
+  const label = UPDATE_LABEL.exec(text);
+  if (label === null) return null;
+  const name = label[1]!;
+  const rest = text.slice(label[0].length);
+  return rest.startsWith(`${name} replied:`)
+    ? { kind: "reply", name }
+    : { kind: "note", text: rest.trim() };
 }

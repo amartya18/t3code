@@ -2479,7 +2479,10 @@
   "5c47c7aa4b7c286e": "Senden ab Smart-Turn-Wert (Dev)",
   "4e46d93e383d27fa": "Auf Standardwerte zurücksetzen",
   "e61531a5d8f55061": "Kein Voice-Projekt",
-  "19d05acdd376b7d2": "Der Sprachmodus braucht ein Projekt namens Voice auf dem Rechner von Home. Füge eins hinzu oder wähle in den Voice-Einstellungen ein anderes Projekt.",
+  "4f437451475f60f0": "Der Sprachanruf braucht den Rechner dieses Threads. Versuche es erneut, sobald er online ist.",
+  "a469f969343e7767": "Der Sprachmodus braucht ein Projekt namens Voice auf dem Rechner des Threads, mit dem du sprichst. Füge eines hinzu oder wähle in den Voice-Einstellungen ein anderes Projekt.",
+  "bf9c00d81aa12224": "Dieser Thread ist nicht verbunden",
+  "54d2216e79fbcf6d": "{name} hat geantwortet",
   "8a0f1ceda38d9122": "Home ist nicht verbunden",
   "42f42660a3568fd8": "Der Sprachanruf braucht den Rechner von Home. Versuche es erneut, sobald er online ist.",
   "66ec4cf525d6d926": "{requests, plural, one {{requests} Anfrage} other {{requests} Anfragen}} · {minutes} Min.",
@@ -5807,5 +5810,8 @@
   "e7b83bfbae700ae0": "Sendet nach jedem Sprachanruf, was das Telefon gehört und getan hat, an deinen T3-Server, damit Sprachprobleme behoben werden können. Dazu gehören auch Wörter, die es gehört, aber nicht gesendet hat. Der Server bewahrt sie eine begrenzte Zeit auf, und nichts geht anderswohin.",
   "2576782c40a5355b": "Anrufaudio einschließen",
   "fe7736108a189873": "Sendet außerdem eine Aufnahme deiner Seite des Anrufs.",
-  "04678de09058b131": "Anrufaudio benötigt Sprache auf dem Gerät, die dieses Telefon nicht hat."
+  "04678de09058b131": "Anrufaudio benötigt Sprache auf dem Gerät, die dieses Telefon nicht hat.",
+  "42806f4a4eb6db1d": "Agenten dürfen mich anrufen",
+  "d79a3404d4978c91": "Agenten können dieses Telefon klingeln lassen, wenn sie dich brauchen; wenn du annimmst, beginnt ein Sprachanruf.",
+  "445511757fcd365a": "Verbinde…"
 }

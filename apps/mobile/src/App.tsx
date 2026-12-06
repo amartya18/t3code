@@ -112,6 +112,8 @@ import { pruneNewTaskFlowStates } from "./features/threads/new-task-flow-state";
 import { pruneNewTaskBranchCheckouts } from "./features/threads/NewTaskDraftRouteScreen";
 import { installAppUpdateChecks } from "./features/updates/app-updates";
 import { takeVoiceCallLink } from "./features/home-voice/homeVoiceCall";
+import { takeDebugCallLink } from "./features/agent-calls/debugCallLink";
+import { installAgentCalls } from "./features/agent-calls/installAgentCalls";
 import { installDiagnosticUpload } from "./features/diagnostics/installDiagnosticUpload";
 import { perfProbe } from "./features/development/perf-probe-hooks";
 
@@ -130,6 +132,7 @@ const linkingConfig = {
 } as const;
 
 function getAppStateFromPath(path: string, options: Parameters<typeof getStateFromPath>[1]) {
+  if (takeDebugCallLink(path)) return undefined;
   return pipe(
     getStateFromPath(path, options),
     (state) => restoreDraftLinkState(state, path),
@@ -223,6 +226,7 @@ const appServiceDisposers = [
   installAppShortcuts(linkToAppPath),
   installAppUpdateChecks(),
   installDiagnosticUpload(),
+  installAgentCalls(),
   installShowcaseCapture(rootPathnameFromState),
 ];
 disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () => {

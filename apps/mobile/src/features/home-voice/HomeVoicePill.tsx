@@ -19,7 +19,7 @@ import {
 import { useVoiceModelOptions } from "./voiceModels";
 import { VoiceRenderProfiler } from "./voiceRenderProfiler";
 import { voiceSessionAtom, type VoiceSession } from "./voiceSession";
-import { useVoiceModeSettings } from "./voiceSettings";
+import { useVoiceSessionSettings } from "./voiceSettings";
 
 export function HomeVoicePill(props: {
   readonly environmentId: EnvironmentId;
@@ -29,8 +29,8 @@ export function HomeVoicePill(props: {
   const session = useAtomValue(voiceSessionAtom);
   if (
     session === null ||
-    session.home.environmentId !== props.environmentId ||
-    session.home.threadId !== props.threadId
+    session.peer.environmentId !== props.environmentId ||
+    session.peer.threadId !== props.threadId
   ) {
     return null;
   }
@@ -45,8 +45,8 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
   const gt = useGT();
   const navigation = useNavigation();
   const connection = useVoiceConnection(props.session.thread);
-  const settings = useVoiceModeSettings();
-  const { selected } = useVoiceModelOptions(settings, settings?.environmentId ?? null);
+  const settings = useVoiceSessionSettings(props.session);
+  const { selected } = useVoiceModelOptions(settings, settings.environmentId);
   const status = connection.offline ? gt("Reconnecting") : props.session.muted ? gt("Muted") : null;
   const title = gt("Voice session");
 

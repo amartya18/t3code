@@ -358,6 +358,9 @@ export const ScheduledTaskId = makeEntityId("ScheduledTaskId");
 export const SecretRef = makeEntityId("SecretRef");
 export type SecretRef = typeof SecretRef.Type;
 export type ScheduledTaskId = typeof ScheduledTaskId.Type;
+/** Also the CallKit call UUID and the VoIP push's `apns-id`. */
+export const AgentCallId = Schema.String.check(Schema.isUUID()).pipe(Schema.brand("AgentCallId"));
+export type AgentCallId = typeof AgentCallId.Type;
 export const ApprovalRequestId = makeEntityId("ApprovalRequestId");
 export type ApprovalRequestId = typeof ApprovalRequestId.Type;
 export const CheckpointRef = makeEntityId("CheckpointRef");

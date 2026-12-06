@@ -14,6 +14,13 @@ describe("VoiceGateOpenInput", () => {
     expect(decode({ callId: "call-1" })).toEqual({ callId: "call-1" });
   });
 
+  it("names the thread the call relays to", () => {
+    expect(decode({ callId: "call-1", peer: "thread-1" })).toEqual({
+      callId: "call-1",
+      peer: "thread-1",
+    });
+  });
+
   it("rejects a model outside the allow-list", () => {
     expect(() => decode({ callId: "call-1", model: "claude-opus-5-5" })).toThrow();
   });

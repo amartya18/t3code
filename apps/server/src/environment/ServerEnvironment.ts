@@ -321,6 +321,7 @@ export const make = Effect.gen(function* () {
     getDescriptor: Effect.all([
       readAgentActivityPublishingActive(secrets),
       readDirectApnsConfigured.pipe(
+        Effect.provideService(ServerConfig.ServerConfig, serverConfig),
         Effect.provideService(FileSystem.FileSystem, fileSystem),
         Effect.provideService(ServerSecretStore.ServerSecretStore, secrets),
         Effect.provideService(ConfigProvider.ConfigProvider, configProvider),

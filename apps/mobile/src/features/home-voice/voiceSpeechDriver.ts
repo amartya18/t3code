@@ -8,6 +8,7 @@ import type { VoiceGateAnswer, VoiceGateMicLevel } from "@t3tools/contracts";
 import { isTurnOpen } from "./endOfTurn";
 import { createNoiseFloor } from "./noiseFloor";
 import { isSpeaking } from "./speechQueue";
+import type { Notice } from "./voiceLink";
 import type { VoiceChime } from "./voiceChime";
 import {
   needsTicks,
@@ -58,6 +59,7 @@ export function createVoiceSpeechDriver(options: {
   readonly engine: VoiceEngine;
   readonly inputs: VoiceSpeechInputs;
   readonly previous: VoiceSpeechState | null;
+  readonly opener?: Notice | null;
   readonly vocabulary: ReadonlyArray<VoiceVocabularyTerm>;
   readonly now: () => number;
   readonly newMessageId: () => string;
@@ -454,7 +456,7 @@ export function createVoiceSpeechDriver(options: {
       }, STALL_CHECK_MS)
     : null;
 
-  const opened = openVoiceSpeech(options.previous);
+  const opened = openVoiceSpeech(options.previous, options.opener ?? null);
   state = opened.state;
   options.onChange(state);
   apply(opened);

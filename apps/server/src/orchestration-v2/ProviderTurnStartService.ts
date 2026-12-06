@@ -85,6 +85,7 @@ import {
 import * as RunExecutionService from "./RunExecutionService.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
+import { VoiceThreads } from "./VoiceThreads.ts";
 import {
   isRestartNoteContinuation,
   pendingRestartCancelledBackgroundWork,
@@ -1080,6 +1081,8 @@ export const layer: Layer.Layer<
         brokenNativeThread &&
         providerThread.nativeThreadRef !== null &&
         !(yield* providerSessions.isLive(providerSessionId));
+      // Before opening: the session lists its MCP tools once, and t3_voice_relay needs the tag.
+      (yield* VoiceThreads).noteRunThread(projection.thread);
       const sessionResult = yield* Effect.result(
         providerSessions.open({
           threadId: projection.thread.id,

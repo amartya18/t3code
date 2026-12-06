@@ -285,10 +285,13 @@ const INITIAL: VoiceSpeechState = {
 /** Longer than any one chunk takes to synthesize and play, so only a lost playback event trips it. */
 const SPEECH_STALL_MS = 30_000;
 
-export function openVoiceSpeech(previous: VoiceSpeechState | null): VoiceSpeechStep {
+export function openVoiceSpeech(
+  previous: VoiceSpeechState | null,
+  opener: Notice | null = null,
+): VoiceSpeechStep {
   const state =
     previous === null
-      ? INITIAL
+      ? { ...INITIAL, notices: opener === null ? [] : [opener] }
       : {
           ...INITIAL,
           turn: { ...INITIAL_TURN_STATE, count: previous.turn.count },

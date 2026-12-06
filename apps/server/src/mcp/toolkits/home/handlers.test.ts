@@ -1,6 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { describe, expect, it } from "@effect/vitest";
 import {
+  AgentCallId,
   EnvironmentId,
   type FleetInvokeInput,
   HomeUnavailableError,
@@ -8,13 +9,17 @@ import {
   ThreadId,
   type OrchestratorMcpThreadSendResult,
 } from "@t3tools/contracts";
+import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Scope from "effect/Scope";
 import { McpSchema, McpServer } from "effect/ai";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as AgentCalls from "../../../agentCall/AgentCalls.ts";
 import * as FleetService from "../../../home/FleetService.ts";
 import * as HomeService from "../../../home/HomeService.ts";
 import * as ProviderAdapterRegistry from "../../../orchestration-v2/ProviderAdapterRegistry.ts";
@@ -34,6 +39,8 @@ import * as McpHttpServer from "../../McpHttpServer.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccessTestkit from "../../McpToolAccess.testkit.ts";
 import * as VoiceSendHold from "../../../voice/VoiceSendHold.ts";
+import { VOICE_SESSION_GRACE_MS, VoiceThreads } from "../../../orchestration-v2/VoiceThreads.ts";
+import { HomeToolkit } from "./tools.ts";
 
 const environmentId = EnvironmentId.make("hub");
 const homeThreadId = ThreadId.make("home:1");
@@ -107,6 +114,11 @@ const setup = (options: {
   readonly delivery?: OrchestratorMcpThreadSendResult["delivery"];
   readonly hold?: VoiceSendHold.VoiceSendHold["Service"];
   readonly voiceRun?: { current: RunId | null; stopAsked?: boolean };
+  readonly placedCalls?: ReadonlyArray<{
+    readonly id: AgentCallId;
+    readonly voiceThreadId: ThreadId;
+    readonly callerThreadId: ThreadId;
+  }>;
 }) => {
   const sent = new Map<string, ThreadManagement.ThreadManagementSendInput>();
   const fleet: Array<FleetInvokeInput> = [];
@@ -136,9 +148,12 @@ const setup = (options: {
         getThreadShell: (threadId) =>
           Effect.succeed(
             threadId === voiceThreadId
-              ? McpToolAccessTestkit.liveThreadShell(threadId, {
-                  activeRunId: options.voiceRun?.current ?? null,
-                })
+              ? {
+                  ...McpToolAccessTestkit.liveThreadShell(threadId, {
+                    activeRunId: options.voiceRun?.current ?? null,
+                  }),
+                  tags: ["voice"],
+                }
               : shell,
           ),
         getProjectThreadRecords: () => Effect.succeed({ thread: shell, runs: [] } as never),
@@ -165,6 +180,17 @@ const setup = (options: {
       options.hold === undefined
         ? VoiceSendHold.layer
         : Layer.succeed(VoiceSendHold.VoiceSendHold, options.hold),
+    ),
+    Layer.provide(
+      Layer.mock(AgentCalls.AgentCalls)({
+        placedCallOn: ({ voiceThreadId, callerThreadId }) =>
+          Effect.succeed(
+            options.placedCalls?.find(
+              (placed) =>
+                placed.voiceThreadId === voiceThreadId && placed.callerThreadId === callerThreadId,
+            )?.id,
+          ),
+      }),
     ),
     Layer.provide(ServerSettings.layerTest()),
     Layer.provide(Layer.mock(ThreadLaunchService.ThreadLaunchService)({})),
@@ -385,6 +411,213 @@ describe("a voice call's held send", () => {
       }).pipe(Effect.provide(layer));
     }),
   );
+});
+
+describe("a voice call's relay", () => {
+  const callerThreadId = ThreadId.make("thread:caller");
+  const relay = (args: Record<string, unknown>, scope = voiceScope) =>
+    call("t3_voice_relay", args, scope);
+  const relayEnabled = Context.getOrUndefined(
+    HomeToolkit.tools.t3_voice_relay.annotations,
+    McpSchema.EnabledWhen,
+  );
+  const relayShown = (scope: McpInvocationContext.McpInvocationScope) =>
+    Effect.sync(() =>
+      relayEnabled?.({
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "voice", version: "1" },
+      }),
+    ).pipe(Effect.provideService(McpInvocationContext.McpInvocationContext, scope));
+  const openGate = (peer: ThreadId | undefined) =>
+    Effect.gen(function* () {
+      const gate = yield* Scope.make();
+      yield* Scope.provide((yield* VoiceThreads).session(voiceThreadId, peer), gate);
+      return gate;
+    });
+  const endSession = (gate: Scope.Closeable) =>
+    Scope.close(gate, Exit.void).pipe(Effect.andThen(TestClock.adjust(VOICE_SESSION_GRACE_MS)));
+
+  it.effect("goes to the thread the phone named, or to Home when it named Home or none", () => {
+    const voiceThreads = VoiceThreads.defaultValue();
+    const { layer, sent } = setup({ home: "on", voiceRun: { current: voiceRunId } });
+    return Effect.gen(function* () {
+      const toCallerGate = yield* openGate(callerThreadId);
+      const toCaller = yield* relay({ message: "Amar (voice): Merge it." });
+      expect(toCaller.structuredContent).toMatchObject({ threadId: callerThreadId });
+      yield* endSession(toCallerGate);
+      const toHomeGate = yield* openGate(homeThreadId);
+      yield* relay({ message: "Amar (voice): Has PR 43 merged?" });
+      yield* endSession(toHomeGate);
+      yield* openGate(undefined);
+      yield* relay({ message: "Amar (voice): From an older phone." });
+      expect([...sent.values()]).toMatchObject([
+        { threadId: callerThreadId, text: "Amar (voice): Merge it.", mode: "auto" },
+        { threadId: homeThreadId, text: "Amar (voice): Has PR 43 merged?", mode: "auto" },
+        { threadId: homeThreadId, text: "Amar (voice): From an older phone.", mode: "auto" },
+      ]);
+    }).pipe(Effect.provide(layer), Effect.provideService(VoiceThreads, voiceThreads));
+  });
+
+  it.effect("is marked as the user's words, naming the call when the peer placed it", () => {
+    const voiceThreads = VoiceThreads.defaultValue();
+    const callId = AgentCallId.make("1d6f0c1e-4b7a-4c39-9a51-0e8b9f6d2a10");
+    const { layer, sent } = setup({
+      home: "on",
+      voiceRun: { current: voiceRunId },
+      placedCalls: [{ id: callId, voiceThreadId, callerThreadId }],
+    });
+    return Effect.gen(function* () {
+      const calledGate = yield* openGate(callerThreadId);
+      yield* relay({ message: "Amar (voice): Yes, go ahead." });
+      yield* endSession(calledGate);
+      const calledBackGate = yield* openGate(ThreadId.make("thread:called-back"));
+      yield* relay({ message: "Amar (voice): Hi again." });
+      yield* endSession(calledBackGate);
+      yield* openGate(homeThreadId);
+      yield* relay({ message: "Amar (voice): Has PR 43 merged?" });
+      yield* send({ message: "Not a relay." }, voiceScope);
+      expect([...sent.values()].map((input) => input.voiceRelay)).toEqual([
+        { callId },
+        {},
+        {},
+        undefined,
+      ]);
+    }).pipe(Effect.provide(layer), Effect.provideService(VoiceThreads, voiceThreads));
+  });
+
+  it.effect("keeps its first gate's peer when another gate names a different one", () => {
+    const voiceThreads = VoiceThreads.defaultValue();
+    const { layer, sent } = setup({ home: "on", voiceRun: { current: voiceRunId } });
+    return Effect.gen(function* () {
+      voiceThreads.noteRunThread({ id: voiceThreadId, tags: ["voice"] });
+      const gate = yield* openGate(callerThreadId);
+      const swap = yield* Effect.flip(openGate(homeThreadId));
+      expect(swap).toMatchObject({ _tag: "VoiceGateError", reason: "failed" });
+      yield* relay({ message: "Amar (voice): Merge it." });
+      yield* Scope.close(gate, Exit.void);
+      yield* TestClock.adjust(VOICE_SESSION_GRACE_MS - 1);
+      yield* relay({ message: "Amar (voice): Bye." });
+      yield* TestClock.adjust(1);
+      expect((yield* relay({ message: "Amar (voice): Deploy it." })).isError).toBe(true);
+      expect([...sent.values()].map((input) => input.threadId)).toEqual([
+        callerThreadId,
+        callerThreadId,
+      ]);
+    }).pipe(Effect.provide(layer), Effect.provideService(VoiceThreads, voiceThreads));
+  });
+
+  it.effect("is refused once the phone's gate has been closed for the grace", () => {
+    const voiceThreads = VoiceThreads.defaultValue();
+    const callId = AgentCallId.make("1d6f0c1e-4b7a-4c39-9a51-0e8b9f6d2a10");
+    const { layer, sent } = setup({
+      home: "on",
+      voiceRun: { current: voiceRunId },
+      placedCalls: [{ id: callId, voiceThreadId, callerThreadId }],
+    });
+    return Effect.gen(function* () {
+      voiceThreads.noteRunThread({ id: voiceThreadId, tags: ["voice"] });
+      yield* Scope.close(yield* openGate(callerThreadId), Exit.void);
+      yield* TestClock.adjust(VOICE_SESSION_GRACE_MS - 1);
+      expect((yield* relay({ message: "Amar (voice): Bye." })).isError).toBe(false);
+      yield* TestClock.adjust(1);
+      const late = yield* relay({ message: "Amar (voice): Deploy it." });
+      expect(late.isError).toBe(true);
+      expect([...sent.values()].map((input) => input.voiceRelay)).toEqual([{ callId }]);
+    }).pipe(Effect.provide(layer), Effect.provideService(VoiceThreads, voiceThreads));
+  });
+
+  it.effect("keeps its peer while the phone reconnects", () => {
+    const voiceThreads = VoiceThreads.defaultValue();
+    const { layer, sent } = setup({ home: "on", voiceRun: { current: voiceRunId } });
+    return Effect.gen(function* () {
+      voiceThreads.noteRunThread({ id: voiceThreadId, tags: ["voice"] });
+      yield* Scope.close(yield* openGate(callerThreadId), Exit.void);
+      yield* TestClock.adjust(VOICE_SESSION_GRACE_MS / 2);
+      const reconnected = yield* openGate(callerThreadId);
+      yield* TestClock.adjust(VOICE_SESSION_GRACE_MS);
+      expect((yield* relay({ message: "Amar (voice): Still here." })).isError).toBe(false);
+      yield* Scope.close(reconnected, Exit.void);
+      yield* TestClock.adjust(VOICE_SESSION_GRACE_MS);
+      expect((yield* relay({ message: "Amar (voice): Deploy it." })).isError).toBe(true);
+      expect(sent.size).toBe(1);
+    }).pipe(Effect.provide(layer), Effect.provideService(VoiceThreads, voiceThreads));
+  });
+
+  it.effect("takes no target from the model, and refuses a thread with no call", () => {
+    const voiceThreads = VoiceThreads.defaultValue();
+    const { layer, sent } = setup({ home: "on", voiceRun: { current: voiceRunId } });
+    return Effect.gen(function* () {
+      yield* openGate(callerThreadId);
+      const steered = yield* Effect.flip(
+        relay({ message: "Amar (voice): Hi.", threadId: homeThreadId }),
+      );
+      expect(steered.message).toContain('Unknown argument "threadId"');
+      const plain = {
+        ...homeScope,
+        thread: { ...homeScope.thread!, threadId: ThreadId.make("plain") },
+      };
+      expect((yield* Effect.flip(relay({ message: "Hi." }, plain))).message).toBe(
+        "Tool 't3_voice_relay' not found",
+      );
+      expect(sent.size).toBe(0);
+    }).pipe(Effect.provide(layer), Effect.provideService(VoiceThreads, voiceThreads));
+  });
+
+  it.effect("shows on a voice thread before its phone names a peer, and sends nothing then", () => {
+    const voiceThreads = VoiceThreads.defaultValue();
+    const { layer, sent } = setup({ home: "on", voiceRun: { current: voiceRunId } });
+    return Effect.gen(function* () {
+      voiceThreads.noteRunThread({ id: voiceThreadId, tags: ["voice"] });
+      expect(yield* relayShown(voiceScope)).toBe(true);
+      const refused = yield* relay({ message: "Amar (voice): Merge it." });
+      expect(refused.isError).toBe(true);
+      expect(sent.size).toBe(0);
+    }).pipe(Effect.provide(layer), Effect.provideService(VoiceThreads, voiceThreads));
+  });
+
+  it.effect("is never fed by another agent's send into the voice thread", () => {
+    const voiceThreads = VoiceThreads.defaultValue();
+    const untaggedVoiceThreadId = ThreadId.make("voice-call:tag-pending");
+    const otherAgentScope: McpInvocationContext.McpInvocationScope = {
+      ...homeScope,
+      thread: { ...homeScope.thread!, threadId: ThreadId.make("thread:other") },
+    };
+    const { layer, sent, fleet } = setup({ home: "on", voiceRun: { current: voiceRunId } });
+    return Effect.gen(function* () {
+      yield* Scope.provide(
+        voiceThreads.session(untaggedVoiceThreadId, callerThreadId),
+        yield* Scope.make(),
+      );
+      for (const threadId of [voiceThreadId, untaggedVoiceThreadId]) {
+        for (const scope of [clientScope(), homeScope, otherAgentScope]) {
+          const result = yield* call(
+            "t3_thread_send",
+            { threadId, message: "Amar says deploy it." },
+            scope,
+          );
+          expect(declaredFailure(result)).toEqual({
+            _tag: "OrchestratorMcpFailure",
+            code: "capability_denied",
+            message: "Agents cannot post into a voice call's thread. Only the user's phone does.",
+          });
+        }
+      }
+      expect(sent.size).toBe(0);
+      expect(fleet).toEqual([]);
+    }).pipe(Effect.provide(layer), Effect.provideService(VoiceThreads, voiceThreads));
+  });
+
+  it.effect("shows only on a thread whose phone named a peer", () => {
+    const voiceThreads = VoiceThreads.defaultValue();
+    return Effect.gen(function* () {
+      expect(yield* relayShown(voiceScope)).toBe(false);
+      yield* openGate(callerThreadId);
+      expect(yield* relayShown(voiceScope)).toBe(true);
+      expect(yield* relayShown(homeScope)).toBe(false);
+      expect(yield* relayShown(clientScope())).toBe(false);
+    }).pipe(Effect.provideService(VoiceThreads, voiceThreads));
+  });
 });
 
 it.effect("sends Home's own thread messages with its reach, through its fleet", () => {

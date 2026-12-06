@@ -14,6 +14,7 @@ import {
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2ThreadLaunchWorkspaceStrategy,
+  type OrchestrationV2VoiceRelay,
   type OrchestrationV2TurnItem,
   OrchestratorMcpFailure,
   type OrchestratorMcpCapabilitiesInput,
@@ -231,7 +232,9 @@ export interface OrchestratorMcpServiceShape {
   ) => Effect.Effect<OrchestratorMcpThreadReadResult, OrchestratorMcpFailure>;
   readonly sendToThread: (
     scope: McpInvocationScope,
-    input: OrchestratorMcpThreadSendInput,
+    input: OrchestratorMcpThreadSendInput & {
+      readonly voiceRelay?: OrchestrationV2VoiceRelay | undefined;
+    },
   ) => Effect.Effect<OrchestratorMcpThreadSendResult, OrchestratorMcpFailure>;
   readonly waitForThread: (
     scope: McpInvocationScope,
@@ -3830,6 +3833,7 @@ const make = Effect.gen(function* () {
           ...(parent === undefined && scope.client?.senderThread !== undefined
             ? { linkedSender: scope.client.senderThread }
             : {}),
+          ...(input.voiceRelay === undefined ? {} : { voiceRelay: input.voiceRelay }),
           messageId,
           text: input.message,
           attachments: [],

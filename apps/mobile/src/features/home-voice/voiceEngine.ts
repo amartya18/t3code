@@ -1,17 +1,24 @@
 import { Platform } from "react-native";
 
 import { voiceEngine, type VoiceEngineConfig } from "../../../modules/t3-voice-mode";
+import type { VoiceSession } from "./voiceSession";
 import type { VoiceSpeechConfig } from "./voiceSpeech";
 import { voiceSupport } from "./voiceSupport";
 
-export const VOICE_ENGINE_SUPPORT = voiceSupport(
-  voiceEngine !== null,
-  Platform.OS,
-  Platform.Version,
-);
+/** Dev builds only: types instead of speaking, for simulators whose speech models crash. */
+const TYPED_VOICE = process.env.EXPO_PUBLIC_T3_TYPED_VOICE === "1" && __DEV__;
+
+export const VOICE_ENGINE_SUPPORT = TYPED_VOICE
+  ? "unavailable"
+  : voiceSupport(voiceEngine !== null, Platform.OS, Platform.Version);
 
 export function isVoiceEngineAvailable(): boolean {
   return VOICE_ENGINE_SUPPORT === "available";
+}
+
+/** A typed session has no voice to load, so it is live from its start. */
+export function liveSince(session: Pick<VoiceSession, "liveAtMs" | "startedAtMs">): number | null {
+  return session.liveAtMs ?? (isVoiceEngineAvailable() ? null : session.startedAtMs);
 }
 
 const ECHO_CANCELLATION = true;

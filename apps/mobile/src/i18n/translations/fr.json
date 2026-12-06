@@ -2479,7 +2479,10 @@
   "5c47c7aa4b7c286e": "Envoyer au score Smart Turn (dev)",
   "4e46d93e383d27fa": "Rétablir les valeurs par défaut",
   "e61531a5d8f55061": "Aucun projet Voice",
-  "19d05acdd376b7d2": "Le mode vocal a besoin d’un projet nommé Voice sur la machine de Home. Ajoutez-en un ou choisissez un autre projet dans les réglages Voice.",
+  "4f437451475f60f0": "L'appel vocal a besoin de la machine de ce fil. Réessaie quand elle sera en ligne.",
+  "a469f969343e7767": "Le mode vocal a besoin d'un projet nommé Voice sur la machine du fil avec lequel tu parles. Ajoutes-en un ou choisis un autre projet dans les réglages vocaux.",
+  "bf9c00d81aa12224": "Ce fil n'est pas connecté",
+  "54d2216e79fbcf6d": "{name} a répondu",
   "8a0f1ceda38d9122": "Home n’est pas connecté",
   "42f42660a3568fd8": "L’appel vocal a besoin de la machine de Home. Réessayez une fois qu’elle est en ligne.",
   "66ec4cf525d6d926": "{requests, plural, one {{requests} demande} other {{requests} demandes}} · {minutes} min",
@@ -5801,5 +5804,8 @@
   "e7b83bfbae700ae0": "Après chaque appel vocal, envoie à ton serveur T3 ce que le téléphone a entendu et fait, pour aider à corriger les problèmes vocaux. Cela inclut des mots entendus mais non envoyés. Le serveur les conserve pendant une durée limitée, et rien ne part ailleurs.",
   "2576782c40a5355b": "Inclure l’audio de l’appel",
   "fe7736108a189873": "Envoie aussi un enregistrement de ton côté de l’appel.",
-  "04678de09058b131": "L’audio de l’appel nécessite la voix sur l’appareil, que ce téléphone n’a pas."
+  "04678de09058b131": "L’audio de l’appel nécessite la voix sur l’appareil, que ce téléphone n’a pas.",
+  "42806f4a4eb6db1d": "Laisser les agents m’appeler",
+  "d79a3404d4978c91": "Les agents peuvent faire sonner ce téléphone quand ils ont besoin de vous ; répondre lance un appel vocal.",
+  "445511757fcd365a": "Connexion…"
 }

@@ -11,6 +11,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as ServerConfig from "../config.ts";
 import * as DirectApnsClient from "./DirectApnsClient.ts";
 import type { DirectApnsRequest, DirectPushDevice } from "./directAgentActivityPolicy.ts";
 
@@ -45,10 +46,12 @@ const ENV = {
   T3CODE_APNS_PRIVATE_KEY_PATH: "/keys/AuthKey.p8",
 };
 
-const fileSystemWith = (files: Record<string, string>) =>
+const fileSystemWith = (files: Record<string, string>, writes = new Map<string, string>()) =>
   FileSystem.layerNoop({
     readFileString: (path) =>
       path in files ? Effect.succeed(files[path]!) : Effect.die(`unexpected read of ${path}`),
+    makeDirectory: () => Effect.void,
+    writeFileString: (path, data) => Effect.sync(() => void writes.set(path, data)),
   });
 
 const secretsWith = (values: Record<string, string> = {}) =>
@@ -70,6 +73,7 @@ const isTransportError = Schema.is(DirectApnsClient.DirectApnsTransportError);
 
 const makeHarness = (options: {
   readonly env?: Record<string, string>;
+  readonly devServer?: boolean;
   readonly secrets?: Record<string, string>;
   readonly respond?: (
     request: DirectApnsClient.ApnsHttp2Request,
@@ -77,6 +81,7 @@ const makeHarness = (options: {
   ) => DirectApnsClient.ApnsHttp2Response | DirectApnsClient.DirectApnsTransportError;
 }) => {
   const requests: DirectApnsClient.ApnsHttp2Request[] = [];
+  const writes = new Map<string, string>();
   const transport = Layer.succeed(
     DirectApnsClient.DirectApnsTransport,
     DirectApnsClient.DirectApnsTransport.of({
@@ -93,11 +98,16 @@ const makeHarness = (options: {
   );
   const layer = DirectApnsClient.layer.pipe(
     Layer.provide(transport),
-    Layer.provide(fileSystemWith({ "/keys/AuthKey.p8": PRIVATE_PEM })),
+    Layer.provide(fileSystemWith({ "/keys/AuthKey.p8": PRIVATE_PEM }, writes)),
     Layer.provide(secretsWith(options.secrets)),
     Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: options.env ?? ENV }))),
+    Layer.provide(
+      Layer.succeed(ServerConfig.ServerConfig, {
+        devUrl: options.devServer === true ? new URL("http://127.0.0.1:5733") : undefined,
+      } as ServerConfig.ServerConfig["Service"]),
+    ),
   );
-  return { requests, layer };
+  return { requests, writes, layer };
 };
 
 const timedOut = new DirectApnsClient.DirectApnsTransportError({
@@ -238,6 +248,78 @@ describe("DirectApnsClient", () => {
       const result = yield* send({ device: device(), request });
       assert.deepStrictEqual(result, { outcome: "error", removeToken: false });
       assert.strictEqual(harness.requests.length, 2);
+    }).pipe(Effect.provide(harness.layer));
+  });
+
+  const voipRequest: DirectApnsRequest = {
+    pushType: "voip",
+    token: "cd".repeat(32),
+    priority: "10",
+    payload: { callId: "4f1c3a52-1d0e-4a8b-9a51-3c2d7e6f8a90" },
+    apnsId: "4f1c3a52-1d0e-4a8b-9a51-3c2d7e6f8a90",
+  };
+
+  it.effect("sends a call as a VoIP push that APNs must deliver now or drop", () => {
+    const harness = makeHarness({});
+    return Effect.gen(function* () {
+      assert.deepStrictEqual(yield* send({ device: device(), request: voipRequest }), {
+        outcome: "sent",
+      });
+      const [sent] = harness.requests;
+      assert.strictEqual(sent?.path, `/3/device/${"cd".repeat(32)}`);
+      assert.strictEqual(sent?.headers["apns-push-type"], "voip");
+      assert.strictEqual(sent?.headers["apns-topic"], "com.example.t3code.voip");
+      assert.strictEqual(sent?.headers["apns-priority"], "10");
+      assert.strictEqual(sent?.headers["apns-expiration"], "0");
+      assert.strictEqual(sent?.headers["apns-id"], voipRequest.apnsId);
+      assert.deepStrictEqual(JSON.parse(sent?.body ?? ""), voipRequest.payload);
+    }).pipe(Effect.provide(harness.layer));
+  });
+
+  it.effect("never resends a call after a transport failure, so it cannot ring twice", () => {
+    const harness = makeHarness({ respond: () => timedOut });
+    return Effect.gen(function* () {
+      const result = yield* send({ device: device(), request: voipRequest });
+      assert.deepStrictEqual(result, { outcome: "error", removeToken: false });
+      assert.strictEqual(harness.requests.length, 1);
+    }).pipe(Effect.provide(harness.layer));
+  });
+
+  it.effect("writes each push to the dev sink instead of Apple, without its token", () => {
+    const harness = makeHarness({ env: { T3CODE_DEV_APNS_SINK: "/tmp/sink" }, devServer: true });
+    return Effect.gen(function* () {
+      const client = yield* DirectApnsClient.DirectApnsClient;
+      assert.strictEqual(yield* client.isConfigured, true);
+      assert.deepStrictEqual(yield* client.send({ device: device(), request: voipRequest }), {
+        outcome: "sent",
+      });
+      assert.strictEqual(harness.requests.length, 0);
+      const [[path, written] = []] = [...harness.writes];
+      assert.match(path ?? "", /^\/tmp\/sink\/\d+-1-voip\.json$/);
+      assert.notInclude(written ?? "", voipRequest.token);
+      assert.deepStrictEqual(JSON.parse(written ?? ""), {
+        deviceId: "iphone",
+        apsEnvironment: "sandbox",
+        headers: {
+          "apns-push-type": "voip",
+          "apns-topic": "com.example.t3code.voip",
+          "apns-priority": "10",
+          "content-type": "application/json",
+          "apns-expiration": "0",
+          "apns-id": voipRequest.apnsId,
+        },
+        payload: voipRequest.payload,
+      });
+    }).pipe(Effect.provide(harness.layer));
+  });
+
+  it.effect("sends to Apple, never the dev sink, on a server the dev runner didn't start", () => {
+    const harness = makeHarness({ env: { ...ENV, T3CODE_DEV_APNS_SINK: "/tmp/sink" } });
+    return Effect.gen(function* () {
+      const result = yield* send({ device: device(), request: voipRequest });
+      assert.strictEqual(result.outcome, "sent");
+      assert.strictEqual(harness.requests.length, 1);
+      assert.strictEqual(harness.writes.size, 0);
     }).pipe(Effect.provide(harness.layer));
   });
 

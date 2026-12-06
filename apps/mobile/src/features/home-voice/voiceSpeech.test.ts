@@ -46,6 +46,7 @@ function call(
     readonly previous?: VoiceSpeechState;
     readonly config?: VoiceSpeechConfig;
     readonly gate?: boolean;
+    readonly opener?: string;
   } = {},
 ) {
   let now = 1_000;
@@ -279,7 +280,12 @@ function call(
     return toMs;
   };
 
-  apply(openVoiceSpeech(options.previous ?? null));
+  apply(
+    openVoiceSpeech(
+      options.previous ?? null,
+      options.opener === undefined ? null : { id: "opener", text: options.opener },
+    ),
+  );
   settle();
   if (options.gate === true) send({ type: "gate", ready: true });
 
@@ -1403,6 +1409,27 @@ describe("Home's news", () => {
   });
 });
 
+describe("an answered call", () => {
+  it("speaks the caller's opener first, without sending it to the agent", () => {
+    const voice = call({ opener: "Hi Amar, the relay deploy failed." });
+    voice.playAll();
+    voice.reply("r1", ONE);
+    voice.playAll();
+
+    expect(voice.played).toEqual(["Hi Amar, the relay deploy failed.", ONE]);
+    expect(voice.sent).toEqual([]);
+  });
+
+  it("never repeats the opener when the session's speech reopens", () => {
+    const first = call({ opener: "Hi Amar." });
+    first.playAll();
+
+    const reopened = call({ previous: first.state(), opener: "Hi Amar." });
+    reopened.playAll();
+    expect(reopened.played).toEqual([]);
+  });
+});
+
 describe("losing the server", () => {
   it("says so once the link has been down 3 s, once per drop, and says it is back after", () => {
     const voice = call();
@@ -1585,7 +1612,7 @@ describe("Amar goes on before the reply plays or its run ends", () => {
     expect(voice.logs).toContain("[voice] hold capped at 3000ms: words stop the agent");
   });
 
-  it("tells the agent a send its stopped run had held never reached Home", () => {
+  it("tells the agent a send its stopped run had held never went out", () => {
     const voice = call({ gate: true });
     voice.talk("Ask Home whether PR 43 merged");
     voice.run("running");
@@ -1597,7 +1624,7 @@ describe("Amar goes on before the reply plays or its run ends", () => {
     voice.stopTalking();
 
     expect(voice.sent.at(-1)).toBe(
-      `[Voice note] Amar kept talking before your reply to his line finished, so it was stopped. Its ${SENT} was held while he spoke and never reached Home.\n\nAsk Home whether PR 43 merged No, don't ask Home.`,
+      `[Voice note] Amar kept talking before your reply to his line finished, so it was stopped. Its ${SENT} was held while he spoke and never went out.\n\nAsk Home whether PR 43 merged No, don't ask Home.`,
     );
   });
 

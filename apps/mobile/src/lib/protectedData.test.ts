@@ -9,6 +9,18 @@ const mocks = vi.hoisted(() => ({
   listeners: new Set<(state: string) => void>(),
   isProtectedDataAvailable: vi.fn<() => Promise<boolean>>(),
   readStorage: vi.fn<() => Promise<void>>(),
+  keychain: new Map<string, string>(),
+}));
+
+vi.mock("expo-secure-store", () => ({
+  AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 4,
+  getItemAsync: async (key: string) => {
+    if (mocks.appState !== "active" && !mocks.keychain.has(key)) {
+      throw new Error("User interaction is not allowed.");
+    }
+    return mocks.keychain.get(key) ?? null;
+  },
+  setItemAsync: async (key: string, value: string) => void mocks.keychain.set(key, value),
 }));
 
 vi.mock("expo", () => ({
@@ -70,6 +82,7 @@ beforeEach(() => {
   mocks.listeners.clear();
   mocks.isProtectedDataAvailable.mockReset();
   mocks.readStorage.mockReset().mockResolvedValue(undefined);
+  mocks.keychain.clear();
 });
 
 afterEach(async () => {
@@ -118,4 +131,14 @@ describe("protected storage startup", () => {
       );
     },
   );
+
+  it("starts a locked launch at once once its secrets stay readable while locked", async () => {
+    mocks.keychain.set("t3code.secrets.after-first-unlock", "1");
+    mocks.isProtectedDataAvailable.mockResolvedValue(false);
+    ({ runtime } = await import("./runtime"));
+
+    expect(await runtime.runPromise(Effect.succeed("ready"))).toBe("ready");
+    expect(mocks.readStorage).toHaveBeenCalledOnce();
+    expect(mocks.listeners.size).toBe(0);
+  });
 });

@@ -2479,7 +2479,10 @@
   "5c47c7aa4b7c286e": "Send at Smart Turn score (dev)",
   "4e46d93e383d27fa": "Reset to defaults",
   "e61531a5d8f55061": "No Voice project",
-  "19d05acdd376b7d2": "Voice mode needs a project titled Voice on Home's machine. Add one, or pick another project in Voice settings.",
+  "4f437451475f60f0": "The voice call needs that thread's machine. Try again once it's online.",
+  "a469f969343e7767": "Voice mode needs a project titled Voice on the machine of the thread you're talking to. Add one, or pick another project in Voice settings.",
+  "bf9c00d81aa12224": "That thread isn't connected",
+  "54d2216e79fbcf6d": "{name} replied",
   "8a0f1ceda38d9122": "Home isn't connected",
   "42f42660a3568fd8": "The voice call needs Home's machine. Try again once it's online.",
   "66ec4cf525d6d926": "{requests, plural, one {{requests} request} other {{requests} requests}} · {minutes} min",
@@ -5809,5 +5812,8 @@
   "e7b83bfbae700ae0": "After each voice call, sends what the phone heard and did to your T3 server, to help fix voice problems. This includes words it heard but didn't send. The server keeps it for a limited time, and nothing goes anywhere else.",
   "2576782c40a5355b": "Include call audio",
   "fe7736108a189873": "Also sends a recording of your side of the call.",
-  "04678de09058b131": "Call audio needs on-device voice, which this phone doesn't have."
+  "04678de09058b131": "Call audio needs on-device voice, which this phone doesn't have.",
+  "42806f4a4eb6db1d": "Let agents call me",
+  "d79a3404d4978c91": "Agents can ring this phone when they need you; answering starts a voice call.",
+  "445511757fcd365a": "Connecting…"
 }

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   diffHomeUpdates,
-  renderHomeUpdate,
+  readPeerUpdate,
+  renderPeerUpdate,
   startHomeUpdateCursor,
   type HomeUpdateCursor,
 } from "./homeUpdates";
@@ -53,7 +54,7 @@ function play(views: ReadonlyArray<HomeView>, cursor: HomeUpdateCursor) {
   let current = cursor;
   for (const view of views) {
     const result = diffHomeUpdates(view, current);
-    sent.push(...result.updates.map(renderHomeUpdate));
+    sent.push(...result.updates.map((update) => renderPeerUpdate(update, "Home")));
     current = result.cursor;
   }
   return { sent, cursor: current };
@@ -163,5 +164,18 @@ describe("diffHomeUpdates", () => {
   it("ignores a run that ended before the session but loaded after it", () => {
     const lateLoad = { ...atStart, threads: [launched("old", "failed", "run-9", -120)] };
     expect(play([lateLoad], cursor).sent).toEqual([]);
+  });
+});
+
+describe("a peer's update", () => {
+  it("names the thread the call is with, and the transcript reads the name back", () => {
+    const reply = renderPeerUpdate({ kind: "reply", text: "Merged PR 50." }, "Login fix");
+    expect(reply).toBe("[Login fix update] Login fix replied: Merged PR 50.");
+    expect(readPeerUpdate(reply)).toEqual({ kind: "reply", name: "Login fix" });
+    expect(readPeerUpdate('[Home update] "Fix sync" failed.')).toEqual({
+      kind: "note",
+      text: '"Fix sync" failed.',
+    });
+    expect(readPeerUpdate("Ask Home about PR 50.")).toBeNull();
   });
 });

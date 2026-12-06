@@ -1299,12 +1299,10 @@ export const layer: Layer.Layer<
         // continuation. Unlike the root's, these must hold the stream past owner loss.
         const childSnapshotPendingWork = new Set<ProviderThreadId>();
         let rootTurnOwnershipChecked = false;
-        const voiceThreads = yield* VoiceThreads;
-        voiceThreads.noteRunThread(input.appThread);
         const assistantStreaming = makeAssistantStreamingFilter(
           responseStreamingMode,
           undefined,
-          voiceThreads.has,
+          (yield* VoiceThreads).has,
         );
         // Set when ingestion ends or finalization settles the run's open items, which a later
         // streaming snapshot must not reopen.

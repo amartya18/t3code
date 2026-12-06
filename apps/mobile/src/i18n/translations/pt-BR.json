@@ -2479,7 +2479,10 @@
   "5c47c7aa4b7c286e": "Enviar com pontuação do Smart Turn (dev)",
   "4e46d93e383d27fa": "Redefinir para o padrão",
   "e61531a5d8f55061": "Nenhum projeto Voice",
-  "19d05acdd376b7d2": "O modo de voz precisa de um projeto chamado Voice na máquina do Home. Adicione um ou escolha outro projeto nas configurações de Voice.",
+  "4f437451475f60f0": "A chamada de voz precisa da máquina dessa conversa. Tente de novo quando ela estiver online.",
+  "a469f969343e7767": "O modo de voz precisa de um projeto chamado Voice na máquina da conversa com que você está falando. Adicione um ou escolha outro projeto nas configurações de voz.",
+  "bf9c00d81aa12224": "Essa conversa não está conectada",
+  "54d2216e79fbcf6d": "{name} respondeu",
   "8a0f1ceda38d9122": "Home não está conectado",
   "42f42660a3568fd8": "A chamada de voz precisa da máquina do Home. Tente de novo quando ela estiver online.",
   "66ec4cf525d6d926": "{requests, plural, one {{requests} pedido} other {{requests} pedidos}} · {minutes} min",
@@ -5801,5 +5804,8 @@
   "e7b83bfbae700ae0": "Depois de cada chamada de voz, envia ao seu servidor T3 o que o telefone ouviu e fez, para ajudar a corrigir problemas de voz. Isso inclui palavras que ele ouviu, mas não enviou. O servidor guarda isso por tempo limitado, e nada vai para outro lugar.",
   "2576782c40a5355b": "Incluir áudio da chamada",
   "fe7736108a189873": "Também envia uma gravação do seu lado da chamada.",
-  "04678de09058b131": "O áudio da chamada precisa de voz no dispositivo, que este telefone não tem."
+  "04678de09058b131": "O áudio da chamada precisa de voz no dispositivo, que este telefone não tem.",
+  "42806f4a4eb6db1d": "Permitir que agentes me liguem",
+  "d79a3404d4978c91": "Os agentes podem ligar para este telefone quando precisarem de você; ao atender, começa uma chamada de voz.",
+  "445511757fcd365a": "Conectando…"
 }
