@@ -123,6 +123,7 @@ export async function sendVoiceMessage(
       text,
       attachments: [],
       modelSelection,
+      // Home's MCP access check refuses senders in a narrower mode; the project's deny list keeps tools narrow.
       runtimeMode: "full-access",
       interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
       ...(creation === null ? {} : { creation }),
