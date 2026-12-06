@@ -12,6 +12,7 @@ import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 
+import * as AgentCalls from "../../../agentCall/AgentCalls.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import { VoiceThreads } from "../../../orchestration-v2/VoiceThreads.ts";
 import { homeRoutingDependencies } from "../../homeRouting.ts";
@@ -89,6 +90,7 @@ const VoiceRelayTool = Tool.make("t3_voice_relay", {
   failure: OrchestratorMcpFailure,
   failureMode: "return",
   dependencies: [
+    AgentCalls.AgentCalls,
     McpInvocationContext.McpInvocationContext,
     ThreadManagementService.ThreadManagementService,
     OrchestratorMcpService.OrchestratorMcpService,

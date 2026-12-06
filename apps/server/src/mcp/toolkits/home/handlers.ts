@@ -2,11 +2,13 @@ import {
   type HomeSendInput,
   isHomeLaunchedThreadId,
   type OrchestrationV2ThreadShell,
+  type OrchestrationV2VoiceRelay,
   OrchestratorMcpFailure,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
+import * as AgentCalls from "../../../agentCall/AgentCalls.ts";
 import * as HomeService from "../../../home/HomeService.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import { VoiceThreads } from "../../../orchestration-v2/VoiceThreads.ts";
@@ -55,6 +57,7 @@ const deliver = Effect.fn("t3_home_send.deliver")(function* (
   hold: VoiceSendHold.VoiceSendHold["Service"],
   threadId: ThreadId,
   input: HomeSendInput,
+  voiceRelay?: OrchestrationV2VoiceRelay,
 ) {
   const caller = yield* loadCaller();
   if (caller.caller !== undefined) yield* waitOutVoiceHold(hold, caller.caller);
@@ -67,6 +70,7 @@ const deliver = Effect.fn("t3_home_send.deliver")(function* (
       message: input.message,
       mode: "auto",
       ...(input.clientRequestId === undefined ? {} : { clientRequestId: input.clientRequestId }),
+      ...(voiceRelay === undefined ? {} : { voiceRelay }),
     },
   );
   return {
@@ -79,28 +83,30 @@ const deliver = Effect.fn("t3_home_send.deliver")(function* (
   };
 });
 
-const sendToHome = (hold: VoiceSendHold.VoiceSendHold["Service"]) => (input: HomeSendInput) =>
-  Effect.gen(function* () {
-    if (yield* callerIsHome())
-      return yield* new OrchestratorMcpFailure({
-        code: "capability_denied",
-        message: "Home cannot message itself.",
-      });
-    const callerThreadId = (yield* McpInvocationContext.McpInvocationContext).thread?.threadId;
-    const threadId = yield* (yield* HomeService.HomeService).liveThreadId.pipe(
-      Effect.mapError(
-        (error) =>
-          new OrchestratorMcpFailure({
-            code: "thread_not_found",
-            message:
-              callerThreadId !== undefined && isHomeLaunchedThreadId(callerThreadId)
-                ? HOME_ELSEWHERE
-                : error.message,
-          }),
-      ),
-    );
-    return yield* deliver(hold, threadId, input);
-  });
+const sendToHome =
+  (hold: VoiceSendHold.VoiceSendHold["Service"], voiceRelay?: OrchestrationV2VoiceRelay) =>
+  (input: HomeSendInput) =>
+    Effect.gen(function* () {
+      if (yield* callerIsHome())
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message: "Home cannot message itself.",
+        });
+      const callerThreadId = (yield* McpInvocationContext.McpInvocationContext).thread?.threadId;
+      const threadId = yield* (yield* HomeService.HomeService).liveThreadId.pipe(
+        Effect.mapError(
+          (error) =>
+            new OrchestratorMcpFailure({
+              code: "thread_not_found",
+              message:
+                callerThreadId !== undefined && isHomeLaunchedThreadId(callerThreadId)
+                  ? HOME_ELSEWHERE
+                  : error.message,
+            }),
+        ),
+      );
+      return yield* deliver(hold, threadId, input, voiceRelay);
+    });
 
 const handlers = (
   hold: VoiceSendHold.VoiceSendHold["Service"],
@@ -133,17 +139,20 @@ const handlers = (
     () => [],
     (input) =>
       Effect.gen(function* () {
-        const callerThreadId = (yield* McpInvocationContext.McpInvocationContext).thread?.threadId;
+        const voiceThreadId = (yield* McpInvocationContext.McpInvocationContext).thread?.threadId;
         const peer =
-          callerThreadId === undefined ? undefined : (yield* VoiceThreads).peerOf(callerThreadId);
-        if (peer === undefined)
+          voiceThreadId === undefined ? undefined : (yield* VoiceThreads).peerOf(voiceThreadId);
+        if (voiceThreadId === undefined || peer === undefined)
           return yield* new OrchestratorMcpFailure({
             code: "capability_denied",
             message: "Not sent: this thread is not on a voice call.",
           });
-        return yield* peer.kind === "home"
-          ? sendToHome(hold)(input)
-          : deliver(hold, peer.threadId, input);
+        if (peer.kind === "home") return yield* sendToHome(hold, {})(input);
+        const callId = yield* (yield* AgentCalls.AgentCalls).placedCallOn({
+          voiceThreadId,
+          callerThreadId: peer.threadId,
+        });
+        return yield* deliver(hold, peer.threadId, input, callId === undefined ? {} : { callId });
       }),
   ),
   t3_thread_watch: McpToolAccess.writes((input) =>

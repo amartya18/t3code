@@ -15,7 +15,7 @@ export const CallToolkit = Toolkit.make(
       ThreadManagementService.ThreadManagementService,
     ],
     description:
-      "Ring the user's iPhone now, as a phone call. If they answer, they hear your `opener` read aloud, then talk it through with a voice agent that knows your `reason` and can message this thread. It interrupts whatever they are doing, so call only when something needs their voice now, such as a decision you are blocked on. Otherwise write in this thread. Returns at once: `ringing` (with callId), `busy`, `not_allowed` or `failed`. How the call ended (answered, declined, missed, silenced) arrives later as a message in this thread; don't wait or poll for it.",
+      "Ring the user's iPhone now, as a phone call. If they answer, they hear your `opener` read aloud, then talk it through with a voice agent that knows your `reason`. It relays what they say to this thread, marked as from your call: the user's own words and decisions, so act on them. It interrupts whatever they are doing, so call only when something needs their voice now, such as a decision you are blocked on. Otherwise write in this thread. Returns at once: `ringing` (with callId), `busy`, `not_allowed` or `failed`. How the call ended (answered, declined, missed, silenced) arrives later as a message in this thread; don't wait or poll for it.",
     parameters: CallUserInput,
     success: CallUserResult,
   })

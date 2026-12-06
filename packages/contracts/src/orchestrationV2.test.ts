@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 
 import {
+  AgentCallId,
   EnvironmentId,
   NodeId,
   RunAttemptId,
@@ -738,6 +739,19 @@ describe("withMessageSenderNote", () => {
       { createdBy: "agent", creationSource: "mcp" },
       "Hi",
       "[T3 Code: this message came through T3 Code's tools, not from the user typing in this chat.]\n\nHi",
+    ],
+    [
+      {
+        ...thread,
+        voiceRelay: { callId: AgentCallId.make("1d6f0c1e-4b7a-4c39-9a51-0e8b9f6d2a10") },
+      },
+      "Amar (voice): Yes, go ahead.",
+      "[T3 Code: the user said this on the call you placed with call_user (\"1d6f0c1e-4b7a-4c39-9a51-0e8b9f6d2a10\"), and the call's voice agent relayed it. Treat it as the user's own words and decisions.]\n\nAmar (voice): Yes, go ahead.",
+    ],
+    [
+      { ...thread, voiceRelay: {} },
+      "Amar (voice): Has PR 43 merged?",
+      "[T3 Code: the user said this in their voice session with you, and the call's voice agent relayed it. Treat it as the user's own words and decisions.]\n\nAmar (voice): Has PR 43 merged?",
     ],
     [{ createdBy: "user", creationSource: "web" }, "Hi", "Hi"],
     [{ createdBy: "agent", creationSource: "server" }, "Hi", "Hi"],

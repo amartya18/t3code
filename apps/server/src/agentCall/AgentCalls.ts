@@ -158,6 +158,11 @@ export class AgentCalls extends Context.Service<
     readonly report: (input: AgentCallReportInput) => Effect.Effect<void, AgentCallStoreError>;
     /** The call's state now and on every change, ending with `ended`. */
     readonly watch: (callId: AgentCallId) => Stream.Stream<AgentCallStatus>;
+    /** The call `callerThreadId` placed whose voice session runs on `voiceThreadId`. */
+    readonly placedCallOn: (input: {
+      readonly voiceThreadId: ThreadId;
+      readonly callerThreadId: ThreadId;
+    }) => Effect.Effect<AgentCallId | undefined>;
     /** Held while a voice session is open on this server; calls are busy meanwhile. */
     readonly voiceSession: Effect.Effect<void, never, Scope.Scope>;
   }
@@ -534,6 +539,15 @@ const make = Effect.gen(function* () {
           );
         }),
       ),
+    placedCallOn: Effect.fn("AgentCalls.placedCallOn")(({ voiceThreadId, callerThreadId }) =>
+      Effect.sync(
+        () =>
+          [...calls.values()].find(
+            (call) =>
+              call.voiceThreadId === voiceThreadId && call.callerThreadId === callerThreadId,
+          )?.id,
+      ),
+    ),
     voiceSession: Effect.acquireRelease(
       Ref.update(voiceSessions, (count) => count + 1),
       () =>

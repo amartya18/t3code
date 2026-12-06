@@ -1,6 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { describe, expect, it } from "@effect/vitest";
 import {
+  AgentCallId,
   EnvironmentId,
   type FleetInvokeInput,
   HomeUnavailableError,
@@ -16,6 +17,7 @@ import * as Layer from "effect/Layer";
 import { McpSchema, McpServer } from "effect/ai";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as AgentCalls from "../../../agentCall/AgentCalls.ts";
 import * as FleetService from "../../../home/FleetService.ts";
 import * as HomeService from "../../../home/HomeService.ts";
 import * as ProviderAdapterRegistry from "../../../orchestration-v2/ProviderAdapterRegistry.ts";
@@ -110,6 +112,11 @@ const setup = (options: {
   readonly delivery?: OrchestratorMcpThreadSendResult["delivery"];
   readonly hold?: VoiceSendHold.VoiceSendHold["Service"];
   readonly voiceRun?: { current: RunId | null; stopAsked?: boolean };
+  readonly placedCalls?: ReadonlyArray<{
+    readonly id: AgentCallId;
+    readonly voiceThreadId: ThreadId;
+    readonly callerThreadId: ThreadId;
+  }>;
 }) => {
   const sent = new Map<string, ThreadManagement.ThreadManagementSendInput>();
   const fleet: Array<FleetInvokeInput> = [];
@@ -168,6 +175,17 @@ const setup = (options: {
       options.hold === undefined
         ? VoiceSendHold.layer
         : Layer.succeed(VoiceSendHold.VoiceSendHold, options.hold),
+    ),
+    Layer.provide(
+      Layer.mock(AgentCalls.AgentCalls)({
+        placedCallOn: ({ voiceThreadId, callerThreadId }) =>
+          Effect.succeed(
+            options.placedCalls?.find(
+              (placed) =>
+                placed.voiceThreadId === voiceThreadId && placed.callerThreadId === callerThreadId,
+            )?.id,
+          ),
+      }),
     ),
     Layer.provide(ServerSettings.layerTest()),
     Layer.provide(Layer.mock(ThreadLaunchService.ThreadLaunchService)({})),
@@ -422,6 +440,31 @@ describe("a voice call's relay", () => {
         { threadId: callerThreadId, text: "Amar (voice): Merge it.", mode: "auto" },
         { threadId: homeThreadId, text: "Amar (voice): Has PR 43 merged?", mode: "auto" },
         { threadId: homeThreadId, text: "Amar (voice): From an older phone.", mode: "auto" },
+      ]);
+    }).pipe(Effect.provide(layer), Effect.provideService(VoiceThreads, voiceThreads));
+  });
+
+  it.effect("is marked as the user's words, naming the call when the peer placed it", () => {
+    const voiceThreads = VoiceThreads.defaultValue();
+    const callId = AgentCallId.make("1d6f0c1e-4b7a-4c39-9a51-0e8b9f6d2a10");
+    const { layer, sent } = setup({
+      home: "on",
+      voiceRun: { current: voiceRunId },
+      placedCalls: [{ id: callId, voiceThreadId, callerThreadId }],
+    });
+    return Effect.gen(function* () {
+      voiceThreads.notePeer(voiceThreadId, callerThreadId);
+      yield* relay({ message: "Amar (voice): Yes, go ahead." });
+      voiceThreads.notePeer(voiceThreadId, ThreadId.make("thread:called-back"));
+      yield* relay({ message: "Amar (voice): Hi again." });
+      voiceThreads.notePeer(voiceThreadId, homeThreadId);
+      yield* relay({ message: "Amar (voice): Has PR 43 merged?" });
+      yield* send({ message: "Not a relay." }, voiceScope);
+      expect([...sent.values()].map((input) => input.voiceRelay)).toEqual([
+        { callId },
+        {},
+        {},
+        undefined,
       ]);
     }).pipe(Effect.provide(layer), Effect.provideService(VoiceThreads, voiceThreads));
   });

@@ -9,6 +9,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
 import {
+  AgentCallId,
   type ApplicationStoredEvent,
   CheckpointId,
   CheckpointRef,
@@ -8211,6 +8212,63 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       assert.deepStrictEqual(
         startedItem?.type === "user_message" ? startedItem.linkedSender : undefined,
         linkedSender,
+      );
+    }),
+  );
+
+  it.effect("keeps a voice relay's stamp on started and queued messages", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threadId = ThreadId.make("runtime-layer-voice-relay-thread");
+      const voiceRelay = { callId: AgentCallId.make("1d6f0c1e-4b7a-4c39-9a51-0e8b9f6d2a10") };
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("runtime-layer-voice-relay-create"),
+        threadId,
+        projectId: ProjectId.make("runtime-layer-voice-relay-project"),
+        title: "Voice relay",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: "/tmp/runtime-layer-voice-relay",
+      });
+      for (const [suffix, type] of [
+        ["started", "start_immediately"],
+        ["queued", "queue_after_active"],
+      ] as const) {
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "agent",
+          creationSource: "mcp",
+          senderThreadId: ThreadId.make("voice-thread"),
+          voiceRelay,
+          commandId: CommandId.make(`runtime-layer-voice-relay-${suffix}`),
+          threadId,
+          messageId: MessageId.make(`runtime-layer-voice-relay-${suffix}`),
+          text: `Amar (voice): ${suffix}`,
+          attachments: [],
+          modelSelection,
+          dispatchMode: { type },
+        });
+      }
+
+      const projection = yield* orchestrator.getThreadProjection(threadId);
+      for (const suffix of ["started", "queued"]) {
+        const message = projection.messages.find(
+          (candidate) => candidate.id === `runtime-layer-voice-relay-${suffix}`,
+        );
+        assert.deepStrictEqual(message?.voiceRelay, voiceRelay);
+      }
+      const startedItem = projection.turnItems.find(
+        (item) =>
+          item.type === "user_message" && item.messageId === "runtime-layer-voice-relay-started",
+      );
+      assert.deepStrictEqual(
+        startedItem?.type === "user_message" ? startedItem.voiceRelay : undefined,
+        voiceRelay,
       );
     }),
   );

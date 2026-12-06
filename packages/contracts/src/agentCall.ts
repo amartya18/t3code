@@ -1,12 +1,14 @@
 import * as Schema from "effect/Schema";
 
-import { EnvironmentId, IsoDateTime, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  AgentCallId,
+  EnvironmentId,
+  IsoDateTime,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 import { isHomeThreadId } from "./home.ts";
 import { PushDeviceId } from "./pushNotifications.ts";
-
-/** Also the CallKit call UUID and the VoIP push's `apns-id`. */
-export const AgentCallId = Schema.String.check(Schema.isUUID()).pipe(Schema.brand("AgentCallId"));
-export type AgentCallId = typeof AgentCallId.Type;
 
 export const AgentCallState = Schema.Literals(["ringing", "connecting", "connected", "ended"]);
 export type AgentCallState = typeof AgentCallState.Type;
