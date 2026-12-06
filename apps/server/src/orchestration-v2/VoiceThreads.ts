@@ -23,6 +23,8 @@ interface Session {
 
 export class VoiceThreads extends Context.Reference<{
   readonly has: (threadId: string) => boolean;
+  /** The gate's session covers a new voice thread until its tag lands. */
+  readonly isVoiceThread: (thread: Pick<OrchestrationV2AppThread, "id" | "tags">) => boolean;
   /** A run's thread can predate the tag landing, so it only ever adds. */
   readonly noteRunThread: (thread: Pick<OrchestrationV2AppThread, "id" | "tags">) => void;
   readonly noteStoredEvents: (events: ReadonlyArray<OrchestrationV2StoredEvent>) => void;
@@ -39,6 +41,8 @@ export class VoiceThreads extends Context.Reference<{
     const sessions = new Map<string, Session>();
     return {
       has: (threadId) => threadIds.has(threadId),
+      isVoiceThread: (thread) =>
+        thread.tags?.includes(VOICE_THREAD_TAG) === true || sessions.has(thread.id),
       noteRunThread: (thread) => {
         if (thread.tags?.includes(VOICE_THREAD_TAG)) threadIds.add(thread.id);
       },

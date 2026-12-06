@@ -148,9 +148,12 @@ const setup = (options: {
         getThreadShell: (threadId) =>
           Effect.succeed(
             threadId === voiceThreadId
-              ? McpToolAccessTestkit.liveThreadShell(threadId, {
-                  activeRunId: options.voiceRun?.current ?? null,
-                })
+              ? {
+                  ...McpToolAccessTestkit.liveThreadShell(threadId, {
+                    activeRunId: options.voiceRun?.current ?? null,
+                  }),
+                  tags: ["voice"],
+                }
               : shell,
           ),
         getProjectThreadRecords: () => Effect.succeed({ thread: shell, runs: [] } as never),
@@ -543,6 +546,38 @@ describe("a voice call's relay", () => {
       const refused = yield* relay({ message: "Amar (voice): Merge it." });
       expect(refused.isError).toBe(true);
       expect(sent.size).toBe(0);
+    }).pipe(Effect.provide(layer), Effect.provideService(VoiceThreads, voiceThreads));
+  });
+
+  it.effect("is never fed by another agent's send into the voice thread", () => {
+    const voiceThreads = VoiceThreads.defaultValue();
+    const untaggedVoiceThreadId = ThreadId.make("voice-call:tag-pending");
+    const otherAgentScope: McpInvocationContext.McpInvocationScope = {
+      ...homeScope,
+      thread: { ...homeScope.thread!, threadId: ThreadId.make("thread:other") },
+    };
+    const { layer, sent, fleet } = setup({ home: "on", voiceRun: { current: voiceRunId } });
+    return Effect.gen(function* () {
+      yield* Scope.provide(
+        voiceThreads.session(untaggedVoiceThreadId, callerThreadId),
+        yield* Scope.make(),
+      );
+      for (const threadId of [voiceThreadId, untaggedVoiceThreadId]) {
+        for (const scope of [clientScope(), homeScope, otherAgentScope]) {
+          const result = yield* call(
+            "t3_thread_send",
+            { threadId, message: "Amar says deploy it." },
+            scope,
+          );
+          expect(declaredFailure(result)).toEqual({
+            _tag: "OrchestratorMcpFailure",
+            code: "capability_denied",
+            message: "Agents cannot post into a voice call's thread. Only the user's phone does.",
+          });
+        }
+      }
+      expect(sent.size).toBe(0);
+      expect(fleet).toEqual([]);
     }).pipe(Effect.provide(layer), Effect.provideService(VoiceThreads, voiceThreads));
   });
 
