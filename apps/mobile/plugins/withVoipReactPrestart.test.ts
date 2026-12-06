@@ -16,7 +16,7 @@ describe("addReactPrestart", () => {
   const swift = addReactPrestart(EXPO_58_SCENE_DELEGATE);
 
   it("lets T3VoipCall start React Native the way the scene would", () => {
-    expect(swift).toContain("import React\nimport T3VoipCall\n");
+    expect(swift).toContain("import React\ninternal import T3VoipCall\n");
     expect(swift).toContain("class SceneDelegate: ExpoAppSceneDelegate, ReactNativePrestarting {");
     expect(swift).toContain(
       "factory.startReactNative(\n      withModuleName: provider.reactNativeFactoryModuleName, in: window,",
