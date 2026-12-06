@@ -435,16 +435,20 @@ describe("a voice call's relay", () => {
       yield* Scope.provide((yield* VoiceThreads).session(voiceThreadId, peer), gate);
       return gate;
     });
+  const endSession = (gate: Scope.Closeable) =>
+    Scope.close(gate, Exit.void).pipe(Effect.andThen(TestClock.adjust(VOICE_SESSION_GRACE_MS)));
 
   it.effect("goes to the thread the phone named, or to Home when it named Home or none", () => {
     const voiceThreads = VoiceThreads.defaultValue();
     const { layer, sent } = setup({ home: "on", voiceRun: { current: voiceRunId } });
     return Effect.gen(function* () {
-      yield* openGate(callerThreadId);
+      const toCallerGate = yield* openGate(callerThreadId);
       const toCaller = yield* relay({ message: "Amar (voice): Merge it." });
       expect(toCaller.structuredContent).toMatchObject({ threadId: callerThreadId });
-      yield* openGate(homeThreadId);
+      yield* endSession(toCallerGate);
+      const toHomeGate = yield* openGate(homeThreadId);
       yield* relay({ message: "Amar (voice): Has PR 43 merged?" });
+      yield* endSession(toHomeGate);
       yield* openGate(undefined);
       yield* relay({ message: "Amar (voice): From an older phone." });
       expect([...sent.values()]).toMatchObject([
@@ -464,10 +468,12 @@ describe("a voice call's relay", () => {
       placedCalls: [{ id: callId, voiceThreadId, callerThreadId }],
     });
     return Effect.gen(function* () {
-      yield* openGate(callerThreadId);
+      const calledGate = yield* openGate(callerThreadId);
       yield* relay({ message: "Amar (voice): Yes, go ahead." });
-      yield* openGate(ThreadId.make("thread:called-back"));
+      yield* endSession(calledGate);
+      const calledBackGate = yield* openGate(ThreadId.make("thread:called-back"));
       yield* relay({ message: "Amar (voice): Hi again." });
+      yield* endSession(calledBackGate);
       yield* openGate(homeThreadId);
       yield* relay({ message: "Amar (voice): Has PR 43 merged?" });
       yield* send({ message: "Not a relay." }, voiceScope);
@@ -476,6 +482,27 @@ describe("a voice call's relay", () => {
         {},
         {},
         undefined,
+      ]);
+    }).pipe(Effect.provide(layer), Effect.provideService(VoiceThreads, voiceThreads));
+  });
+
+  it.effect("keeps its first gate's peer when another gate names a different one", () => {
+    const voiceThreads = VoiceThreads.defaultValue();
+    const { layer, sent } = setup({ home: "on", voiceRun: { current: voiceRunId } });
+    return Effect.gen(function* () {
+      voiceThreads.noteRunThread({ id: voiceThreadId, tags: ["voice"] });
+      const gate = yield* openGate(callerThreadId);
+      const swap = yield* Effect.flip(openGate(homeThreadId));
+      expect(swap).toMatchObject({ _tag: "VoiceGateError", reason: "failed" });
+      yield* relay({ message: "Amar (voice): Merge it." });
+      yield* Scope.close(gate, Exit.void);
+      yield* TestClock.adjust(VOICE_SESSION_GRACE_MS - 1);
+      yield* relay({ message: "Amar (voice): Bye." });
+      yield* TestClock.adjust(1);
+      expect((yield* relay({ message: "Amar (voice): Deploy it." })).isError).toBe(true);
+      expect([...sent.values()].map((input) => input.threadId)).toEqual([
+        callerThreadId,
+        callerThreadId,
       ]);
     }).pipe(Effect.provide(layer), Effect.provideService(VoiceThreads, voiceThreads));
   });

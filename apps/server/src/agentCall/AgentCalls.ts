@@ -432,7 +432,9 @@ const make = Effect.gen(function* () {
   for (const call of calls.values()) {
     // Until its phone reopens the gate, a restart keeps a connected call's session for the grace.
     if (call.state === "connected" && call.voiceThreadId !== undefined) {
-      yield* Effect.scoped(voiceThreads.session(call.voiceThreadId, call.callerThreadId));
+      yield* Effect.scoped(voiceThreads.session(call.voiceThreadId, call.callerThreadId)).pipe(
+        Effect.ignore,
+      );
     }
     yield* armTimers(call);
   }
