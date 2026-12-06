@@ -58,8 +58,6 @@ const observeEndpointUrl = repoEnv.T3CODE_RELAY_URL?.trim()
   ? new URL("/v1/mobile/observe", repoEnv.T3CODE_RELAY_URL.trim()).toString()
   : "https://observe.invalid";
 
-// Baked into Info.plist so the voice log names the native build. EAS builders set the hash;
-// local runs, including `eas build --local`, read it from the checkout.
 function gitCommit(): string {
   const fromEas = process.env.EAS_BUILD_GIT_COMMIT_HASH?.trim();
   if (fromEas) return fromEas.slice(0, 10);

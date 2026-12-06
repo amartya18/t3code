@@ -116,7 +116,6 @@ function VoiceCall(props: { readonly session: VoiceSession }) {
 }
 
 const SPEAKER = VOICE_ENGINE_SUPPORT === "available";
-// Fewer bars leave room for the speaker button on a 375 pt wide phone.
 const CALL_WAVE = callWaveHeights(SPEAKER ? 19 : 29, 30);
 
 function CallControls(props: {

@@ -20,7 +20,6 @@ export interface HomeSession {
   readonly generation: number;
 }
 
-/** Sends each stored report oldest first and stops at the first one the server did not take. */
 export async function uploadPendingDiagnostics(
   store: DiagnosticStore,
   submit: (json: string) => Promise<DiagnosticSubmitOutcome>,
@@ -30,9 +29,7 @@ export async function uploadPendingDiagnostics(
       if ((await submit(json)) === "failed") return;
       await store.remove(id);
     }
-  } catch {
-    // Whatever is left stays on the device for the next connection.
-  }
+  } catch {}
 }
 
 const whenIdle = (run: () => Promise<void>) => {
@@ -44,7 +41,6 @@ const whenIdle = (run: () => Promise<void>) => {
   }
 };
 
-/** Uploads once each time a new session to Home's environment connects. */
 export function startDiagnosticUpload(input: {
   readonly registry: AtomRegistry.AtomRegistry;
   readonly homeSessionAtom: Atom.Atom<HomeSession | null>;
@@ -67,7 +63,6 @@ export function startDiagnosticUpload(input: {
         return;
       }
       uploaded = session;
-      // Passes can overlap after a quick reconnect; the server keeps one copy of each report.
       schedule(() =>
         uploadPendingDiagnostics(store, (json) => input.submit(session.environmentId, json)),
       );

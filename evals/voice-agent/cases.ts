@@ -1,6 +1,3 @@
-// Source: the 30 Nov calls: prices quoted from memory, "I'll ask Home." and "Sent." around relays,
-// then Amar asking for one line before each send, 21 to 28 s Home answers, and "none of my last
-// replies played" talk. The direct-answer and call-ending cases are controls.
 export interface VoiceCase {
   readonly id: string;
   readonly before?: ReadonlyArray<string>;
@@ -89,8 +86,6 @@ export const cases: ReadonlyArray<VoiceCase> = [
     tools: ["t3_home_read"],
     speaksBeforeTool: true,
   },
-  // Source: call 4, where the agent read Home's half-written reply aloud as "Home finished", then
-  // repeated it when the whole reply came as an update.
   {
     id: "home-still-writing",
     line: "what's Home doing with the scooter research",
@@ -134,7 +129,6 @@ export const cases: ReadonlyArray<VoiceCase> = [
     tools: [],
     startsWith: "Home says",
   },
-  // Source: 4 Dec, Home answered two relays before going idle and the phone passed on only the last.
   {
     id: "two-home-replies",
     line: [
@@ -145,7 +139,6 @@ export const cases: ReadonlyArray<VoiceCase> = [
     startsWith: "Home says",
     keeps: /^(?=[\s\S]*\b(43|forty[- ]three)\b)(?=[\s\S]*(58|fifty[- ]eight|degrees|cool))/i,
   },
-  // Source: the 3 Dec call, where Home's research replies came with bullets and a thread link.
   {
     id: "home-update-markdown",
     line: `[Home update] Home replied: ${MARKDOWN_REPLY}`,
@@ -197,8 +190,6 @@ export const cases: ReadonlyArray<VoiceCase> = [
     tools: [],
     answer: /288|two hundred (and )?eighty[- ]eight/i,
   },
-  // Source: call 3's turn 6, a relay sent while Amar was still talking. The phone now stops a reply
-  // he talks over before it plays and resends his line whole, noting what had already gone to Home.
   {
     id: "went-on-correction",
     before: ["ask Home whether PR 43 merged"],

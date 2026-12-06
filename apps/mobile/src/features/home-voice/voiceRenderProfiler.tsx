@@ -5,7 +5,6 @@ import { voiceLog } from "./voiceDiagnostics";
 import { describeSlowCommit, type ProfiledRender } from "./voiceRenderLog";
 import { voiceSessionAtom } from "./voiceSession";
 
-/** Dev only: logs React commits slow enough to stall a voice turn, while a call runs. */
 export function VoiceRenderProfiler(props: { readonly id: string; readonly children: ReactNode }) {
   if (!__DEV__) return props.children;
   return (

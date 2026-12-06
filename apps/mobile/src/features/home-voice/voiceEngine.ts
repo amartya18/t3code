@@ -57,7 +57,6 @@ export function voiceTuning(stored: Partial<VoiceTuning>): VoiceTuning {
   };
 }
 
-/** Tuning for the native engine; it holds no policy, so all of this ships over the air. */
 export function voiceEngineConfig(
   voiceId: string,
   tuning: Pick<VoiceTuning, "minSpeechMs" | "minSilenceMs">,

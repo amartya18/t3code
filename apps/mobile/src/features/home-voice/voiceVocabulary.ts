@@ -1,6 +1,5 @@
 import type { VoiceVocabularyTerm } from "../../../modules/t3-voice-mode";
 
-/** Close enough for "T three" or "P stack", too far for plain "laptop" or "stack". */
 const STRICT = 0.85;
 
 /** Names and words Parakeet keeps mishearing: each entry pulls recognition toward itself, so keep the list short. */

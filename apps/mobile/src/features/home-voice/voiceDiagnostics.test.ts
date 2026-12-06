@@ -192,7 +192,6 @@ function fakeEngine(starts: Array<"ok" | "fail">): VoiceEngine & { readonly reco
 }
 
 afterEach(async () => {
-  // Each test loads its own module instance; ending its session stops that instance's flush timer.
   loaded?.session(null);
   loaded = null;
   await settle();

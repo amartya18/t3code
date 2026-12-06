@@ -20,7 +20,6 @@ const homeSessionAtom = Atom.make((get): HomeSession | null => {
   return generation === 0 ? null : { environmentId, generation };
 }).pipe(Atom.withLabel("diagnostics:home-session"));
 
-/** Sends iOS crash and diagnostic reports to Home's server over the app's own connection. */
 export function installDiagnosticUpload(): () => void {
   return startDiagnosticUpload({
     registry: appAtomRegistry,

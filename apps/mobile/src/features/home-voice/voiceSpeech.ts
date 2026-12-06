@@ -282,7 +282,6 @@ const INITIAL: VoiceSpeechState = {
   runs: [],
 };
 
-/** Longer than any one chunk takes to synthesize and play, so only a lost playback event trips it. */
 const SPEECH_STALL_MS = 30_000;
 
 export function openVoiceSpeech(previous: VoiceSpeechState | null): VoiceSpeechStep {

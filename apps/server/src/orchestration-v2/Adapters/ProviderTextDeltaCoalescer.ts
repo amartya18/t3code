@@ -16,7 +16,6 @@ export interface ProviderTextDeltaCoalescer {
     readonly turnId: string;
     readonly itemId: string;
     readonly delta: string;
-    /** Emits an item's first delta at once instead of after the flush interval. */
     readonly leading?: boolean;
   }) => Effect.Effect<void>;
   readonly complete: (input: {

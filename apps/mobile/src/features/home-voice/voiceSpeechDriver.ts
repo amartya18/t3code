@@ -28,7 +28,6 @@ const ECHO_TAIL_MS = 500;
 const FLOOR_LOG_MS = 10_000;
 const SPEAKING_PEAKS_KEPT = 10;
 
-// A hung-up session's stop must finish before the next session starts: native start does not wait for it.
 let stopping: Promise<unknown> = Promise.resolve();
 
 export interface VoiceSpeechInputs {
@@ -374,7 +373,6 @@ export function createVoiceSpeechDriver(options: {
       }
       dispatch({ type: "vad", speaking: event.speaking, speechMs: event.atMs, atMs: now() });
     }),
-    // Dev only: with a listener, every level window crosses to JS, even with the call minimized.
     ...(inputs.engineConfig.logStages
       ? [
           engine.addListener("micLevel", (event) => {
@@ -481,7 +479,6 @@ export function createVoiceSpeechDriver(options: {
       speechLevelSubscription?.remove();
       for (const subscription of subscriptions) subscription.remove();
       engine.stopSpeech(0);
-      // The end chime plays on the call's own route, so it goes before the engine stops.
       const stop = () => engine.stop().catch(() => {});
       stopping = wentLive ? chime("end").then(stop) : stop();
     },

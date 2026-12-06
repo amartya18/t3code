@@ -4,7 +4,6 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-/** Outlasts the phone's own cap plus a stopped run winding down, so only a lost phone reaches it. */
 export const HOLD_BACKSTOP_MS = 15_000;
 
 interface Hold {

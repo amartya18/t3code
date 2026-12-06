@@ -311,7 +311,6 @@ function drain() {
     drainAgain = true;
     return;
   }
-  // A recorder still closing means the call has just ended; its stop requests the drain.
   if (lastSessionThreadId !== null || recording.size > 0) return;
   const controller = new AbortController();
   drainController = controller;

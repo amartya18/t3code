@@ -67,7 +67,6 @@ export class VoiceDiagnostics extends Context.Service<
     ) => Effect.Effect<void, VoiceDiagnosticsTooLargeError | VoiceDiagnosticsStorageError>;
     /** Newest first. */
     readonly list: Effect.Effect<ReadonlyArray<VoiceCallDiagnostics>, VoiceDiagnosticsStorageError>;
-    /** Deletes calls past retention, then the oldest calls until the total fits the cap. */
     readonly sweep: Effect.Effect<void, VoiceDiagnosticsStorageError>;
   }
 >()("t3/speech/VoiceDiagnostics") {}
@@ -95,7 +94,6 @@ export const make = Effect.fn("VoiceDiagnostics.make")(function* (
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  // Renames and deletes take turns so a sweep never deletes a call while an upload lands in it.
   const mutations = yield* Semaphore.make(1);
   const incoming = path.join(directory, INCOMING);
 
@@ -160,7 +158,6 @@ export const make = Effect.fn("VoiceDiagnostics.make")(function* (
     const nowMs = yield* Clock.currentTimeMillis;
     let total = 0;
     let full = false;
-    // Newest first: once a call does not fit, it and every older call go.
     for (const call of yield* listCalls) {
       const expired = nowMs - call.receivedAtMs > limits.retentionMs;
       full ||= call.threadId !== keep && total + call.bytes > limits.maxBytes;
@@ -205,7 +202,6 @@ export const make = Effect.fn("VoiceDiagnostics.make")(function* (
           for (const { partial, name } of staged) {
             yield* fileSystem.rename(partial, path.join(callDir, name));
           }
-          // The upload is stored; a sweep failure only delays cleanup until the next one.
           yield* sweepLocked(threadId).pipe(
             Effect.catch((error) => Effect.logWarning("voice diagnostics sweep failed", error)),
           );

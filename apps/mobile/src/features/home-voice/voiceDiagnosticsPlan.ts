@@ -50,7 +50,6 @@ export interface DrainPlan {
 const filesOf = (call: OutboxCall) =>
   [call.log?.uri, call.audio?.uri, call.sidecarUri ?? undefined].filter((uri) => uri !== undefined);
 
-/** Decides what a drain uploads and what it deletes unsent. `calls` is oldest first. */
 export function planDrain(calls: ReadonlyArray<OutboxCall>, context: DrainContext): DrainPlan {
   const drop: Array<string> = [];
   const kept: Array<PlannedCall> = [];
@@ -100,13 +99,8 @@ export function planDrain(calls: ReadonlyArray<OutboxCall>, context: DrainContex
 
 export type UploadVerdict = "sent" | "drop" | "retry";
 
-// 404 and 405 come from a server older than these routes; the outbox bounds keep it waiting.
 const KEPT_CLIENT_STATUSES = new Set([401, 403, 404, 405, 408, 429]);
 
-/**
- * Only the routes' own 204 means the server has the file; any other 2xx came from something else.
- * A refusal for good is dropped rather than retried until the file ages out.
- */
 export function uploadStatusVerdict(status: number): UploadVerdict {
   if (status === 204) return "sent";
   return status >= 400 && status < 500 && !KEPT_CLIENT_STATUSES.has(status) ? "drop" : "retry";

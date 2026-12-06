@@ -21,7 +21,6 @@ export const CLIENT_DIAGNOSTIC_FILES_KEPT = 200;
 export class ClientDiagnostics extends Context.Service<
   ClientDiagnostics,
   {
-    /** Saves one report as `<stateDir>/diagnostics/<received at>-<content hash>.json`. */
     readonly submit: (
       input: ClientDiagnosticSubmitInput,
     ) => Effect.Effect<void, ClientDiagnosticSubmitError>;
@@ -50,7 +49,6 @@ const make = Effect.gen(function* () {
     const names = (yield* fileSystem.readDirectory(directory))
       .filter((name) => name.endsWith(".json"))
       .toSorted();
-    // A client that missed the answer sends the same report again on its next launch.
     if (names.some((name) => name.endsWith(`-${hash}.json`))) return;
     const receivedAt = DateTime.formatIso(yield* DateTime.now);
     const name = `${receivedAt.replaceAll(":", "-")}-${hash}.json`;

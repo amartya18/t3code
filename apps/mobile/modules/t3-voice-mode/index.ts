@@ -82,7 +82,6 @@ export interface VoiceEngine {
   setSpeaker(on: boolean): void;
   /** Plays a local sound file through the running call's output; resolves once it has played. */
   playChime(fileUri: string): Promise<void>;
-  /** Replaces the previous list. */
   setVocabulary(terms: ReadonlyArray<VoiceVocabularyTerm>): Promise<void>;
   /** Parakeet TDT 0.6B v3 on the mic audio between two engine times, from the recent-audio buffer. */
   transcribe(
@@ -116,7 +115,6 @@ interface NativeVoiceMode extends Omit<VoiceEngine, "speak" | "stopSpeech"> {
 
 const native = requireOptionalNativeModule<NativeVoiceMode>("T3VoiceMode");
 
-// One counter orders speak and stopSpeech as JS called them; native drops items older than a stop.
 let seq = 0;
 
 const startRecording = native?.startRecording?.bind(native);
