@@ -95,14 +95,16 @@ const OUTCOME_SUMMARIES: Record<AgentCallEndReason, string> = {
 const OUTCOME_LINES: Record<AgentCallEndReason, string> = {
   completed: "The user answered your call and you talked by voice.",
   declined: "The user declined your call.",
-  missed: "The user didn't answer your call. Their phone shows that you tried to call.",
-  filtered:
-    "Focus silenced your call on the user's phone, so it didn't ring. Their phone shows that you tried to call.",
+  missed: "The user didn't answer your call.",
+  filtered: "Focus silenced your call on the user's phone, so it didn't ring.",
   busy: "The user's phone was busy, so your call didn't ring through.",
   cancelled: "Your call was cancelled before the user answered.",
   failed: "Your call failed: the user's phone answered but could not connect to it.",
 };
 const UNREACHED_LINE = "Your call failed: it never reached the user's phone, so nothing rang.";
+const ALERTED_LINE = " Their phone shows that you tried to call.";
+
+const isMissed = (reason: AgentCallEndReason) => reason === "missed" || reason === "filtered";
 
 function outcomeText(call: StoredCall, environmentId: EnvironmentId): string {
   const reason = call.endReason ?? "failed";
@@ -112,7 +114,8 @@ function outcomeText(call: StoredCall, environmentId: EnvironmentId): string {
       : "";
   const line =
     reason === "failed" && call.answeredAt === undefined ? UNREACHED_LINE : OUTCOME_LINES[reason];
-  return `Call outcome: ${line}${voiceThread} You called because: ${JSON.stringify(call.reason)}`;
+  const alerted = call.missedCallAlerted === true ? ALERTED_LINE : "";
+  return `Call outcome: ${line}${alerted}${voiceThread} You called because: ${JSON.stringify(call.reason)}`;
 }
 
 interface CallableDevice {
@@ -124,6 +127,8 @@ const encodePush = Schema.encodeSync(AgentCallPush);
 const StoredCall = Schema.Struct({
   ...AgentCall.fields,
   outcomeDelivered: Schema.optional(Schema.Boolean),
+  /** Whether a missed-call alert reached a phone, saved so a retry neither resends nor guesses. */
+  missedCallAlerted: Schema.optional(Schema.Boolean),
 });
 type StoredCall = typeof StoredCall.Type;
 const CallsJson = Schema.fromJsonString(Schema.Array(StoredCall));
@@ -288,6 +293,17 @@ const make = Effect.gen(function* () {
       }),
     );
 
+  const update = (
+    callId: AgentCallId,
+    fields: Pick<StoredCall, "outcomeDelivered" | "missedCallAlerted">,
+  ) =>
+    lock.withPermits(1)(
+      Effect.suspend(() => {
+        const current = calls.get(callId);
+        return current === undefined ? Effect.void : save({ ...current, ...fields });
+      }),
+    );
+
   const postOutcomeToCaller = Effect.fnUntraced(function* (
     call: StoredCall,
     endReason: AgentCallEndReason,
@@ -319,16 +335,13 @@ const make = Effect.gen(function* () {
     function* (callId: AgentCallId) {
       const call = calls.get(callId);
       if (call?.endReason === undefined || call.outcomeDelivered === true) return;
-      yield* postOutcomeToCaller(call, call.endReason);
-      if (call.endReason === "missed" || call.endReason === "filtered") {
-        yield* alertMissedCall(call);
-      }
-      yield* lock.withPermits(1)(
-        Effect.suspend(() => {
-          const current = calls.get(callId);
-          return current === undefined ? Effect.void : save({ ...current, outcomeDelivered: true });
-        }),
+      const alerted = isMissed(call.endReason)
+        ? { missedCallAlerted: call.missedCallAlerted ?? (yield* alertMissedCall(call)) }
+        : {};
+      yield* postOutcomeToCaller({ ...call, ...alerted }, call.endReason).pipe(
+        Effect.tapCause(() => update(callId, alerted)),
       );
+      yield* update(callId, { ...alerted, outcomeDelivered: true });
     },
     (effect, callId) =>
       effect.pipe(
@@ -343,7 +356,7 @@ const make = Effect.gen(function* () {
 
   const alertMissedCall = Effect.fnUntraced(function* (call: StoredCall) {
     const listed = yield* devices.list.pipe(Effect.orElseSucceed(() => []));
-    yield* Effect.forEach(
+    const results = yield* Effect.forEach(
       listed.filter((device) => device.voipToken !== undefined && device.notificationsEnabled),
       (device) =>
         apns.send({
@@ -355,8 +368,9 @@ const make = Effect.gen(function* () {
             threadId: call.callerThreadId,
           }),
         }),
-      { concurrency: "unbounded", discard: true },
+      { concurrency: "unbounded" },
     );
+    return results.some((result) => result.outcome === "sent");
   });
 
   const callableDevices = devices.list.pipe(

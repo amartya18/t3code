@@ -49,7 +49,10 @@ const makePhones = (
   overrides: {
     readonly configured?: boolean;
     readonly devices?: Array<DirectPushDevice>;
-    readonly respond?: (device: DirectPushDevice) => DirectApnsClient.DirectApnsSendResult;
+    readonly respond?: (
+      device: DirectPushDevice,
+      request: DirectApnsRequest,
+    ) => DirectApnsClient.DirectApnsSendResult;
   } = {},
 ) => {
   const phones = {
@@ -64,7 +67,7 @@ const makePhones = (
       send: ({ device, request }) =>
         Effect.sync(() => {
           phones.pushes.push({ deviceId: device.deviceId, request });
-          return respond(device);
+          return respond(device, request);
         }),
     }),
     Layer.mock(DirectApnsDevices.DirectApnsDevices)({
@@ -573,6 +576,73 @@ it.effect("a missed call posts one outcome to its thread and one alert to the ph
     phoneLayer,
     threadLayer,
   );
+});
+
+it.effect.each([
+  {
+    name: "notifications are off",
+    devices: [{ ...phone("iphone", "cd".repeat(32)), notificationsEnabled: false }],
+    alert: { outcome: "sent" },
+  },
+  {
+    name: "Apple refuses the alert",
+    devices: [phone("iphone", "cd".repeat(32))],
+    alert: { outcome: "rejected", status: 400, reason: "BadDeviceToken", removeToken: false },
+  },
+] as const)("a missed call doesn't claim the phone shows it when $name", ({ devices, alert }) => {
+  const { threads, layer: threadLayer } = makeThreads();
+  return withServer(
+    (calls) =>
+      Effect.gen(function* () {
+        const callId = ringing(yield* calls.place({ callerThreadId: CALLER, ...call }));
+        yield* calls.report({ callId, deviceId: "iphone", event: "ended", endReason: "filtered" });
+        yield* TestClock.adjust("2 minutes");
+        expect(outcomes(threads.dispatched).map((outcome) => outcome.text)).toEqual([
+          `Call outcome: Focus silenced your call on the user's phone, so it didn't ring. You called because: "${call.reason}"`,
+        ]);
+      }),
+    makePhones({
+      devices: [...devices],
+      respond: (_device, request) => (request.pushType === "alert" ? alert : { outcome: "sent" }),
+    }).layer,
+    threadLayer,
+  );
+});
+
+it.effect("a missed call whose outcome is retried after a restart alerts the phone once", () => {
+  const first = makePhones();
+  const second = makePhones();
+  const failing = makeThreads({ failures: 1 });
+  const working = makeThreads();
+  return Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-agent-calls-" });
+    yield* onServer(
+      baseDir,
+      (calls) =>
+        Effect.gen(function* () {
+          const callId = ringing(yield* calls.place({ callerThreadId: CALLER, ...call }));
+          yield* calls.report({ callId, deviceId: "iphone", event: "ended", endReason: "missed" });
+          yield* TestClock.adjust("1 millis");
+          yield* afterPendingSaves(calls);
+        }),
+      first.layer,
+      failing.layer,
+    );
+    yield* onServer(
+      baseDir,
+      (calls) => TestClock.adjust("1 millis").pipe(Effect.andThen(afterPendingSaves(calls))),
+      second.layer,
+      working.layer,
+    );
+    const alerts = [...first.phones.pushes, ...second.phones.pushes].filter(
+      (push) => push.request.pushType === "alert",
+    );
+    expect(alerts).toHaveLength(1);
+    expect(outcomes(working.threads.dispatched).map((outcome) => outcome.text)).toEqual([
+      `Call outcome: The user didn't answer your call. Their phone shows that you tried to call. You called because: "${call.reason}"`,
+    ]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 });
 
 it.effect("a completed call's outcome points to the voice thread, and sends no alert", () => {
