@@ -334,13 +334,14 @@ const make = Effect.gen(function* () {
     function* (callId: AgentCallId) {
       const call = calls.get(callId);
       if (call?.endReason === undefined || call.outcomeDelivered === true) return;
-      const alerted = isMissed(call.endReason)
-        ? { missedCallAlerted: call.missedCallAlerted ?? (yield* alertMissedCall(call)) }
-        : {};
-      yield* postOutcomeToCaller({ ...call, ...alerted }, call.endReason).pipe(
-        Effect.tapCause(() => update(callId, alerted)),
-      );
-      yield* update(callId, { ...alerted, outcomeDelivered: true });
+      const alerted =
+        isMissed(call.endReason) && call.missedCallAlerted === undefined
+          ? { missedCallAlerted: yield* alertMissedCall(call) }
+          : undefined;
+      // Saved before posting, so a restart retries only the post, never the alert.
+      if (alerted !== undefined) yield* update(callId, alerted);
+      yield* postOutcomeToCaller({ ...call, ...alerted }, call.endReason);
+      yield* update(callId, { outcomeDelivered: true });
     },
     (effect, callId) =>
       effect.pipe(

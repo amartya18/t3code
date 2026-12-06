@@ -10,6 +10,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -85,10 +86,11 @@ const makePhones = (
   return { phones, layer };
 };
 
-const makeThreads = (options: { failures?: number } = {}) => {
+const makeThreads = (options: { failures?: number; stall?: boolean } = {}) => {
   const threads = {
     failures: options.failures ?? 0,
     dispatched: [] as Array<OrchestrationV2ServerCommand>,
+    posted: Deferred.makeUnsafe<void>(),
   };
   const layer = Layer.mock(ThreadManagement.ThreadManagementService)({
     getThreadShell: (threadId) =>
@@ -105,7 +107,9 @@ const makeThreads = (options: { failures?: number } = {}) => {
           return Effect.die("orchestrator unavailable");
         }
         threads.dispatched.push(command);
-        return Effect.succeed({} as never);
+        return Deferred.succeed(threads.posted, undefined).pipe(
+          Effect.andThen(options.stall === true ? Effect.never : Effect.succeed({} as never)),
+        );
       }),
   });
   return { threads, layer };
@@ -292,6 +296,7 @@ it.effect("a call every phone turned away ends with the reason that says most", 
           endReason: "busy",
         });
         yield* TestClock.adjust("50 seconds");
+        yield* afterPendingSaves(calls);
         expect(yield* stateOf(calls, busy)).toEqual({ state: "ended", endReason: "busy" });
       }),
     twoPhones().layer,
@@ -559,6 +564,7 @@ it.effect("a missed call posts one outcome to its thread and one alert to the ph
         yield* calls.report({ callId, deviceId: "iphone", event: "ended", endReason: "missed" });
         yield* calls.report({ callId, deviceId: "iphone", event: "ended", endReason: "missed" });
         yield* TestClock.adjust("2 minutes");
+        yield* Deferred.await(threads.posted);
         expect(outcomes(threads.dispatched)).toEqual([
           {
             commandId: `agent-call:${callId}`,
@@ -599,6 +605,7 @@ it.effect.each([
         const callId = ringing(yield* calls.place({ callerThreadId: CALLER, ...call }));
         yield* calls.report({ callId, deviceId: "iphone", event: "ended", endReason: "filtered" });
         yield* TestClock.adjust("2 minutes");
+        yield* Deferred.await(threads.posted);
         expect(outcomes(threads.dispatched).map((outcome) => outcome.text)).toEqual([
           `Call outcome: Focus silenced your call on the user's phone, so it didn't ring. You called because: "${call.reason}"`,
         ]);
@@ -644,6 +651,37 @@ it.effect("a missed call whose outcome is retried after a restart alerts the pho
     expect(outcomes(working.threads.dispatched).map((outcome) => outcome.text)).toEqual([
       `Call outcome: The user didn't answer your call. Their phone shows that you tried to call. You called because: "${call.reason}"`,
     ]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
+});
+
+it.effect("a server stopped while posting a missed call's outcome alerts the phone once", () => {
+  const first = makePhones();
+  const second = makePhones();
+  const stalled = makeThreads({ stall: true });
+  return Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-agent-calls-" });
+    yield* onServer(
+      baseDir,
+      (calls) =>
+        Effect.gen(function* () {
+          const callId = ringing(yield* calls.place({ callerThreadId: CALLER, ...call }));
+          yield* calls.report({ callId, deviceId: "iphone", event: "ended", endReason: "missed" });
+          yield* TestClock.adjust("1 millis");
+          yield* Deferred.await(stalled.threads.posted);
+        }),
+      first.layer,
+      stalled.layer,
+    );
+    yield* onServer(
+      baseDir,
+      (calls) => TestClock.adjust("1 millis").pipe(Effect.andThen(afterPendingSaves(calls))),
+      second.layer,
+    );
+    const alerts = [...first.phones.pushes, ...second.phones.pushes].filter(
+      (push) => push.request.pushType === "alert",
+    );
+    expect(alerts).toHaveLength(1);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 });
 
