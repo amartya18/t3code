@@ -3564,14 +3564,16 @@ export const layerWsRpc = (
         [WS_METHODS.homeStartFresh]: (_input) => home.startFresh,
         [WS_METHODS.voiceGateOpen]: (input) =>
           Stream.unwrap(
-            Effect.sync(() => voiceThreads.notePeer(input.callId, input.peer)).pipe(
-              Effect.andThen(agentCalls.voiceSession),
-              Effect.as(
-                voiceGates
-                  .open(input)
-                  .pipe(Stream.ensuring(voiceSendHold.set(input.callId, false))),
+            voiceThreads
+              .session(input.callId, input.peer)
+              .pipe(
+                Effect.andThen(agentCalls.voiceSession),
+                Effect.as(
+                  voiceGates
+                    .open(input)
+                    .pipe(Stream.ensuring(voiceSendHold.set(input.callId, false))),
+                ),
               ),
-            ),
           ),
         [WS_METHODS.voiceGateAsk]: (input) => voiceGates.ask(input),
         [WS_METHODS.voiceGateHold]: (input) => voiceSendHold.set(input.callId, input.held),

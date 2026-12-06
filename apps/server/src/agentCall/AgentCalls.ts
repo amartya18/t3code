@@ -40,7 +40,7 @@ import * as Stream from "effect/Stream";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
-import { VoiceThreads } from "../orchestration-v2/VoiceThreads.ts";
+import { VOICE_SESSION_GRACE_MS, VoiceThreads } from "../orchestration-v2/VoiceThreads.ts";
 import * as DirectApnsClient from "../relay/DirectApnsClient.ts";
 import * as DirectApnsDevices from "../relay/DirectApnsDevices.ts";
 import {
@@ -59,7 +59,6 @@ import {
 const CALLS_FILE = "agent-calls.json";
 /** Ended calls stay this long, so a late report or a retried request still finds its call. */
 const ENDED_RETENTION_MS = 7 * 24 * 60 * 60 * 1_000;
-const VOICE_SESSION_GRACE_MS = 60_000;
 
 const BUSY_MESSAGE =
   "The user is already on a call or in a voice session. Nothing rang. Write in this thread instead, or call again later.";
@@ -430,8 +429,9 @@ const make = Effect.gen(function* () {
   });
 
   for (const call of calls.values()) {
+    // Until its phone reopens the gate, a restart keeps a connected call's session for the grace.
     if (call.state === "connected" && call.voiceThreadId !== undefined) {
-      voiceThreads.notePeer(call.voiceThreadId, call.callerThreadId);
+      yield* Effect.scoped(voiceThreads.session(call.voiceThreadId, call.callerThreadId));
     }
     yield* armTimers(call);
   }

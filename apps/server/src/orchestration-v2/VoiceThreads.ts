@@ -5,24 +5,38 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import type * as Scope from "effect/Scope";
 
 const VOICE_THREAD_TAG = "voice";
+/** A voice session outlives its phone's gate this long, so a reconnect or a restart keeps it. */
+export const VOICE_SESSION_GRACE_MS = 60_000;
 
 export type VoicePeer =
   | { readonly kind: "home" }
   | { readonly kind: "thread"; readonly threadId: ThreadId };
+
+interface Session {
+  readonly peer: VoicePeer;
+  readonly holds: number;
+}
 
 export class VoiceThreads extends Context.Reference<{
   readonly has: (threadId: string) => boolean;
   /** A run's thread can predate the tag landing, so it only ever adds. */
   readonly noteRunThread: (thread: Pick<OrchestrationV2AppThread, "id" | "tags">) => void;
   readonly noteStoredEvents: (events: ReadonlyArray<OrchestrationV2StoredEvent>) => void;
-  readonly notePeer: (voiceThreadId: string, peer: ThreadId | undefined) => void;
+  /** Held while the phone's voice gate is open on the voice thread, and for the grace after. */
+  readonly session: (
+    voiceThreadId: string,
+    peer: ThreadId | undefined,
+  ) => Effect.Effect<void, never, Scope.Scope>;
+  /** Whom the voice thread relays to, only while its session is live. */
   readonly peerOf: (voiceThreadId: string) => VoicePeer | undefined;
 }>("t3/orchestration-v2/VoiceThreads", {
   defaultValue: () => {
     const threadIds = new Set<string>();
-    const peers = new Map<string, VoicePeer>();
+    const sessions = new Map<string, Session>();
     return {
       has: (threadId) => threadIds.has(threadId),
       noteRunThread: (thread) => {
@@ -35,15 +49,26 @@ export class VoiceThreads extends Context.Reference<{
           else threadIds.delete(event.threadId);
         }
       },
-      notePeer: (voiceThreadId, peer) => {
-        peers.set(
-          voiceThreadId,
-          peer === undefined || isHomeThreadId(peer)
-            ? { kind: "home" }
-            : { kind: "thread", threadId: peer },
-        );
-      },
-      peerOf: (voiceThreadId) => peers.get(voiceThreadId),
+      session: (voiceThreadId, peer) =>
+        Effect.acquireRelease(
+          Effect.sync(() =>
+            sessions.set(voiceThreadId, {
+              peer:
+                peer === undefined || isHomeThreadId(peer)
+                  ? { kind: "home" }
+                  : { kind: "thread", threadId: peer },
+              holds: (sessions.get(voiceThreadId)?.holds ?? 0) + 1,
+            }),
+          ),
+          () =>
+            Effect.sync(() => {
+              const session = sessions.get(voiceThreadId);
+              if (session !== undefined && session.holds > 1)
+                sessions.set(voiceThreadId, { ...session, holds: session.holds - 1 });
+              else sessions.delete(voiceThreadId);
+            }).pipe(Effect.delay(VOICE_SESSION_GRACE_MS), Effect.forkDetach),
+        ).pipe(Effect.asVoid),
+      peerOf: (voiceThreadId) => sessions.get(voiceThreadId)?.peer,
     };
   },
 }) {}

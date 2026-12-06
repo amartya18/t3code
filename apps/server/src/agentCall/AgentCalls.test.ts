@@ -20,7 +20,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
-import { VoiceThreads } from "../orchestration-v2/VoiceThreads.ts";
+import { VOICE_SESSION_GRACE_MS, VoiceThreads } from "../orchestration-v2/VoiceThreads.ts";
 import * as DirectApnsClient from "../relay/DirectApnsClient.ts";
 import * as DirectApnsDevices from "../relay/DirectApnsDevices.ts";
 import type { DirectApnsRequest, DirectPushDevice } from "../relay/directAgentActivityPolicy.ts";
@@ -423,7 +423,7 @@ it.effect("a restarted server ends the calls it can no longer finish", () =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-it.effect("a restarted server still knows whom a connected call's voice thread talks to", () =>
+it.effect("a restarted server knows a connected call's voice peer for the grace", () =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-agent-calls-" });
@@ -440,6 +440,8 @@ it.effect("a restarted server still knows whom a connected call's voice thread t
       Effect.provideService(VoiceThreads, restarted),
     );
     expect(restarted.peerOf(voiceThreadId)).toEqual({ kind: "thread", threadId: CALLER });
+    yield* TestClock.adjust(VOICE_SESSION_GRACE_MS);
+    expect(restarted.peerOf(voiceThreadId)).toBeUndefined();
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
