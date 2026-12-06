@@ -10,14 +10,6 @@ import type { VoiceModeSettings } from "./voiceSettings";
 
 const PARTS: ReadonlyArray<VoiceModelPart> = ["vad", "asr", "turn", "tts"];
 
-export function shouldPrepareVoice(input: {
-  readonly available: boolean;
-  readonly hasVoiceProject: boolean;
-  readonly alreadyAsked: boolean;
-}): boolean {
-  return input.available && input.hasVoiceProject && !input.alreadyAsked;
-}
-
 export async function prepareVoice(
   engine: VoiceEngine,
   config: VoiceEngineConfig,
@@ -49,12 +41,7 @@ export async function prepareVoice(
 let asked = false;
 
 export function prepareVoiceOnce(settings: VoiceModeSettings | null) {
-  const due = shouldPrepareVoice({
-    available: isVoiceEngineAvailable(),
-    hasVoiceProject: settings !== null,
-    alreadyAsked: asked,
-  });
-  if (!due || voiceEngine === null || settings === null) return;
+  if (asked || !isVoiceEngineAvailable() || voiceEngine === null || settings === null) return;
   asked = true;
   void prepareVoice(
     voiceEngine,

@@ -2,20 +2,12 @@ import { expect, it, vi } from "vite-plus/test";
 
 import type { VoiceEngine, VoiceModelStatus } from "../../../modules/t3-voice-mode";
 import { DEFAULT_VOICE_TUNING, voiceEngineConfig } from "./voiceEngine";
-import { prepareVoice, shouldPrepareVoice } from "./voicePrepare";
+import { prepareVoice } from "./voicePrepare";
 
 vi.mock("react-native", () => ({ Platform: { OS: "ios", Version: "26.0" } }));
 vi.mock("../../../modules/t3-voice-mode", () => ({ voiceEngine: null }));
 vi.mock("./voiceDiagnostics", () => ({ voiceLog: () => {} }));
 vi.stubGlobal("__DEV__", true);
-
-it("warms the voice up once, only on a build with speech and with a Voice project", () => {
-  const due = { available: true, hasVoiceProject: true, alreadyAsked: false };
-  expect(shouldPrepareVoice(due)).toBe(true);
-  expect(shouldPrepareVoice({ ...due, alreadyAsked: true })).toBe(false);
-  expect(shouldPrepareVoice({ ...due, available: false })).toBe(false);
-  expect(shouldPrepareVoice({ ...due, hasVoiceProject: false })).toBe(false);
-});
 
 function fakeEngine(state: VoiceModelStatus["state"]) {
   const calls: string[] = [];

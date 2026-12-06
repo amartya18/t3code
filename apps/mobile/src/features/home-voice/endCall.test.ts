@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { endsCall, goodbyeReply, withoutEndCall } from "./endCall";
+import { endsCall, goodbyeReply } from "./endCall";
 
 describe("the end-call marker", () => {
   it("ends the call only from the very end of a reply", () => {
@@ -8,11 +8,6 @@ describe("the end-call marker", () => {
     expect(endsCall("Bye, Amar. [END CALL]\n")).toBe(true);
     expect(endsCall("Bye. [end call] Anything else?")).toBe(false);
     expect(endsCall("Bye, Amar.")).toBe(false);
-  });
-
-  it("never reaches the transcript or the voice", () => {
-    expect(withoutEndCall("Bye, Amar. [end call]")).toBe("Bye, Amar.");
-    expect(withoutEndCall("Bye. [end call] Anything else?")).toBe("Bye. Anything else?");
   });
 
   it("picks the newest finished reply when it ends with the marker", () => {

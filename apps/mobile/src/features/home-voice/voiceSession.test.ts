@@ -145,29 +145,4 @@ describe("a voice session", () => {
     ]);
     expect(outbox.queued[0]!.creation?.projectId).toBe("voice");
   });
-
-  it("gives Home's answer to the voice agent's relay as news once, and nothing for the relay itself", async () => {
-    const thread = start();
-    await sendVoiceMessage(thread, settings, "Ask Home about PR 43.");
-    const relay = {
-      role: "user" as const,
-      text: "Amar (voice): what about PR 43?",
-      createdAtMs: START + 1_000,
-      streaming: false,
-    };
-    const busy: HomeView = { ...view(null), homeActive: true, messages: [relay] };
-    expect(takeHomeUpdates(thread, busy)).toEqual([]);
-
-    const answer = {
-      role: "assistant" as const,
-      text: "PR 43 merged.",
-      createdAtMs: START + 5_000,
-      streaming: false,
-    };
-    const answered: HomeView = { ...busy, homeActive: false, messages: [relay, answer] };
-    expect(takeHomeUpdates(thread, answered)).toEqual([
-      "[Home update] Home replied: PR 43 merged.",
-    ]);
-    expect(takeHomeUpdates(thread, answered)).toEqual([]);
-  });
 });

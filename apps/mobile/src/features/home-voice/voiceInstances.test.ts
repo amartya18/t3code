@@ -23,38 +23,28 @@ const voiceServer = listed(
 );
 
 describe("voiceTurnSelection", () => {
-  it("runs a Claude pick without thinking on the server's voice instance", () => {
+  const codex: ModelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" };
+  const voiceOff = listed(instance("claudeAgent"), instance("claudeVoice", false));
+
+  it("runs a Claude pick on the server's voice instance for the thinking choice, and leaves the rest unchanged", () => {
     expect(voiceTurnSelection(opus, voiceServer, false)).toEqual({
       ...opus,
       instanceId: "claudeVoice",
     });
-  });
-
-  it("runs a Claude pick with thinking on the thinking voice instance", () => {
     expect(voiceTurnSelection(opus, voiceServer, true)).toEqual({
       ...opus,
       instanceId: "claudeVoiceThinking",
     });
-  });
-
-  it("sends unchanged to a server without the voice instances", () => {
-    expect(voiceTurnSelection(opus, listed(instance("claudeAgent")), false)).toBe(opus);
-    expect(voiceTurnSelection(opus, listed(instance("claudeAgent")), true)).toBe(opus);
-    expect(voiceTurnSelection(opus, listed(), false)).toBe(opus);
-  });
-
-  it("sends unchanged when the needed voice instance is turned off", () => {
-    const off = listed(instance("claudeAgent"), instance("claudeVoice", false));
-    expect(voiceTurnSelection(opus, off, false)).toBe(opus);
-  });
-
-  it("leaves other providers alone", () => {
-    const codex: ModelSelection = {
-      instanceId: ProviderInstanceId.make("codex"),
-      model: "gpt-5.5",
-    };
-    expect(voiceTurnSelection(codex, voiceServer, false)).toBe(codex);
-    expect(voiceTurnSelection(codex, voiceServer, true)).toBe(codex);
+    for (const [selection, isEnabled, thinking] of [
+      [opus, listed(instance("claudeAgent")), false],
+      [opus, listed(instance("claudeAgent")), true],
+      [opus, listed(), false],
+      [opus, voiceOff, false],
+      [codex, voiceServer, false],
+      [codex, voiceServer, true],
+    ] as const) {
+      expect(voiceTurnSelection(selection, isEnabled, thinking)).toBe(selection);
+    }
   });
 });
 

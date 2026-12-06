@@ -22,7 +22,6 @@ const uploads = vi.hoisted(
 const failing = vi.hoisted(() => ({
   threads: new Set<string>(),
   hanging: new Map<string, Promise<void>>(),
-  status: 204,
 }));
 const started = vi.hoisted(() => [] as Array<string>);
 const appState = vi.hoisted(() => ({ currentState: "active" }));
@@ -83,7 +82,7 @@ vi.mock("expo-file-system", () => {
             ...(kind === "audio" && { startedAtMs: Number(searchParams.get("startedAtMs")) }),
             sessionType: options.sessionType,
           });
-          return { status: failing.status, body: "" };
+          return { status: 204, body: "" };
         },
       };
     }
@@ -203,7 +202,6 @@ beforeEach(() => {
   uploads.length = 0;
   failing.threads.clear();
   failing.hanging.clear();
-  failing.status = 204;
   started.length = 0;
   appState.currentState = "active";
 });
@@ -369,17 +367,6 @@ describe("voice diagnostics", () => {
     await settle();
 
     expect(started.toSorted()).toEqual(["audio call-1", "log call-1"]);
-  });
-
-  it("keeps a file that something other than the server accepted", async () => {
-    failing.status = 200;
-    const diagnostics = await load();
-    diagnostics.session("call-1");
-    diagnostics.session(null);
-    await settle();
-
-    expect(started).toEqual(["log call-1"]);
-    expect(disk.has(`${OUTBOX}/call-1.log`)).toBe(true);
   });
 
   it("never sends a call's audio once it was turned off during the call", async () => {

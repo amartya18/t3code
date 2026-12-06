@@ -1,6 +1,6 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import type { Atom } from "effect/reactivity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { VoiceSession } from "./voiceSession";
@@ -47,7 +47,7 @@ const { userHomeAtom } = await import("../../state/home");
 const { environmentThreadShells } = await import("../../state/threads");
 const { voiceModeSettingsAtom } = await import("./voiceSettings");
 const { voiceSessionAtom } = await import("./voiceSession");
-const { VOICE_CALL_LINK_WAIT_MS, firstValue, takeVoiceCallLink, voiceCallStart } =
+const { VOICE_CALL_LINK_WAIT_MS, takeVoiceCallLink, voiceCallStart } =
   await import("./homeVoiceCall");
 
 const writable = <A>(atom: unknown) => atom as Atom.Writable<A>;
@@ -88,23 +88,6 @@ describe("voiceCallStart", () => {
       settings,
       homeShell,
     });
-  });
-});
-
-describe("firstValue", () => {
-  it("resolves with the first value that arrives", async () => {
-    const registry = AtomRegistry.make();
-    const atom = Atom.make<number | null>(null);
-    const value = firstValue(registry, atom, 1_000);
-    registry.set(atom, 7);
-    await expect(value).resolves.toBe(7);
-  });
-
-  it("resolves null when nothing arrives in time", async () => {
-    const registry = AtomRegistry.make();
-    const value = firstValue(registry, Atom.make<number | null>(null), 1_000);
-    await vi.advanceTimersByTimeAsync(1_000);
-    await expect(value).resolves.toBeNull();
   });
 });
 

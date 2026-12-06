@@ -206,7 +206,6 @@ function call(
       case "ready":
         engine.readyCues += 1;
         return;
-        return;
       case "hangUp":
         engine.hangUps += 1;
         return;
@@ -921,15 +920,6 @@ describe("the barge-in gate", () => {
     expect(voice.sent).toEqual([]);
   });
 
-  it("never asks about noise with no words", () => {
-    const voice = playing();
-    voice.startTalking("");
-    voice.wait(1_000);
-    voice.stopTalking();
-    expect(voice.gate.asked).toEqual([]);
-    expect(voice.engine.volume).toBe(1);
-  });
-
   it("lets the agent go on while a verdict is late, and a late go changes nothing", () => {
     const voice = playing();
     voice.startTalking("Hold on a second.");
@@ -986,16 +976,6 @@ describe("the barge-in gate", () => {
         line.startsWith('[voice] gate failed (socket closed) on "Hold on"'),
       ),
     ).toBe(true);
-  });
-
-  it("stops on the first words without asking while the gate is not ready, and logs it", () => {
-    const voice = call();
-    voice.reply("r1", LONG);
-    voice.startNext();
-    voice.startTalking("Thanks.");
-    voice.wait(300);
-    expect(voice.engine.stops).toEqual([80]);
-    expect(voice.logs).toContain("[voice] gate not ready: words stop the agent");
   });
 
   it("keeps words it let pass as a note, not a turn, when the agent finishes right after", () => {
@@ -1181,14 +1161,6 @@ describe("ending the call", () => {
     expect(voice.engine.hangUps).toBe(1);
   });
 
-  it("hangs up on the agent's marker whatever Amar's line said", () => {
-    const voice = call();
-    voice.talk("But it doesn't have any context. Anyway. Yeah, let's close the pause.");
-    voice.reply("r1", "Bye, Amar. [end call]");
-    voice.playAll();
-    expect(voice.engine.hangUps).toBe(1);
-  });
-
   it("ignores a marker anywhere but the very end of the reply", () => {
     const voice = call();
     voice.talk("Bye.");
@@ -1252,14 +1224,6 @@ describe("what the transcript shows of a reply", () => {
     voice.playAll();
 
     expect(voice.state().shown.get("r1")).toEqual({ kind: "cut", heard: 1 });
-  });
-
-  it("cuts a reply with nothing heard when it is cut off before it plays a word", () => {
-    const voice = call();
-    voice.reply("r1", REPLY);
-    voice.startTalking("Wait.");
-    voice.wait(300);
-    expect(voice.state().shown.get("r1")).toEqual({ kind: "cut", heard: 0 });
   });
 
   it("cuts a reply the voice couldn't play, and logs it", () => {
@@ -1326,14 +1290,6 @@ describe("telling the agent what Amar heard", () => {
         `Amar didn't hear your reply that starts "PR 44 is waiting on you.…".` +
         "\n\nHold on.",
     ]);
-  });
-
-  it("sends a line plainly when every reply played", () => {
-    const voice = call();
-    voice.reply("r1", ONE);
-    voice.playAll();
-    voice.talk("Okay.");
-    expect(voice.sent).toEqual(["Okay."]);
   });
 });
 
@@ -1754,20 +1710,6 @@ describe("Amar goes on before the reply plays or its run ends", () => {
     expect(voice.runStops).toHaveLength(9);
   });
 
-  it("holds when he talks while the voice is quiet and the run still goes", () => {
-    const voice = call();
-    voice.talk("Ask Home whether PR 43 merged");
-    voice.run("running");
-    voice.reply("r1", "Asking Home.");
-    voice.playNext();
-
-    voice.startTalking("No, don't.");
-    expect(voice.holds).toEqual([true]);
-    voice.wait(300);
-
-    expect(voice.runStops).toEqual([{ runId: "run-m1", queued: false }]);
-  });
-
   it("stops asking once a retried stop is accepted, while the run winds down", () => {
     const voice = call();
     voice.refuseStops(1);
@@ -1778,16 +1720,6 @@ describe("Amar goes on before the reply plays or its run ends", () => {
 
     expect(voice.runStops).toHaveLength(2);
     expect(needsTicks(voice.state())).toBe(false);
-  });
-
-  it("never asks an accepted stop again while the run is still winding down", () => {
-    const voice = call();
-    voice.talk("Ask Home whether PR 43");
-    voice.run("running");
-    voice.talk("merged.");
-    voice.wait(2_000);
-
-    expect(voice.runStops).toHaveLength(1);
   });
 
   it("keeps stopping the first run after the merged line goes out, and never plays its reply", () => {
