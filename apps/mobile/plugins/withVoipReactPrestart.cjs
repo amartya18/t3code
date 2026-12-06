@@ -60,7 +60,10 @@ function addReactPrestart(sceneDelegateSwift) {
     );
   }
   return sceneDelegateSwift
-    .replace("internal import Expo\n", "internal import Expo\nimport React\nimport T3VoipCall\n")
+    .replace(
+      "internal import Expo\n",
+      "internal import Expo\nimport React\ninternal import T3VoipCall\n",
+    )
     .replace(TEMPLATE_CLASS, PRESTARTING_CLASS);
 }
 
