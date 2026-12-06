@@ -291,7 +291,7 @@ export function openVoiceSpeech(previous: VoiceSpeechState | null): VoiceSpeechS
       : {
           ...INITIAL,
           turn: { ...INITIAL_TURN_STATE, count: previous.turn.count },
-          queue: bargeIn(previous.queue).queue,
+          queue: bargeIn(previous.queue),
           replies: previous.replies,
           progress: previous.progress,
           shown: new Map(

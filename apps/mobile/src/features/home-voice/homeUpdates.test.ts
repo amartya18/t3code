@@ -20,31 +20,29 @@ const message = (
   text,
   createdAtMs: START + minute * 60_000,
   streaming,
-  senderThreadId: null,
 });
 
 const launched = (
   id: string,
-  state: LaunchedThread["state"],
+  attention: LaunchedThread["attention"],
   runId: string,
   finishedMinute: number | null = null,
 ): LaunchedThread => ({
   key: `env:home-launched:${id}`,
   title: `Fix ${id}`,
   runId,
-  state,
+  attention,
   finishedAtMs: finishedMinute === null ? null : START + finishedMinute * 60_000,
 });
 
 const atStart: HomeView = {
   homeActive: false,
-  homeNeedsInput: false,
   messages: [message("user", "Earlier question", -10), message("assistant", "Earlier answer", -9)],
   threads: [
     launched("pairing", "needsInput", "run-1"),
     launched("ci", "failed", "run-1", -30),
-    launched("docs", "finished", "run-1", -60),
-    launched("sync", "running", "run-1"),
+    launched("docs", null, "run-1", -60),
+    launched("sync", null, "run-1"),
   ],
 };
 
@@ -136,9 +134,9 @@ describe("diffHomeUpdates", () => {
       ...failed,
       threads: [
         ...atStart.threads.slice(0, 2),
-        launched("docs", "finished", "run-2", 7),
+        launched("docs", null, "run-2", 7),
         launched("sync", "failed", "run-1", 5),
-        launched("new", "finished", "run-1", 8),
+        launched("new", null, "run-1", 8),
       ],
     };
     expect(play([failed, failed, rerun], cursor).sent).toEqual([

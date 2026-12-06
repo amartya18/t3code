@@ -32,7 +32,7 @@ export function speakNotices(state: VoiceSpeechState): VoiceSpeechStep {
   let queue = state.queue;
   const effects: VoiceSpeechEffect[] = [];
   for (const notice of state.notices) {
-    const step = enqueue(queue, { ...notice, source: "front", revision: queue.revision });
+    const step = enqueue(queue, { ...notice, revision: queue.revision });
     queue = step.queue;
     for (const item of step.speak) effects.push({ type: "speak", id: item.id, text: item.text });
   }
@@ -63,7 +63,7 @@ export function showAll(state: VoiceSpeechState): VoiceSpeechState {
 
 export function stopSpeaking(state: VoiceSpeechState, fadeMs: number): VoiceSpeechStep {
   return {
-    state: { ...state, queue: bargeIn(state.queue).queue, interrupt: null },
+    state: { ...state, queue: bargeIn(state.queue), interrupt: null },
     effects: [{ type: "stopSpeech", fadeMs }],
   };
 }
@@ -183,7 +183,6 @@ export function speakReplies(state: VoiceSpeechState): VoiceSpeechStep {
       const step = enqueue(queue, {
         id: chunkId(reply.id, spoken + index),
         text,
-        source: "front",
         revision,
       });
       queue = step.queue;

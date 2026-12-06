@@ -60,22 +60,21 @@ const settings = {
 } as unknown as VoiceModeSettings;
 const home = { environmentId: settings.environmentId, threadId: ThreadId.make("home") };
 
-const relay = (state: LaunchedThread["state"]): LaunchedThread => ({
+const relay = (attention: LaunchedThread["attention"]): LaunchedThread => ({
   key: "env:home-launched:relay",
   title: "Fix relay",
   runId: "run-1",
-  state,
-  finishedAtMs: state === "failed" ? START + 60_000 : null,
+  attention,
+  finishedAtMs: attention === "failed" ? START + 60_000 : null,
 });
-const view = (state: LaunchedThread["state"]): HomeView => ({
+const view = (attention: LaunchedThread["attention"]): HomeView => ({
   homeActive: false,
-  homeNeedsInput: false,
   messages: [],
-  threads: [relay(state)],
+  threads: [relay(attention)],
 });
 
 function start() {
-  startVoiceSession({ settings, home, view: view("running"), nowMs: START });
+  startVoiceSession({ settings, home, view: view(null), nowMs: START });
   return appAtomRegistry.get(voiceSessionAtom)!.thread;
 }
 
@@ -155,9 +154,8 @@ describe("a voice session", () => {
       text: "Amar (voice): what about PR 43?",
       createdAtMs: START + 1_000,
       streaming: false,
-      senderThreadId: thread.threadId,
     };
-    const busy: HomeView = { ...view("running"), homeActive: true, messages: [relay] };
+    const busy: HomeView = { ...view(null), homeActive: true, messages: [relay] };
     expect(takeHomeUpdates(thread, busy)).toEqual([]);
 
     const answer = {
@@ -165,7 +163,6 @@ describe("a voice session", () => {
       text: "PR 43 merged.",
       createdAtMs: START + 5_000,
       streaming: false,
-      senderThreadId: null,
     };
     const answered: HomeView = { ...busy, homeActive: false, messages: [relay, answer] };
     expect(takeHomeUpdates(thread, answered)).toEqual([

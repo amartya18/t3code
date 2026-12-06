@@ -1,9 +1,6 @@
-export type SpeechSource = "front" | "home";
-
 export interface SpeechItem {
   readonly id: string;
   readonly text: string;
-  readonly source: SpeechSource;
   readonly revision: number;
 }
 
@@ -30,12 +27,7 @@ const LOOKAHEAD = 3;
 
 export function enqueue(queue: SpeechQueue, item: SpeechItem): SpeechQueueStep {
   if (item.revision < queue.revision) return { queue, speak: [] };
-  const firstFront = queue.waiting.findIndex((waiting) => waiting.source === "front");
-  const at = item.source === "home" && firstFront !== -1 ? firstFront : queue.waiting.length;
-  return fill({
-    ...queue,
-    waiting: [...queue.waiting.slice(0, at), item, ...queue.waiting.slice(at)],
-  });
+  return fill({ ...queue, waiting: [...queue.waiting, item] });
 }
 
 export function onPlayback(queue: SpeechQueue, event: PlaybackEvent): SpeechQueueStep {
@@ -43,14 +35,8 @@ export function onPlayback(queue: SpeechQueue, event: PlaybackEvent): SpeechQueu
   return fill({ ...queue, sent: queue.sent.filter((item) => item.id !== event.id) });
 }
 
-export function bargeIn(queue: SpeechQueue): {
-  readonly queue: SpeechQueue;
-  readonly stop: ReadonlyArray<string>;
-} {
-  return {
-    queue: { revision: queue.revision + 1, sent: [], waiting: [] },
-    stop: queue.sent.map((item) => item.id),
-  };
+export function bargeIn(queue: SpeechQueue): SpeechQueue {
+  return { revision: queue.revision + 1, sent: [], waiting: [] };
 }
 
 export function isSpeaking(queue: SpeechQueue): boolean {

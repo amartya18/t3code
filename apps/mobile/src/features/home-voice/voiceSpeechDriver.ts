@@ -275,7 +275,7 @@ export function createVoiceSpeechDriver(options: {
             speakingPeak,
           })
           .then(
-            (answer) => gated(answer.verdict, `model ${Math.round(answer.modelMs)}ms`),
+            (answer) => gated(answer.verdict, ""),
             (error) => gated(null, errorText(error)),
           );
         return;

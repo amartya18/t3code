@@ -21,8 +21,8 @@ function engine() {
     played,
     queue: () => queue,
     synthesizing: () => synthesizing,
-    add(id: string, source: SpeechItem["source"], revision = queue.revision) {
-      const step = enqueue(queue, { id, text: `text of ${id}`, source, revision });
+    add(id: string, revision = queue.revision) {
+      const step = enqueue(queue, { id, text: `text of ${id}`, revision });
       queue = step.queue;
       handed(step.speak);
     },
@@ -40,10 +40,8 @@ function engine() {
       while (synthesizing.length > 0) this.finishNext();
     },
     bargeIn() {
-      const step = bargeIn(queue);
-      queue = step.queue;
+      queue = bargeIn(queue);
       synthesizing = [];
-      return step.stop;
     },
   };
 }
@@ -51,7 +49,7 @@ function engine() {
 describe("speech queue", () => {
   it("plays items in the order they arrive", () => {
     const voice = engine();
-    for (const id of ["f1", "f2", "f3", "f4", "f5"]) voice.add(id, "front");
+    for (const id of ["f1", "f2", "f3", "f4", "f5"]) voice.add(id);
     voice.playAll();
     expect(voice.played).toEqual(["f1", "f2", "f3", "f4", "f5"]);
     expect(isSpeaking(voice.queue())).toBe(false);
@@ -59,49 +57,41 @@ describe("speech queue", () => {
 
   it("hands the engine only a few items ahead", () => {
     const voice = engine();
-    for (const id of ["f1", "f2", "f3", "f4", "f5"]) voice.add(id, "front");
+    for (const id of ["f1", "f2", "f3", "f4", "f5"]) voice.add(id);
     expect(voice.synthesizing()).toEqual(["f1", "f2", "f3"]);
   });
 
-  it("plays a home item queued after front items ahead of the front items still waiting", () => {
+  it("drops queued items on a barge-in", () => {
     const voice = engine();
-    for (const id of ["f1", "f2", "f3", "f4", "f5"]) voice.add(id, "front");
-    voice.add("h1", "home");
-    voice.add("h2", "home");
-    voice.playAll();
-    expect(voice.played).toEqual(["f1", "f2", "f3", "h1", "h2", "f4", "f5"]);
-  });
-
-  it("drops queued items on a barge-in and returns the ones to stop", () => {
-    const voice = engine();
-    for (const id of ["f1", "f2", "f3", "f4", "f5"]) voice.add(id, "front");
+    for (const id of ["f1", "f2", "f3", "f4", "f5"]) voice.add(id);
     voice.finishNext();
 
-    expect(voice.bargeIn()).toEqual(["f2", "f3", "f4"]);
-    voice.playAll();
-    expect(voice.played).toEqual(["f1"]);
+    voice.bargeIn();
     expect(isSpeaking(voice.queue())).toBe(false);
+    voice.add("next");
+    voice.playAll();
+    expect(voice.played).toEqual(["f1", "next"]);
   });
 
   it("never speaks an item that arrives late with a stale revision", () => {
     const voice = engine();
-    voice.add("f1", "front");
+    voice.add("f1");
     const replyRevision = voice.queue().revision;
     voice.bargeIn();
 
-    voice.add("f2-late", "front", replyRevision);
-    voice.add("next-reply", "front");
+    voice.add("f2-late", replyRevision);
+    voice.add("next-reply");
     voice.playAll();
     expect(voice.played).toEqual(["next-reply"]);
   });
 
   it("ignores playback events for items it no longer holds", () => {
     const voice = engine();
-    voice.add("f1", "front");
-    const [stopped] = voice.bargeIn();
-    voice.add("f2", "front");
+    voice.add("f1");
+    voice.bargeIn();
+    voice.add("f2");
 
-    const step = onPlayback(voice.queue(), { id: stopped ?? "", state: "stopped" });
+    const step = onPlayback(voice.queue(), { id: "f1", state: "stopped" });
     expect(step.queue).toEqual(voice.queue());
     expect(step.speak).toEqual([]);
   });

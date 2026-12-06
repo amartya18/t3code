@@ -1,4 +1,4 @@
-import type { HomeView, LaunchedThread } from "./homeView";
+import type { Attention, HomeView, LaunchedThread } from "./homeView";
 import { speakable } from "./speakable";
 
 export const HOME_UPDATE = "[Home update]";
@@ -16,20 +16,13 @@ export interface HomeUpdateCursor {
 
 const TITLE_CHARS = 80;
 
-type AttentionState = Extract<LaunchedThread["state"], "needsInput" | "failed">;
-
-function attentionState(thread: LaunchedThread): AttentionState | null {
-  return thread.state === "needsInput" || thread.state === "failed" ? thread.state : null;
-}
-
-const attentionKey = (thread: LaunchedThread, state: AttentionState) =>
+const attentionKey = (thread: LaunchedThread, state: Attention) =>
   `${state}:${thread.key}:${thread.runId ?? ""}`;
 
 export function startHomeUpdateCursor(view: HomeView, nowMs: number): HomeUpdateCursor {
   const seenAttention = new Set<string>();
   for (const thread of view.threads) {
-    const state = attentionState(thread);
-    if (state !== null) seenAttention.add(attentionKey(thread, state));
+    if (thread.attention !== null) seenAttention.add(attentionKey(thread, thread.attention));
   }
   const newest = view.messages?.reduce((max, message) => Math.max(max, message.createdAtMs), 0);
   return { startedAtMs: nowMs, homeCursor: newest ?? nowMs, seenAttention };
@@ -53,7 +46,7 @@ export function diffHomeUpdates(
 
   const seenAttention = new Set(cursor.seenAttention);
   for (const thread of view.threads) {
-    const state = attentionState(thread);
+    const state = thread.attention;
     if (state === null) continue;
     const key = attentionKey(thread, state);
     if (seenAttention.has(key)) continue;
