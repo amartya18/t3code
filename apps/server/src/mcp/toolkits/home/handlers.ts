@@ -27,21 +27,21 @@ const DELIVERY = {
 const HOME_ELSEWHERE =
   "Home isn't on this machine. Home follows this thread from the machine that launched it and reads your final reply, so put the blocker in your reply and end your turn.";
 
+/** While the phone's gate decides whether Amar spoke over the agent, its send waits. */
 const waitOutVoiceHold = Effect.fn("t3_home_send.waitOutVoiceHold")(function* (
   hold: VoiceSendHold.VoiceSendHold["Service"],
-  caller: OrchestrationV2ThreadShell,
+  { id, activeRunId }: OrchestrationV2ThreadShell,
 ) {
+  if (!(yield* hold.wait(id))) return;
   const threads = yield* ThreadManagement.ThreadManagementService;
-  if (!(yield* hold.wait(caller.id))) return;
-  const runId = caller.activeRunId;
-  const now = yield* threads.getThreadShell(caller.id).pipe(Effect.mapError(unavailable));
+  const now = yield* threads.getThreadShell(id).pipe(Effect.mapError(unavailable));
   const { turnItems: stops } = yield* threads
-    .getThreadRecords(caller.id, ["turnItems"], {
+    .getThreadRecords(id, ["turnItems"], {
       turnItemTypes: ["run_interrupt_request"],
-      turnItemRunIds: [runId],
+      turnItemRunIds: [activeRunId],
     })
     .pipe(Effect.mapError(unavailable));
-  if (runId !== null && now?.activeRunId === runId && stops.length === 0) return;
+  if (activeRunId !== null && now?.activeRunId === activeRunId && stops.length === 0) return;
   return yield* new OrchestratorMcpFailure({
     code: "capability_denied",
     message: "Not sent: Amar spoke over this send, and this run was stopped.",

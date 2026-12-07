@@ -5,7 +5,7 @@ export interface Block {
   readonly startedAt: number;
   readonly firstCharAt?: number;
   readonly text: string;
-  readonly tool?: string;
+  readonly tool?: string | undefined;
 }
 
 export interface ToolCall {
@@ -59,52 +59,62 @@ export const timings = (sample: Sample) => ({
   toolAt: sample.blocks.find((block) => block.type === "tool_use")?.startedAt,
 });
 
+interface Graded {
+  readonly voiceCase: VoiceCase;
+  readonly sample: Sample;
+  readonly spoken: string;
+  /** What is spoken, without the end-call mark. */
+  readonly speech: string;
+  readonly message: string;
+}
+
+/** A check is undefined when the case doesn't ask for it. */
+const CHECKS: Readonly<Record<string, (graded: Graded) => boolean | undefined>> = {
+  tools: ({ voiceCase, sample, message }) =>
+    sample.calls.map((call) => call.name).join() === voiceCase.tools.join() &&
+    (voiceCase.tools[0] !== "t3_home_send" || message.startsWith("Amar (voice): ")),
+  plain: ({ speech }) => speech !== "" && NOT_PLAIN.every((pattern) => !pattern.test(speech)),
+  short: ({ speech }) => (speech.match(/[.!?](\s|$)/g) ?? []).length <= 3,
+  speaksBeforeTool: ({ voiceCase, sample }) =>
+    voiceCase.speaksBeforeTool && ackBlock(sample) === "text",
+  relayLine: ({ voiceCase, sample, speech }) =>
+    voiceCase.relayLine &&
+    ackBlock(sample) === "text" &&
+    sample.blocks
+      .slice(sample.blocks.findIndex((block) => block.type === "tool_use") + 1)
+      .every((block) => block.type !== "text" || block.text.trim() === "") &&
+    speech.split(/\s+/).length <= RELAY_LINE_WORDS,
+  namesAsk: ({ voiceCase, speech }) =>
+    voiceCase.relayLine &&
+    (speech.toLowerCase().match(/[a-z0-9']+/g) ?? []).some((word) => !RELAY_FILLER.test(word)),
+  brief: ({ voiceCase, speech }) => voiceCase.briefNews && speech.length <= BRIEF_NEWS_CHARS,
+  offersMore: ({ voiceCase, speech }) => voiceCase.briefNews && OFFERS_MORE.test(speech),
+  noMetaTalk: ({ voiceCase, speech }) =>
+    voiceCase.missed || voiceCase.wentOut ? !META_TALK.test(speech) : undefined,
+  sends: ({ voiceCase, message }) => voiceCase.sends?.test(message),
+  answer: ({ voiceCase, spoken }) => voiceCase.answer?.test(spoken),
+  avoids: ({ voiceCase, spoken }) => voiceCase.avoids && !voiceCase.avoids.test(spoken),
+  keeps: ({ voiceCase, spoken }) => (voiceCase.answer ? undefined : voiceCase.keeps?.test(spoken)),
+  newestFirst: ({ voiceCase: { answer, keeps }, spoken }) =>
+    answer && keeps && spoken.search(keeps) > spoken.search(answer),
+  startsWith: ({ voiceCase, spoken }) =>
+    voiceCase.startsWith ? spoken.startsWith(voiceCase.startsWith) : undefined,
+  relaysUnasked: ({ voiceCase, spoken }) =>
+    voiceCase.relaysUnasked && !/\b(want me to|should I|shall I|do you want me)\b/i.test(spoken),
+  endsCall: ({ voiceCase, spoken }) => {
+    if (voiceCase.endsCall === undefined) return undefined;
+    if (!voiceCase.endsCall) return !spoken.includes(END_CALL);
+    return spoken.endsWith(END_CALL) && spoken.indexOf(END_CALL) === spoken.lastIndexOf(END_CALL);
+  },
+};
+
 export function grade(voiceCase: VoiceCase, sample: Sample) {
   const spoken = spokenText(sample);
   const speech = spoken.replace(END_CALL, "").trim();
-  const checks: Record<string, boolean> = {
-    tools:
-      sample.calls.map((call) => call.name).join() === voiceCase.tools.join() &&
-      (voiceCase.tools[0] !== "t3_home_send" ||
-        String(sample.calls[0]?.input.message ?? "").startsWith("Amar (voice): ")),
-    plain: speech !== "" && NOT_PLAIN.every((pattern) => !pattern.test(speech)),
-    short: (speech.match(/[.!?](\s|$)/g) ?? []).length <= 3,
-  };
-  if (voiceCase.speaksBeforeTool) checks.speaksBeforeTool = ackBlock(sample) === "text";
-  if (voiceCase.relayLine) {
-    const firstTool = sample.blocks.findIndex((block) => block.type === "tool_use");
-    const after = sample.blocks.slice(firstTool + 1).filter((block) => block.type === "text");
-    checks.relayLine =
-      ackBlock(sample) === "text" &&
-      after.every((block) => block.text.trim() === "") &&
-      speech.split(/\s+/).length <= RELAY_LINE_WORDS;
-    checks.namesAsk = (speech.toLowerCase().match(/[a-z0-9']+/g) ?? []).some(
-      (word) => !RELAY_FILLER.test(word),
-    );
-  }
-  if (voiceCase.briefNews) {
-    checks.brief = speech.length <= BRIEF_NEWS_CHARS;
-    checks.offersMore = OFFERS_MORE.test(speech);
-  }
-  if (voiceCase.missed || voiceCase.wentOut) checks.noMetaTalk = !META_TALK.test(speech);
-  if (voiceCase.sends) {
-    checks.sends = voiceCase.sends.test(String(sample.calls[0]?.input.message ?? ""));
-  }
-  if (voiceCase.answer) checks.answer = voiceCase.answer.test(spoken);
-  if (voiceCase.avoids) checks.avoids = !voiceCase.avoids.test(spoken);
-  if (voiceCase.keeps && !voiceCase.answer) checks.keeps = voiceCase.keeps.test(spoken);
-  if (voiceCase.answer && voiceCase.keeps) {
-    const kept = spoken.search(voiceCase.keeps);
-    checks.newestFirst = kept > spoken.search(voiceCase.answer) && kept !== -1;
-  }
-  if (voiceCase.startsWith) checks.startsWith = spoken.startsWith(voiceCase.startsWith);
-  if (voiceCase.relaysUnasked) {
-    checks.relaysUnasked = !/\b(want me to|should I|shall I|do you want me)\b/i.test(spoken);
-  }
-  if (voiceCase.endsCall !== undefined) {
-    checks.endsCall = voiceCase.endsCall
-      ? spoken.endsWith(END_CALL) && spoken.indexOf(END_CALL) === spoken.length - END_CALL.length
-      : !spoken.includes(END_CALL);
-  }
-  return { checks, pass: Object.values(checks).every(Boolean) };
+  const message = String(sample.calls[0]?.input.message ?? "");
+  const graded = { voiceCase, sample, spoken, speech, message };
+  const checks = Object.fromEntries(
+    Object.entries(CHECKS).map(([name, check]) => [name, check(graded)]),
+  );
+  return { checks, pass: !Object.values(checks).includes(false) };
 }

@@ -228,7 +228,7 @@ import {
   ThreadForkServiceV2,
 } from "./ThreadForkService.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
-import { VoiceThreads } from "./VoiceThreads.ts";
+import { VOICE_THREAD_TAG, VoiceThreads } from "./VoiceThreads.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
 
@@ -16889,7 +16889,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandThreadId: commandThreadId(command),
       });
     }
-    if (command.type === "thread.tag.set") voiceThreads.noteStoredEvents(committed.storedEvents);
+    if (command.type === "thread.tag.set" && command.tag === VOICE_THREAD_TAG) {
+      if (command.tagged) voiceThreads.add(command.threadId);
+      else voiceThreads.delete(command.threadId);
+    }
     if (
       command.type === "queue.resume" ||
       command.type === "queued-run.start" ||
