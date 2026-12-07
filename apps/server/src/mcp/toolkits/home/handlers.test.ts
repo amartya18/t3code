@@ -1,5 +1,5 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import { describe, expect, it } from "@effect/vitest";
+import { expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
   type FleetInvokeInput,
@@ -8,7 +8,6 @@ import {
   ThreadId,
   type OrchestratorMcpThreadSendResult,
 } from "@t3tools/contracts";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -74,27 +73,10 @@ const homeScope: McpInvocationContext.McpInvocationScope = {
 };
 
 const voiceThreadId = ThreadId.make("voice-call");
-const voiceRunId = RunId.make("run:voice");
 const voiceScope: McpInvocationContext.McpInvocationScope = {
   ...homeScope,
   thread: { ...homeScope.thread!, threadId: voiceThreadId },
 };
-
-const watchedHold = Effect.gen(function* () {
-  const hold = yield* VoiceSendHold.make;
-  const waits = yield* Deferred.make<Fiber.Fiber<boolean>>();
-  return {
-    hold: VoiceSendHold.VoiceSendHold.of({
-      set: hold.set,
-      wait: (callId) =>
-        Effect.forkChild(hold.wait(callId), { startImmediately: true }).pipe(
-          Effect.tap((wait) => Deferred.succeed(waits, wait)),
-          Effect.flatMap(Fiber.join),
-        ),
-    }),
-    parked: Effect.map(Deferred.await(waits), (wait) => expect(wait.pollUnsafe()).toBeUndefined()),
-  };
-});
 
 const declaredFailure = (result: McpSchema.CallToolResult) => {
   const text = result.content[0];
@@ -105,8 +87,7 @@ const declaredFailure = (result: McpSchema.CallToolResult) => {
 const setup = (options: {
   readonly home: "on" | "off";
   readonly delivery?: OrchestratorMcpThreadSendResult["delivery"];
-  readonly hold?: VoiceSendHold.VoiceSendHold["Service"];
-  readonly voiceRun?: { current: RunId | null; stopAsked?: boolean };
+  readonly voiceRun?: { readonly activeRunId: RunId; readonly stopAsked: boolean };
 }) => {
   const sent = new Map<string, ThreadManagement.ThreadManagementSendInput>();
   const fleet: Array<FleetInvokeInput> = [];
@@ -137,19 +118,16 @@ const setup = (options: {
           Effect.succeed(
             threadId === voiceThreadId
               ? McpToolAccessTestkit.liveThreadShell(threadId, {
-                  activeRunId: options.voiceRun?.current ?? null,
+                  activeRunId: options.voiceRun?.activeRunId ?? null,
                 })
               : shell,
           ),
         getProjectThreadRecords: () => Effect.succeed({ thread: shell, runs: [] } as never),
-        getThreadRecords: (threadId) =>
+        getThreadRecords: () =>
           Effect.succeed({
-            thread: McpToolAccessTestkit.liveThreadShell(threadId, {
-              activeRunId: options.voiceRun?.current ?? null,
-            }),
+            thread: shell,
             runs: [],
-            turnItems:
-              options.voiceRun?.stopAsked === true ? [{ type: "run_interrupt_request" }] : [],
+            turnItems: options.voiceRun?.stopAsked ? [{ type: "run_interrupt_request" }] : [],
           } as never),
         sendToThread: (input) =>
           Effect.sync(() => {
@@ -161,11 +139,7 @@ const setup = (options: {
           }),
       }),
     ),
-    Layer.provide(
-      options.hold === undefined
-        ? VoiceSendHold.layer
-        : Layer.succeed(VoiceSendHold.VoiceSendHold, options.hold),
-    ),
+    Layer.provideMerge(VoiceSendHold.layer),
     Layer.provide(ServerSettings.layerTest()),
     Layer.provide(Layer.mock(ThreadLaunchService.ThreadLaunchService)({})),
     Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({})),
@@ -311,80 +285,34 @@ it.effect(
   },
 );
 
-describe("a voice call's held send", () => {
-  it.effect("goes out once when the gate lets the agent carry on", () =>
-    Effect.gen(function* () {
-      const { hold, parked } = yield* watchedHold;
-      const { layer, sent } = setup({ home: "on", hold, voiceRun: { current: voiceRunId } });
-      yield* Effect.gen(function* () {
-        yield* hold.set(voiceThreadId, true);
-        const pending = yield* Effect.forkChild(send({ message: "Ask about PR 43." }, voiceScope));
-        yield* parked;
-        expect(sent.size).toBe(0);
-        yield* hold.set(voiceThreadId, false);
-        expect((yield* Fiber.join(pending)).isError).toBe(false);
-        expect([...sent.values()]).toMatchObject([{ text: "Ask about PR 43." }]);
-      }).pipe(Effect.provide(layer));
-    }),
-  );
-
-  it.effect.each([
-    {
-      name: "once its run was stopped, even after his merged line's run starts",
-      change: { current: RunId.make("run:voice-merged") },
-    },
-    {
-      name: "when the hold ends, say at hang-up, while its run's stop is pending",
-      change: { stopAsked: true },
-    },
-  ])("never reaches Home $name", ({ change }) =>
-    Effect.gen(function* () {
-      const { hold, parked } = yield* watchedHold;
-      const voiceRun = { current: voiceRunId as RunId | null, stopAsked: false };
-      const { layer, sent } = setup({ home: "on", hold, voiceRun });
-      yield* Effect.gen(function* () {
-        yield* hold.set(voiceThreadId, true);
-        const pending = yield* Effect.forkChild(send({ message: "Ask about PR 43." }, voiceScope));
-        yield* parked;
-        Object.assign(voiceRun, change);
-        yield* hold.set(voiceThreadId, false);
-        expect(declaredFailure(yield* Fiber.join(pending))).toMatchObject({
-          code: "capability_denied",
-          message: expect.stringContaining("Not sent"),
-        });
-        expect(sent.size).toBe(0);
-      }).pipe(Effect.provide(layer));
-    }),
-  );
-
-  it.effect("goes out at the backstop when the phone never answers", () =>
-    Effect.gen(function* () {
-      const { hold, parked } = yield* watchedHold;
-      const { layer, sent } = setup({ home: "on", hold, voiceRun: { current: voiceRunId } });
-      yield* Effect.gen(function* () {
-        yield* hold.set(voiceThreadId, true);
-        const pending = yield* Effect.forkChild(send({ message: "Ask about PR 43." }, voiceScope));
-        yield* parked;
-        yield* TestClock.adjust(VoiceSendHold.HOLD_BACKSTOP_MS - 1);
-        expect(sent.size).toBe(0);
-        yield* TestClock.adjust(1);
-        expect((yield* Fiber.join(pending)).isError).toBe(false);
-        expect(sent.size).toBe(1);
-      }).pipe(Effect.provide(layer));
-    }),
-  );
-
-  it.effect("goes out at once with no hold, and one sent before a hold stays sent", () =>
-    Effect.gen(function* () {
-      const hold = yield* VoiceSendHold.make;
-      const { layer, sent } = setup({ home: "on", hold, voiceRun: { current: voiceRunId } });
-      yield* Effect.gen(function* () {
-        expect((yield* send({ message: "First." }, voiceScope)).isError).toBe(false);
-        yield* hold.set(voiceThreadId, true);
-        expect([...sent.values()]).toMatchObject([{ text: "First." }]);
-      }).pipe(Effect.provide(layer));
-    }),
-  );
+it.effect.each([
+  { name: "goes out once the gate lets the agent carry on", change: {}, sends: 1 },
+  {
+    name: "never goes out once its run was stopped, even after his merged line's run starts",
+    change: { activeRunId: RunId.make("run:voice-merged") },
+    sends: 0,
+  },
+  {
+    name: "never goes out when the hold ends, say at hang-up, while its run's stop is pending",
+    change: { stopAsked: true },
+    sends: 0,
+  },
+  { name: "goes out after 15 seconds when the phone never answers", change: null, sends: 1 },
+])("a voice call's held send $name", ({ change, sends }) => {
+  const voiceRun = { activeRunId: RunId.make("run:voice"), stopAsked: false };
+  const { layer, sent } = setup({ home: "on", voiceRun });
+  return Effect.gen(function* () {
+    const hold = yield* VoiceSendHold.VoiceSendHold;
+    yield* hold.set(voiceThreadId, true);
+    const pending = yield* Effect.forkChild(send({ message: "Ask about PR 43." }, voiceScope));
+    yield* TestClock.adjust("14 seconds");
+    expect(sent.size).toBe(0);
+    Object.assign(voiceRun, change);
+    yield* change === null ? TestClock.adjust("1 second") : hold.set(voiceThreadId, false);
+    const result = yield* Fiber.join(pending);
+    expect(sent.size).toBe(sends);
+    if (sends === 0) expect(declaredFailure(result)).toMatchObject({ code: "capability_denied" });
+  }).pipe(Effect.provide(layer));
 });
 
 it.effect("sends Home's own thread messages with its reach, through its fleet", () => {

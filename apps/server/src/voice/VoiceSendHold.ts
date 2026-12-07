@@ -1,59 +1,39 @@
-import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 
 /** Outlasts the phone's own cap plus a stopped run winding down, so only a lost phone reaches it. */
-export const HOLD_BACKSTOP_MS = 15_000;
-
-interface Hold {
-  readonly since: number;
-  readonly released: Deferred.Deferred<void>;
-}
+const HOLD_LIMIT = "15 seconds";
 
 export class VoiceSendHold extends Context.Service<
   VoiceSendHold,
   {
     readonly set: (callId: string, held: boolean) => Effect.Effect<void>;
+    /** Waits out the call's hold. False when there was none. */
     readonly wait: (callId: string) => Effect.Effect<boolean>;
   }
 >()("t3/voice/VoiceSendHold") {}
 
-export const make = Effect.sync(() => {
-  const holds = new Map<string, Hold>();
+const make = Effect.gen(function* () {
+  // A hold is its own timer: releasing it interrupts the sleep.
+  const holds = yield* FiberMap.make<string>();
 
-  const live = (callId: string, now: number) => {
-    const hold = holds.get(callId);
-    return hold !== undefined && now - hold.since < HOLD_BACKSTOP_MS ? hold : undefined;
-  };
-
-  const release = Effect.fn("VoiceSendHold.release")(function* (callId: string) {
-    const hold = holds.get(callId);
-    if (hold === undefined) return;
-    holds.delete(callId);
-    yield* Deferred.succeed(hold.released, undefined);
+  return VoiceSendHold.of({
+    set: Effect.fn("VoiceSendHold.set")(function* (callId, held) {
+      if (held)
+        yield* FiberMap.run(holds, callId, Effect.sleep(HOLD_LIMIT), { onlyIfMissing: true });
+      else yield* FiberMap.remove(holds, callId);
+    }),
+    wait: Effect.fn("VoiceSendHold.wait")(function* (callId) {
+      const hold = yield* FiberMap.get(holds, callId);
+      if (Option.isNone(hold)) return false;
+      yield* Fiber.await(hold.value);
+      return true;
+    }),
   });
-
-  const set = Effect.fn("VoiceSendHold.set")(function* (callId: string, held: boolean) {
-    if (!held) return yield* release(callId);
-    const now = yield* Clock.currentTimeMillis;
-    if (live(callId, now) !== undefined) return;
-    yield* release(callId);
-    holds.set(callId, { since: now, released: yield* Deferred.make<void>() });
-  });
-
-  const wait = Effect.fn("VoiceSendHold.wait")(function* (callId: string) {
-    const now = yield* Clock.currentTimeMillis;
-    const hold = live(callId, now);
-    if (hold === undefined) return false;
-    yield* Deferred.await(hold.released).pipe(
-      Effect.timeoutOption(hold.since + HOLD_BACKSTOP_MS - now),
-    );
-    return true;
-  });
-
-  return VoiceSendHold.of({ set, wait });
 });
 
 export const layer = Layer.effect(VoiceSendHold, make);
