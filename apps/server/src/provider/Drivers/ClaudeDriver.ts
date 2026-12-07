@@ -463,9 +463,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
         ),
       orchestrationAdapter,
       textGeneration,
-      openVoiceGate: (input) =>
-        openClaudeVoiceGate(effectiveConfig, processEnv, input).pipe(
-          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      openVoiceGate: (systemPrompt) =>
+        openClaudeVoiceGate(effectiveConfig, processEnv, systemPrompt).pipe(
           Effect.provideService(FileSystem.FileSystem, fileSystem),
           Effect.provideService(Path.Path, path),
         ),

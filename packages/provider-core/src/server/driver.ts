@@ -27,15 +27,9 @@ import type { ProviderUsageReader } from "./usage.ts";
 
 /** A warm model asked one question at a time, each with no memory of the ones before. */
 export interface ProviderVoiceGate {
-  readonly ask: (question: string) => Effect.Effect<ProviderVoiceGateAnswer, VoiceGateError>;
-  /** Completes once the gate takes no more questions: its process died or a turn got stuck. */
-  readonly closed: Effect.Effect<void>;
-}
-
-export interface ProviderVoiceGateAnswer {
-  readonly text: string;
-  readonly modelMs: number;
-  readonly thinking: boolean;
+  readonly ask: (question: string) => Effect.Effect<string, VoiceGateError>;
+  /** Fails once the gate takes no more questions: its process died or a turn got stuck. */
+  readonly broken: Effect.Effect<never, VoiceGateError>;
 }
 
 export interface ProviderDriverMetadata {
@@ -88,10 +82,9 @@ export interface ProviderInstance {
   readonly orchestrationAdapter: ProviderAdapter.ProviderAdapterV2["Service"];
   readonly textGeneration: ProviderTextGeneration;
   /** Fork: the voice call's barge-in gate, open for the scope. Claude only. */
-  readonly openVoiceGate?: (input: {
-    readonly model: string;
-    readonly systemPrompt: string;
-  }) => Effect.Effect<ProviderVoiceGate, VoiceGateError, Scope.Scope>;
+  readonly openVoiceGate?: (
+    systemPrompt: string,
+  ) => Effect.Effect<ProviderVoiceGate, VoiceGateError, Scope.Scope>;
   readonly auth?: ProviderAuthController;
   readonly acpSessionManagement?: {
     readonly listSessions: (input: {
