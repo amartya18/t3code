@@ -264,6 +264,8 @@ export function guessThreadLinkRef(
   return null;
 }
 
+const LINK_LABEL_MAX_CHARS = 120;
+
 // A Markdown destination cannot hold these verbatim. v2 ids are written unescaped, so those links
 // become hosted links, which escape; v1 ids may be escaped because their readers also try decoding.
 const UNSAFE_HREF = /[\s<>\\\p{Cc}]/u;

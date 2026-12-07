@@ -6,6 +6,7 @@ import {
   EnvironmentId,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadShell,
+  OrchestratorMcpFailure,
   type SourceControlCloneRepositoryInput,
   HOME_LAUNCHED_THREAD_ID_PREFIX,
   ProjectId,

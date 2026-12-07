@@ -12,7 +12,7 @@ import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { ListToggleRow } from "../../components/ui/ListToggleRow";
 import { Menu } from "../../components/ui/Menu";
 import { SheetHeader } from "../../components/ui/SheetHeader";
-import { formatBytes } from "../../lib/formatBytes";
+import { formatBytes } from "@t3tools/shared/formatBytes";
 import { groupByProvider, type ModelOption } from "../../lib/modelOptions";
 import { useProjects } from "../../state/entities";
 import { userHomeAtom } from "../../state/home";

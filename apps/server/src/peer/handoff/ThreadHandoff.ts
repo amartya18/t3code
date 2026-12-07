@@ -1,6 +1,7 @@
 import {
   CommandId,
   type EnvironmentId,
+  isHomeThreadId,
   isMovedThreadId,
   linkOriginIsFenced,
   type OrchestratorMcpFailure,
@@ -107,6 +108,8 @@ export class ThreadHandoff extends Context.Service<
 >()("t3/peer/handoff/ThreadHandoff") {}
 
 /** A failure the other environment reported, carried as the move's own. */
+const HOME_STAYS = "Home moves in Settings → Home, not as a thread.";
+
 const STILL_FENCED =
   "This thread arrived over a limited link. Its user here makes it a normal thread before it can move on.";
 
@@ -644,6 +647,9 @@ const make = Effect.gen(function* () {
         .getThreadRecords(threadId, ["runs"], { messageRoles: [] })
         .pipe(Effect.mapError(notFound));
       const thread = records.thread;
+      if (isHomeThreadId(thread.id)) {
+        return yield* new ThreadHandoffError({ reason: "refused", message: HOME_STAYS });
+      }
       if (thread.archivedAt !== null) {
         return yield* new ThreadHandoffError({
           reason: "refused",
@@ -712,6 +718,9 @@ const make = Effect.gen(function* () {
         .getThreadRecords(input.threadId, ["runs"])
         .pipe(Effect.mapError(notFound));
       const thread = records.thread;
+      if (isHomeThreadId(thread.id)) {
+        return yield* new ThreadHandoffError({ reason: "refused", message: HOME_STAYS });
+      }
       if (thread.archivedAt !== null) {
         return yield* new ThreadHandoffError({
           reason: "refused",

@@ -3,7 +3,10 @@ import { isHomeThreadId, type EnvironmentId, type ThreadId } from "@t3tools/cont
 import { Atom } from "effect/reactivity";
 import { msg, type useMessages, plural, part } from "gt-react-native";
 
-import type { ThreadFeedEntry, ThreadFeedMessage } from "../../lib/threadActivity";
+import type {
+  ThreadFeedEntry,
+  ThreadFeedMessage,
+} from "@t3tools/client-runtime/work-log/thread-feed";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { environmentThreadShells } from "../../state/threads";
 import { groupVoiceRelays, voiceRelayCard } from "./groupVoiceRelays";

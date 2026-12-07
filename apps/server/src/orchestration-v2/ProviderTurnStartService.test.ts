@@ -2292,9 +2292,6 @@ effectIt.effect.each([
 );
 
 effectIt.effect.each([
-
-
-effectIt.effect.each([
   { turn: "activate", modeUpdatedAt: "2026-09-04T11:30:00.000Z", prompt: "$review Fix the bug" },
   { turn: "remind", modeUpdatedAt: "2026-09-04T10:00:00.000Z", prompt: "Fix the bug" },
 ] as const)(
@@ -2328,6 +2325,8 @@ effectIt.effect.each([
       expect(sent?.inlineContextLength).toBe((sent?.message.text.length ?? 0) - prompt.length);
     }),
 );
+
+effectIt.effect.each([
   {
     nativeForkFrom: "idle",
     canForkWhileSourceRunning: false,

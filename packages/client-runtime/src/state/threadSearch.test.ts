@@ -13,6 +13,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { searchThreadList } from "./threadList.ts";
 
 import {
+  claimThreadOpen,
   createThreadSearchResultsAtomFamily,
   resolveThreadRowOpenTarget,
   filterSearchableThreads,

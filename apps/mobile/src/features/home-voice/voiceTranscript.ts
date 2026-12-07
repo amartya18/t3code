@@ -1,6 +1,9 @@
 import { turnItemIsWorkspacePreparation } from "@t3tools/client-runtime/state/turn-item-presentation";
 
-import type { ThreadFeedActivity, ThreadFeedEntry } from "../../lib/threadActivity";
+import type {
+  ThreadFeedActivity,
+  ThreadFeedEntry,
+} from "@t3tools/client-runtime/work-log/thread-feed";
 import { withoutEndCall } from "./endCall";
 import { HOME_UPDATE } from "./homeUpdates";
 import { heardSplit, withoutVoiceNote } from "./voiceNote";

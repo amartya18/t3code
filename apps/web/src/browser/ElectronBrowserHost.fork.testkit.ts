@@ -71,6 +71,7 @@ export const describeElectronBrowserHostWindowTests = ({
         zoomFactor: 1,
         pictureInPicture: false,
         inWindow,
+        viewerSize: null,
         colorScheme: "system" as const,
         audioMuted: false,
         audible: false,

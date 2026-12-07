@@ -30,7 +30,7 @@ import {
   buildThreadFeed,
   createThreadFeedCache,
   type ThreadFeedActivity,
-} from "../../lib/threadActivity";
+} from "@t3tools/client-runtime/work-log/thread-feed";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { ThreadWorkLogRow } from "../threads/thread-work-log";
 import { useRetryEnvironment } from "../connection/useRetryEnvironment";

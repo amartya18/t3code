@@ -1,6 +1,9 @@
 import type { ThreadId } from "@t3tools/contracts";
 
-import type { ThreadFeedEntry, ThreadFeedMessage } from "../../lib/threadActivity";
+import type {
+  ThreadFeedEntry,
+  ThreadFeedMessage,
+} from "@t3tools/client-runtime/work-log/thread-feed";
 
 export interface VoiceRelayCard {
   readonly requests: number;
