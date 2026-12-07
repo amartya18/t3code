@@ -12,6 +12,19 @@
   Metro bundles the pnpm copy—run `vp i` after editing a local module's TypeScript or changes will
   not appear on device.
 
+## Agent calls (fork)
+
+- **No scene, no JS.** Under Expo SDK 58's scene life cycle React Native starts only when a scene
+  connects. A VoIP push that relaunches a killed app, or an answer on the lock screen, connects
+  none, so [`ReactPrestart`](../../apps/mobile/modules/t3-voip-call/ios/ReactPrestart.swift) starts
+  React Native into a held window and the spliced `SceneDelegate` adopts it later. Starting a
+  second tree there would mount the app twice on one JS runtime.
+- **Report before return.** Every PushKit VoIP push must reach `CXProvider` before its handler
+  returns, on every path, or iOS kills the app and soon stops delivering VoIP pushes.
+- **Locked phone.** Reconnect secrets are `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`
+  ([`secret-access.ts`](../../apps/mobile/src/persistence/secret-access.ts)); the default
+  `WHEN_UNLOCKED` makes a lock-screen answer unable to reach the server.
+
 ## React Compiler
 
 Expo enables the compiler through `experiments.reactCompiler` in `app.config.ts` (not
