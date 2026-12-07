@@ -241,6 +241,40 @@ describe("DirectApnsClient", () => {
     }).pipe(Effect.provide(harness.layer));
   });
 
+  const voipRequest: DirectApnsRequest = {
+    pushType: "voip",
+    token: "cd".repeat(32),
+    priority: "10",
+    payload: { callId: "4f1c3a52-1d0e-4a8b-9a51-3c2d7e6f8a90" },
+    apnsId: "4f1c3a52-1d0e-4a8b-9a51-3c2d7e6f8a90",
+  };
+
+  it.effect("sends a call as a VoIP push that APNs must deliver now or drop", () => {
+    const harness = makeHarness({});
+    return Effect.gen(function* () {
+      assert.deepStrictEqual(yield* send({ device: device(), request: voipRequest }), {
+        outcome: "sent",
+      });
+      const [sent] = harness.requests;
+      assert.strictEqual(sent?.path, `/3/device/${"cd".repeat(32)}`);
+      assert.strictEqual(sent?.headers["apns-push-type"], "voip");
+      assert.strictEqual(sent?.headers["apns-topic"], "com.example.t3code.voip");
+      assert.strictEqual(sent?.headers["apns-priority"], "10");
+      assert.strictEqual(sent?.headers["apns-expiration"], "0");
+      assert.strictEqual(sent?.headers["apns-id"], voipRequest.apnsId);
+      assert.deepStrictEqual(JSON.parse(sent?.body ?? ""), voipRequest.payload);
+    }).pipe(Effect.provide(harness.layer));
+  });
+
+  it.effect("never resends a call after a transport failure, so it cannot ring twice", () => {
+    const harness = makeHarness({ respond: () => timedOut });
+    return Effect.gen(function* () {
+      const result = yield* send({ device: device(), request: voipRequest });
+      assert.deepStrictEqual(result, { outcome: "error", removeToken: false });
+      assert.strictEqual(harness.requests.length, 1);
+    }).pipe(Effect.provide(harness.layer));
+  });
+
   it.effect.each([400, 410] as const)("never retries an HTTP %s rejection", (status) => {
     const harness = makeHarness({
       respond: () => ({ status, body: JSON.stringify({ reason: "BadDeviceToken" }) }),

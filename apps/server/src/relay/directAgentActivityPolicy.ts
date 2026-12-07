@@ -1,13 +1,14 @@
 // The server-side twin of the relay's delivery choice (infra/relay ApnsDeliveries.chooseDelivery
 // and ApnsClient's request builders), for forks that push with their own APNs key. The pure
 // aggregate, alert and payload rules live in @t3tools/shared so both stay identical.
-import type { PushDeviceRegistration } from "@t3tools/contracts";
+import type { EnvironmentId, PushDeviceRegistration, ThreadId } from "@t3tools/contracts";
 import type {
   RelayAgentActivityAggregateState,
   RelayAgentActivityState,
 } from "@t3tools/contracts/relay";
 
 import { makeAggregateState, statusForPhase } from "@t3tools/shared/agentActivityAggregate";
+import { buildAgentAwarenessDeepLink } from "@t3tools/shared/agentAwareness";
 import {
   alertForAttentionTransition,
   alertForNewlyTerminal,
@@ -21,6 +22,7 @@ import {
   MAX_SUMMARY_TEXT_LENGTH,
   notificationForActivity,
   sanitizeAgentActivityAggregateState,
+  sanitizeApnsNotificationPayload,
   truncateText,
 } from "@t3tools/shared/agentActivityPayloads";
 
@@ -42,6 +44,7 @@ export interface DirectPushDevice extends PushDeviceRegistration {
   readonly activityPushToken?: string | undefined;
   /** When the current activity token was registered, so a fresh card is not ended before its first state. */
   readonly activityArmedAt?: string | undefined;
+  readonly voipToken?: string | undefined;
 }
 
 /** What the card for one activity token last showed; a new token starts with nothing delivered. */
@@ -51,12 +54,20 @@ export interface DeliveredLiveActivity {
   readonly deliveredAtMs: number;
 }
 
-export interface DirectApnsRequest {
-  readonly pushType: "alert" | "liveactivity";
-  readonly token: string;
-  readonly priority: "5" | "10";
-  readonly payload: unknown;
-}
+export type DirectApnsRequest =
+  | {
+      readonly pushType: "alert" | "liveactivity";
+      readonly token: string;
+      readonly priority: "5" | "10";
+      readonly payload: unknown;
+    }
+  | {
+      readonly pushType: "voip";
+      readonly token: string;
+      readonly priority: "10";
+      readonly payload: unknown;
+      readonly apnsId: string;
+    };
 
 export type DirectPush =
   | { readonly kind: "alert"; readonly request: DirectApnsRequest }
@@ -231,6 +242,27 @@ function liveActivityUpdate(input: {
       nowSeconds: input.nowSeconds,
     }),
   };
+}
+
+export function missedCallAlertRequest(
+  token: string,
+  call: {
+    readonly callerName: string;
+    readonly reason: string;
+    readonly environmentId: EnvironmentId;
+    readonly threadId: ThreadId;
+  },
+): DirectApnsRequest {
+  return alertRequest(
+    token,
+    sanitizeApnsNotificationPayload({
+      title: `${call.callerName} tried to call`,
+      body: call.reason,
+      environmentId: call.environmentId,
+      threadId: call.threadId,
+      deepLink: buildAgentAwarenessDeepLink(call),
+    }),
+  );
 }
 
 function alertRequest(
