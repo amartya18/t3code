@@ -473,14 +473,12 @@ describe("ThreadLiveEventCoalescer", () => {
   );
 
   it.effect.each([
-    { name: "a voice thread's first text at once", tags: ["voice"], atOnce: true },
-    { name: "other threads' first text after the window", tags: [], atOnce: false },
-  ])("delivers $name", ({ tags, atOnce }) =>
+    { name: "a voice thread's first text at once", voiceThreads: [threadId], atOnce: true },
+    { name: "other threads' first text after the window", voiceThreads: [], atOnce: false },
+  ])("delivers $name", ({ voiceThreads, atOnce }) =>
     Effect.gen(function* () {
-      const voiceThreads = VoiceThreads.defaultValue();
-      voiceThreads.noteRunThread({ id: threadId, tags });
       const coalescer = yield* makeThreadLiveEventCoalescer().pipe(
-        Effect.provideService(VoiceThreads, voiceThreads),
+        Effect.provideService(VoiceThreads, new Set(voiceThreads)),
       );
       const first = makeStreamingMessage(1, { text: "Sure" });
       const delivered = yield* coalescer.stream.pipe(
