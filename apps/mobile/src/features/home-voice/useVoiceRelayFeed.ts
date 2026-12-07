@@ -9,8 +9,7 @@ import type {
 } from "@t3tools/client-runtime/work-log/thread-feed";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { environmentThreadShells } from "../../state/threads";
-import { groupVoiceRelays, voiceRelayCard } from "./groupVoiceRelays";
-import { VOICE_THREAD_TAG } from "./voiceSession";
+import { groupVoiceRelays, VOICE_THREAD_TAG, voiceRelayCard } from "./groupVoiceRelays";
 
 const voiceThreadKeysAtom = Atom.make((get) =>
   get(environmentThreadShells.threadShellsAtom)
@@ -20,13 +19,15 @@ const voiceThreadKeysAtom = Atom.make((get) =>
     .join("\n"),
 ).pipe(Atom.withLabel("home-voice:voice-thread-keys"));
 
+const noVoiceThreadKeysAtom = Atom.make("");
+
 export function useVoiceRelayFeed(
   feed: ReadonlyArray<ThreadFeedEntry>,
   environmentId: EnvironmentId,
   threadId: ThreadId,
 ): ReadonlyArray<ThreadFeedEntry> {
-  const keys = useAtomValue(voiceThreadKeysAtom);
-  if (!isHomeThreadId(threadId) || keys === "") return feed;
+  const keys = useAtomValue(isHomeThreadId(threadId) ? voiceThreadKeysAtom : noVoiceThreadKeysAtom);
+  if (keys === "") return feed;
   const voiceKeys = new Set(keys.split("\n"));
   return groupVoiceRelays(feed, (id) => voiceKeys.has(scopedThreadKey(environmentId, id)));
 }

@@ -7,7 +7,7 @@ import type {
 import { withoutEndCall } from "./endCall";
 import { HOME_UPDATE } from "./homeUpdates";
 import { heardSplit, withoutVoiceNote } from "./voiceNote";
-import type { VoiceSpeechState } from "./voiceSpeech";
+import type { VoiceSpeechState } from "./voiceSpeechTypes";
 
 export type TranscriptSpeech = Pick<VoiceSpeechState, "own" | "playback">;
 

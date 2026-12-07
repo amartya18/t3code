@@ -6,16 +6,14 @@ import { createNoiseFloor, median } from "./noiseFloor";
 import type { VoiceChime } from "./voiceChime";
 import { engineConfig, TURN_CONFIG } from "./voiceEngine";
 import type { ParadeeVoiceId } from "./voiceSettings";
-import {
-  needsTicks,
-  openVoiceSpeech,
-  stepVoiceSpeech,
-  type VoiceSpeechEffect,
-  type VoiceSpeechEvent,
-  type VoiceSpeechState,
-  type VoiceSpeechStep,
-} from "./voiceSpeech";
+import { needsTicks, openVoiceSpeech, stepVoiceSpeech } from "./voiceSpeech";
 import { isSpeaking } from "./voiceSpeechReplies";
+import type {
+  VoiceSpeechEffect,
+  VoiceSpeechEvent,
+  VoiceSpeechState,
+  VoiceSpeechStep,
+} from "./voiceSpeechTypes";
 
 const TICK_MS = 100;
 const DUCK_STEPS = 4;

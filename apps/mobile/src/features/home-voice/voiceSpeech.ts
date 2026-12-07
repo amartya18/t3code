@@ -1,18 +1,5 @@
-import type { OrchestrationV2RunStatus } from "@t3tools/contracts";
-
 import type { VoiceModelPart } from "../../../modules/t3-voice-mode";
-import {
-  dropTurn,
-  isTurnOpen,
-  onScored,
-  onTranscribed,
-  onTurnTick,
-  type Mic,
-  type Piece,
-  type TurnConfig,
-  type VadEvent,
-} from "./endOfTurn";
-import type { SegmentVerdict } from "./noiseFloor";
+import { dropTurn, isTurnOpen, onScored, onTranscribed, onTurnTick } from "./endOfTurn";
 import {
   dropNearSilence,
   DUCK_LEVEL,
@@ -21,19 +8,8 @@ import {
   onInterruptTick,
   onProbed,
   onVoice,
-  type Interrupt,
-  type LateAsk,
 } from "./voiceSpeechInterrupt";
-import {
-  holdsSends,
-  isOpen,
-  sendLine,
-  settlePending,
-  stopRuns,
-  type Line,
-  type Pending,
-  type Stop,
-} from "./voiceSpeechLine";
+import { holdsSends, isOpen, sendLine, settlePending, stopRuns } from "./voiceSpeechLine";
 import {
   dropLostSpeech,
   EMPTY_QUEUE,
@@ -44,160 +20,15 @@ import {
   speakReplies,
   stopSpeaking,
   takeVoiceNote,
-  type ReplyPlayback,
-  type SpeechItem,
 } from "./voiceSpeechReplies";
-
-export type VoiceEngineStatus =
-  | { readonly kind: "downloading"; readonly fraction: number }
-  | {
-      readonly kind:
-        | "checking"
-        | "downloadFailed"
-        | "starting"
-        | "listening"
-        | "interrupted"
-        | "micDenied"
-        | "failed";
-    };
-
-export interface AgentReply {
-  readonly id: string;
-  readonly text: string;
-  readonly streaming: boolean;
-  readonly runId: string | null;
-}
-
-export interface VoiceRun {
-  readonly id: string;
-  readonly userMessageId: string;
-  readonly status: OrchestrationV2RunStatus;
-  readonly tools: ReadonlyArray<string>;
-  readonly held: ReadonlyArray<string>;
-}
-
-type Link =
-  | { readonly kind: "online" | "saidLost" | "returned" }
-  | { readonly kind: "lost"; readonly atMs: number };
-
-export interface VoiceSpeechState {
-  readonly engine: VoiceEngineStatus;
-  readonly link: Link;
-  readonly gate: boolean;
-  readonly mic: Mic;
-  readonly pieces: ReadonlyArray<Piece>;
-  readonly interrupt: Interrupt | null;
-  readonly late: LateAsk | null;
-  readonly own: Line | null;
-  readonly pending: Pending | null;
-  readonly stopped: ReadonlyArray<Stop>;
-  readonly runs: ReadonlyArray<VoiceRun>;
-  readonly replies: ReadonlyArray<AgentReply>;
-  readonly playback: ReadonlyMap<string, ReplyPlayback>;
-  readonly queue: {
-    readonly sent: ReadonlyArray<SpeechItem>;
-    readonly waiting: ReadonlyArray<SpeechItem>;
-    readonly stillSinceMs: number | null;
-  };
-  readonly asides: ReadonlyArray<string>;
-  readonly news: ReadonlyArray<string>;
-  readonly ended: boolean;
-}
-
-export type VoiceSpeechEvent =
-  | { readonly type: "modelStatus"; readonly ready: boolean }
-  | {
-      readonly type: "models";
-      readonly state: "downloading" | "ready" | "failed";
-      readonly part: VoiceModelPart | null;
-      readonly fraction: number;
-    }
-  | { readonly type: "started" }
-  | { readonly type: "startFailed"; readonly code: string }
-  | { readonly type: "retry" }
-  | { readonly type: "interruption"; readonly phase: "began" | "ended" }
-  | { readonly type: "error"; readonly code: string; readonly message: string }
-  | { readonly type: "connection"; readonly online: boolean; readonly atMs: number }
-  | { readonly type: "gate"; readonly ready: boolean }
-  | {
-      readonly type: "gated";
-      readonly id: string;
-      readonly verdict: "stop" | "go" | null;
-      readonly atMs: number;
-    }
-  | { readonly type: "news"; readonly text: string }
-  | { readonly type: "muted"; readonly muted: boolean }
-  | { readonly type: "tick"; readonly atMs: number }
-  | VadEvent
-  | {
-      readonly type: "segment";
-      readonly fromMs: number;
-      readonly peak: number;
-      readonly verdict: SegmentVerdict;
-    }
-  | { readonly type: "scored"; readonly toMs: number; readonly probability: number }
-  | {
-      readonly type: "transcribed";
-      readonly fromMs: number;
-      readonly text: string;
-      readonly messageId: string;
-    }
-  | {
-      readonly type: "probed";
-      readonly speechMs: number;
-      readonly toMs: number;
-      readonly text: string;
-      readonly atMs: number;
-    }
-  | {
-      readonly type: "playback";
-      readonly id: string;
-      readonly state: "started" | "finished" | "stopped";
-    }
-  | { readonly type: "sent"; readonly ok: boolean; readonly messageId: string }
-  | {
-      readonly type: "thread";
-      readonly replies: ReadonlyArray<AgentReply>;
-      readonly userMessageIds: ReadonlySet<string>;
-      readonly runs: ReadonlyArray<VoiceRun>;
-    };
-
-export type VoiceSpeechEffect =
-  | { readonly type: "checkModels" | "download" | "start" | "ready" | "hangUp" }
-  | { readonly type: "setMuted"; readonly muted: boolean }
-  | { readonly type: "scoreTurn" | "transcribe"; readonly fromMs: number; readonly toMs: number }
-  | {
-      readonly type: "probe";
-      readonly fromMs: number;
-      readonly toMs: number;
-      readonly speechMs: number;
-    }
-  | {
-      readonly type: "askGate";
-      readonly id: string;
-      readonly heard: string;
-      readonly agentSaid: string;
-      readonly endsCall: boolean;
-      readonly fromMs: number;
-    }
-  | { readonly type: "send"; readonly text: string; readonly messageId: string }
-  | { readonly type: "stopRun"; readonly runId: string; readonly queued: boolean }
-  | { readonly type: "holdSends"; readonly held: boolean }
-  | { readonly type: "news"; readonly text: string }
-  | { readonly type: "speak"; readonly id: string; readonly text: string }
-  | { readonly type: "stopSpeech"; readonly fadeMs: number }
-  | { readonly type: "duck"; readonly level: number };
-
-export interface VoiceSpeechStep {
-  readonly state: VoiceSpeechState;
-  readonly effects: ReadonlyArray<VoiceSpeechEffect>;
-}
-
-export interface Call {
-  readonly state: { -readonly [Key in keyof VoiceSpeechState]: VoiceSpeechState[Key] };
-  readonly effects: Array<VoiceSpeechEffect>;
-  readonly config: TurnConfig;
-}
+import type {
+  Call,
+  TurnConfig,
+  VoiceEngineStatus,
+  VoiceSpeechEvent,
+  VoiceSpeechState,
+  VoiceSpeechStep,
+} from "./voiceSpeechTypes";
 
 const DOWNLOAD_SHARE: Record<VoiceModelPart, readonly [from: number, to: number]> = {
   vad: [0, 0.005],

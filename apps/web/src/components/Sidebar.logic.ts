@@ -879,7 +879,6 @@ export function resolveAdjacentThreadId<T>(input: {
   return currentIndex < threadIds.length - 1 ? (threadIds[currentIndex + 1] ?? null) : null;
 }
 
-/** The current Home thread has its own fixed row, so the thread list leaves it out. */
 export function withoutHomeThread<
   T extends { readonly environmentId: string; readonly id: string },
 >(

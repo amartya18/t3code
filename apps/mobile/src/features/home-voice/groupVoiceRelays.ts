@@ -5,6 +5,8 @@ import type {
   ThreadFeedMessage,
 } from "@t3tools/client-runtime/work-log/thread-feed";
 
+export const VOICE_THREAD_TAG = "voice";
+
 export interface VoiceRelayCard {
   readonly requests: number;
   readonly minutes: number;

@@ -1,20 +1,18 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { TurnConfig } from "./endOfTurn";
 import { createNoiseFloor } from "./noiseFloor";
 import { speechChunks } from "./speakable";
 import { withoutVoiceNote } from "./voiceNote";
-import {
-  needsTicks,
-  openVoiceSpeech,
-  stepVoiceSpeech,
-  type AgentReply,
-  type VoiceRun,
-  type VoiceSpeechEffect,
-  type VoiceSpeechEvent,
-  type VoiceSpeechState,
-  type VoiceSpeechStep,
-} from "./voiceSpeech";
+import { needsTicks, openVoiceSpeech, stepVoiceSpeech } from "./voiceSpeech";
+import type {
+  AgentReply,
+  TurnConfig,
+  VoiceRun,
+  VoiceSpeechEffect,
+  VoiceSpeechEvent,
+  VoiceSpeechState,
+  VoiceSpeechStep,
+} from "./voiceSpeechTypes";
 
 type Input = VoiceSpeechEvent extends infer E
   ? E extends { atMs: number }

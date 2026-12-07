@@ -313,74 +313,71 @@ describe("PreviewView", () => {
       .element(page.getByText("Open the chat this capture came from and try again."))
       .toBeVisible();
     expect(mocks.readArtifact).toHaveBeenCalledOnce();
+  });
 
-    it("shows a new tab's empty state over its own window's page until a pick navigates it", async () => {
-      setup();
-      mocks.idleDesktopTab = true;
-      mocks.idleDesktopOverlay = true;
-      mocks.servers = [
-        {
-          host: "localhost",
-          port: 8081,
-          url: "http://localhost:8081/",
-          requestedUrl: "http://localhost:8081/",
-          processName: "python3",
-          pid: 4242,
-          terminal: null,
-          source: "scanner",
-        },
-      ];
-      using stack = new DisposableStack();
-      const overlays = document.body.appendChild(document.createElement("div"));
-      stack.defer(() => overlays.remove());
-      const windowBar = () => (
-        <ToastProvider timeout={0}>
-          <PortalContainer value={overlays}>
-            <PreviewView threadRef={TEST_THREAD_REF} tabId="tab-1" visible chromeOnly />
-          </PortalContainer>
-        </ToastProvider>
-      );
-      await using screen = await render(windowBar());
-      const card = page.getByRole("button", { name: /localhost:8081/ });
-      await expect.element(card).toBeVisible();
-      expect(overlays.contains(card.element())).toBe(true);
+  it("shows a new tab's empty state over its own window's page until a pick navigates it", async () => {
+    setup();
+    mocks.idleDesktopTab = true;
+    mocks.idleDesktopOverlay = true;
+    mocks.servers = [
+      {
+        host: "localhost",
+        port: 8081,
+        url: "http://localhost:8081/",
+        requestedUrl: "http://localhost:8081/",
+        processName: "python3",
+        pid: 4242,
+        terminal: null,
+        source: "scanner",
+      },
+    ];
+    using stack = new DisposableStack();
+    const overlays = document.body.appendChild(document.createElement("div"));
+    stack.defer(() => overlays.remove());
+    const windowBar = () => (
+      <ToastProvider timeout={0}>
+        <PortalContainer value={overlays}>
+          <PreviewView threadRef={TEST_THREAD_REF} tabId="tab-1" visible chromeOnly />
+        </PortalContainer>
+      </ToastProvider>
+    );
+    await using screen = await render(windowBar());
+    const card = page.getByRole("button", { name: /localhost:8081/ });
+    await expect.element(card).toBeVisible();
+    expect(overlays.contains(card.element())).toBe(true);
 
-      await userEvent.click(card);
-      await vi.waitFor(() =>
-        expect(mocks.navigate).toHaveBeenCalledWith(
-          TEST_RUNTIME_TAB_ID,
-          "http://172.25.85.75:8081/",
-        ),
-      );
-      expect(mocks.focusWindow).toHaveBeenCalledWith(TEST_RUNTIME_TAB_ID);
+    await userEvent.click(card);
+    await vi.waitFor(() =>
+      expect(mocks.navigate).toHaveBeenCalledWith(TEST_RUNTIME_TAB_ID, "http://172.25.85.75:8081/"),
+    );
+    expect(mocks.focusWindow).toHaveBeenCalledWith(TEST_RUNTIME_TAB_ID);
 
-      mocks.idleDesktopOverlay = false;
-      await screen.rerender(windowBar());
-      await expect.element(card).not.toBeInTheDocument();
-      expect(overlays.childElementCount).toBe(0);
-    });
+    mocks.idleDesktopOverlay = false;
+    await screen.rerender(windowBar());
+    await expect.element(card).not.toBeInTheDocument();
+    expect(overlays.childElementCount).toBe(0);
+  });
 
-    it("selects a window bar's whole address when the desktop reports focus-url for its tab", async () => {
-      setup();
-      await using _screen = await render(
-        <PreviewView threadRef={TEST_THREAD_REF} tabId="tab-1" visible chromeOnly />,
-      );
-      const address = page.getByRole("textbox");
-      const input = address.element() as HTMLInputElement;
-      const reportFocusUrl = (tabId: string) =>
-        act(() => {
-          for (const listener of mocks.focusUrlListeners) listener(tabId);
-        });
+  it("selects a window bar's whole address when the desktop reports focus-url for its tab", async () => {
+    setup();
+    await using _screen = await render(
+      <PreviewView threadRef={TEST_THREAD_REF} tabId="tab-1" visible chromeOnly />,
+    );
+    const address = page.getByRole("textbox");
+    const input = address.element() as HTMLInputElement;
+    const reportFocusUrl = (tabId: string) =>
+      act(() => {
+        for (const listener of mocks.focusUrlListeners) listener(tabId);
+      });
 
-      await reportFocusUrl(previewRuntimeTabId(TEST_THREAD_REF, null, "tab-2"));
-      await expect.element(address).not.toHaveFocus();
+    await reportFocusUrl(previewRuntimeTabId(TEST_THREAD_REF, null, "tab-2"));
+    await expect.element(address).not.toHaveFocus();
 
-      await reportFocusUrl(TEST_RUNTIME_TAB_ID);
-      await expect.element(address).toHaveFocus();
-      input.setSelectionRange(input.value.length, input.value.length);
-      await reportFocusUrl(TEST_RUNTIME_TAB_ID);
-      expect([input.selectionStart, input.selectionEnd]).toEqual([0, input.value.length]);
-      expect(input.value).not.toBe("");
-    });
+    await reportFocusUrl(TEST_RUNTIME_TAB_ID);
+    await expect.element(address).toHaveFocus();
+    input.setSelectionRange(input.value.length, input.value.length);
+    await reportFocusUrl(TEST_RUNTIME_TAB_ID);
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, input.value.length]);
+    expect(input.value).not.toBe("");
   });
 });

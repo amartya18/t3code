@@ -1,24 +1,9 @@
-import { isTalking, onVad, PRE_ROLL_MS, type VadEvent } from "./endOfTurn";
+import { isTalking, onVad, PRE_ROLL_MS } from "./endOfTurn";
 import { withoutEndCall } from "./endCall";
 import { speechChunks } from "./speakable";
-import type { Call } from "./voiceSpeech";
 import { canRecall, recall } from "./voiceSpeechLine";
 import { goodbyeReply, isSpeaking, replyOf, stopSpeaking } from "./voiceSpeechReplies";
-
-export interface Interrupt {
-  readonly over: "reply" | "thinking";
-  readonly started: VadEvent;
-  readonly latest: VadEvent;
-  readonly probeToMs: number | null;
-  readonly heard: string;
-  readonly ask: { readonly id: string; readonly heard: string; readonly atMs: number } | null;
-  readonly passed: string | null;
-}
-
-export interface LateAsk {
-  readonly id: string;
-  readonly interrupt: Interrupt;
-}
+import type { Call, Interrupt, VadEvent } from "./voiceSpeechTypes";
 
 export const DUCK_LEVEL = 0.25;
 const CONFIRM_MS = 250;

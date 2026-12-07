@@ -4,13 +4,13 @@ import { useEffect } from "react";
 
 import { useThreadShell, useThreadShells } from "../../state/entities";
 import { useEnvironmentThread } from "../../state/threads";
+import { VOICE_THREAD_TAG } from "./groupVoiceRelays";
 import { readHomeView } from "./homeView";
 import { useVoiceSpeech, voiceNews } from "./useVoiceSpeech";
 import { watchVoiceOutbox } from "./voiceDiagnostics";
 import {
   tagVoiceThread,
   takeHomeUpdates,
-  VOICE_THREAD_TAG,
   voiceSessionAtom,
   type VoiceSession,
 } from "./voiceSession";
