@@ -40,8 +40,8 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
   const navigation = useNavigation();
   const offline = useVoiceOffline(session.thread);
   const { selected } = useVoiceModelOptions();
-  const status = offline ? gt("Reconnecting") : session.muted ? gt("Muted") : null;
-  const title = gt("Voice session");
+  const status = offline ? gt`Reconnecting` : session.muted ? gt`Muted` : null;
+  const title = gt`Voice session`;
 
   return (
     <View
@@ -51,7 +51,7 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={status === null ? title : `${title}, ${status}`}
-        accessibilityHint={gt("Opens the voice session")}
+        accessibilityHint={gt`Opens the voice session`}
         onPress={() => navigation.navigate("VoiceCall")}
         className="min-w-0 flex-1 flex-row items-center gap-2.5 active:opacity-70"
       >

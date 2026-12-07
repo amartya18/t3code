@@ -32,7 +32,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
-import { listedThreadStatus } from "../mcp/OrchestratorMcpService.ts";
+import { threadStatus } from "../mcp/OrchestratorMcpService.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
@@ -70,7 +70,7 @@ export function viewOfShell(shell: OrchestrationV2ThreadShell | null): WatchedTh
     createdAtMs: DateTime.toEpochMillis(shell.createdAt),
     internal: isHomeThreadId(shell.id) || shell.lineage.relationshipToParent === "subagent",
     attention: attentionOf(shell),
-    completedRunId: listedThreadStatus(shell) === "completed" ? shell.latestRunId : null,
+    completedRunId: threadStatus(shell) === "completed" ? shell.latestRunId : null,
     archived: shell.archivedAt !== null,
   };
 }

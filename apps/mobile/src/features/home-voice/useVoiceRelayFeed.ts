@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { isHomeThreadId, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { msg, type useMessages } from "gt-react-native";
+import { msg, type useMessages, plural, part } from "gt-react-native";
 
 import type { ThreadFeedEntry, ThreadFeedMessage } from "../../lib/threadActivity";
 import { scopedThreadKey } from "../../lib/scopedEntities";
@@ -37,10 +37,7 @@ export function voiceRelayFoldLabels(
   return {
     label: m(msg("Voice session")),
     summary: m(
-      msg(
-        "{requests, plural, one {{requests} request} other {{requests} requests}} · {minutes} min",
-        { requests: card.requests, minutes: card.minutes },
-      ),
+      msg`${plural({ requests: card.requests }, { one: part`${{ requests: card.requests }} request`, other: part`${{ requests: card.requests }} requests` })} · ${{ minutes: card.minutes }} min`,
     ),
   };
 }

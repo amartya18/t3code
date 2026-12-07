@@ -30,11 +30,11 @@ import * as Schema from "effect/Schema";
 
 import {
   listItemFromShell,
-  listedThreadStatus,
   providerCapabilities,
   readThreadPage,
   threadManagementFailure,
   threadSettlement,
+  threadStatus,
 } from "../mcp/OrchestratorMcpService.ts";
 import { resultFromThread } from "../mcp/ThreadMetadataMcpService.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
@@ -197,7 +197,7 @@ const make = Effect.gen(function* () {
       const filtered = shells.filter(
         (thread) =>
           thread.deletedAt === null &&
-          (statuses === null || statuses.has(listedThreadStatus(thread))) &&
+          (statuses === null || statuses.has(threadStatus(thread))) &&
           (input.settled === undefined || threadSettlement(thread).settled === input.settled) &&
           (input.snoozed === undefined || isSnoozed(thread, nowMs) === input.snoozed) &&
           (titleContains === undefined || thread.title.toLocaleLowerCase().includes(titleContains)),

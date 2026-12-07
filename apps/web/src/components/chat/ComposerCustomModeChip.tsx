@@ -17,7 +17,7 @@ export const ComposerCustomModeChip = memo(function ComposerCustomModeChip(props
       <TooltipTrigger render={<ContextChip kind="skill" data-composer-custom-mode={props.skill} />}>
         <ContextChipLabel>{props.skill}</ContextChipLabel>
         <ContextChipAction
-          aria-label={gt("Turn off custom mode {skill}", { skill: props.skill })}
+          aria-label={gt`Turn off custom mode ${{ skill: props.skill }}`}
           onClick={props.onTurnOff}
         >
           <XIcon aria-hidden="true" />
