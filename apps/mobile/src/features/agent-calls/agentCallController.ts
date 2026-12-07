@@ -11,6 +11,7 @@ import type {
   VoipCallRemoteEndReason,
   VoipCalls,
 } from "../../../modules/t3-voip-call";
+import type { AgentCallWanted } from "../home-voice/homeVoiceCall";
 
 export type AgentCallPhase =
   | "ringing"
@@ -40,11 +41,10 @@ export interface AgentCallPorts {
   readonly voice: {
     readonly prepare: () => void;
     readonly otherSessionLive: (callId: string) => boolean;
-    /** Starts nothing once `stillWanted` turns false. */
     readonly start: (
       call: VoipCall,
       brief: AgentCallBrief,
-      stillWanted: () => boolean,
+      wanted: AgentCallWanted,
     ) => Promise<boolean>;
     /** CallKit gave the audio session back during the call. */
     readonly resume: () => void;
@@ -196,9 +196,12 @@ export function createAgentCallController(ports: AgentCallPorts) {
   const startSession = async (entry: CallEntry, brief: AgentCallBrief) => {
     const { callId } = entry.call;
     move(callId, "loadingVoice");
-    const stillWanted = () => calls.get(callId)?.phase === "loadingVoice";
-    if (await ports.voice.start(entry.call, brief, stillWanted)) return;
-    if (!stillWanted()) return;
+    const wanted = () => {
+      const now = calls.get(callId);
+      return now?.phase === "loadingVoice" ? { muted: now.callKitMuted } : null;
+    };
+    if (await ports.voice.start(entry.call, brief, wanted)) return;
+    if (wanted() === null) return;
     ports.log(`[agent-call] ${entry.call.callId} found no voice session to open`);
     void ports.native.endCall(entry.call.callId, "failed");
     endHere(entry.call, "failed");

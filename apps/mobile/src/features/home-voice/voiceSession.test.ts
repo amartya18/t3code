@@ -73,7 +73,7 @@ const failed: HomeView = {
 };
 
 function start(peer: VoicePeer = home, call: AgentCallBrief | null = null) {
-  startVoiceSession(settings, peer, quiet, call);
+  startVoiceSession(settings, peer, quiet, call, false);
   return appAtomRegistry.get(voiceSessionAtom)!.thread;
 }
 

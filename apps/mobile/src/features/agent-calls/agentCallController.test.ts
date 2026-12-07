@@ -2,6 +2,7 @@ import type { AgentCallAnswerResult, AgentCallStatus } from "@t3tools/contracts"
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { VoipCall, VoipCallEvent } from "../../../modules/t3-voip-call";
+import type { AgentCallWanted } from "../home-voice/homeVoiceCall";
 import { createAgentCallController, type AgentCallReport } from "./agentCallController";
 
 const CALL: VoipCall = {
@@ -86,7 +87,7 @@ function phone(
   const voice = {
     prepare: vi.fn(),
     otherSessionLive: vi.fn(() => options.busy ?? false),
-    start: vi.fn(async (_call: VoipCall, _brief: unknown, _stillWanted: () => boolean) => {
+    start: vi.fn(async (_call: VoipCall, _brief: unknown, _wanted: AgentCallWanted) => {
       steps.called();
       return options.sessionStarts ?? true;
     }),
@@ -301,11 +302,29 @@ describe("answering", () => {
     await test.nextStep();
     test.controller.handle(audioActivated);
     await test.nextStep();
-    const stillWanted = test.voice.start.mock.calls[0]![2];
-    expect(stillWanted()).toBe(true);
+    const wanted = test.voice.start.mock.calls[0]![2];
+    expect(wanted()).toEqual({ muted: false });
 
     endCall(test);
-    expect(stillWanted()).toBe(false);
+    expect(wanted()).toBeNull();
+  });
+
+  it("starts the voice muted when Amar muted the call while it connected", async () => {
+    const test = phone();
+    test.controller.handle(incoming);
+    test.controller.handle(answerRequested);
+    test.controller.handle({ ...CALL, type: "muted", muted: true });
+    test.answer.resolve(ANSWERED);
+    await test.nextStep();
+    test.controller.handle(audioActivated);
+    await test.nextStep();
+    const wanted = test.voice.start.mock.calls[0]![2];
+    expect(wanted()).toEqual({ muted: true });
+
+    test.controller.sessionMuted(CALL.callId, true);
+    expect(test.native.setMuted).not.toHaveBeenCalled();
+    test.controller.handle({ ...CALL, type: "muted", muted: false });
+    expect(wanted()).toEqual({ muted: false });
   });
 
   it("counts a hang-up before the voice was ready as failed, not declined", async () => {

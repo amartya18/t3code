@@ -36,7 +36,7 @@ const voice: AgentCallPorts["voice"] = {
     void storedVoiceSettingsLoaded.then(() => prepareVoiceOnce(appAtomRegistry.get(voiceIdAtom))),
   otherSessionLive: (callId) =>
     appAtomRegistry.get(voiceSessionAtom) !== null && !isOnAgentCall(callId),
-  start: (call, { callerThreadId, callerName, reason, opener }, stillWanted) =>
+  start: (call, { callerThreadId, callerName, reason, opener }, wanted) =>
     openVoiceCall({
       peer: {
         environmentId: EnvironmentId.make(call.environmentId),
@@ -44,7 +44,7 @@ const voice: AgentCallPorts["voice"] = {
       },
       waitMs: VOICE_CALL_LINK_WAIT_MS,
       agentCall: { callId: AgentCallId.make(call.callId), callerName, reason, opener },
-      stillWanted,
+      wanted,
     }),
   resume: resumeVoiceEngine,
   end: (callId) => {

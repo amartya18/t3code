@@ -38,6 +38,8 @@ interface PeerTarget {
   readonly threadId: ThreadId;
 }
 
+export type AgentCallWanted = () => { readonly muted: boolean } | null;
+
 const peerShellAtom = (target: PeerTarget | undefined) =>
   Atom.make((get) => {
     const peer = target ?? userHomeThreadRef(get(userHomeAtom));
@@ -54,9 +56,9 @@ export async function openVoiceCall(options: {
   readonly peer?: PeerTarget;
   readonly waitMs: number;
   readonly agentCall?: AgentCallBrief & { readonly callerName: string };
-  readonly stillWanted?: () => boolean;
+  readonly wanted?: AgentCallWanted;
 }): Promise<boolean> {
-  const { agentCall = null } = options;
+  const { agentCall = null, wanted = () => ({ muted: false }) } = options;
   if (VOICE_SUPPORT !== "available") {
     Dialog.alert(m(msg("Voice is off on iOS 26.4 and later, where it crashes for now")));
     return false;
@@ -72,7 +74,8 @@ export async function openVoiceCall(options: {
       }),
       options.waitMs,
     );
-    if (options.stillWanted?.() === false) return false;
+    const want = wanted();
+    if (want === null) return false;
     if (start === null) {
       alertUnavailable(options.peer, appAtomRegistry.get(shellAtom) !== null);
       return false;
@@ -81,7 +84,7 @@ export async function openVoiceCall(options: {
       const { shell, settings } = start;
       const name = agentCall?.callerName ?? callerNameFor(shell.id, shell.title);
       const peer = { environmentId: shell.environmentId, threadId: shell.id, name };
-      startVoiceSession(settings, peer, peerView(shell), agentCall);
+      startVoiceSession(settings, peer, peerView(shell), agentCall, want.muted);
     }
   }
   if (agentCall !== null && !isOnAgentCall(agentCall.callId)) return false;

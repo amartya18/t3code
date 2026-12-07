@@ -70,6 +70,7 @@ export function startVoiceSession(
   peer: VoicePeer,
   view: HomeView,
   call: AgentCallBrief | null,
+  muted: boolean,
 ) {
   appAtomRegistry.set(voiceSessionAtom, {
     thread: { environmentId: settings.environmentId, threadId: ThreadId.make(uuidv4()) },
@@ -77,7 +78,7 @@ export function startVoiceSession(
     peer,
     peerCursor: startHomeUpdateCursor(view, Date.now()),
     call,
-    muted: false,
+    muted,
     speaker: false,
     liveAtMs: null,
   });

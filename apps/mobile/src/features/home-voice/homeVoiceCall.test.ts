@@ -39,8 +39,13 @@ vi.mock("./voiceSession", async () => {
   const voiceSessionAtom = Atom.make<unknown>(null);
   return {
     voiceSessionAtom,
-    startVoiceSession: (settings: unknown, peer: unknown, _view: unknown, call: unknown) =>
-      appAtomRegistry.set(voiceSessionAtom, { settings, peer, call }),
+    startVoiceSession: (
+      settings: unknown,
+      peer: unknown,
+      _view: unknown,
+      call: unknown,
+      muted: unknown,
+    ) => appAtomRegistry.set(voiceSessionAtom, { settings, peer, call, muted }),
     isOnAgentCall: (callId: string) =>
       (appAtomRegistry.get(voiceSessionAtom) as { call?: { callId: string } } | null)?.call
         ?.callId === callId,
@@ -119,6 +124,7 @@ describe("takeVoiceCallLink", () => {
       settings,
       peer: { ...home, name: "Home" },
       call: null,
+      muted: false,
     });
     expect(spies.navigate).toHaveBeenCalledWith("VoiceCall");
     expect(spies.alert).not.toHaveBeenCalled();
@@ -146,13 +152,16 @@ describe("takeVoiceCallLink", () => {
 });
 
 describe("openVoiceCall with another thread", () => {
-  it("answers an agent's call on the Voice project of the caller's own machine", async () => {
+  it("answers an agent's call on the Voice project of the caller's own machine, muted if Amar muted it", async () => {
     connect([homeShell, callerShell], settings, laptopSettings);
-    await expect(openVoiceCall({ peer: caller, waitMs: 1_000, agentCall })).resolves.toBe(true);
+    const wanted = () => ({ muted: true });
+    const opened = openVoiceCall({ peer: caller, waitMs: 1_000, agentCall, wanted });
+    await expect(opened).resolves.toBe(true);
     expect(appAtomRegistry.get(voiceSessionAtom)).toEqual({
       settings: laptopSettings,
       peer: { ...caller, name: "Fix relay" },
       call: agentCall,
+      muted: true,
     });
     expect(spies.navigate).toHaveBeenCalledWith("VoiceCall");
   });
@@ -165,6 +174,7 @@ describe("openVoiceCall with another thread", () => {
       settings: laptopSettings,
       peer: { ...caller, name: "Fix relay" },
       call: null,
+      muted: false,
     });
   });
 
@@ -184,10 +194,10 @@ describe("openVoiceCall with another thread", () => {
     { name: "came online", shells: [callerShell] },
     { name: "never came online", shells: [] },
   ])("starts and says nothing when the call ended before its thread $name", async ({ shells }) => {
-    let wanted = true;
-    const stillWanted = () => wanted;
-    const opened = openVoiceCall({ peer: caller, waitMs: 1_000, agentCall, stillWanted });
-    wanted = false;
+    let want: { muted: boolean } | null = { muted: false };
+    const wanted = () => want;
+    const opened = openVoiceCall({ peer: caller, waitMs: 1_000, agentCall, wanted });
+    want = null;
     connect(shells, laptopSettings);
     await vi.advanceTimersByTimeAsync(1_000);
     await expect(opened).resolves.toBe(false);
