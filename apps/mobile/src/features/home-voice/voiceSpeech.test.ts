@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import type { TurnConfig } from "./endOfTurn";
 import { createNoiseFloor } from "./noiseFloor";
 import { speechChunks } from "./speakable";
-import { withoutVoiceNote } from "./voiceNote";
+import { withoutVoiceNotes } from "./voiceNote";
 import {
   needsTicks,
   openVoiceSpeech,
@@ -45,6 +45,7 @@ function call(
     readonly startError?: string;
     readonly config?: TurnConfig;
     readonly gate?: boolean;
+    readonly opener?: string;
   } = {},
 ) {
   let now = 1_000;
@@ -269,7 +270,7 @@ function call(
     return toMs;
   };
 
-  apply(openVoiceSpeech(null));
+  apply(openVoiceSpeech(null, options.opener));
   settle();
   if (options.gate === true) send({ type: "gate", ready: true });
 
@@ -283,7 +284,7 @@ function call(
     },
     sent,
     news,
-    said: () => sent.map(withoutVoiceNote),
+    said: () => sent.map(withoutVoiceNotes),
     played,
     state: () => state,
     send(input: Input) {
@@ -565,6 +566,28 @@ describe("voice speech", () => {
     voice.reply("r2", "Back.");
     voice.playAll();
     expect(voice.played).toEqual(["Back."]);
+  });
+});
+
+describe("an agent's call", () => {
+  const opener = "Hi Amar, the relay deploy failed. Can I roll it back?";
+
+  it("opens with the caller's words, once, and sends the agent nothing", () => {
+    const voice = call({ opener });
+    voice.playAll();
+    voice.send({ type: "retry" });
+    voice.reply("r1", ONE);
+    voice.playAll();
+    expect(voice.played).toEqual([...speechChunks(opener), ONE]);
+    expect(voice.sent).toEqual([]);
+  });
+
+  it("stops the opener when Amar talks over it", () => {
+    const voice = call({ opener });
+    voice.startNext();
+    voice.talk("Yes, roll it back.");
+    expect(voice.sent).toEqual(["Yes, roll it back."]);
+    expect(voice.state().queue).toMatchObject({ sent: [], waiting: [] });
   });
 });
 
@@ -1344,7 +1367,7 @@ describe("Amar goes on before the reply plays or its run ends", () => {
     expect(voice.said().at(-1)).toBe("What is Home doing? on the fork, not on main");
   });
 
-  it("tells the agent a send its stopped run had held never reached Home", () => {
+  it("tells the agent a send its stopped run had held never went out", () => {
     const voice = call({ gate: true });
     voice.talk("Ask Home whether PR 43 merged");
     voice.run("running");
@@ -1356,7 +1379,7 @@ describe("Amar goes on before the reply plays or its run ends", () => {
     voice.stopTalking();
 
     expect(voice.sent.at(-1)).toBe(
-      `[Voice note] Amar kept talking before your reply to his line finished, so it was stopped. Its ${SENT} was held while he spoke and never reached Home.\n\nAsk Home whether PR 43 merged No, don't ask Home.`,
+      `[Voice note] Amar kept talking before your reply to his line finished, so it was stopped. Its ${SENT} was held while he spoke and never went out.\n\nAsk Home whether PR 43 merged No, don't ask Home.`,
     );
   });
 

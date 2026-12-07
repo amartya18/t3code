@@ -1,9 +1,8 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { AgentCallId, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { Atom } from "effect/reactivity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import type { VoiceSession } from "./voiceSession";
 import type { VoiceModeSettings } from "./voiceSettings";
 
 const spies = vi.hoisted(() => ({ alert: vi.fn(), navigate: vi.fn() }));
@@ -29,7 +28,9 @@ vi.mock("./voiceSettings", async () => {
   const { Atom } = await import("effect/reactivity");
   return {
     storedVoiceSettingsLoaded: Promise.resolve(),
-    voiceModeSettingsAtom: Atom.make<unknown>(null),
+    voiceSettingsOnAtom: Atom.family((_environmentId: string | undefined) =>
+      Atom.make<unknown>(null).pipe(Atom.keepAlive),
+    ),
   };
 });
 vi.mock("./voiceSession", async () => {
@@ -38,39 +39,61 @@ vi.mock("./voiceSession", async () => {
   const voiceSessionAtom = Atom.make<unknown>(null);
   return {
     voiceSessionAtom,
-    startVoiceSession: (_settings: unknown, home: unknown) =>
-      appAtomRegistry.set(voiceSessionAtom, { home }),
+    startVoiceSession: (settings: unknown, peer: unknown, _view: unknown, call: unknown) =>
+      appAtomRegistry.set(voiceSessionAtom, { settings, peer, call }),
+    isOnAgentCall: (callId: string) =>
+      (appAtomRegistry.get(voiceSessionAtom) as { call?: { callId: string } } | null)?.call
+        ?.callId === callId,
   };
 });
 
 const { appAtomRegistry } = await import("../../state/atom-registry");
 const { userHomeAtom } = await import("../../state/home");
 const { environmentThreadShells } = await import("../../state/threads");
-const { voiceModeSettingsAtom } = await import("./voiceSettings");
+const { voiceSettingsOnAtom } = await import("./voiceSettings");
 const { voiceSessionAtom } = await import("./voiceSession");
-const { VOICE_CALL_LINK_WAIT_MS, takeVoiceCallLink } = await import("./homeVoiceCall");
+const { VOICE_CALL_LINK_WAIT_MS, openVoiceCall, takeVoiceCallLink } =
+  await import("./homeVoiceCall");
 
 const writable = <A>(atom: unknown) => atom as Atom.Writable<A>;
 const environmentId = EnvironmentId.make("env");
-const home = { environmentId, threadId: ThreadId.make("home") };
-const homeShell = { environmentId, id: home.threadId } as EnvironmentThreadShell;
+const home = { environmentId, threadId: ThreadId.make("home:1") };
+const homeShell = { environmentId, id: home.threadId, title: "Home" } as EnvironmentThreadShell;
 const settings = { environmentId } as VoiceModeSettings;
+
+const laptop = EnvironmentId.make("laptop");
+const caller = { environmentId: laptop, threadId: ThreadId.make("relay") };
+const callerShell = {
+  environmentId: laptop,
+  id: caller.threadId,
+  title: "Fix **relay** `3b2dd41`",
+} as EnvironmentThreadShell;
+const laptopSettings = { environmentId: laptop } as VoiceModeSettings;
+const agentCall = {
+  callId: AgentCallId.make("4f1c3a52-1d0e-4a8b-9a51-3c2d7e6f8a90"),
+  callerName: "Fix relay",
+  reason: "The deploy failed",
+  opener: "Hi.",
+};
 
 // What React Navigation parses `t3code://voice` into, given voiceRoutes' `linking: "voice"`.
 const voiceLink = () => ({ routes: [{ name: "Home" }, { name: "VoiceCall" }] });
 
-function homeConnects() {
-  appAtomRegistry.set(writable(userHomeAtom), { kind: "on", ...home });
-  appAtomRegistry.set(writable(environmentThreadShells.threadShellsAtom), [homeShell]);
-  appAtomRegistry.set(writable(voiceModeSettingsAtom), settings);
+function connect(shells: ReadonlyArray<EnvironmentThreadShell>, ...found: VoiceModeSettings[]) {
+  appAtomRegistry.set(writable(environmentThreadShells.threadShellsAtom), shells);
+  for (const machine of [environmentId, laptop]) {
+    appAtomRegistry.set(
+      writable(voiceSettingsOnAtom(machine)),
+      found.find((candidate) => candidate.environmentId === machine) ?? null,
+    );
+  }
 }
 
 beforeEach(() => {
   vi.useFakeTimers();
-  appAtomRegistry.set(writable(userHomeAtom), { kind: "off" });
-  appAtomRegistry.set(writable(environmentThreadShells.threadShellsAtom), []);
-  appAtomRegistry.set(writable(voiceModeSettingsAtom), null);
+  appAtomRegistry.set(writable(userHomeAtom), { kind: "on", ...home });
   appAtomRegistry.set(writable(voiceSessionAtom), null);
+  connect([]);
 });
 
 afterEach(() => {
@@ -90,33 +113,95 @@ describe("takeVoiceCallLink", () => {
     await vi.advanceTimersByTimeAsync(1_000);
     expect(spies.navigate).not.toHaveBeenCalled();
 
-    homeConnects();
+    connect([homeShell], settings);
     await vi.advanceTimersByTimeAsync(0);
-    expect(appAtomRegistry.get(voiceSessionAtom)).toEqual({ home });
+    expect(appAtomRegistry.get(voiceSessionAtom)).toEqual({
+      settings,
+      peer: { ...home, name: "Home" },
+      call: null,
+    });
     expect(spies.navigate).toHaveBeenCalledWith("VoiceCall");
     expect(spies.alert).not.toHaveBeenCalled();
   });
 
   it("shows a running call without starting another", async () => {
-    const running = { home: { environmentId, threadId: ThreadId.make("other") } };
-    appAtomRegistry.set(writable(voiceSessionAtom), running as unknown as VoiceSession);
+    const running = { peer: caller };
+    appAtomRegistry.set(writable(voiceSessionAtom), running);
     takeVoiceCallLink(voiceLink());
     await vi.advanceTimersByTimeAsync(0);
     expect(appAtomRegistry.get(voiceSessionAtom)).toBe(running);
     expect(spies.navigate).toHaveBeenCalledWith("VoiceCall");
   });
 
-  it("alerts when Home never connects", async () => {
+  it.each([
+    { title: "Home isn't connected", shells: [], found: [settings] },
+    { title: "No Voice project", shells: [homeShell], found: [laptopSettings] },
+  ])("alerts $title", async ({ title, shells, found }) => {
+    connect(shells, ...found);
     takeVoiceCallLink(voiceLink());
     await vi.advanceTimersByTimeAsync(VOICE_CALL_LINK_WAIT_MS);
     expect(spies.navigate).not.toHaveBeenCalled();
-    expect(spies.alert).toHaveBeenCalledWith("No Voice project", expect.any(String));
+    expect(spies.alert).toHaveBeenCalledWith(title, expect.any(String));
+  });
+});
+
+describe("openVoiceCall with another thread", () => {
+  it("answers an agent's call on the Voice project of the caller's own machine", async () => {
+    connect([homeShell, callerShell], settings, laptopSettings);
+    await expect(openVoiceCall({ peer: caller, waitMs: 1_000, agentCall })).resolves.toBe(true);
+    expect(appAtomRegistry.get(voiceSessionAtom)).toEqual({
+      settings: laptopSettings,
+      peer: { ...caller, name: "Fix relay" },
+      call: agentCall,
+    });
+    expect(spies.navigate).toHaveBeenCalledWith("VoiceCall");
   });
 
-  it("alerts that Home is offline when only the Voice project is known", async () => {
-    appAtomRegistry.set(writable(voiceModeSettingsAtom), settings);
-    takeVoiceCallLink(voiceLink());
-    await vi.advanceTimersByTimeAsync(VOICE_CALL_LINK_WAIT_MS);
-    expect(spies.alert).toHaveBeenCalledWith("Home isn't connected", expect.any(String));
+  it("calls a thread back from Recents by its id alone, named after its title", async () => {
+    connect([callerShell], laptopSettings);
+    const peer = { threadId: caller.threadId };
+    await expect(openVoiceCall({ peer, waitMs: 1_000 })).resolves.toBe(true);
+    expect(appAtomRegistry.get(voiceSessionAtom)).toEqual({
+      settings: laptopSettings,
+      peer: { ...caller, name: "Fix relay" },
+      call: null,
+    });
+  });
+
+  it.each([
+    { title: "No Voice project", shells: [callerShell] },
+    { title: "That thread isn't connected", shells: [homeShell] },
+  ])("alerts $title and reports that nothing opened", async ({ title, shells }) => {
+    connect(shells, settings);
+    const opened = openVoiceCall({ peer: caller, waitMs: 1_000, agentCall });
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect(opened).resolves.toBe(false);
+    expect(appAtomRegistry.get(voiceSessionAtom)).toBeNull();
+    expect(spies.alert).toHaveBeenCalledWith(title, expect.any(String));
+  });
+
+  it.each([
+    { name: "came online", shells: [callerShell] },
+    { name: "never came online", shells: [] },
+  ])("starts and says nothing when the call ended before its thread $name", async ({ shells }) => {
+    let wanted = true;
+    const stillWanted = () => wanted;
+    const opened = openVoiceCall({ peer: caller, waitMs: 1_000, agentCall, stillWanted });
+    wanted = false;
+    connect(shells, laptopSettings);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect(opened).resolves.toBe(false);
+    expect(appAtomRegistry.get(voiceSessionAtom)).toBeNull();
+    expect(spies.navigate).not.toHaveBeenCalled();
+    expect(spies.alert).not.toHaveBeenCalled();
+  });
+
+  it("refuses an agent's call while Amar's own session is live", async () => {
+    connect([homeShell], settings);
+    const running = { peer: home, call: null };
+    appAtomRegistry.set(writable(voiceSessionAtom), running);
+    await expect(openVoiceCall({ peer: home, waitMs: 1_000, agentCall })).resolves.toBe(false);
+    expect(appAtomRegistry.get(voiceSessionAtom)).toBe(running);
+    expect(spies.navigate).not.toHaveBeenCalled();
   });
 });

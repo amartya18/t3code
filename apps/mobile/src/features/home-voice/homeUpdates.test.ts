@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { diffHomeUpdates, renderHomeUpdate, startHomeUpdateCursor } from "./homeUpdates";
+import {
+  diffHomeUpdates,
+  readPeerUpdate,
+  renderPeerUpdate,
+  startHomeUpdateCursor,
+} from "./homeUpdates";
 import type { HomeAlert, HomeReply, HomeView } from "./homeView";
 
 const START = Date.parse("2026-11-25T12:00:00.000Z");
@@ -29,7 +34,7 @@ function play(...views: ReadonlyArray<HomeView>) {
   return views.flatMap((view) => {
     const result = diffHomeUpdates(view, cursor);
     cursor = result.cursor;
-    return result.updates.map(renderHomeUpdate);
+    return result.updates.map((update) => renderPeerUpdate("Home", update));
   });
 }
 
@@ -61,4 +66,16 @@ describe("diffHomeUpdates", () => {
       '[Home update] "Fix new" needs you.',
     ]);
   });
+});
+
+it("names the thread the call is with, and the transcript reads the name back", () => {
+  const reply = renderPeerUpdate("Login fix", { kind: "reply", text: "Merged PR 50." });
+  expect(reply).toBe("[Login fix update] Login fix replied: Merged PR 50.");
+  expect(readPeerUpdate(reply)).toEqual({ kind: "peerReply", name: "Login fix" });
+  expect(readPeerUpdate('[Home update] "Fix sync" failed.')).toEqual({
+    kind: "peerNote",
+    name: "Home",
+    text: '"Fix sync" failed.',
+  });
+  expect(readPeerUpdate("Ask Home about PR 50.")).toBeNull();
 });

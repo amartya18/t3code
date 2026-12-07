@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { isHomeThreadId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { useEffect } from "react";
 
@@ -9,7 +10,7 @@ import { useVoiceSpeech, voiceNews } from "./useVoiceSpeech";
 import { watchVoiceOutbox } from "./voiceDiagnostics";
 import {
   tagVoiceThread,
-  takeHomeUpdates,
+  takePeerUpdates,
   VOICE_THREAD_TAG,
   voiceSessionAtom,
   type VoiceSession,
@@ -25,14 +26,15 @@ export function VoiceSessionRunner() {
 }
 
 function LiveVoiceSession(props: { readonly session: VoiceSession }) {
-  const { thread, home, threadCreated } = props.session;
+  const { thread, peer, threadCreated } = props.session;
   useVoiceSpeech(props.session);
   const voiceShell = useThreadShell(thread);
-  const homeState = useEnvironmentThread(home.environmentId, home.threadId);
+  const peerState = useEnvironmentThread(peer.environmentId, peer.threadId);
+  const shells = useThreadShells();
   const view = readHomeView({
-    homeShell: useThreadShell(home),
-    homeMessages: Option.getOrNull(homeState.data)?.messages ?? null,
-    shells: useThreadShells(),
+    homeShell: useThreadShell(peer),
+    homeMessages: Option.getOrNull(peerState.data)?.messages ?? null,
+    shells: isHomeThreadId(peer.threadId) ? shells : [],
   });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the voice thread's tag lives on the server
@@ -41,9 +43,9 @@ function LiveVoiceSession(props: { readonly session: VoiceSession }) {
     tagVoiceThread(thread);
   }, [thread, voiceShell]);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Home's changes go out through the speech driver
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the peer's changes go out through the speech driver
   useEffect(() => {
-    if (threadCreated) takeHomeUpdates(view).forEach(voiceNews);
+    if (threadCreated) takePeerUpdates(view).forEach(voiceNews);
   }, [view, threadCreated]);
 
   return null;

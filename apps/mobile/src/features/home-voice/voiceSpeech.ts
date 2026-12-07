@@ -13,6 +13,7 @@ import {
   type VadEvent,
 } from "./endOfTurn";
 import type { SegmentVerdict } from "./noiseFloor";
+import { speechChunks } from "./speakable";
 import {
   dropNearSilence,
   DUCK_LEVEL,
@@ -216,7 +217,14 @@ const LINK_LOST_MS = 3_000;
 const LINK_LOST = "I've lost the connection to the server.";
 const LINK_BACK = "I'm back online.";
 
-export function openVoiceSpeech(heard: ReadonlyArray<string> | null): VoiceSpeechStep {
+export function openVoiceSpeech(
+  heard: ReadonlyArray<string> | null,
+  opener: string | null = null,
+): VoiceSpeechStep {
+  const waiting = speechChunks(opener ?? "").map((text, index) => ({
+    id: `opener:${index}`,
+    text,
+  }));
   return {
     state: {
       engine: { kind: "checking" },
@@ -232,7 +240,7 @@ export function openVoiceSpeech(heard: ReadonlyArray<string> | null): VoiceSpeec
       runs: [],
       replies: [],
       playback: new Map((heard ?? []).map((id) => [id, { kind: "whole" }])),
-      queue: EMPTY_QUEUE,
+      queue: { ...EMPTY_QUEUE, waiting },
       asides: [],
       news: [],
       ended: false,
@@ -377,6 +385,7 @@ function onEngine(call: Call, event: EngineEvent) {
     case "started":
       state.engine = { kind: "listening" };
       effects.push({ type: "ready" });
+      say(call, []);
       return;
     case "startFailed":
       if (event.code === "models_missing") return download();

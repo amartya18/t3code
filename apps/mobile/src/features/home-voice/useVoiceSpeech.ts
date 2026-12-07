@@ -16,7 +16,7 @@ import {
   askVoiceGate,
   endVoiceSession,
   holdVoiceSends,
-  sendHomeNews,
+  sendPeerNews,
   sendVoiceMessage,
   stopVoiceRun,
   updateVoiceSession,
@@ -49,6 +49,12 @@ export function retryVoiceEngine() {
   driver?.dispatch({ type: "retry" });
 }
 
+/** CallKit can take the audio away mid-call without iOS ever saying the interruption ended. */
+export function resumeVoiceEngine() {
+  const kind = appAtomRegistry.get(voiceSpeechAtom)?.engine.kind;
+  if (kind === "interrupted" || kind === "failed") retryVoiceEngine();
+}
+
 export function voiceNews(text: string) {
   driver?.dispatch({ type: "news", text });
 }
@@ -67,16 +73,19 @@ export function useVoiceOffline({ environmentId }: ScopedThreadRef): boolean {
 }
 
 export function useVoiceSpeech(session: VoiceSession) {
-  const { thread, muted, speaker } = session;
+  const { thread, peer, call, muted, speaker } = session;
   const { environmentId, threadId } = thread;
   const voiceId = useAtomValue(voiceIdAtom);
   const { messages, runs, turnItems } = useVoiceThread(session) ?? NO_THREAD;
   const online = !useVoiceOffline(thread);
-  const gate = useAtomValue(voiceGateAtom({ environmentId, input: { callId: threadId } }));
+  const gate = useAtomValue(
+    voiceGateAtom({ environmentId, input: { callId: threadId, peer: peer.threadId } }),
+  );
   const gateReady = AsyncResult.isSuccess(gate) && gate.value.ready;
 
   const [start] = useState(() => ({
     audio: { voiceId, speaker },
+    agentCall: call,
     heard: threadEvent({ messages, runs, turnItems }).replies.map((reply) => reply.id),
   }));
 
@@ -124,7 +133,7 @@ function voicePorts(engine: VoiceEngine, thread: ScopedThreadRef): VoiceSpeechPo
       if (settings === null) throw new Error("No voice project");
       await sendVoiceMessage(settings, thread, text, messageId);
     },
-    news: (text) => sendHomeNews(thread, text),
+    news: (text) => sendPeerNews(thread, text),
     askGate: (question) => askVoiceGate(thread, question),
     holdSends: (held) => holdVoiceSends(thread, held),
     stopRun: (runId, queued) => stopVoiceRun(thread, runId, queued),
@@ -139,6 +148,7 @@ function voicePorts(engine: VoiceEngine, thread: ScopedThreadRef): VoiceSpeechPo
       updateVoiceSession(({ liveAtMs }) => ({ liveAtMs: liveAtMs ?? Date.now() }));
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     },
+    onSpeaker: (on) => updateVoiceSession(() => ({ speaker: on })),
     onHangUp: endVoiceSession,
     onChange: ({ engine: status, own, playback }) => {
       const shown = appAtomRegistry.get(voiceSpeechAtom);

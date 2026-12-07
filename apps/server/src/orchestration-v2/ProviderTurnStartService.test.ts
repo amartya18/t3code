@@ -75,6 +75,7 @@ import * as EffectWorker from "./EffectWorker.ts";
 import * as CheckpointRollbackService from "./CheckpointRollbackService.ts";
 import * as ProviderTurnControlService from "./ProviderTurnControlService.ts";
 import * as RunFinalizationService from "./RunFinalizationService.ts";
+import { voiceThreadTests } from "./ProviderTurnStartService.fork.testkit.ts";
 import * as RuntimeRequestService from "./RuntimeRequestService.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
@@ -3628,3 +3629,5 @@ effectIt.effect("rejects citation expansion before opening a provider session", 
     expect(harness.projection().messages[0]?.text).toBe(text);
   }),
 );
+
+voiceThreadTests(() => makeLocalCommandHarness({ text: "Continue", interruptOpen: true }));

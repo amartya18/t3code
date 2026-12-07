@@ -1,7 +1,5 @@
 import type { HomeAlert, HomeView } from "./homeView";
 
-export const HOME_UPDATE = "[Home update]";
-
 export type HomeUpdate =
   | { readonly kind: "reply"; readonly text: string }
   | { readonly kind: HomeAlert["kind"]; readonly title: string };
@@ -48,14 +46,24 @@ export function diffHomeUpdates(
   };
 }
 
-export function renderHomeUpdate(update: HomeUpdate): string {
+export function renderPeerUpdate(peerName: string, update: HomeUpdate): string {
+  const label = `[${peerName} update]`;
   switch (update.kind) {
     case "reply":
-      // oxlint-disable-next-line t3code/no-untranslated-copy -- sent to the voice agent, which matches this English
-      return `[Home update] Home replied: ${update.text}`;
+      return `${label} ${peerName} replied: ${update.text}`;
     case "needsInput":
-      return `[Home update] "${update.title}" needs you.`;
+      return `${label} "${update.title}" needs you.`;
     case "failed":
-      return `[Home update] "${update.title}" failed.`;
+      return `${label} "${update.title}" failed.`;
   }
+}
+
+const PEER_UPDATE = /^\[([^\]\n]+) update\] (\1 replied:)?([^]*)/;
+
+export function readPeerUpdate(text: string) {
+  const [, name, replied, note] = PEER_UPDATE.exec(text) ?? [];
+  if (name === undefined || note === undefined) return null;
+  return replied === undefined
+    ? { kind: "peerNote" as const, name, text: note.trim() }
+    : { kind: "peerReply" as const, name };
 }

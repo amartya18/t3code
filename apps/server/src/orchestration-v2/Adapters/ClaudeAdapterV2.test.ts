@@ -1044,9 +1044,8 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
   });
 });
 
-it("ends a voice thread's turn once it messages Home, even when its tag lands after the session opens", async () => {
-  let voice = false;
-  const [afterHomeSend] =
+it("ends a voice call's turn once it relays, and no other tool's", async () => {
+  const hooks =
     ClaudeAdapterV2.makeClaudeQueryOptions({
       modelSelection: {
         instanceId: ProviderInstanceId.make("claudeAgent"),
@@ -1056,14 +1055,15 @@ it("ends a voice thread's turn once it messages Home, even when its tag lands af
       resume: false,
       cwd: "/workspace",
       environment: {},
-      isVoiceThread: () => voice,
     }).hooks?.PostToolUse ?? [];
-  assert.equal(afterHomeSend?.matcher, "mcp__t3-code__t3_home_send");
-  const run = () =>
-    afterHomeSend?.hooks[0]?.({} as never, undefined, { signal: new AbortController().signal });
-  assert.deepEqual(await run(), {});
-  voice = true;
-  assert.deepEqual(await run(), { continue: false });
+  assert.deepEqual(
+    hooks.map(({ matcher }) => matcher),
+    ["mcp__t3-code__t3_voice_relay"],
+  );
+  const signal = new AbortController().signal;
+  assert.deepEqual(await hooks[0]?.hooks[0]?.({} as never, undefined, { signal }), {
+    continue: false,
+  });
 });
 
 const decodeProviderTurnTokenUsage = Schema.decodeSync(OrchestrationV2ProviderTurnTokenUsage);

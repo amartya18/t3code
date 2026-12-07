@@ -28,7 +28,7 @@ function voiceRun(run: Thread["runs"][number], items: Thread["turnItems"]): Voic
     const name = MCP_TOOL.exec(item.toolName ?? "")?.[1];
     const call = `${name} with ${JSON.stringify(item.input)}`;
     if (name !== undefined && item.status === "completed") tools.push(call);
-    else if (name === "t3_home_send" && HELD.has(item.status)) held.push(call);
+    else if (name === "t3_voice_relay" && HELD.has(item.status)) held.push(call);
   }
   return { id: run.id, userMessageId: run.userMessageId, status: run.status, tools, held };
 }

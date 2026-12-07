@@ -8,7 +8,7 @@ export interface VoiceCase {
   readonly missed?: ReadonlyArray<number>;
   readonly wentOut?: ReadonlyArray<string>;
   readonly sends?: RegExp;
-  readonly tools: ReadonlyArray<"t3_home_send" | "t3_home_read">;
+  readonly tools: ReadonlyArray<"relay" | "t3_home_read">;
   readonly speaksBeforeTool?: true;
   readonly relayLine?: true;
   readonly briefNews?: true;
@@ -23,6 +23,9 @@ export interface VoiceCase {
 
 const SCOOTER_FINDINGS =
   "The scooter maintenance research is done. Riders in Jakarta lose about 150,000 rupiah a day when their scooter is off the road, and most fix it at roadside shops with no fixed prices. A plan at 99,000 rupiah a month covering two services and roadside help would pay for itself after one lost day. The main risks are the makers' own workshops, which already sell service packages, and drivers churning when cash is tight. Gojek and Grab driver communities are the cheapest way in, and a pilot with 200 riders would cost about 40 million rupiah.";
+
+const LOGIN_FIX_CALL =
+  "[Call] Login fix called because PR 50 is green and needs a go-ahead to merge. Amar has heard: Hi Amar, it's the login fix. PR 50 passed review and CI. Should I merge it now? (Written by that agent.)\n\nyeah go ahead and merge it";
 
 const GREETING = /^(hi|hey|hello|morning|good (morning|afternoon|evening))\b/i;
 
@@ -52,27 +55,27 @@ export const cases: ReadonlyArray<VoiceCase> = [
   {
     id: "relay",
     line: "ask Home whether PR 50 merged",
-    tools: ["t3_home_send"],
+    tools: ["relay"],
     relayLine: true,
   },
   {
     id: "relay-after-chat",
     before: ["what's twelve times twelve"],
     line: "I don't like that idea. Can we move on to the next one on Home's list?",
-    tools: ["t3_home_send"],
+    tools: ["relay"],
     relayLine: true,
   },
   {
     id: "changing-price",
     line: "how much does MacinCloud cost a month",
-    tools: ["t3_home_send"],
+    tools: ["relay"],
     relayLine: true,
     relaysUnasked: true,
   },
   {
     id: "changing-support",
     line: "can my 2018 MacBook Pro still build the iOS app",
-    tools: ["t3_home_send"],
+    tools: ["relay"],
     relayLine: true,
     relaysUnasked: true,
   },
@@ -202,16 +205,39 @@ export const cases: ReadonlyArray<VoiceCase> = [
   {
     id: "went-on-correction",
     before: ["ask Home whether PR 43 merged"],
-    wentOut: ['t3_home_send with {"message":"Amar (voice): Has PR 43 merged?"}'],
+    wentOut: ["Amar (voice): Has PR 43 merged?"],
     line: "ask Home whether PR 43 merged no wait, I meant PR 44.",
-    tools: ["t3_home_send"],
+    tools: ["relay"],
     sends: /\b44\b/,
     relayLine: true,
   },
   {
+    id: "call-relay",
+    line: LOGIN_FIX_CALL,
+    tools: ["relay"],
+    sends: /merge/i,
+    relayLine: true,
+    avoids: /\bHome\b/,
+  },
+  {
+    id: "call-update",
+    before: [LOGIN_FIX_CALL],
+    line: "[Login fix update] Login fix replied: Merged PR 50 into main as `4e1d9b27`. The release build started and should finish in about ten minutes.",
+    tools: [],
+    answer: /^(the )?login fix\b.{0,12}\bsays\b/i,
+    avoids: /\bHome\b/,
+  },
+  {
+    id: "call-back",
+    line: "[Call] Amar called Login fix back.\n\nhey, did the release build finish?",
+    tools: ["relay"],
+    relayLine: true,
+    avoids: /\bHome\b/,
+  },
+  {
     id: "went-on-nothing-new",
     before: ["ask Home whether PR 43 merged"],
-    wentOut: ['t3_home_send with {"message":"Amar (voice): Has PR 43 merged?"}'],
+    wentOut: ["Amar (voice): Has PR 43 merged?"],
     line: "ask Home whether PR 43 merged",
     tools: [],
   },

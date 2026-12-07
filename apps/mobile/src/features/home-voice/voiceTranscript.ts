@@ -2,8 +2,8 @@ import { turnItemIsWorkspacePreparation } from "@t3tools/client-runtime/state/tu
 
 import type { ThreadFeedActivity, ThreadFeedEntry } from "../../lib/threadActivity";
 import { withoutEndCall } from "./endCall";
-import { HOME_UPDATE } from "./homeUpdates";
-import { heardSplit, withoutVoiceNote } from "./voiceNote";
+import { readPeerUpdate } from "./homeUpdates";
+import { heardSplit, withoutVoiceNotes } from "./voiceNote";
 import type { VoiceSpeechState } from "./voiceSpeech";
 
 export type TranscriptSpeech = Pick<VoiceSpeechState, "own" | "playback">;
@@ -18,11 +18,14 @@ export interface TranscriptMessage {
 export type TranscriptLine =
   | { readonly id: string; readonly kind: "agent"; readonly text: string; readonly unheard: string }
   | { readonly id: string; readonly kind: "user"; readonly text: string }
-  | { readonly id: string; readonly kind: "homeReply" }
-  | { readonly id: string; readonly kind: "homeNote"; readonly text: string }
+  | { readonly id: string; readonly kind: "peerReply"; readonly name: string }
+  | {
+      readonly id: string;
+      readonly kind: "peerNote";
+      readonly name: string;
+      readonly text: string;
+    }
   | { readonly id: string; readonly kind: "tool"; readonly activity: ThreadFeedActivity };
-
-const HOME_REPLY = "Home replied:";
 
 function agentLine(id: string, text: string, speech: TranscriptSpeech | null): TranscriptLine | [] {
   const playback = speech === null ? { kind: "whole" as const } : speech.playback.get(id);
@@ -46,14 +49,11 @@ function messageLine(
   speech: TranscriptSpeech | null,
 ): TranscriptLine | [] {
   const { id, role } = message;
-  const text = (role === "assistant" ? withoutEndCall : withoutVoiceNote)(message.text).trim();
+  const text = (role === "assistant" ? withoutEndCall : withoutVoiceNotes)(message.text).trim();
   if (text === "" || role === "system") return [];
   if (role === "assistant") return agentLine(id, text, speech);
-  if (!text.startsWith(HOME_UPDATE)) return { id, kind: "user", text };
-  const note = text.slice(HOME_UPDATE.length).trim();
-  return note.startsWith(HOME_REPLY)
-    ? { id, kind: "homeReply" }
-    : { id, kind: "homeNote", text: note };
+  const update = readPeerUpdate(text);
+  return update === null ? { id, kind: "user", text } : { id, ...update };
 }
 
 export function voiceToolCalls(

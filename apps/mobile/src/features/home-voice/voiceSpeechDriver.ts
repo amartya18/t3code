@@ -38,6 +38,7 @@ export interface VoiceSpeechPorts {
   readonly newMessageId: () => string;
   readonly log: (line: string) => void;
   readonly onReady: () => void;
+  readonly onSpeaker: (on: boolean) => void;
   readonly onHangUp: () => void;
   readonly onChange: (state: VoiceSpeechState) => void;
 }
@@ -54,9 +55,10 @@ export function createVoiceSpeechDriver(options: {
   readonly ports: VoiceSpeechPorts;
   readonly audio: VoiceAudio;
   readonly heard: ReadonlyArray<string>;
+  readonly agentCall: { readonly opener: string } | null;
   readonly vocabulary: ReadonlyArray<VoiceVocabularyTerm>;
 }) {
-  const { engine, ports } = options;
+  const { engine, ports, agentCall } = options;
   let { audio } = options;
   let state: VoiceSpeechState;
   let ticker: ReturnType<typeof setInterval> | undefined;
@@ -68,6 +70,7 @@ export function createVoiceSpeechDriver(options: {
   const log = (what: string) => (error: unknown) => ports.log(`${what} failed: ${String(error)}`);
   const chime = (sound: VoiceChime) => ports.chime(sound).catch(log(`${sound} chime`));
   const duck = duckInSteps((level) => engine.duck(level));
+  const configure = () => engine.configure(engineConfig(audio.voiceId, agentCall !== null));
 
   const dispatch = (event: VoiceSpeechEvent) => {
     if (disposed) return;
@@ -133,8 +136,7 @@ export function createVoiceSpeechDriver(options: {
   const run = (effect: VoiceSpeechEffect) => {
     switch (effect.type) {
       case "checkModels":
-        engine
-          .configure(engineConfig(audio.voiceId))
+        configure()
           .then(() => engine.modelStatus())
           .then(
             (status) => dispatch({ type: "modelStatus", ready: status.state === "ready" }),
@@ -235,26 +237,30 @@ export function createVoiceSpeechDriver(options: {
       ports.log(`route ${output}`);
       mic.resetRoom();
     }),
+    engine.addListener("speaker", ({ on }) => {
+      audio = { ...audio, speaker: on };
+      ports.onSpeaker(on);
+    }),
     engine.addListener("interruption", ({ phase }) => dispatch({ type: "interruption", phase })),
     engine.addListener("error", ({ code, message }) => dispatch({ type: "error", code, message })),
   ];
-  apply(openVoiceSpeech(options.heard));
+  apply(openVoiceSpeech(options.heard, agentCall?.opener));
 
   return {
     dispatch,
     setAudio(next: VoiceAudio) {
-      if (next.speaker !== audio.speaker) engine.setSpeaker(next.speaker);
-      if (next.voiceId !== audio.voiceId) {
-        engine.configure(engineConfig(next.voiceId)).catch(log("configure"));
-      }
+      const before = audio;
       audio = next;
+      if (next.speaker !== before.speaker) engine.setSpeaker(next.speaker);
+      if (next.voiceId !== before.voiceId) configure().catch(log("configure"));
     },
     dispose(): Promise<unknown> {
       disposed = true;
       clearInterval(ticker);
       for (const subscription of subscriptions) subscription.remove();
       engine.stopSpeech(0);
-      stopping = (wentLive ? chime("end") : Promise.resolve())
+      // CallKit closes the audio session as a call ends, so no chime may keep the engine up past it.
+      stopping = (wentLive && agentCall === null ? chime("end") : Promise.resolve())
         .then(() => engine.stop())
         .catch(log("engine stop"));
       return stopping;

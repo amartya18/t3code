@@ -134,7 +134,7 @@ export function VoiceClockTitle(props: {
   readonly className: string;
 }) {
   const gt = useGT();
-  const { liveAtMs } = props.session;
+  const { liveAtMs, call } = props.session;
   const [now, setNow] = useState(Date.now);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a wall clock is an external system
   useEffect(() => {
@@ -147,9 +147,11 @@ export function VoiceClockTitle(props: {
       numberOfLines={1}
       className={cn("tabular-nums text-foreground", props.className)}
     >
-      {liveAtMs === null
-        ? gt("Voice · Getting ready")
-        : gt("Voice · {clock}", { clock: clock(now - liveAtMs) })}
+      {liveAtMs !== null
+        ? gt("Voice · {clock}", { clock: clock(now - liveAtMs) })
+        : call === null
+          ? gt("Voice · Getting ready")
+          : gt("Connecting…")}
     </AppText>
   );
 }
