@@ -1,6 +1,11 @@
 import type { ThreadId } from "@t3tools/contracts";
 
-import type { ThreadFeedEntry, ThreadFeedMessage } from "../../lib/threadActivity";
+import type {
+  ThreadFeedEntry,
+  ThreadFeedMessage,
+} from "@t3tools/client-runtime/work-log/thread-feed";
+
+export const VOICE_THREAD_TAG = "voice";
 
 export interface VoiceRelayCard {
   readonly requests: number;

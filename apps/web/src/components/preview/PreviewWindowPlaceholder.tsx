@@ -17,15 +17,15 @@ export function usePreviewWindowActions(runtimeTabId: string | null) {
   return {
     open: () => {
       if (!runtimeTabId || openPreviewWindow(runtimeTabId)) return;
-      toastManager.add({ type: "error", title: gt("Unable to open preview window") });
+      toastManager.add({ type: "error", title: gt`Unable to open preview window` });
     },
     close: () => {
       if (!previewBridge || !runtimeTabId) return;
       void previewBridge.window.close(runtimeTabId).catch((error) => {
         toastManager.add({
           type: "error",
-          title: gt("Unable to bring preview back"),
-          description: thrownErrorMessage(error, m) ?? gt("An error occurred."),
+          title: gt`Unable to bring preview back`,
+          description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
         });
       });
     },
@@ -74,14 +74,14 @@ export function PreviewWindowPillButton(props: {
         <Button
           variant={props.inWindow ? "secondary" : "ghost"}
           size="icon-xs"
-          aria-label={props.inWindow ? gt("Bring back") : gt("Open in window")}
+          aria-label={props.inWindow ? gt`Bring back` : gt`Open in window`}
           aria-pressed={props.inWindow ? "true" : "false"}
           disabled={props.disabled}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={props.inWindow ? close : open}
         />
       }
-      label={props.inWindow ? gt("Bring back") : gt("Open in window")}
+      label={props.inWindow ? gt`Bring back` : gt`Open in window`}
     >
       <AppWindow />
     </SharedTooltipTrigger>

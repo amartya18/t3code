@@ -12,7 +12,7 @@ import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { ListToggleRow } from "../../components/ui/ListToggleRow";
 import { Menu } from "../../components/ui/Menu";
 import { SheetHeader } from "../../components/ui/SheetHeader";
-import { formatBytes } from "../../lib/formatBytes";
+import { formatBytes } from "@t3tools/shared/formatBytes";
 import { groupByProvider, type ModelOption } from "../../lib/modelOptions";
 import { useProjects } from "../../state/entities";
 import { userHomeAtom } from "../../state/home";
@@ -87,7 +87,7 @@ function VoiceRows() {
     <>
       <MenuRow
         icon="mic"
-        label={gt("Voice")}
+        label={gt`Voice`}
         value={PARADEE_VOICES.find(({ id }) => id === voiceId)?.name ?? ""}
         choices={PARADEE_VOICES.map(({ id, name }) => ({ id, label: name }))}
         selected={voiceId}
@@ -101,7 +101,7 @@ function VoiceRows() {
             ...modelActions(models.filter((model) => !model.isLegacy)),
             {
               id: `${providerKey}:older`,
-              title: gt("Older models"),
+              title: gt`Older models`,
               subactions: modelActions(models.filter((model) => model.isLegacy)),
             },
           ],
@@ -113,7 +113,7 @@ function VoiceRows() {
       >
         <MenuRowButton
           icon="cube"
-          label={gt("Model")}
+          label={gt`Model`}
           value={selected?.label ?? settings.modelSelection.model}
         />
       </Menu>
@@ -138,11 +138,11 @@ export function VoiceSessionSheet() {
     <View collapsable={false} className="flex-1 bg-sheet">
       <SheetHeader
         presentation="native"
-        title={gt("Session settings")}
+        title={gt`Session settings`}
         onClose={() => navigation.goBack()}
       />
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerClassName="p-4">
-        <SettingsSection title={gt("Voice mode")} footer={gt("Kept for your next sessions.")}>
+        <SettingsSection title={gt`Voice mode`} footer={gt`Kept for your next sessions.`}>
           <VoiceRows />
         </SettingsSection>
       </ScrollView>
@@ -160,13 +160,13 @@ export function HomeVoiceSettingsSection() {
   if (VOICE_SUPPORT === "unavailable") return null;
   return (
     <SettingsSection
-      title={gt("Voice mode")}
-      footer={gt("Starts from the voice button in Home's chat. Saved on this device.")}
+      title={gt`Voice mode`}
+      footer={gt`Starts from the voice button in Home's chat. Saved on this device.`}
     >
       <MenuRow
         icon="folder"
-        label={gt("Project")}
-        value={project?.title ?? gt("None found")}
+        label={gt`Project`}
+        value={project?.title ?? gt`None found`}
         choices={projects.map(({ id, title }) => ({ id, label: title }))}
         selected={project?.id}
         onSelect={(projectId) => void saveVoiceSettings({ environmentId, projectId })}
@@ -183,21 +183,19 @@ export function VoiceDiagnosticsSection() {
   if (VOICE_SUPPORT === "unavailable") return null;
   return (
     <SettingsSection
-      title={gt("Diagnostics")}
-      footer={gt(
-        "After each voice call, sends what the phone heard and did to your T3 server, to help fix voice problems. This includes words it heard but didn't send. The server keeps it for a limited time, and nothing goes anywhere else.",
-      )}
+      title={gt`Diagnostics`}
+      footer={gt`After each voice call, sends what the phone heard and did to your T3 server, to help fix voice problems. This includes words it heard but didn't send. The server keeps it for a limited time, and nothing goes anywhere else.`}
     >
       <ListToggleRow
         icon="stethoscope"
-        label={gt("Voice diagnostics")}
+        label={gt`Voice diagnostics`}
         value={diagnostics}
         onValueChange={(on) => void setVoiceDiagnostics({ diagnostics: on })}
       />
       <ListToggleRow
         icon="mic"
-        label={gt("Include call audio")}
-        description={gt("Also sends a recording of your side of the call.")}
+        label={gt`Include call audio`}
+        description={gt`Also sends a recording of your side of the call.`}
         disabled={!diagnostics}
         value={audio}
         onValueChange={(on) => void setVoiceDiagnostics({ diagnosticsAudio: on })}
@@ -223,24 +221,24 @@ function VoiceDownloadRow() {
       );
   }, [voiceId]);
 
-  const label = gt("Voice download");
-  const size = bytes === 0 ? gt("None") : formatBytes(bytes);
+  const label = gt`Voice download`;
+  const size = bytes === 0 ? gt`None` : formatBytes(bytes);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${label}, ${size}`}
-      accessibilityHint={gt("Deletes the voice download")}
+      accessibilityHint={gt`Deletes the voice download`}
       disabled={bytes === 0 || sessionLive}
       onPress={() =>
         Dialog.confirm({
-          title: gt("Delete the voice download?"),
-          message: gt("Your next voice session downloads it again, about 700 MB."),
-          confirmText: gt("Delete"),
+          title: gt`Delete the voice download?`,
+          message: gt`Your next voice session downloads it again, about 700 MB.`,
+          confirmText: gt`Delete`,
           destructive: true,
           onConfirm: () =>
             void voiceEngine?.deleteModels().then(
               () => setBytes(0),
-              () => Dialog.alert(gt("Couldn't delete the voice download")),
+              () => Dialog.alert(gt`Couldn't delete the voice download`),
             ),
         })
       }

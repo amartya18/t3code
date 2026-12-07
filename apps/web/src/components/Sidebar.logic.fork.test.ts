@@ -1,12 +1,12 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import {
-  filterSidebarV2VisibleThreads,
   resolveHomeRowStatus,
   resolveSidebarDropTarget,
   type SidebarListItem,
   type SidebarListMarker,
   type SidebarSection,
+  withoutHomeThread,
 } from "./Sidebar.logic";
 import { makeThreadFixture } from "../test-fixtures";
 
@@ -23,7 +23,7 @@ describe("sidebar Home thread", () => {
     });
 
     expect(
-      filterSidebarV2VisibleThreads([current, older, sameIdElsewhere], null, new Set(), {
+      withoutHomeThread([current, older, sameIdElsewhere], {
         environmentId,
         threadId: homeThreadId,
       }).map((thread) => `${thread.environmentId}:${thread.id}`),

@@ -1,49 +1,7 @@
-import type { Call } from "./voiceSpeech";
+import type { Call, Heard, Mic, Paused, VadEvent } from "./voiceSpeechTypes";
 
 const RESCORE_MS = 500;
 export const PRE_ROLL_MS = 400;
-
-export interface TurnConfig {
-  readonly vad: { readonly minSpeechMs: number; readonly minSilenceMs: number };
-  readonly unfinishedWaitMs: number;
-  readonly sendScore: number;
-}
-
-interface Speech {
-  readonly startMs: number;
-  readonly cutMs: number;
-}
-
-type Paused = Speech & {
-  readonly kind: "paused";
-  readonly endMs: number;
-  readonly endedAtMs: number;
-  readonly scoresAsked: number;
-  readonly scoringToMs: number | null;
-};
-
-export type Mic =
-  | { readonly kind: "idle" }
-  | { readonly kind: "muted" }
-  | (Speech & { readonly kind: "speaking" })
-  | Paused;
-
-export interface Heard {
-  readonly text: string;
-  readonly messageId: string;
-}
-
-export interface Piece {
-  readonly fromMs: number;
-  readonly heard: Heard | null;
-}
-
-export interface VadEvent {
-  readonly type: "vad";
-  readonly speaking: boolean;
-  readonly speechMs: number;
-  readonly atMs: number;
-}
 
 export function isTalking(mic: Mic): boolean {
   return mic.kind === "speaking" || mic.kind === "paused";

@@ -30,7 +30,7 @@ import {
   buildThreadFeed,
   createThreadFeedCache,
   type ThreadFeedActivity,
-} from "../../lib/threadActivity";
+} from "@t3tools/client-runtime/work-log/thread-feed";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { ThreadWorkLogRow } from "../threads/thread-work-log";
 import { useRetryEnvironment } from "../connection/useRetryEnvironment";
@@ -79,7 +79,7 @@ function VoiceCall(props: { readonly session: VoiceSession }) {
       <View className="flex-row items-center justify-between px-4">
         <CallButton
           icon="chevron.down"
-          label={gt("Minimize")}
+          label={gt`Minimize`}
           size={44}
           tone="raised"
           onPress={() => navigation.goBack()}
@@ -232,8 +232,8 @@ function OfflineNote(props: { readonly thread: VoiceSession["thread"] }) {
   const retry = useRetryEnvironment();
   if (!useVoiceOffline(props.thread)) return null;
   return (
-    <Note action={gt("Retry")} onPress={() => void retry(props.thread.environmentId)}>
-      {gt("Reconnecting")}
+    <Note action={gt`Retry`} onPress={() => void retry(props.thread.environmentId)}>
+      {gt`Reconnecting`}
     </Note>
   );
 }
@@ -270,8 +270,8 @@ function EngineNote(props: { readonly engine: VoiceSpeechView["engine"] }) {
       const percent = Math.floor(engine.fraction * 100);
       return (
         <LoadingNote
-          title={gt("Downloading voice · {percent}%", { percent })}
-          detail={gt("About 700 MB, once. Use Wi-Fi if you can.")}
+          title={gt`Downloading voice · ${{ percent }}%`}
+          detail={gt`About 700 MB, once. Use Wi-Fi if you can.`}
         />
       );
     }
@@ -279,30 +279,30 @@ function EngineNote(props: { readonly engine: VoiceSpeechView["engine"] }) {
     case "starting":
       return (
         <LoadingNote
-          title={gt("Loading voice models…")}
-          detail={gt("The first call after an update can take up to a minute.")}
+          title={gt`Loading voice models…`}
+          detail={gt`The first call after an update can take up to a minute.`}
         />
       );
     case "downloadFailed":
       return (
-        <Note action={gt("Retry")} onPress={retryVoiceEngine}>
-          {gt("Voice download failed")}
+        <Note action={gt`Retry`} onPress={retryVoiceEngine}>
+          {gt`Voice download failed`}
         </Note>
       );
     case "failed":
       return (
-        <Note action={gt("Retry")} onPress={retryVoiceEngine}>
-          {gt("Voice stopped working")}
+        <Note action={gt`Retry`} onPress={retryVoiceEngine}>
+          {gt`Voice stopped working`}
         </Note>
       );
     case "micDenied":
       return (
-        <Note action={gt("Open Settings")} onPress={() => void Linking.openSettings()}>
-          {gt("Microphone access is off")}
+        <Note action={gt`Open Settings`} onPress={() => void Linking.openSettings()}>
+          {gt`Microphone access is off`}
         </Note>
       );
     case "interrupted":
-      return <Note>{gt("Paused while another app uses audio")}</Note>;
+      return <Note>{gt`Paused while another app uses audio`}</Note>;
     case "listening":
       return null;
   }
@@ -365,7 +365,7 @@ function TranscriptRow(props: {
             type="monochrome"
           />
           <Text numberOfLines={2} className="shrink text-xs text-foreground-muted">
-            {line.kind === "homeReply" ? gt("Home replied") : line.text}
+            {line.kind === "homeReply" ? gt`Home replied` : line.text}
           </Text>
         </View>
       );

@@ -13,6 +13,9 @@ export const hardenPreviewGuestPreferences = (
   webPreferences.nodeIntegration = false;
   webPreferences.nodeIntegrationInSubFrames = false;
   webPreferences.contextIsolation = true;
+  // Default mode keys zoom by host across the partition and resets it to app zoom on every
+  // cross-document commit; isolated keeps each tab's zoom on its own frame across navigations.
+  webPreferences.zoomMode = "isolated";
   webPreferences.additionalArguments = [
     ...(webPreferences.additionalArguments ?? []),
     ...(options.passkeyBridge ? [PASSKEY_BRIDGE_ARGUMENT] : []),

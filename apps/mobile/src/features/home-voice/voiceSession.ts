@@ -30,11 +30,10 @@ import {
   startHomeUpdateCursor,
   type HomeUpdateCursor,
 } from "./homeUpdates";
+import { VOICE_THREAD_TAG } from "./groupVoiceRelays";
 import type { HomeView } from "./homeView";
 import { voiceTurnSelection } from "./voiceInstances";
 import type { VoiceModeSettings } from "./voiceSettings";
-
-export const VOICE_THREAD_TAG = "voice";
 
 export interface VoiceSession {
   readonly thread: ScopedThreadRef;

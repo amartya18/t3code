@@ -1,7 +1,7 @@
 import { MessageId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import type { ThreadFeedEntry } from "../../lib/threadActivity";
+import type { ThreadFeedEntry } from "@t3tools/client-runtime/work-log/thread-feed";
 import { groupVoiceRelays, voiceRelayCard } from "./groupVoiceRelays";
 
 const HOME = ThreadId.make("home");
