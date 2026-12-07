@@ -302,6 +302,7 @@ function EngineNote(props: { readonly engine: VoiceSpeechView["engine"] }) {
         </Note>
       );
     case "interrupted":
+    case "suspended":
       return <Note>{gt("Paused while another app uses audio")}</Note>;
     case "listening":
       return null;

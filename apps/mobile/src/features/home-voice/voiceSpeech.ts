@@ -57,6 +57,7 @@ export type VoiceEngineStatus =
         | "starting"
         | "listening"
         | "interrupted"
+        | "suspended"
         | "micDenied"
         | "failed";
     };
@@ -117,6 +118,7 @@ export type VoiceSpeechEvent =
   | { readonly type: "startFailed"; readonly code: string }
   | { readonly type: "retry" }
   | { readonly type: "interruption"; readonly phase: "began" | "ended" }
+  | { readonly type: "callAudio"; readonly active: boolean }
   | { readonly type: "error"; readonly code: string; readonly message: string }
   | { readonly type: "connection"; readonly online: boolean; readonly atMs: number }
   | { readonly type: "gate"; readonly ready: boolean }
@@ -164,7 +166,7 @@ export type VoiceSpeechEvent =
     };
 
 export type VoiceSpeechEffect =
-  | { readonly type: "checkModels" | "download" | "start" | "ready" | "hangUp" }
+  | { readonly type: "checkModels" | "download" | "start" | "stop" | "ready" | "hangUp" }
   | { readonly type: "setMuted"; readonly muted: boolean }
   | { readonly type: "scoreTurn" | "transcribe"; readonly fromMs: number; readonly toMs: number }
   | {
@@ -209,6 +211,7 @@ const DOWNLOAD_SHARE: Record<VoiceModelPart, readonly [from: number, to: number]
 
 const SILENT_ENGINE: ReadonlySet<VoiceEngineStatus["kind"]> = new Set([
   "interrupted",
+  "suspended",
   "failed",
   "micDenied",
 ]);
@@ -289,6 +292,7 @@ function onEvent(call: Call, event: VoiceSpeechEvent) {
     case "startFailed":
     case "retry":
     case "interruption":
+    case "callAudio":
     case "error":
       return onEngine(call, event);
     case "connection":
@@ -348,7 +352,15 @@ function onEvent(call: Call, event: VoiceSpeechEvent) {
 type EngineEvent = Extract<
   VoiceSpeechEvent,
   {
-    type: "modelStatus" | "models" | "started" | "startFailed" | "retry" | "interruption" | "error";
+    type:
+      | "modelStatus"
+      | "models"
+      | "started"
+      | "startFailed"
+      | "retry"
+      | "interruption"
+      | "callAudio"
+      | "error";
   }
 >;
 
@@ -398,13 +410,21 @@ function onEngine(call: Call, event: EngineEvent) {
         state.engine = { kind: "listening" };
       }
       return;
+    case "callAudio": {
+      const silent = SILENT_ENGINE.has(engine.kind);
+      if (event.active) return silent ? start() : undefined;
+      if (!silent && engine.kind !== "starting" && engine.kind !== "listening") return;
+      goQuiet(call, "suspended");
+      effects.push({ type: "stop" });
+      return;
+    }
     case "error":
       if (event.code === "engine_restart_failed") goQuiet(call, "failed");
       return;
   }
 }
 
-function goQuiet(call: Call, kind: "interrupted" | "failed") {
+function goQuiet(call: Call, kind: "interrupted" | "suspended" | "failed") {
   dropTurn(call);
   stopSpeaking(call, 0);
   call.state.interrupt = null;

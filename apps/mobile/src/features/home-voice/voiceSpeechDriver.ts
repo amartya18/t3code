@@ -65,6 +65,8 @@ export function createVoiceSpeechDriver(options: {
   let disposed = false;
   let wentLive = false;
   let segmentFromMs = 0;
+  let engineSteps = 0;
+  let engineBusy: Promise<void> = Promise.resolve();
   const mic = followMic(() => state);
 
   const log = (what: string) => (error: unknown) => ports.log(`${what} failed: ${String(error)}`);
@@ -93,21 +95,28 @@ export function createVoiceSpeechDriver(options: {
     }
   };
 
-  const start = async () => {
+  /** The native engine can't start and stop at once. */
+  const engineStep = (step: (stale: () => boolean) => Promise<void>) => {
+    const number = ++engineSteps;
+    const stale = () => disposed || number !== engineSteps;
+    engineBusy = engineBusy.then(() => (stale() ? undefined : step(stale)));
+  };
+
+  const start = async (stale: () => boolean) => {
     try {
       await stopping;
       await engine.stop();
-      if (disposed) return;
+      if (stale()) return;
       await ports.record();
-      if (disposed) return;
+      if (stale()) return;
       await engine.start();
-      if (disposed) return;
+      if (stale()) return;
       engine.setSpeaker(audio.speaker);
       await chime("start");
       engine.setVocabulary(options.vocabulary).catch(log("word list"));
-      dispatch({ type: "started" });
+      if (!stale()) dispatch({ type: "started" });
     } catch (error) {
-      dispatch({ type: "startFailed", code: errorCode(error) });
+      if (!stale()) dispatch({ type: "startFailed", code: errorCode(error) });
     }
   };
 
@@ -147,8 +156,9 @@ export function createVoiceSpeechDriver(options: {
         engine.downloadModels().catch(log("download"));
         return;
       case "start":
-        void start();
-        return;
+        return engineStep(start);
+      case "stop":
+        return engineStep(() => engine.stop().catch(log("engine stop")));
       case "setMuted":
         return engine.setMuted(effect.muted);
       case "scoreTurn":

@@ -91,7 +91,7 @@ function phone(
       steps.called();
       return options.sessionStarts ?? true;
     }),
-    resume: vi.fn(),
+    audio: vi.fn(),
     end: vi.fn(),
     setMuted: vi.fn(),
   };
@@ -110,13 +110,17 @@ function phone(
   };
 }
 
-async function answeredAndLive(test: ReturnType<typeof phone>) {
+async function answered(test: ReturnType<typeof phone>) {
   test.controller.handle(incoming);
   test.controller.handle(answerRequested);
   test.answer.resolve(ANSWERED);
   await test.nextStep();
   test.controller.handle(audioActivated);
   await test.nextStep();
+}
+
+async function answeredAndLive(test: ReturnType<typeof phone>) {
+  await answered(test);
   test.controller.sessionLive(CALL.callId, "voice-thread");
 }
 
@@ -366,14 +370,18 @@ describe("a connected call", () => {
     expect(test.voice.end).toHaveBeenCalledWith(CALL.callId);
   });
 
-  it("resumes the voice when CallKit gives the audio back during the call", async () => {
+  it.each([
+    ["the voice loads", false],
+    ["the call is live", true],
+  ])("tells the voice when CallKit takes the audio and gives it back while %s", async (_, live) => {
     const test = phone();
-    await answeredAndLive(test);
-    expect(test.voice.resume).not.toHaveBeenCalled();
+    await answered(test);
+    if (live) test.controller.sessionLive(CALL.callId, "voice-thread");
+    expect(test.voice.audio).not.toHaveBeenCalled();
 
     test.controller.handle({ type: "audioDeactivated" });
     test.controller.handle(audioActivated);
-    expect(test.voice.resume).toHaveBeenCalledOnce();
+    expect(test.voice.audio.mock.calls).toEqual([[false], [true]]);
     expect(test.voice.start).toHaveBeenCalledOnce();
   });
 

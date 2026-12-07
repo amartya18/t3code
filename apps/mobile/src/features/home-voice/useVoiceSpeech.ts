@@ -49,10 +49,8 @@ export function retryVoiceEngine() {
   driver?.dispatch({ type: "retry" });
 }
 
-/** CallKit can take the audio away mid-call without iOS ever saying the interruption ended. */
-export function resumeVoiceEngine() {
-  const kind = appAtomRegistry.get(voiceSpeechAtom)?.engine.kind;
-  if (kind === "interrupted" || kind === "failed") retryVoiceEngine();
+export function setCallAudio(active: boolean) {
+  driver?.dispatch({ type: "callAudio", active });
 }
 
 export function voiceNews(text: string) {

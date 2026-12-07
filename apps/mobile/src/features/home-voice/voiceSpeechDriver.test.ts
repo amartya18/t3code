@@ -150,6 +150,35 @@ it("keeps the speaker choice made on the phone's call screen while the call conn
   expect(call.calls.at(-1)).toBe("speaker false");
 });
 
+it("starts over once CallKit gives the audio back, after the start it broke has settled", async () => {
+  const starts: Array<PromiseWithResolvers<void>> = [];
+  const start = () => {
+    starts.push(Promise.withResolvers<void>());
+    return starts.at(-1)!.promise;
+  };
+  const call = open({}, { start }, { opener: "Can I deploy?" });
+  await settle();
+  call.driver.dispatch({ type: "callAudio", active: false });
+  call.driver.dispatch({ type: "callAudio", active: true });
+  await settle();
+  expect(starts).toHaveLength(1);
+
+  starts[0]!.reject(new Error("the session is inactive"));
+  await settle();
+  expect(call.state().engine.kind).toBe("starting");
+  starts[1]!.resolve();
+  await settle();
+  expect(call.calls.filter((line) => line === "ready" || line.startsWith("speak "))).toEqual([
+    "ready",
+    "speak Can I deploy?",
+  ]);
+
+  call.calls.length = 0;
+  call.driver.dispatch({ type: "callAudio", active: false });
+  await settle();
+  expect(call.calls).toEqual(["stopSpeech 0", "stop"]);
+});
+
 it("starts the next call only once the last one's engine has stopped", async () => {
   let stopped = () => {};
   const first = open({}, { stop: () => new Promise<void>((resolve) => (stopped = resolve)) });

@@ -46,8 +46,7 @@ export interface AgentCallPorts {
       brief: AgentCallBrief,
       wanted: AgentCallWanted,
     ) => Promise<boolean>;
-    /** CallKit gave the audio session back during the call. */
-    readonly resume: () => void;
+    readonly audio: (active: boolean) => void;
     readonly end: (callId: string) => void;
     readonly setMuted: (callId: string, muted: boolean) => void;
   };
@@ -221,17 +220,18 @@ export function createAgentCallController(ports: AgentCallPorts) {
         void answer(entry.call);
         return;
       }
-      case "audioActivated": {
-        audioActive = true;
+      case "audioActivated":
+      case "audioDeactivated": {
+        audioActive = event.type === "audioActivated";
         for (const entry of calls.values()) {
-          if (entry.phase === "awaitingAudio" && entry.brief) void startSession(entry, entry.brief);
-          if (entry.phase === "connected") ports.voice.resume();
+          if (entry.phase === "loadingVoice" || entry.phase === "connected") {
+            ports.voice.audio(audioActive);
+          } else if (audioActive && entry.phase === "awaitingAudio" && entry.brief) {
+            void startSession(entry, entry.brief);
+          }
         }
         return;
       }
-      case "audioDeactivated":
-        audioActive = false;
-        return;
       case "muted": {
         const entry = calls.get(event.callId);
         if (entry === undefined || entry.phase === "ended") return;

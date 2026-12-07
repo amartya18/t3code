@@ -132,10 +132,12 @@ actor VoiceEngine {
     }
     running = false
     settling?.cancel()
+    restart?.cancel()
     for observer in sessionObservers { NotificationCenter.default.removeObserver(observer) }
     sessionObservers.removeAll()
     let releasesSession = !callKitOwnsAudioSession
     let task = Task {
+      await self.restart?.value
       await self.teardownAudio()
       self.recorder.stop()
       await self.speaker.stopAll()
@@ -274,7 +276,7 @@ actor VoiceEngine {
       try activateSession()
       try await buildAudio()
     } catch {
-      events.error("engine_restart_failed", error)
+      if running { events.error("engine_restart_failed", error) }
     }
   }
 

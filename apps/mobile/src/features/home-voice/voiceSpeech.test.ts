@@ -119,6 +119,8 @@ function call(
           ),
         );
         return;
+      case "stop":
+        return;
       case "setMuted":
         engine.muted = effect.muted;
         return;
@@ -618,6 +620,23 @@ describe("an agent's call", () => {
     voice.stopTalking();
     expect(voice.sent).toEqual(["Hey, can this wait?"]);
     voice.reply("r1", ONE);
+    voice.playAll();
+    expect(voice.played).toEqual([...speechChunks(opener), ONE]);
+  });
+
+  it("holds its words from when CallKit takes the audio until CallKit gives it back", () => {
+    const voice = call({ opener });
+    voice.playAll();
+    voice.send({ type: "interruption", phase: "began" });
+    voice.send({ type: "callAudio", active: false });
+    voice.send({ type: "interruption", phase: "ended" });
+    voice.reply("r1", ONE);
+    expect(voice.state().engine.kind).toBe("suspended");
+    expect(voice.engine.synthesizing).toEqual([]);
+
+    voice.send({ type: "callAudio", active: true });
+    expect(voice.state().engine.kind).toBe("listening");
+    voice.send({ type: "callAudio", active: true });
     voice.playAll();
     expect(voice.played).toEqual([...speechChunks(opener), ONE]);
   });

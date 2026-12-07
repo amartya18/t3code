@@ -10,7 +10,7 @@ import {
 } from "../agent-awareness/directApnsRegistration";
 import { refreshAgentAwarenessRegistration } from "../agent-awareness/remoteRegistration";
 import { openVoiceCall, VOICE_CALL_LINK_WAIT_MS } from "../home-voice/homeVoiceCall";
-import { resumeVoiceEngine } from "../home-voice/useVoiceSpeech";
+import { setCallAudio } from "../home-voice/useVoiceSpeech";
 import { voiceLog } from "../home-voice/voiceDiagnostics";
 import { prepareVoiceOnce, VOICE_SUPPORT } from "../home-voice/voiceEngine";
 import {
@@ -46,7 +46,7 @@ const voice: AgentCallPorts["voice"] = {
       agentCall: { callId: AgentCallId.make(call.callId), callerName, reason, opener },
       wanted,
     }),
-  resume: resumeVoiceEngine,
+  audio: setCallAudio,
   end: (callId) => {
     if (isOnAgentCall(callId)) endVoiceSession();
   },
