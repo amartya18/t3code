@@ -9,11 +9,19 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentProjects } from "../../state/projects";
 import { userHomeAtom } from "../../state/home";
 
+export const PARADEE_VOICES = [
+  { id: "af_heart", name: "Heart" },
+  { id: "bf_isabella", name: "Isabella" },
+  { id: "am_puck", name: "Puck" },
+  { id: "bm_fable", name: "Fable" },
+] as const;
+export type ParadeeVoiceId = (typeof PARADEE_VOICES)[number]["id"];
+
 const StoredVoiceSettings = Schema.Struct({
   environmentId: Schema.optional(EnvironmentId),
   projectId: Schema.optional(ProjectId),
   modelSelection: Schema.optional(ModelSelection),
-  voiceId: Schema.optional(Schema.Literals(["af_heart", "bf_isabella", "am_puck", "bm_fable"])),
+  voiceId: Schema.optional(Schema.String),
   diagnostics: Schema.optional(Schema.Boolean),
   diagnosticsAudio: Schema.optional(Schema.Boolean),
 });
@@ -75,9 +83,10 @@ export const voiceModeSettingsAtom = Atom.make((get) => {
   };
 }).pipe(Atom.withLabel("home-voice:mode-settings"));
 
-export const voiceIdAtom = Atom.make((get) => get(storedAtom).voiceId ?? "af_heart").pipe(
-  Atom.withLabel("home-voice:voice-id"),
-);
+export const voiceIdAtom = Atom.make((get): ParadeeVoiceId => {
+  const { voiceId } = get(storedAtom);
+  return PARADEE_VOICES.find(({ id }) => id === voiceId)?.id ?? "af_heart";
+}).pipe(Atom.withLabel("home-voice:voice-id"));
 
 export const voiceDiagnosticsSettingsAtom = Atom.make((get) => {
   const { diagnostics = false, diagnosticsAudio = false } = get(storedAtom);

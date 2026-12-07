@@ -82,7 +82,8 @@ export function onPlayback(
     const { started, played } = playback;
     if (playbackState === "started") {
       setPlayback(call, replyId, { ...playback, started: started + 1 });
-    } else if (playbackState === "finished") {
+      // A route change or a failed sentence stops one chunk; a reply still being written goes on.
+    } else if (playbackState === "finished" || !playback.complete) {
       setPlayback(call, replyId, { ...playback, played: played + 1 });
     } else {
       setPlayback(call, replyId, { kind: "cut", heard: played, reported: false });
@@ -111,7 +112,7 @@ export function cutReplies(call: Call, replies: ReadonlyArray<AgentReply>, repor
     const playback = call.state.playback.get(id) ?? UNPLAYED;
     if (!hasWords(text) || playback.kind === "whole") continue;
     if (playback.kind === "cut") {
-      if (reported) setPlayback(call, id, { ...playback, reported });
+      if (reported && !playback.reported) setPlayback(call, id, { ...playback, reported });
     } else if (!playback.complete) {
       setPlayback(call, id, { kind: "cut", heard: playback.played, reported });
     }

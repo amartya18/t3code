@@ -12,6 +12,7 @@ const phone = vi.hoisted(() => ({
   files: new Map<string, string>(),
   ageMs: 0,
   status: 204,
+  signals: [] as Array<AbortSignal>,
   uploads: [] as Array<{ url: string; body: string | undefined; sessionType?: string }>,
 }));
 
@@ -21,8 +22,9 @@ vi.mock("expo-file-system", () => {
       readonly parent: unknown,
       readonly name: string,
     ) {}
+    /** As on iOS, a listed file's URI differs from the one the app made. */
     get uri() {
-      return this.name;
+      return this.parent === "listed" ? `/private/${this.name}` : this.name;
     }
     get exists() {
       return phone.files.has(this.name);
@@ -42,7 +44,9 @@ vi.mock("expo-file-system", () => {
     delete() {
       phone.files.delete(this.name);
     }
-    createUploadTask(url: string, { sessionType }: { sessionType?: string }) {
+    createUploadTask(url: string, options: { sessionType?: string; signal: AbortSignal }) {
+      const { sessionType, signal } = options;
+      phone.signals.push(signal);
       phone.uploads.push({ url, body: phone.files.get(this.name), sessionType });
       return { uploadAsync: async () => ({ status: phone.status }) };
     }
@@ -50,7 +54,7 @@ vi.mock("expo-file-system", () => {
   class Directory {
     create() {}
     list() {
-      return [...phone.files.keys()].map((name) => new File(this, name));
+      return [...phone.files.keys()].map((name) => new File("listed", name));
     }
   }
   return { File, Directory, Paths: { cache: "cache" } };
@@ -96,7 +100,7 @@ const engine = {
 
 beforeEach(async () => {
   await setVoiceDiagnostics({ diagnostics: true, diagnosticsAudio: true });
-  Object.assign(phone, { ageMs: 0, status: 204, uploads: [] });
+  Object.assign(phone, { ageMs: 0, status: 204, uploads: [], signals: [] });
   phone.files.clear();
 });
 
@@ -132,6 +136,27 @@ it("deletes the live call's files when turned off, and sends nothing of it", asy
   await close();
   expect(phone.files.size).toBe(0);
   expect(phone.uploads).toEqual([]);
+});
+
+it("leaves the live call's files alone when the app comes back mid-call", async () => {
+  const close = openCallLog(thread);
+  await recordCall(engine);
+  await setVoiceDiagnostics({});
+  expect(phone.files.size).toBe(2);
+  expect(phone.uploads).toEqual([]);
+  await close();
+});
+
+it("stops an upload under way when turned off, and deletes its file", async () => {
+  await openCallLog(thread)();
+  phone.files.set("env~call-2~log.txt", "words");
+  await setVoiceDiagnostics({});
+  await vi.waitFor(() => expect(sent()).toContain("call-2/log.txt"));
+  phone.files.set("env~call-3~audio.flac", "flac");
+  phone.files.set("left-by-an-old-build.flac", "flac");
+  await setVoiceDiagnostics({ diagnostics: false });
+  expect(phone.signals.every((signal) => signal.aborted)).toBe(true);
+  expect(phone.files.size).toBe(0);
 });
 
 it("collects nothing while off", async () => {

@@ -34,13 +34,12 @@ function LiveVoiceSession(props: { readonly session: VoiceSession }) {
     homeMessages: Option.getOrNull(homeState.data)?.messages ?? null,
     shells: useThreadShells(),
   });
-  const untagged =
-    voiceShell !== null && voiceShell.source.tags?.includes(VOICE_THREAD_TAG) !== true;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the voice thread's tag lives on the server
   useEffect(() => {
-    if (untagged) tagVoiceThread(thread);
-  }, [thread, untagged]);
+    if (voiceShell === null || voiceShell.source.tags?.includes(VOICE_THREAD_TAG)) return;
+    tagVoiceThread(thread);
+  }, [thread, voiceShell]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Home's changes go out through the speech driver
   useEffect(() => {

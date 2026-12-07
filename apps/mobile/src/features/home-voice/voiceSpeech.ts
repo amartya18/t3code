@@ -190,6 +190,12 @@ const DOWNLOAD_SHARE: Record<VoiceModelPart, readonly [from: number, to: number]
   tts: [0.87, 1],
 };
 
+const SILENT_ENGINE: ReadonlySet<VoiceEngineStatus["kind"]> = new Set([
+  "interrupted",
+  "failed",
+  "micDenied",
+]);
+
 const LINK_LOST_MS = 3_000;
 const LINK_LOST = "I've lost the connection to the server.";
 const LINK_BACK = "I'm back online.";
@@ -404,7 +410,9 @@ function sayLinkBack(call: Call) {
 
 function hangUpAfterGoodbye({ state, effects }: Call) {
   const goodbye = goodbyeReply(state);
-  if (state.ended || goodbye === null || state.playback.get(goodbye)?.kind !== "whole") return;
+  if (state.ended || goodbye === null) return;
+  const heard = state.playback.get(goodbye)?.kind === "whole";
+  if (!heard && !SILENT_ENGINE.has(state.engine.kind)) return;
   state.ended = true;
   effects.push({ type: "hangUp" });
 }

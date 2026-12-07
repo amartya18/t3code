@@ -29,10 +29,11 @@ interface LiveCall {
 
 let live: LiveCall | null = null;
 const uploading = new Set<string>();
+let transfers = new AbortController();
 
 // Caches, unlike Documents, stay out of device backups.
 function outbox() {
-  const directory = new Directory(Paths.cache, "voice-outbox");
+  const directory = new Directory(Paths.cache, "voice-diagnostics");
   directory.create({ intermediates: true, idempotent: true });
   return directory;
 }
@@ -83,7 +84,7 @@ export function openCallLog(thread: ScopedThreadRef): () => Promise<void> {
 
 export async function recordCall(engine: VoiceEngine) {
   const { audio } = appAtomRegistry.get(voiceDiagnosticsSettingsAtom);
-  if (live === null || !audio || live.audio.exists) return;
+  if (live === null || !audio) return;
   try {
     const startedAtMs = await engine.startRecording(live.audio.uri);
     voiceLog(`recording from ${new Date(startedAtMs).toISOString()}`);
@@ -98,7 +99,11 @@ export async function setVoiceDiagnostics(patch: {
 }) {
   await saveVoiceSettings(patch);
   const { diagnostics, audio } = appAtomRegistry.get(voiceDiagnosticsSettingsAtom);
-  if (live !== null && !audio) deleteFile(live.audio);
+  if (!audio) {
+    transfers.abort();
+    transfers = new AbortController();
+    if (live !== null) deleteFile(live.audio);
+  }
   if (!diagnostics) live = null;
   await sendOutbox();
 }
@@ -107,30 +112,38 @@ async function sendOutbox() {
   await storedVoiceSettingsLoaded;
   const { diagnostics, audio } = appAtomRegistry.get(voiceDiagnosticsSettingsAtom);
   // All at once: iOS may suspend the app right after hang-up, and only transfers it already has go on.
-  const busy = [live?.log.uri, live?.audio.uri, ...uploading];
+  // By name: iOS lists the same file under /private/var that the app knows under /var.
+  const inCall = [live?.log.name, live?.audio.name];
   for (const file of outbox().list()) {
-    if (!(file instanceof File) || busy.includes(file.uri)) continue;
-    const wanted = file.name.endsWith("~log.txt") ? diagnostics : audio;
+    if (!(file instanceof File) || inCall.includes(file.name)) continue;
+    const wanted =
+      (diagnostics && file.name.endsWith("~log.txt")) ||
+      (audio && file.name.endsWith("~audio.flac"));
     const ageMs = Date.now() - (file.info().modificationTime ?? 0);
-    if (wanted && ageMs < MAX_AGE_MS && file.size !== 0) void upload(file);
-    else deleteFile(file);
+    if (!wanted || ageMs > MAX_AGE_MS || file.size === 0) deleteFile(file);
+    else if (!uploading.has(file.name)) void upload(file, transfers.signal);
   }
 }
 
-async function upload(file: File) {
+async function upload(file: File, signal: AbortSignal) {
   const [environment = "", threadId = ""] = file.name.split("~");
   const environmentId = EnvironmentId.make(decodeURIComponent(environment));
   const prepared = Option.getOrNull(
     appAtomRegistry.get(environmentSession.preparedConnectionValueAtom(environmentId)),
   );
   if (prepared === null) return;
-  uploading.add(file.uri);
+  uploading.add(file.name);
   try {
     const name = file.name.endsWith("~log.txt") ? "log.txt" : "audio.flac";
-    const { url, headers } = await runSpeech(authorizeVoiceCallUpload(prepared, threadId, name));
+    const { url, headers } = await runSpeech(
+      authorizeVoiceCallUpload(prepared, threadId, name),
+      signal,
+    );
+    signal.throwIfAborted();
     const { status } = await file
       .createUploadTask(url, {
         sessionType: "background",
+        signal,
         headers: { ...headers, "content-type": "application/octet-stream" },
       })
       .uploadAsync();
@@ -138,7 +151,7 @@ async function upload(file: File) {
   } catch (error) {
     voiceLog(`upload failed: ${String(error)}`);
   } finally {
-    uploading.delete(file.uri);
+    uploading.delete(file.name);
   }
 }
 

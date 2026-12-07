@@ -3,17 +3,10 @@ import { Platform } from "react-native";
 import { voiceEngine, type VoiceEngineConfig } from "../../../modules/t3-voice-mode";
 import type { TurnConfig } from "./endOfTurn";
 import { voiceLog } from "./voiceDiagnostics";
+import type { ParadeeVoiceId } from "./voiceSettings";
 import { voiceSupport } from "./voiceSupport";
 
 export const VOICE_SUPPORT = voiceSupport(voiceEngine !== null, Platform.OS, Platform.Version);
-
-export const PARADEE_VOICES = [
-  { id: "af_heart", name: "Heart" },
-  { id: "bf_isabella", name: "Isabella" },
-  { id: "am_puck", name: "Puck" },
-  { id: "bm_fable", name: "Fable" },
-] as const;
-export type ParadeeVoiceId = (typeof PARADEE_VOICES)[number]["id"];
 
 const VAD = { minSpeechMs: 100, minSilenceMs: 200 };
 

@@ -21,6 +21,7 @@ import {
   stopVoiceRun,
   updateVoiceSession,
   voiceGateAtom,
+  voiceSessionAtom,
   type VoiceSession,
 } from "./voiceSession";
 import { voiceIdAtom, voiceModeSettingsAtom } from "./voiceSettings";
@@ -128,11 +129,14 @@ function voicePorts(engine: VoiceEngine, thread: ScopedThreadRef): VoiceSpeechPo
     holdSends: (held) => holdVoiceSends(thread, held),
     stopRun: (runId, queued) => stopVoiceRun(thread, runId, queued),
     chime: (sound) => playVoiceChime(engine, sound),
-    record: () => recordCall(engine),
+    record: async () => {
+      // A later start of the same call would overwrite its recording.
+      if (appAtomRegistry.get(voiceSessionAtom)?.liveAtMs === null) await recordCall(engine);
+    },
     newMessageId: uuidv4,
     log: voiceLog,
     onReady: () => {
-      updateVoiceSession(() => ({ liveAtMs: Date.now() }));
+      updateVoiceSession(({ liveAtMs }) => ({ liveAtMs: liveAtMs ?? Date.now() }));
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     },
     onHangUp: endVoiceSession,

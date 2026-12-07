@@ -1,4 +1,6 @@
 const NEAR_SILENCE_MARGIN = 3;
+// His quietest speech peaks near 0.035, so a loud room never filters it.
+const MAX_NEAR_SILENCE = 0.015;
 const WINDOW_MS = 32;
 const WARM_UP_WINDOWS = Math.ceil(2_000 / WINDOW_MS);
 const KEPT_WINDOWS = Math.round(10_000 / WINDOW_MS);
@@ -18,7 +20,10 @@ export function createNoiseFloor() {
     },
     judge(peak: number): SegmentVerdict {
       if (quiet.length < WARM_UP_WINDOWS) return { kind: "warmingUp" };
-      return { kind: "judged", nearSilent: peak < median(quiet) * NEAR_SILENCE_MARGIN };
+      return {
+        kind: "judged",
+        nearSilent: peak < Math.min(median(quiet) * NEAR_SILENCE_MARGIN, MAX_NEAR_SILENCE),
+      };
     },
   };
 }

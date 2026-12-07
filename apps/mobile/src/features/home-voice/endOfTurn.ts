@@ -53,10 +53,12 @@ export function isTurnOpen(state: Call["state"]): boolean {
   return isTalking(state.mic) || state.pieces.length > 0;
 }
 
+/** Drops what he is saying, but not a line he finished that still waits for its words. */
 export function dropTurn({ state }: Call) {
-  if (!isTalking(state.mic)) return;
+  const { mic } = state;
+  if (mic.kind !== "speaking" && mic.kind !== "paused") return;
   state.mic = { kind: "idle" };
-  state.pieces = [];
+  state.pieces = state.pieces.filter((piece) => piece.fromMs < mic.startMs - PRE_ROLL_MS);
 }
 
 export function onVad(call: Call, event: VadEvent) {

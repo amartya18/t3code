@@ -45,8 +45,8 @@ export function onVoice(call: Call, event: VadEvent) {
 export function onInterruptTick(call: Call, atMs: number) {
   const { interrupt } = call.state;
   if (interrupt === null) return;
-  const { over, started, latest, probeToMs, ask } = interrupt;
-  if (over === "thinking" && ask === null && atMs - started.atMs >= THINKING_CAP_MS) {
+  const { over, started, latest, probeToMs } = interrupt;
+  if (over === "thinking" && latest.speaking && atMs - started.atMs >= THINKING_CAP_MS) {
     if (hasNewWords(interrupt)) takeTheFloor(call, interrupt);
     else handOver(call, interrupt);
     return;

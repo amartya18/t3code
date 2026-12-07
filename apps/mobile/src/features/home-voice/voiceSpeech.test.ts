@@ -945,6 +945,38 @@ describe("what the transcript shows of a reply", () => {
   });
 });
 
+describe("losing the audio", () => {
+  it("goes on with a reply still being written when a route change stops a sentence", () => {
+    const voice = call();
+    voice.reply("r1", `${ONE} Home`, true);
+    voice.startNext();
+    const [first] = voice.engine.synthesizing.splice(0);
+    voice.send({ type: "playback", id: first!.id, state: "stopped" });
+    voice.reply("r1", `${ONE} ${TWO}`);
+    voice.playAll();
+    expect(voice.played).toEqual([TWO]);
+  });
+
+  it("hangs up when a phone call cuts off the goodbye", () => {
+    const voice = call();
+    voice.talk("Bye.");
+    voice.reply("r1", "Bye, Amar. [end call]");
+    voice.startNext();
+    voice.send({ type: "interruption", phase: "began" });
+    expect(voice.engine.hangUps).toBe(1);
+  });
+
+  it("keeps a line he finished when he mutes before its words arrive", () => {
+    const voice = call();
+    voice.engine.slowParakeet = true;
+    voice.talk("Send it to Bob.");
+    voice.startTalking("um");
+    voice.send({ type: "muted", muted: true });
+    voice.transcriptsArrive();
+    expect(voice.sent).toEqual(["Send it to Bob."]);
+  });
+});
+
 describe("telling the agent what Amar heard", () => {
   const LONG = `${ONE} ${TWO} ${THREE} PR 43 merged an hour ago, and its checks are all green now.`;
   const [FIRST, ...REST] = speechChunks(LONG);
@@ -1200,7 +1232,7 @@ describe("Amar goes on before the reply plays or its run ends", () => {
     expect(voice.said()).toEqual(["What is Home doing?", "hmmm actually"]);
   });
 
-  it("leaves the run to the gate while it judges words past the cap", () => {
+  it("caps the hold at 3 s: words the gate hasn't let pass stop the run", () => {
     const voice = call({ gate: true });
     voice.engine.wordMs = 700;
     voice.talk("What is Home doing?");
@@ -1212,10 +1244,7 @@ describe("Amar goes on before the reply plays or its run ends", () => {
     voice.wait(1_200);
     expect(voice.gate.asked).toEqual(["yeah yeah", "yeah yeah cancel"]);
     expect(voice.runStops).toEqual([]);
-    voice.wait(400);
-    expect(voice.runStops).toEqual([]);
-
-    voice.verdict("stop");
+    voice.wait(200);
     expect(voice.runStops).toEqual([{ runId: "run-m1", queued: false }]);
   });
 

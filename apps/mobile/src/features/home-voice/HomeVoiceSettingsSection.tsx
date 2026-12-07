@@ -17,11 +17,12 @@ import { groupByProvider, type ModelOption } from "../../lib/modelOptions";
 import { useProjects } from "../../state/entities";
 import { userHomeAtom } from "../../state/home";
 import { SettingsSection } from "../settings/components/SettingsSection";
-import { engineConfig, PARADEE_VOICES, VOICE_SUPPORT } from "./voiceEngine";
+import { engineConfig, VOICE_SUPPORT } from "./voiceEngine";
 import { setVoiceDiagnostics } from "./voiceDiagnostics";
 import { useVoiceModelOptions, voiceReasoning, withLowEffort } from "./voiceModels";
 import { voiceSessionAtom } from "./voiceSession";
 import {
+  PARADEE_VOICES,
   saveVoiceSettings,
   useVoiceModeSettings,
   voiceDiagnosticsSettingsAtom,

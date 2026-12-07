@@ -4,7 +4,8 @@ import type { VoiceEngine, VoiceVocabularyTerm } from "../../../modules/t3-voice
 import { isTurnOpen } from "./endOfTurn";
 import { createNoiseFloor, median } from "./noiseFloor";
 import type { VoiceChime } from "./voiceChime";
-import { engineConfig, TURN_CONFIG, type ParadeeVoiceId } from "./voiceEngine";
+import { engineConfig, TURN_CONFIG } from "./voiceEngine";
+import type { ParadeeVoiceId } from "./voiceSettings";
 import {
   needsTicks,
   openVoiceSpeech,
@@ -96,6 +97,7 @@ export function createVoiceSpeechDriver(options: {
       await engine.stop();
       if (disposed) return;
       await ports.record();
+      if (disposed) return;
       await engine.start();
       if (disposed) return;
       engine.setSpeaker(audio.speaker);
