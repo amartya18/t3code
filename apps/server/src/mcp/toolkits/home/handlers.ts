@@ -28,11 +28,11 @@ const HOME_ELSEWHERE =
   "Home isn't on this machine. Home follows this thread from the machine that launched it and reads your final reply, so put the blocker in your reply and end your turn.";
 
 /** While the phone's gate decides whether Amar spoke over the agent, its send waits. */
-const waitOutVoiceHold = Effect.fn("t3_home_send.waitOutVoiceHold")(function* ({
-  id,
-  activeRunId,
-}: OrchestrationV2ThreadShell) {
-  if (!(yield* (yield* VoiceSendHold.VoiceSendHold).wait(id))) return;
+const waitOutVoiceHold = Effect.fn("t3_home_send.waitOutVoiceHold")(function* (
+  hold: VoiceSendHold.VoiceSendHold["Service"],
+  { id, activeRunId }: OrchestrationV2ThreadShell,
+) {
+  if (!(yield* hold.wait(id))) return;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const now = yield* threads.getThreadShell(id).pipe(Effect.mapError(unavailable));
   const { turnItems: stops } = yield* threads
@@ -48,7 +48,9 @@ const waitOutVoiceHold = Effect.fn("t3_home_send.waitOutVoiceHold")(function* ({
   });
 });
 
-export const HomeHandlersLive = McpToolAccess.toLayer(HomeToolkit, {
+const handlers = (
+  hold: VoiceSendHold.VoiceSendHold["Service"],
+): McpToolAccess.Handlers<typeof HomeToolkit.tools> => ({
   t3_home_read: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
       const { scope } = yield* readCaller();
@@ -95,7 +97,7 @@ export const HomeHandlersLive = McpToolAccess.toLayer(HomeToolkit, {
           ),
         );
         const caller = yield* loadCaller();
-        if (caller.caller !== undefined) yield* waitOutVoiceHold(caller.caller);
+        if (caller.caller !== undefined) yield* waitOutVoiceHold(hold, caller.caller);
         const target = yield* caller.threads
           .getThreadShell(threadId)
           .pipe(Effect.mapError(unavailable));
@@ -162,3 +164,8 @@ export const HomeHandlersLive = McpToolAccess.toLayer(HomeToolkit, {
     }),
   ),
 });
+
+export const HomeHandlersLive = McpToolAccess.toLayer(
+  HomeToolkit,
+  Effect.map(VoiceSendHold.VoiceSendHold, handlers),
+);

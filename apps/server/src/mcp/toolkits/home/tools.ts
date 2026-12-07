@@ -11,7 +11,6 @@ import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
-import * as VoiceSendHold from "../../../voice/VoiceSendHold.ts";
 import { homeRoutingDependencies } from "../../homeRouting.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
@@ -60,7 +59,6 @@ const HomeSendTool = Tool.make("t3_home_send", {
     McpInvocationContext.McpInvocationContext,
     ThreadManagementService.ThreadManagementService,
     OrchestratorMcpService.OrchestratorMcpService,
-    VoiceSendHold.VoiceSendHold,
     ...homeRoutingDependencies,
   ],
   description:
