@@ -852,15 +852,16 @@ export class EnvironmentVoiceBodyLimit extends HttpApiMiddleware.Service<Environ
   { error: EnvironmentRequestInvalidError },
 ) {}
 
-/** Over an hour of a call's 16 kHz FLAC; the server holds each upload in memory. */
-export const VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES = 80 * 1024 * 1024;
+/** About 2.5 hours of a call's 16 kHz FLAC; the server holds each upload in memory. */
+export const VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES = 256 * 1024 * 1024;
 
 export class EnvironmentVoiceDiagnosticsBodyLimit extends HttpApiMiddleware.Service<EnvironmentVoiceDiagnosticsBodyLimit>()(
   "EnvironmentVoiceDiagnosticsBodyLimit",
   { error: EnvironmentRequestInvalidError },
 ) {}
 
-export const VoiceCallId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9-]{1,64}$/));
+export const VoiceCallFile = Schema.Literals(["log.txt", "audio.flac"]);
+export type VoiceCallFile = typeof VoiceCallFile.Type;
 
 export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
   .add(
@@ -1004,23 +1005,13 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
     }).middleware(EnvironmentAuthenticatedAuth),
   )
   .add(
-    // Voice diagnostics: a call's whole `[voice]` log, replaced on each upload.
-    HttpApiEndpoint.post("uploadCallLog", "/api/voice/calls/:threadId/log", {
+    // Voice diagnostics: a call's `[voice]` log, or its mic audio after echo cancellation.
+    HttpApiEndpoint.post("uploadCallFile", "/api/voice/calls/:threadId/:file", {
       headers: OptionalBearerHeaders,
-      params: Schema.Struct({ threadId: VoiceCallId }),
-      payload: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array()),
-      success: HttpApiSchema.NoContent,
-      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    })
-      .middleware(EnvironmentVoiceDiagnosticsBodyLimit)
-      .middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    // Voice diagnostics: a call's mic audio after echo cancellation, a 16 kHz mono FLAC.
-    HttpApiEndpoint.post("uploadCallAudio", "/api/voice/calls/:threadId/audio", {
-      headers: OptionalBearerHeaders,
-      params: Schema.Struct({ threadId: VoiceCallId }),
-      query: Schema.Struct({ startedAtMs: Schema.FiniteFromString }),
+      params: Schema.Struct({
+        threadId: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9-]{1,64}$/)),
+        file: VoiceCallFile,
+      }),
       payload: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array()),
       success: HttpApiSchema.NoContent,
       error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],

@@ -1,411 +1,192 @@
-import { dropLiveTurn, PRE_ROLL_MS, type TurnEvent } from "./endOfTurn";
-import { nearSilenceLine, type SegmentStart } from "./noiseFloor";
-import { isSpeaking } from "./speechQueue";
-import type {
-  VoiceSpeechConfig,
-  VoiceSpeechEffect,
-  VoiceSpeechEvent,
-  VoiceSpeechState,
-  VoiceSpeechStep,
-} from "./voiceSpeech";
-import { holdable, recall, withTurn } from "./voiceSpeechLine";
-import { interruptLog } from "./voiceSpeechLog";
-import { replyOf, speakReplies, STOP_FADE_MS, stopSpeaking } from "./voiceSpeechReplies";
-import { andThen, stay } from "./voiceSpeechStep";
-
-type VadReport = Omit<Extract<TurnEvent, { type: "vad" }>, "type">;
-
-export interface GateAsk {
-  readonly id: string;
-  readonly heard: string;
-  readonly atMs: number;
-}
+import { isTalking, onVad, PRE_ROLL_MS, type VadEvent } from "./endOfTurn";
+import { withoutEndCall } from "./endCall";
+import { speechChunks } from "./speakable";
+import type { Call } from "./voiceSpeech";
+import { canRecall, recall } from "./voiceSpeechLine";
+import { goodbyeReply, isSpeaking, replyOf, stopSpeaking } from "./voiceSpeechReplies";
 
 export interface Interrupt {
-  /** When JS heard it start. */
-  readonly heardAtMs: number;
-  /** Engine time it really started, where his turn begins if it stops the agent. */
-  readonly speechMs: number;
-  readonly latest: VadReport;
-  /** The end of the audio Parakeet is checking for words, which its answer must match. */
+  readonly over: "reply" | "thinking";
+  readonly started: VadEvent;
+  readonly latest: VadEvent;
   readonly probeToMs: number | null;
   readonly heard: string;
-  readonly firstWordsAtMs: number | null;
-  readonly asks: number;
-  readonly ask: GateAsk | null;
+  readonly ask: { readonly id: string; readonly heard: string; readonly atMs: number } | null;
   readonly passed: string | null;
-  readonly hold: boolean;
 }
 
-const DUCK_LEVEL = 0.25;
+export interface LateAsk {
+  readonly id: string;
+  readonly interrupt: Interrupt;
+}
 
-const INTERRUPT_CONFIRM_MS = 250;
-
-const GATE_TIMEOUT_MS = 1_500;
-
+export const DUCK_LEVEL = 0.25;
+const CONFIRM_MS = 250;
+const THINKING_CAP_MS = 3_000;
+const GATE_WAIT_MS = 1_500;
 const AGENT_SAID_WORDS = 25;
 
-const HOLD_CAP_MS = 3_000;
-
-export function onVoiceOverAgent(
-  state: VoiceSpeechState,
-  event: Extract<VoiceSpeechEvent, { type: "vad" }>,
-): VoiceSpeechStep {
+export function onVoice(call: Call, event: VadEvent) {
+  const { state } = call;
   const { interrupt } = state;
-  const latest = { speaking: event.speaking, speechMs: event.speechMs, atMs: event.atMs };
-  if (event.speaking) {
-    if (interrupt !== null) {
-      return interrupt.latest.speaking
-        ? stay(state)
-        : stay({ ...state, interrupt: { ...interrupt, latest, probeToMs: null } });
-    }
-    return {
-      state: {
-        ...state,
-        interrupt: {
-          heardAtMs: event.atMs,
-          speechMs: event.speechMs,
-          latest,
-          probeToMs: null,
-          heard: "",
-          firstWordsAtMs: null,
-          asks: 0,
-          ask: null,
-          passed: null,
-          hold: holdable(state),
-        },
-        volume: DUCK_LEVEL,
-      },
-      effects: [{ type: "duck", level: DUCK_LEVEL }],
+  const thinking = canRecall(state);
+  const overAgent = !isTalking(state.mic) && (thinking || isSpeaking(state));
+  if (interrupt === null && !overAgent) return onVad(call, event);
+  if (interrupt === null) {
+    if (!event.speaking) return;
+    state.interrupt = {
+      over: thinking ? "thinking" : "reply",
+      started: event,
+      latest: event,
+      probeToMs: null,
+      heard: "",
+      ask: null,
+      passed: null,
     };
+  } else if (event.speaking !== interrupt.latest.speaking) {
+    state.interrupt = { ...interrupt, latest: event, probeToMs: null };
+    if (!event.speaking) probe(call, state.interrupt, event.speechMs);
   }
-  if (interrupt === null || !interrupt.latest.speaking) return stay(state);
-  return probe(state, { ...interrupt, latest }, event.speechMs);
 }
 
-export function onSegment(
-  state: VoiceSpeechState,
-  event: Extract<VoiceSpeechEvent, { type: "segment" }>,
-): VoiceSpeechStep {
-  const { live } = state.turn;
-  const started: SegmentStart =
-    state.interrupt?.speechMs === event.fromMs
-      ? "talkOver"
-      : live.kind === "speaking" && live.startMs === event.fromMs
-        ? "turn"
-        : null;
-  const drop = started !== null && event.verdict.kind === "judged" && event.verdict.nearSilent;
-  const log: VoiceSpeechEffect = {
-    type: "log",
-    line: nearSilenceLine(event.peak, event.verdict, started, drop),
-  };
-  if (!drop) return { state, effects: [log] };
-  if (started === "talkOver") {
-    return {
-      state: { ...state, interrupt: null, volume: 1 },
-      effects: [log, { type: "duck", level: 1 }],
-    };
+export function onInterruptTick(call: Call, atMs: number) {
+  const { interrupt } = call.state;
+  if (interrupt === null) return;
+  const { over, started, latest, probeToMs, ask } = interrupt;
+  if (over === "thinking" && atMs - started.atMs >= THINKING_CAP_MS) {
+    if (hasNewWords(interrupt)) takeTheFloor(call, interrupt);
+    else if (latest.speaking) handOver(call, interrupt);
+    else playOn(call, interrupt);
+    return;
   }
-  return andThen(
-    { state: { ...state, turn: dropLiveTurn(state.turn) }, effects: [log] },
-    speakReplies,
-  );
+  if (ask !== null && atMs - ask.atMs > GATE_WAIT_MS) {
+    const passed = { ...interrupt, ask: null, passed: ask.heard };
+    call.state.late = { id: ask.id, interrupt: passed };
+    judge(call, passed, atMs);
+    return;
+  }
+  const onForMs = atMs - latest.atMs;
+  if (latest.speaking && probeToMs === null && onForMs >= CONFIRM_MS) {
+    probe(call, interrupt, latest.speechMs + call.config.vad.minSpeechMs + onForMs);
+  }
 }
 
-export function probeInterrupt(
-  state: VoiceSpeechState,
-  atMs: number,
-  config: VoiceSpeechConfig,
-): VoiceSpeechStep {
-  const { interrupt } = state;
-  if (interrupt?.hold === true && atMs - interrupt.heardAtMs >= HOLD_CAP_MS) {
-    const words = wordCount(interrupt.heard) > 0 && interrupt.heard !== interrupt.passed;
-    const outcome = words
-      ? "words stop the agent"
-      : interrupt.latest.speaking
-        ? "no words yet, his voice goes on as his turn"
-        : "no words, the agent carries on";
-    const why: VoiceSpeechEffect = {
-      type: "log",
-      line: `[voice] hold capped at ${HOLD_CAP_MS}ms: ${outcome}`,
-    };
-    if (words) return stopForWords(state, interrupt, atMs, config, why);
-    if (!interrupt.latest.speaking) {
-      return andThen({ state, effects: [why] }, (next) => playOn(next, interrupt, atMs, config));
-    }
-    return andThen(
-      {
-        state: { ...state, interrupt: null, volume: 1 },
-        effects: [why, { type: "duck", level: 1 }],
-      },
-      (next) => handOver(next, interrupt, atMs, config),
-    );
-  }
-  if (interrupt?.ask != null && atMs - interrupt.ask.atMs > GATE_TIMEOUT_MS) {
-    const log = gateLog(interrupt, interrupt.ask, "timed out", atMs, config);
-    const timedOutAsk = { ask: interrupt.ask, interrupt };
-    return letThrough({ ...state, timedOutAsk }, interrupt, interrupt.ask, log, atMs, config);
-  }
-  if (interrupt === null || !interrupt.latest.speaking || interrupt.probeToMs !== null) {
-    return stay(state);
-  }
-  const onFor = atMs - interrupt.latest.atMs;
-  if (onFor < INTERRUPT_CONFIRM_MS) return stay(state);
-  return probe(state, interrupt, interrupt.latest.speechMs + config.vad.minSpeechMs + onFor);
-}
-
-function probe(state: VoiceSpeechState, interrupt: Interrupt, toMs: number): VoiceSpeechStep {
-  return {
-    state: { ...state, interrupt: { ...interrupt, probeToMs: toMs } },
-    effects: [
-      {
-        type: "probe",
-        fromMs: interrupt.speechMs - PRE_ROLL_MS,
-        toMs,
-        speechMs: interrupt.speechMs,
-      },
-    ],
-  };
+function probe({ state, effects }: Call, interrupt: Interrupt, toMs: number) {
+  const { speechMs } = interrupt.started;
+  state.interrupt = { ...interrupt, probeToMs: toMs };
+  effects.push({ type: "probe", fromMs: speechMs - PRE_ROLL_MS, toMs, speechMs });
 }
 
 export function onProbed(
-  state: VoiceSpeechState,
-  event: Extract<VoiceSpeechEvent, { type: "probed" }>,
-  config: VoiceSpeechConfig,
-): VoiceSpeechStep {
-  const { interrupt } = state;
-  if (
-    interrupt === null ||
-    interrupt.speechMs !== event.speechMs ||
-    interrupt.probeToMs !== event.toMs
-  ) {
-    return stay(state);
-  }
-  const words = /\w/.test(event.text);
-  if (!state.gate) {
-    if (words) {
-      return stopForWords(state, interrupt, event.atMs, config, {
-        type: "log",
-        line: "[voice] gate not ready: words stop the agent",
-      });
-    }
-    return interrupt.latest.speaking ? stay(state) : playOn(state, interrupt, event.atMs, config);
-  }
-  return judge(
-    {
-      ...state,
-      interrupt: {
-        ...interrupt,
-        probeToMs: null,
-        heard: event.text.trim(),
-        firstWordsAtMs: interrupt.firstWordsAtMs ?? (words ? event.atMs : null),
-      },
-    },
-    event.atMs,
-    config,
-  );
+  call: Call,
+  event: {
+    readonly speechMs: number;
+    readonly toMs: number;
+    readonly text: string;
+    readonly atMs: number;
+  },
+) {
+  const { interrupt } = call.state;
+  if (interrupt?.started.speechMs !== event.speechMs || interrupt.probeToMs !== event.toMs) return;
+  judge(call, { ...interrupt, probeToMs: null, heard: event.text.trim() }, event.atMs);
 }
 
-function judge(state: VoiceSpeechState, atMs: number, config: VoiceSpeechConfig): VoiceSpeechStep {
-  const interrupt = state.interrupt!;
+export function onGated(call: Call, id: string, verdict: "stop" | "go" | null, atMs: number) {
+  const { interrupt, late } = call.state;
+  if (late?.id === id) {
+    call.state.late = null;
+    if (verdict === "stop") stopLate(call, late.interrupt);
+  } else if (interrupt?.ask?.id === id) {
+    if (verdict === "stop") takeTheFloor(call, interrupt);
+    else judge(call, { ...interrupt, ask: null, passed: interrupt.ask.heard }, atMs);
+  }
+}
+
+function stopLate(call: Call, late: Interrupt) {
+  const { state } = call;
+  if (state.interrupt !== null) takeTheFloor(call, state.interrupt);
+  else if (isSpeaking(state)) {
+    state.asides = state.asides.filter((aside) => aside !== late.passed);
+    takeTheFloor(call, late);
+  }
+}
+
+function judge(call: Call, interrupt: Interrupt, atMs: number) {
+  const { state, effects } = call;
+  state.interrupt = interrupt;
+  if (interrupt.ask !== null) return;
+  const { heard, started } = interrupt;
   const ended = !interrupt.latest.speaking && interrupt.probeToMs === null;
-  const count = wordCount(interrupt.heard);
-  if (interrupt.ask !== null) return stay(state);
-  if (count === 0 || interrupt.heard === interrupt.passed) {
-    return ended ? playOn(state, interrupt, atMs, config) : stay(state);
+  if (!hasNewWords(interrupt)) {
+    if (ended) playOn(call, interrupt);
+  } else if (!state.gate) {
+    takeTheFloor(call, interrupt);
+  } else if (ended || wordCount(heard) > 1) {
+    const id = `${started.speechMs}:${heard}`;
+    state.interrupt = { ...interrupt, ask: { id, heard, atMs } };
+    effects.push({
+      type: "askGate",
+      id,
+      heard,
+      agentSaid: agentSaying(state),
+      endsCall: goodbyeReply(state) !== null,
+      fromMs: started.speechMs,
+    });
   }
-  if (count < 2 && !ended) return stay(state);
-  const ask: GateAsk = {
-    id: `${interrupt.speechMs}:${interrupt.asks + 1}`,
-    heard: interrupt.heard,
-    atMs,
-  };
-  return {
-    state: { ...state, interrupt: { ...interrupt, asks: interrupt.asks + 1, ask } },
-    effects: [
-      {
-        type: "askGate",
-        id: ask.id,
-        heard: ask.heard,
-        agentSaid: agentSaying(state),
-        endsCall: state.ending.kind === "goodbye",
-        fromMs: interrupt.speechMs,
-      },
-    ],
-  };
 }
 
-export function onGated(
-  state: VoiceSpeechState,
-  event: Extract<VoiceSpeechEvent, { type: "gated" }>,
-  config: VoiceSpeechConfig,
-): VoiceSpeechStep {
-  const { interrupt, timedOutAsk } = state;
-  if (timedOutAsk?.ask.id === event.id) {
-    return onLateVerdict({ ...state, timedOutAsk: null }, timedOutAsk, event, config);
+function takeTheFloor(call: Call, interrupt: Interrupt) {
+  const { pending } = call.state;
+  if (interrupt.over === "thinking" && pending?.kind === "sent") recall(call, pending);
+  else stopSpeaking(call);
+  handOver(call, interrupt);
+}
+
+function handOver(call: Call, { started, latest }: Interrupt) {
+  call.state.interrupt = null;
+  onVad(call, started);
+  if (!latest.speaking) onVad(call, latest);
+}
+
+function playOn({ state }: Call, interrupt: Interrupt) {
+  const { passed, started } = interrupt;
+  state.interrupt = null;
+  if (state.late?.interrupt.started === started) state.late = { ...state.late, interrupt };
+  if (passed !== null) state.asides = [...state.asides, passed];
+}
+
+export function onAgentDone(call: Call) {
+  const { interrupt } = call.state;
+  call.state.late = null;
+  if (interrupt?.over !== "reply") return;
+  const { latest, probeToMs, passed, heard } = interrupt;
+  if (!latest.speaking && probeToMs === null && passed === heard) playOn(call, interrupt);
+  else handOver(call, interrupt);
+}
+
+export function dropNearSilence({ state }: Call, fromMs: number) {
+  if (state.interrupt?.started.speechMs === fromMs) state.interrupt = null;
+  else if (state.mic.kind === "speaking" && state.mic.startMs === fromMs) {
+    state.mic = { kind: "idle" };
   }
-  const ask = interrupt?.ask;
-  if (interrupt == null || ask == null || ask.id !== event.id) return stay(state);
-  const outcome = event.verdict ?? `failed (${event.detail})`;
-  const log = gateLog(interrupt, ask, outcome, event.atMs, config);
-  if (event.verdict === "stop") return stopForWords(state, interrupt, event.atMs, config, log);
-  return letThrough(state, interrupt, ask, log, event.atMs, config);
 }
 
-function onLateVerdict(
-  state: VoiceSpeechState,
-  late: NonNullable<VoiceSpeechState["timedOutAsk"]>,
-  event: Extract<VoiceSpeechEvent, { type: "gated" }>,
-  config: VoiceSpeechConfig,
-): VoiceSpeechStep {
-  const log = gateLog(
-    late.interrupt,
-    late.ask,
-    `${event.verdict ?? "failed"} (late)`,
-    event.atMs,
-    config,
-  );
-  if (event.verdict !== "stop") return { state, effects: [log] };
-  if (state.interrupt !== null) {
-    return stopForWords(state, state.interrupt, event.atMs, config, log);
-  }
-  if (!isSpeaking(state.queue)) return { state, effects: [log] };
-  const { passed } = late.interrupt;
-  const asides = state.asides.filter((aside) => aside !== passed);
-  return stopForWords({ ...state, asides }, late.interrupt, event.atMs, config, log);
+function agentSaying(state: Call["state"]): string {
+  const item = state.queue.sent[0];
+  if (item === undefined) return "";
+  const reply = state.replies.find((candidate) => candidate.id === replyOf(item.id));
+  const playback = state.playback.get(reply?.id ?? "");
+  const said =
+    reply !== undefined && playback?.kind === "playing" && playback.started > 0
+      ? speechChunks(withoutEndCall(reply.text)).slice(0, playback.started).join(" ")
+      : item.text;
+  return said.split(/\s+/).filter(Boolean).slice(-AGENT_SAID_WORDS).join(" ");
 }
 
-function letThrough(
-  state: VoiceSpeechState,
-  interrupt: Interrupt,
-  ask: GateAsk,
-  log: VoiceSpeechEffect,
-  atMs: number,
-  config: VoiceSpeechConfig,
-): VoiceSpeechStep {
-  return andThen(
-    {
-      state: { ...state, interrupt: { ...interrupt, ask: null, passed: ask.heard } },
-      effects: [log],
-    },
-    (next) => judge(next, atMs, config),
-  );
-}
-
-function stopForWords(
-  state: VoiceSpeechState,
-  interrupt: Interrupt,
-  atMs: number,
-  config: VoiceSpeechConfig,
-  why: VoiceSpeechEffect,
-): VoiceSpeechStep {
-  const { pending } = state;
-  const stopped =
-    interrupt.hold && pending !== null && pending.kind !== "recalled"
-      ? recall({ ...state, interrupt: null }, pending, atMs)
-      : stopSpeaking(state, STOP_FADE_MS);
-  return andThen(
-    {
-      ...stopped,
-      effects: [
-        ...stopped.effects,
-        why,
-        interruptLog(interrupt, state.output, "stop", atMs, config),
-      ],
-    },
-    (next) => handOver(next, interrupt, atMs, config),
-  );
-}
-
-function playOn(
-  state: VoiceSpeechState,
-  interrupt: Interrupt,
-  atMs: number,
-  config: VoiceSpeechConfig,
-): VoiceSpeechStep {
-  const passed = interrupt.passed;
-  const timedOutAsk =
-    state.timedOutAsk?.interrupt.speechMs === interrupt.speechMs
-      ? { ...state.timedOutAsk, interrupt }
-      : state.timedOutAsk;
-  return {
-    state: {
-      ...state,
-      interrupt: null,
-      timedOutAsk,
-      volume: 1,
-      asides: passed === null ? state.asides : [...state.asides, passed],
-    },
-    effects: [
-      { type: "duck", level: 1 },
-      interruptLog(interrupt, state.output, passed === null ? "no words" : "go", atMs, config),
-    ],
-  };
-}
-
-function gateLog(
-  interrupt: Interrupt,
-  ask: GateAsk,
-  outcome: string,
-  atMs: number,
-  config: VoiceSpeechConfig,
-): VoiceSpeechEffect {
-  const onsetMs = interrupt.heardAtMs - config.vad.minSpeechMs;
-  const after = (ms: number | null) => (ms === null ? "-" : `+${Math.round(ms - onsetMs)}ms`);
-  return {
-    type: "log",
-    line:
-      `[voice] gate ${outcome} on "${ask.heard}" from speech onset: duck ${after(interrupt.heardAtMs)}, ` +
-      `first words ${after(interrupt.firstWordsAtMs)}, asked ${after(ask.atMs)}, ` +
-      `answer ${after(atMs)} (${Math.round(atMs - ask.atMs)}ms)`,
-  };
-}
-
-function agentSaying(state: VoiceSpeechState): string {
-  const head = state.queue.sent[0];
-  if (head === undefined) return "";
-  const shown = state.shown.get(replyOf(head.id));
-  const text = shown?.kind === "spoken" ? shown.text : head.text;
-  return text.split(/\s+/).filter(Boolean).slice(-AGENT_SAID_WORDS).join(" ");
+function hasNewWords({ heard, passed }: Interrupt): boolean {
+  return wordCount(heard) > 0 && heard !== passed;
 }
 
 function wordCount(text: string): number {
   return text.split(/\s+/).filter((word) => /\w/.test(word)).length;
-}
-
-function handOver(
-  state: VoiceSpeechState,
-  interrupt: Interrupt,
-  atMs: number,
-  config: VoiceSpeechConfig,
-): VoiceSpeechStep {
-  const started = withTurn(
-    state,
-    { type: "vad", speaking: true, speechMs: interrupt.speechMs, atMs },
-    config,
-  );
-  const { latest } = interrupt;
-  if (latest.speaking) return started;
-  return andThen(started, (next) => withTurn(next, { type: "vad", ...latest }, config));
-}
-
-export function afterSpeech(
-  state: VoiceSpeechState,
-  atMs: number,
-  config: VoiceSpeechConfig,
-): VoiceSpeechStep {
-  const { interrupt } = state;
-  if (interrupt === null || interrupt.hold) return stay(state);
-  const allPassed =
-    interrupt.passed === interrupt.heard &&
-    !interrupt.latest.speaking &&
-    interrupt.probeToMs === null;
-  if (allPassed) return playOn(state, interrupt, atMs, config);
-  return andThen(
-    {
-      state: { ...state, interrupt: null },
-      effects: [interruptLog(interrupt, state.output, "end", atMs, config)],
-    },
-    (next) => handOver(next, interrupt, atMs, config),
-  );
 }

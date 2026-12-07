@@ -19,7 +19,6 @@ struct DiagnosticStore: Sendable {
     }
   }
 
-  /// Oldest first.
   func pending() -> [[String: String]] {
     ids().compactMap { id in
       guard let data = try? Data(contentsOf: file(id)), data.count <= Self.maxBytes,

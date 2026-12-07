@@ -18,23 +18,15 @@ struct VocabularyTermRecord: Record {
   @Field var minSimilarity: Double?
 }
 
-struct AecConfigRecord: Record {
-  @Field(.required) var enabled: Bool = false
-}
-
 struct VoiceEngineConfigRecord: Record {
   @Field(.required) var vad = VadConfigRecord()
   @Field(.required) var tts = TtsConfigRecord()
-  @Field(.required) var aec = AecConfigRecord()
-  @Field(.required) var logStages: Bool = false
 }
 
 struct VoiceConfig: Equatable {
   let vad: SpeechGate.Settings
   let voiceId: String
   let speed: Float
-  let aec: Bool
-  let logStages: Bool
 }
 
 extension VoiceConfig {
@@ -54,7 +46,7 @@ extension VoiceConfig {
       vad: SpeechGate.Settings(
         threshold: Float(record.vad.threshold), minSpeechMs: Double(record.vad.minSpeechMs),
         minSilenceMs: Double(record.vad.minSilenceMs)),
-      voiceId: voice, speed: Float(record.tts.speed), aec: record.aec.enabled, logStages: record.logStages)
+      voiceId: voice, speed: Float(record.tts.speed))
   }
 }
 

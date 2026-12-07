@@ -7,7 +7,6 @@ private let msPerHostTick: Double = {
   return Double(timebase.numer) / Double(timebase.denom) / 1_000_000
 }()
 
-/// The engine clock: host time in milliseconds, the clock audio buffers are stamped with.
 func hostMs(_ hostTime: UInt64) -> Double { Double(hostTime) * msPerHostTick }
 
 func nowMs() -> Double { hostMs(mach_absolute_time()) }
@@ -15,23 +14,13 @@ func nowMs() -> Double { hostMs(mach_absolute_time()) }
 final class EventSink: @unchecked Sendable {
   private let lock = NSLock()
   private weak var module: T3VoiceModeModule?
-  private var logStages = false
 
   func attach(_ module: T3VoiceModeModule) {
     lock.withLock { self.module = module }
   }
 
-  func setLogStages(_ enabled: Bool) {
-    lock.withLock { logStages = enabled }
-  }
-
   func send(_ name: String, _ body: [String: Any?]) {
     lock.withLock { module }?.sendEvent(name, body)
-  }
-
-  func stage(_ name: String) {
-    guard lock.withLock({ logStages }) else { return }
-    send("stage", ["name": name, "atMs": nowMs()])
   }
 
   func error(_ code: String, _ error: Error) {

@@ -48,7 +48,7 @@ const { voiceNote } = (await import(voiceNoteModule)) as {
   readonly voiceNote: (
     cuts: ReadonlyArray<{ readonly text: string; readonly heard: number }>,
     asides: ReadonlyArray<string>,
-    sentBefore: ReadonlyArray<string>,
+    stopped: { readonly tools: ReadonlyArray<string>; readonly held: ReadonlyArray<string> },
   ) => string | null;
 };
 
@@ -145,7 +145,7 @@ async function runSample(voiceCase: VoiceCase, cwd: string): Promise<Sample> {
       const note = voiceNote(
         missed.map((heard, at) => ({ text: replies.at(at - missed.length) ?? "", heard })),
         [],
-        last ? (voiceCase.wentOut ?? []) : [],
+        { tools: last ? (voiceCase.wentOut ?? []) : [], held: [] },
       );
       blocks.length = 0;
       calls.length = 0;
@@ -154,7 +154,7 @@ async function runSample(voiceCase: VoiceCase, cwd: string): Promise<Sample> {
         type: "user",
         message: { role: "user", content: note === null ? line : `${note}\n\n${line}` },
         parent_tool_use_id: null,
-      } as SDKUserMessage;
+      };
     }
   }
   const session = query({
@@ -211,7 +211,7 @@ async function runSample(voiceCase: VoiceCase, cwd: string): Promise<Sample> {
           type: block.type,
           startedAt: at,
           text: "",
-          ...(block.type === "tool_use" ? { tool: block.name } : {}),
+          tool: block.type === "tool_use" ? block.name : undefined,
         };
       }
     }
@@ -245,20 +245,9 @@ for (const voiceCase of selected) {
     try {
       const run = await runSample(voiceCase, cwd);
       const graded = grade(voiceCase, run);
-      results.push({
-        id: voiceCase.id,
-        sample,
-        ...graded,
-        ack: ackBlock(run),
-        ...timings(run),
-        ...run,
-      });
-      console.log(
-        voiceCase.id,
-        sample,
-        graded.pass ? "pass" : "FAIL",
-        JSON.stringify(graded.checks),
-      );
+      const id = voiceCase.id;
+      results.push({ id, sample, ...graded, ack: ackBlock(run), ...timings(run), ...run });
+      console.log(id, sample, graded.pass ? "pass" : "FAIL", JSON.stringify(graded.checks));
     } finally {
       await NodeFSP.rm(cwd, { recursive: true, force: true });
     }
@@ -275,7 +264,7 @@ const summarize = (rows: ReadonlyArray<Row>) =>
         c.id,
         {
           passed: `${mine.filter((row) => row.pass).length}/${mine.length}`,
-          ...(acks.length ? { ackBlock: acks.join(",") } : {}),
+          ackBlock: acks.join(",") || undefined,
           medianFirstTextMs: median(mine.map((row) => row.firstTextAt)),
           medianToolMs: median(mine.map((row) => row.toolAt)),
         },
@@ -287,21 +276,12 @@ const summary = {
   model: values.model,
   effort,
   cases: summarize(results),
-  ...(values.baseline
-    ? {
-        baseline: summarize(
-          JSON.parse(await NodeFSP.readFile(values.baseline, "utf8")) as ReadonlyArray<Row>,
-        ),
-      }
-    : {}),
+  baseline:
+    values.baseline && summarize(JSON.parse(await NodeFSP.readFile(values.baseline, "utf8"))),
 };
 await NodeFSP.mkdir(values.out, { recursive: true });
-await NodeFSP.writeFile(
-  NodePath.join(values.out, "results.json"),
-  JSON.stringify(results, null, 2),
-);
-await NodeFSP.writeFile(
-  NodePath.join(values.out, "summary.json"),
-  JSON.stringify(summary, null, 2),
-);
+for (const [name, content] of Object.entries({ results, summary })) {
+  const file = NodePath.join(values.out, `${name}.json`);
+  await NodeFSP.writeFile(file, JSON.stringify(content, null, 2));
+}
 console.log(JSON.stringify(summary, null, 2));

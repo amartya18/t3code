@@ -182,9 +182,7 @@ const hasLiveServer = (statePath: string) =>
     Effect.orElseSucceed(() => false),
   );
 
-export const resolveLocalServerPaths = Effect.fn(function* (
-  explicitBaseDir: Option.Option<string>,
-) {
+const resolveThemePaths = Effect.fn(function* (explicitBaseDir: Option.Option<string>) {
   const envHome = Option.filter(yield* envT3Home, (value) => value.trim().length > 0);
   const configuredBaseDir = Option.orElse(explicitBaseDir, () => envHome);
   const baseDir = yield* resolveBaseDir(Option.getOrUndefined(configuredBaseDir));
@@ -201,11 +199,6 @@ export const resolveLocalServerPaths = Effect.fn(function* (
     const devPaths = yield* ServerConfig.deriveServerPaths(baseDir, DEV_STATE_PLACEHOLDER_URL);
     if (yield* hasLiveServer(devPaths.serverRuntimeStatePath)) derivedPaths = devPaths;
   }
-  return derivedPaths;
-});
-
-const resolveThemePaths = Effect.fn(function* (explicitBaseDir: Option.Option<string>) {
-  const derivedPaths = yield* resolveLocalServerPaths(explicitBaseDir);
   return {
     settingsPath: derivedPaths.settingsPath,
     themesDir: derivedPaths.environmentThemesDir,

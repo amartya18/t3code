@@ -1,5 +1,5 @@
 import { selectableProviderOptionChoices } from "@t3tools/client-runtime/model-traits";
-import type { EnvironmentId, ModelSelection } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts";
 import { getProviderOptionCurrentValue } from "@t3tools/shared/model";
 
 import { buildModelOptions, type ModelOption } from "../../lib/modelOptions";
@@ -9,7 +9,7 @@ import {
 } from "../../lib/providerOptions";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { isVoiceInstance } from "./voiceInstances";
-import type { VoiceModeSettings } from "./voiceSettings";
+import { useVoiceModeSettings } from "./voiceSettings";
 
 export function voiceReasoning(option: ModelOption | undefined, selection: ModelSelection) {
   const descriptors = resolveProviderOptionDescriptors({
@@ -37,30 +37,20 @@ export function withLowEffort(option: ModelOption): ModelSelection {
     : selection;
 }
 
-export function splitOlderModels(options: ReadonlyArray<ModelOption>, selectedKey?: string) {
-  const current: ModelOption[] = [];
-  const older: ModelOption[] = [];
-  for (const option of options) {
-    (option.isLegacy && option.key !== selectedKey ? older : current).push(option);
-  }
-  return { current, older };
-}
-
-export function useVoiceModelOptions(
-  settings: VoiceModeSettings | null,
-  environmentId: EnvironmentId | null,
-) {
-  const config = useEnvironmentServerConfig(environmentId);
+export function useVoiceModelOptions() {
+  const settings = useVoiceModeSettings();
+  const config = useEnvironmentServerConfig(settings?.environmentId ?? null);
+  const selection = settings?.modelSelection ?? null;
   const options = buildModelOptions(
     config,
-    settings?.modelSelection ?? null,
+    selection,
     undefined,
     settings?.projectId ?? null,
   ).filter((option) => !option.isUnavailable && !isVoiceInstance(option.selection.instanceId));
   const selected = options.find(
     (option) =>
-      option.selection.instanceId === settings?.modelSelection.instanceId &&
-      option.selection.model === settings.modelSelection.model,
+      option.selection.instanceId === selection?.instanceId &&
+      option.selection.model === selection.model,
   );
   return { options, selected };
 }

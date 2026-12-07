@@ -1,15 +1,15 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { isHomeThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
+import { useAtomValue } from "@effect/atom-react";
 import { useEffect, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
-import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { cn } from "../../lib/cn";
 import { openHomeVoiceCall } from "./homeVoiceCall";
-import { prepareVoiceOnce } from "./voicePrepare";
-import { VoiceWaveIcon } from "./VoiceWaveIcon";
-import { useVoiceModeSettings } from "./voiceSettings";
+import { VoiceCallSymbol } from "./VoiceCallSymbol";
+import { prepareVoiceOnce, VOICE_SUPPORT } from "./voiceEngine";
+import { useVoiceModeSettings, voiceIdAtom } from "./voiceSettings";
 
 export function HomeVoiceSlot(props: {
   readonly thread: EnvironmentThreadShell;
@@ -17,7 +17,9 @@ export function HomeVoiceSlot(props: {
   readonly hasContent: boolean;
   readonly children: ReactNode;
 }) {
-  if (props.hasContent || !isHomeThreadId(props.thread.id)) return props.children;
+  if (props.hasContent || VOICE_SUPPORT === "unavailable" || !isHomeThreadId(props.thread.id)) {
+    return props.children;
+  }
   return <HomeVoiceButton home={props.thread} large={props.large} />;
 }
 
@@ -25,42 +27,42 @@ function HomeVoiceButton(props: {
   readonly home: EnvironmentThreadShell;
   readonly large: boolean;
 }) {
+  const { home, large } = props;
   const gt = useGT();
-  const settings = useVoiceModeSettings();
-  const { scale } = useAndroidControlSizing();
-  const circleSize = Math.round((props.large ? 44 : 30) * scale);
-  const unavailable = settings === null;
+  const voiceId = useAtomValue(voiceIdAtom);
+  const ready = useVoiceModeSettings() !== null;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads the native voice models before the first call
-  useEffect(() => prepareVoiceOnce(settings), [settings]);
-
-  const start = () =>
-    void openHomeVoiceCall({
-      home: { environmentId: props.home.environmentId, threadId: props.home.id },
-      waitMs: 0,
-    });
+  useEffect(() => {
+    if (ready) void prepareVoiceOnce(voiceId);
+  }, [ready, voiceId]);
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={
-        unavailable ? gt("Voice mode, no Voice project found") : gt("Start voice mode")
+      accessibilityLabel={ready ? gt("Start voice mode") : gt("Voice mode, no Voice project found")}
+      className={cn(
+        "h-11 shrink-0 items-center justify-center active:opacity-70",
+        large ? "w-[62px]" : "w-11",
+      )}
+      onPress={() =>
+        void openHomeVoiceCall({
+          home: { environmentId: home.environmentId, threadId: home.id },
+          waitMs: 0,
+        })
       }
-      accessibilityState={{ disabled: unavailable }}
-      className="size-[44px] shrink-0 items-center justify-center active:opacity-70"
-      style={props.large ? { width: 62 } : undefined}
-      onPress={start}
     >
       <View
-        style={{ width: circleSize, height: circleSize }}
         className={cn(
           "items-center justify-center rounded-full",
-          unavailable ? "bg-foreground/12 opacity-40" : "bg-primary",
+          large ? "size-11" : "size-[30px]",
+          ready ? "bg-primary" : "bg-foreground/12 opacity-40",
         )}
       >
-        <VoiceWaveIcon
-          size={Math.round((props.large ? 20 : 15) * scale)}
-          tintColorClassName={unavailable ? "accent-foreground" : "accent-primary-foreground"}
+        <VoiceCallSymbol
+          name="waveform"
+          size={large ? 20 : 15}
+          tintColorClassName={ready ? "accent-primary-foreground" : "accent-foreground"}
         />
       </View>
     </Pressable>

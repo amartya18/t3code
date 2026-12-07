@@ -1,4 +1,3 @@
-import Accelerate
 import Foundation
 
 actor Listener {
@@ -58,9 +57,7 @@ actor Listener {
       do {
         let probability = try vad.probability(window)
         failing = false
-        let energy = window.withUnsafeBufferPointer { Double(vDSP.sumOfSquares($0)) }
-        let change = gate.push(
-          start: pendingStart + offset - frame, count: frame, probability: probability, energy: energy)
+        let change = gate.push(start: pendingStart + offset - frame, count: frame, probability: probability)
         if let change { emit(change) }
       } catch {
         if !failing { events.error("vad_failed", error) }
@@ -79,10 +76,6 @@ actor Listener {
   }
 
   private func emit(_ change: SpeechGate.Change) {
-    events.stage(change.speaking ? "vad.start" : "vad.end")
-    events.send("vad", [
-      "speaking": change.speaking, "probability": Double(change.probability), "level": Double(change.level),
-      "atMs": ring.ms(at: change.sample),
-    ])
+    events.send("vad", ["speaking": change.speaking, "atMs": ring.ms(at: change.sample)])
   }
 }

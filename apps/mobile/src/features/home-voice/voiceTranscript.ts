@@ -4,20 +4,14 @@ import type { ThreadFeedActivity, ThreadFeedEntry } from "../../lib/threadActivi
 import { withoutEndCall } from "./endCall";
 import { HOME_UPDATE } from "./homeUpdates";
 import { heardSplit, withoutVoiceNote } from "./voiceNote";
-import type { OwnLine, ReplyShown } from "./voiceSpeech";
+import type { VoiceSpeechState } from "./voiceSpeech";
 
-export interface TranscriptSpeech {
-  readonly own: OwnLine | null;
-  readonly shown: ReadonlyMap<string, ReplyShown>;
-}
+export type TranscriptSpeech = Pick<VoiceSpeechState, "own" | "playback">;
 
 export interface TranscriptMessage {
   readonly id: string;
   readonly role: "user" | "assistant" | "system";
   readonly text: string;
-}
-
-export interface SentTranscriptMessage extends TranscriptMessage {
   readonly createdAtMs: number;
 }
 
@@ -30,36 +24,36 @@ export type TranscriptLine =
 
 const HOME_REPLY = "Home replied:";
 
-function lineFor(
+function agentLine(id: string, text: string, speech: TranscriptSpeech | null): TranscriptLine | [] {
+  const playback = speech === null ? { kind: "whole" as const } : speech.playback.get(id);
+  switch (playback?.kind) {
+    case "whole":
+      return { id, kind: "agent", text, unheard: "" };
+    case "cut": {
+      const { heard, unheard } = heardSplit(text, playback.heard);
+      return { id, kind: "agent", text: heard, unheard };
+    }
+    case "playing":
+      if (playback.started === 0) return [];
+      return { id, kind: "agent", text: heardSplit(text, playback.started).heard, unheard: "" };
+    case undefined:
+      return [];
+  }
+}
+
+function messageLine(
   message: TranscriptMessage,
   speech: TranscriptSpeech | null,
-): TranscriptLine | null {
-  const text = (
-    message.role === "assistant" ? withoutEndCall(message.text) : withoutVoiceNote(message.text)
-  ).trim();
-  if (text === "" || message.role === "system") return null;
-  if (message.role === "assistant") {
-    const shown: ReplyShown | undefined =
-      speech === null ? { kind: "whole" } : speech.shown.get(message.id);
-    if (shown === undefined) return null;
-    if (shown.kind === "cut") {
-      const split = heardSplit(text, shown.heard);
-      return { id: message.id, kind: "agent", text: split.heard, unheard: split.unheard };
-    }
-    return {
-      id: message.id,
-      kind: "agent",
-      text: shown.kind === "whole" ? text : shown.text,
-      unheard: "",
-    };
-  }
-  if (text.startsWith(HOME_UPDATE)) {
-    const note = text.slice(HOME_UPDATE.length).trim();
-    return note.startsWith(HOME_REPLY)
-      ? { id: message.id, kind: "homeReply" }
-      : { id: message.id, kind: "homeNote", text: note };
-  }
-  return { id: message.id, kind: "user", text };
+): TranscriptLine | [] {
+  const { id, role } = message;
+  const text = (role === "assistant" ? withoutEndCall : withoutVoiceNote)(message.text).trim();
+  if (text === "" || role === "system") return [];
+  if (role === "assistant") return agentLine(id, text, speech);
+  if (!text.startsWith(HOME_UPDATE)) return { id, kind: "user", text };
+  const note = text.slice(HOME_UPDATE.length).trim();
+  return note.startsWith(HOME_REPLY)
+    ? { id, kind: "homeReply" }
+    : { id, kind: "homeNote", text: note };
 }
 
 export function voiceToolCalls(
@@ -76,28 +70,23 @@ export function voiceToolCalls(
 }
 
 export function voiceTranscript(
-  sent: ReadonlyArray<SentTranscriptMessage>,
+  messages: ReadonlyArray<TranscriptMessage>,
   tools: ReadonlyArray<ThreadFeedActivity>,
-  queued: ReadonlyArray<TranscriptMessage>,
   speech: TranscriptSpeech | null,
 ): ReadonlyArray<TranscriptLine> {
   const own = speech?.own ?? null;
-  const shownIds = new Set([...sent.map((message) => message.id), own?.messageId]);
   const happened = [
-    ...sent
-      .filter((message) => message.id !== own?.messageId)
-      .map((message) => ({ atMs: message.createdAtMs, line: lineFor(message, speech) })),
+    ...messages.map((message) => ({
+      atMs: message.createdAtMs,
+      line: message.id === own?.messageId ? [] : messageLine(message, speech),
+    })),
     ...tools.map((activity) => ({
       atMs: Date.parse(activity.createdAt),
       line: { id: activity.id, kind: "tool" as const, activity },
     })),
   ].sort((left, right) => left.atMs - right.atMs);
-  const lines = [
-    ...happened.map((entry) => entry.line),
-    ...queued
-      .filter((message) => !shownIds.has(message.id))
-      .map((message) => lineFor(message, speech)),
-    own === null ? null : { id: own.messageId, kind: "user" as const, text: own.text },
-  ].filter((line) => line !== null);
-  return lines;
+  return [
+    ...happened.flatMap(({ line }) => line),
+    ...(own === null ? [] : [{ id: own.messageId, kind: "user" as const, text: own.text }]),
+  ];
 }

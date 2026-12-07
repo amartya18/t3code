@@ -1,7 +1,5 @@
-import {
-  threadRuntimeIsActive,
-  type EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/models";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
 import {
   isHomeLaunchedThreadId,
   type OrchestrationV2ConversationMessage,
@@ -9,84 +7,60 @@ import {
 import * as DateTime from "effect/DateTime";
 
 export interface HomeView {
-  readonly homeActive: boolean;
-  readonly homeNeedsInput: boolean;
-  readonly messages: ReadonlyArray<HomeMessage> | null;
-  readonly threads: ReadonlyArray<LaunchedThread>;
+  readonly active: boolean;
+  readonly replies: ReadonlyArray<HomeReply> | null;
+  readonly alerts: ReadonlyArray<HomeAlert>;
 }
 
-export interface HomeMessage {
-  readonly role: "user" | "assistant" | "system";
+export interface HomeReply {
   readonly text: string;
   readonly createdAtMs: number;
   readonly streaming: boolean;
-  readonly senderThreadId: string | null;
 }
 
-export type LaunchedThreadState =
-  | "needsInput"
-  | "running"
-  | "waiting"
-  | "failed"
-  | "finished"
-  | "idle";
-
-export interface LaunchedThread {
+export interface HomeAlert {
   readonly key: string;
+  readonly kind: "needsInput" | "failed";
   readonly title: string;
-  readonly runId: string | null;
-  readonly state: LaunchedThreadState;
-  readonly finishedAtMs: number | null;
+  readonly completedAtMs: number | null;
 }
 
-function launchedThreadState(shell: EnvironmentThreadShell): LaunchedThreadState {
-  if (shell.hasPendingApprovals || shell.hasPendingUserInput) return "needsInput";
-  if (threadRuntimeIsActive(shell.runtime)) {
-    return shell.runtime?.status === "waiting" || shell.runtime?.status === "queued"
-      ? "waiting"
-      : "running";
-  }
-  if (shell.latestRun?.status === "failed") return "failed";
-  if (shell.latestRun?.status === "completed") return "finished";
-  return "idle";
-}
-
-function launchedThread(shell: EnvironmentThreadShell): LaunchedThread {
-  const completedAt = shell.latestRun?.completedAt ?? null;
+function alertOf(shell: EnvironmentThreadShell): HomeAlert | [] {
+  const { latestRun } = shell;
+  const needsInput = shell.hasPendingApprovals || shell.hasPendingUserInput;
+  const failed = latestRun?.status === "failed" && !threadRuntimeIsActive(shell.runtime);
+  if (!needsInput && !failed) return [];
+  const kind = needsInput ? "needsInput" : "failed";
   return {
-    key: `${shell.environmentId}:${shell.id}`,
+    key: `${kind}:${shell.environmentId}:${shell.id}:${latestRun?.runId}`,
+    kind,
     title: shell.title,
-    runId: shell.latestRun?.runId ?? null,
-    state: launchedThreadState(shell),
-    finishedAtMs: completedAt === null ? null : Date.parse(completedAt),
+    completedAtMs: latestRun?.completedAt ? Date.parse(latestRun.completedAt) : null,
   };
 }
 
 export function readHomeView(input: {
-  readonly homeShell: EnvironmentThreadShell | null;
+  readonly homeShell: Pick<EnvironmentThreadShell, "runtime"> | null;
   readonly homeMessages: ReadonlyArray<OrchestrationV2ConversationMessage> | null;
   readonly shells: ReadonlyArray<EnvironmentThreadShell>;
 }): HomeView {
   return {
-    homeActive: threadRuntimeIsActive(input.homeShell?.runtime),
-    homeNeedsInput:
-      input.homeShell?.hasPendingApprovals === true ||
-      input.homeShell?.hasPendingUserInput === true,
-    messages:
-      input.homeMessages
-        ?.filter((message) => message.notification === undefined)
-        .map((message) => ({
-          role: message.role,
-          text: message.text,
-          createdAtMs: DateTime.toEpochMillis(message.createdAt),
-          streaming: message.streaming,
-          senderThreadId: message.senderThreadId ?? null,
-        })) ?? null,
-    threads: input.shells
+    active: threadRuntimeIsActive(input.homeShell?.runtime),
+    replies:
+      input.homeMessages?.flatMap((message) =>
+        message.role === "assistant" && message.notification === undefined
+          ? {
+              text: message.text,
+              createdAtMs: DateTime.toEpochMillis(message.createdAt),
+              streaming: message.streaming,
+            }
+          : [],
+      ) ?? null,
+    alerts: input.shells
       .filter(
         (shell) =>
           isHomeLaunchedThreadId(shell.id) && shell.archivedAt === null && shell.deletedAt === null,
       )
-      .map(launchedThread),
+      .flatMap(alertOf),
   };
 }

@@ -7,7 +7,7 @@ import { Pressable, View } from "react-native";
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { AppText as Text } from "../../components/ui/AppText";
 import { PILL_WAVE } from "./callWave";
-import { useVoiceConnection } from "./useVoiceCall";
+import { useVoiceOffline } from "./useVoiceSpeech";
 import {
   HangUpButton,
   MuteButton,
@@ -17,9 +17,7 @@ import {
   VoiceClockTitle,
 } from "./VoiceCallControls";
 import { useVoiceModelOptions } from "./voiceModels";
-import { VoiceRenderProfiler } from "./voiceRenderProfiler";
 import { voiceSessionAtom, type VoiceSession } from "./voiceSession";
-import { useVoiceModeSettings } from "./voiceSettings";
 
 export function HomeVoicePill(props: {
   readonly environmentId: EnvironmentId;
@@ -28,32 +26,27 @@ export function HomeVoicePill(props: {
 }) {
   const session = useAtomValue(voiceSessionAtom);
   if (
-    session === null ||
-    session.home.environmentId !== props.environmentId ||
+    session?.home.environmentId !== props.environmentId ||
     session.home.threadId !== props.threadId
   ) {
     return null;
   }
-  return (
-    <VoiceRenderProfiler id="pill">
-      <MinimizedCall session={session} top={props.top} />
-    </VoiceRenderProfiler>
-  );
+  return <MinimizedCall session={session} top={props.top} />;
 }
 
 function MinimizedCall(props: { readonly session: VoiceSession; readonly top: number }) {
+  const { session, top } = props;
   const gt = useGT();
   const navigation = useNavigation();
-  const connection = useVoiceConnection(props.session.thread);
-  const settings = useVoiceModeSettings();
-  const { selected } = useVoiceModelOptions(settings, settings?.environmentId ?? null);
-  const status = connection.offline ? gt("Reconnecting") : props.session.muted ? gt("Muted") : null;
+  const offline = useVoiceOffline(session.thread);
+  const { selected } = useVoiceModelOptions();
+  const status = offline ? gt("Reconnecting") : session.muted ? gt("Muted") : null;
   const title = gt("Voice session");
 
   return (
     <View
-      className="absolute left-3 right-3 z-30 flex-row items-center gap-2 rounded-full border border-border-subtle bg-card py-1.5 pl-1.5 pr-1.5 shadow-md shadow-black/15"
-      style={{ top: props.top }}
+      className="absolute left-3 right-3 z-30 flex-row items-center gap-2 rounded-full border border-border-subtle bg-card p-1.5 shadow-md shadow-black/15"
+      style={{ top }}
     >
       <Pressable
         accessibilityRole="button"
@@ -70,7 +63,7 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
           />
         </View>
         <View className="min-w-0 flex-1 gap-1">
-          <VoiceClockTitle session={props.session} className="font-t3-bold text-base" />
+          <VoiceClockTitle session={session} className="font-t3-bold text-base" />
           <View className="h-[17px] justify-center">
             {status === null ? (
               <PillWave />
@@ -83,12 +76,12 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
         </View>
       </Pressable>
       <SessionSettingsButton size={40} />
-      <MuteButton muted={props.session.muted} size={40} />
+      <MuteButton muted={session.muted} size={40} />
       <HangUpButton size={40} />
     </View>
   );
 }
 
 function PillWave() {
-  return <MicWaveform heights={PILL_WAVE} wave={useVoiceWave("pill")} />;
+  return <MicWaveform heights={PILL_WAVE} wave={useVoiceWave()} />;
 }

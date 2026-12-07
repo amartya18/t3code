@@ -5,7 +5,7 @@ public final class T3VoiceModeModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("T3VoiceMode")
-    Events("vad", "micLevel", "playback", "models", "route", "interruption", "stage", "error")
+    Events("vad", "micLevel", "playback", "models", "route", "interruption", "error")
 
     OnCreate {
       self.engine.events.attach(self)
@@ -33,9 +33,8 @@ public final class T3VoiceModeModule: Module {
       try await self.engine.deleteModels()
     }
 
-    AsyncFunction("prepare") { () async throws -> [String: Any] in
-      let loadMs = try await self.engine.prepare()
-      return ["loadMs": loadMs]
+    AsyncFunction("prepare") { () async throws in
+      try await self.engine.prepare()
     }
 
     AsyncFunction("start") { () async throws in
@@ -55,13 +54,11 @@ public final class T3VoiceModeModule: Module {
     }
 
     AsyncFunction("transcribe") { (fromMs: Double, toMs: Double) async throws -> [String: Any] in
-      let result = try await self.engine.transcribe(fromMs: fromMs, toMs: toMs)
-      return ["text": result.text, "replaced": result.replaced.map { ["from": $0.from, "to": $0.to] }]
+      ["text": try await self.engine.transcribe(fromMs: fromMs, toMs: toMs)]
     }
 
     AsyncFunction("turnScore") { (fromMs: Double, toMs: Double) async throws -> [String: Any] in
-      let probability = try await self.engine.turnScore(fromMs: fromMs, toMs: toMs)
-      return ["probability": Double(probability)]
+      ["probability": Double(try await self.engine.turnScore(fromMs: fromMs, toMs: toMs))]
     }
 
     AsyncFunction("speak") { (id: String, text: String, seq: Int) async throws in

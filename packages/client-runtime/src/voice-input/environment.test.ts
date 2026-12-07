@@ -4,11 +4,7 @@ import * as Effect from "effect/Effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
 import { BearerConnectionTarget, type PreparedConnection } from "../connection/model.ts";
-import {
-  authorizeVoiceCallAudioUpload,
-  authorizeVoiceCallLogUpload,
-  installEnvironmentSpeechModel,
-} from "./environment.ts";
+import { authorizeVoiceCallUpload, installEnvironmentSpeechModel } from "./environment.ts";
 
 const ENVIRONMENT_ID = EnvironmentId.make("environment-1");
 const PREPARED: PreparedConnection = {
@@ -107,27 +103,16 @@ describe("installEnvironmentSpeechModel", () => {
   );
 });
 
-describe("voice call upload credentials", () => {
-  it.effect("give each upload's URL and credentials without sending anything", () =>
-    Effect.gen(function* () {
-      const client = HttpClient.make(() => Effect.die("no request expected"));
-      const noRequests = Effect.provideService(HttpClient.HttpClient, client);
-
-      const audio = yield* authorizeVoiceCallAudioUpload(
-        PREPARED,
-        "0b6f-call",
-        1_764_515_281_031,
-      ).pipe(noRequests);
-      const log = yield* authorizeVoiceCallLogUpload(PREPARED, "0b6f-call").pipe(noRequests);
-
-      expect(audio).toEqual({
-        url: "https://remote.example.test/api/voice/calls/0b6f-call/audio?startedAtMs=1764515281031",
-        headers: { authorization: "Bearer token" },
-      });
-      expect(log).toEqual({
-        url: "https://remote.example.test/api/voice/calls/0b6f-call/log",
-        headers: { authorization: "Bearer token" },
-      });
-    }),
-  );
-});
+it.effect("gives a voice call upload's URL and credentials without sending anything", () =>
+  Effect.gen(function* () {
+    expect(yield* authorizeVoiceCallUpload(PREPARED, "0b6f-call", "audio.flac")).toEqual({
+      url: "https://remote.example.test/api/voice/calls/0b6f-call/audio.flac",
+      headers: { authorization: "Bearer token" },
+    });
+  }).pipe(
+    Effect.provideService(
+      HttpClient.HttpClient,
+      HttpClient.make(() => Effect.die("no request expected")),
+    ),
+  ),
+);

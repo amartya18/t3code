@@ -2,8 +2,9 @@ import { ProviderInstanceId, type ModelCapabilities } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { ModelOption } from "../../lib/modelOptions";
-import { splitOlderModels, voiceReasoning, withLowEffort } from "./voiceModels";
+import { voiceReasoning, withLowEffort } from "./voiceModels";
 
+vi.mock("./voiceSettings", () => ({}));
 vi.mock("../../state/entities", () => ({ useEnvironmentServerConfig: () => null }));
 
 const EFFORT: ModelCapabilities = {
@@ -40,24 +41,6 @@ function model(slug: string, input: Partial<ModelOption> = {}): ModelOption {
 }
 
 const opus = model("claude-opus-5-5");
-const sonnet = model("claude-sonnet-5-5");
-const oldOpus = model("claude-opus-4-8", { isLegacy: true });
-
-describe("splitOlderModels", () => {
-  it("keeps older models out of the list", () => {
-    expect(splitOlderModels([opus, oldOpus, sonnet], opus.key)).toEqual({
-      current: [opus, sonnet],
-      older: [oldOpus],
-    });
-  });
-
-  it("keeps an older model in the list while it is the pick", () => {
-    expect(splitOlderModels([opus, oldOpus], oldOpus.key)).toEqual({
-      current: [opus, oldOpus],
-      older: [],
-    });
-  });
-});
 
 describe("voiceReasoning", () => {
   it("offers the model's levels without prompt-only ones", () => {

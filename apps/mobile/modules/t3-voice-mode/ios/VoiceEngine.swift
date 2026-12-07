@@ -17,7 +17,7 @@ actor VoiceEngine {
   private var audio: AVAudioEngine?
   private var running = false
   private var downloading = false
-  private var loading: Task<[String: Int], Error>?
+  private var loading: Task<Void, Error>?
   private var sessionObservers: [NSObjectProtocol] = []
   private var engineObserver: NSObjectProtocol?
   private var stopping: Task<Void, Never>?
@@ -40,7 +40,6 @@ actor VoiceEngine {
 
   func configure(_ config: VoiceConfig) async {
     self.config = config
-    events.setLogStages(config.logStages)
     await listener.apply(config.vad)
     await speaker.apply(config)
   }
@@ -79,10 +78,10 @@ actor VoiceEngine {
     try ModelStore.delete()
   }
 
-  func prepare() async throws -> [String: Int] {
+  func prepare() async throws {
     let config = try requireConfig()
-    guard !running, ModelStore.isReady(config) else { return [:] }
-    return try await load(config)
+    guard !running, ModelStore.isReady(config) else { return }
+    try await load(config)
   }
 
   func start() async throws {
@@ -94,49 +93,32 @@ actor VoiceEngine {
     do {
       guard await AVAudioApplication.requestRecordPermission() else { throw VoiceModeError.permissionDenied }
       guard ModelStore.isReady(config) else { throw VoiceModeError.modelsMissing }
-      _ = try await load(config)
+      try await load(config)
       guard running else { return }
       ring.clear()
       listener.input.yield(.reset)
-      try activateSession(config)
-      try await buildAudio(config)
+      try activateSession()
+      try await buildAudio()
       observeSession()
-      if config.aec { settling = Task { try? await Task.sleep(nanoseconds: 1_000_000_000) } }
+      settling = Task { try? await Task.sleep(nanoseconds: 1_000_000_000) }
     } catch {
       await stop()
       throw error
     }
   }
 
-  private func load(_ config: VoiceConfig) async throws -> [String: Int] {
+  private func load(_ config: VoiceConfig) async throws {
     let previous = loading
     let task = Task {
       _ = await previous?.result
-      return try await self.loadModels(config)
+      async let heard: Void = self.listener.load()
+      async let written: Void = self.transcriber.load()
+      async let turned: Void = self.turn.load()
+      async let spoken: Void = self.speaker.load(config)
+      _ = try await (heard, written, turned, spoken)
     }
     loading = task
-    return try await task.value
-  }
-
-  private func loadModels(_ config: VoiceConfig) async throws -> [String: Int] {
-    let began = nowMs()
-    events.stage("load.start")
-    async let heard = timed("vad", since: began) { try await self.listener.load() }
-    async let written = timed("asr", since: began) { try await self.transcriber.load() }
-    async let turned = timed("turn", since: began) { try await self.turn.load() }
-    async let spoken = timed("tts", since: began) { try await self.speaker.load(config) }
-    let (vad, asr, turnLoad, tts) = try await (heard, written, turned, spoken)
-    events.stage("load.end \(Int(nowMs() - began))ms")
-    return Dictionary(uniqueKeysWithValues: [vad, asr, turnLoad, tts])
-  }
-
-  private nonisolated func timed(
-    _ part: String, since began: Double, _ work: () async throws -> Void
-  ) async throws -> (String, Int) {
-    try await work()
-    let ms = Int(nowMs() - began)
-    events.stage("load.\(part).end \(ms)ms")
-    return (part, ms)
+    try await task.value
   }
 
   func stop() async {
@@ -166,11 +148,8 @@ actor VoiceEngine {
     try await transcriber.setVocabulary(terms)
   }
 
-  func transcribe(fromMs: Double, toMs: Double) async throws -> Transcript {
-    let samples = ring.samples(fromMs: fromMs, toMs: toMs)
-    events.stage("transcribe.start")
-    defer { events.stage("transcribe.end") }
-    return try await transcriber.transcribe(samples)
+  func transcribe(fromMs: Double, toMs: Double) async throws -> String {
+    try await transcriber.transcribe(ring.samples(fromMs: fromMs, toMs: toMs))
   }
 
   func turnScore(fromMs: Double, toMs: Double) async throws -> Float {
@@ -215,30 +194,29 @@ actor VoiceEngine {
     input.isVoiceProcessingInputMuted = controls.muted
   }
 
-  func activateSession(_ config: VoiceConfig) throws {
+  private func activateSession() throws {
     let session = AVAudioSession.sharedInstance()
-    try session.setCategory(.playAndRecord, mode: config.aec ? .voiceChat : .default, options: [.allowBluetoothHFP])
+    try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP])
     try session.setActive(true)
   }
 
-  private func buildAudio(_ config: VoiceConfig) async throws {
+  private func buildAudio() async throws {
     let engine = AVAudioEngine()
     // Voice processing must be switched on while the engine is stopped, before reading the input format.
-    if config.aec { try engine.inputNode.setVoiceProcessingEnabled(true) }
-    try await run(engine, aec: config.aec)
+    try engine.inputNode.setVoiceProcessingEnabled(true)
+    try await run(engine)
     audio = engine
     engineObserver = NotificationCenter.default.addObserver(
       forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
     ) { [weak self] _ in
       Task { await self?.engineConfigurationChanged(engine) }
     }
-    events.stage("mic.start vp=\(engine.inputNode.isVoiceProcessingEnabled) build=\(buildStamp)")
     await applyRoute()
   }
 
-  /// Taps the mic in its current format and starts the engine. Right after a route change or
-  /// voice processing reconfigures the session, the input can read 0 Hz for a moment, so wait it out.
-  private func run(_ engine: AVAudioEngine, aec: Bool) async throws {
+  /// Right after a route change or voice processing reconfigures the session, the input can read
+  /// 0 Hz for a moment, so wait it out.
+  private func run(_ engine: AVAudioEngine) async throws {
     let input = engine.inputNode
     input.removeTap(onBus: 0)
     var format = input.outputFormat(forBus: 0)
@@ -264,7 +242,7 @@ actor VoiceEngine {
       sink.yield(.audio(samples, start: ring.append(samples, atMs: capturedMs)))
       recorder.append(samples, atMs: capturedMs)
     }
-    if aec { input.isVoiceProcessingInputMuted = controls.muted }
+    input.isVoiceProcessingInputMuted = controls.muted
     await speaker.attach(engine)
     engine.prepare()
     try engine.start()
@@ -282,11 +260,11 @@ actor VoiceEngine {
   }
 
   private func recover() async {
-    guard running, let config else { return }
+    guard running else { return }
     await teardownAudio()
     do {
-      try activateSession(config)
-      try await buildAudio(config)
+      try activateSession()
+      try await buildAudio()
     } catch {
       events.error("engine_restart_failed", error)
     }
@@ -307,15 +285,14 @@ actor VoiceEngine {
   private func restartInPlace(_ engine: AVAudioEngine) async {
     for attempt in 1...3 {
       try? await Task.sleep(nanoseconds: UInt64(attempt) * 250_000_000)
-      guard engine === audio, running, let config else { return }
+      guard engine === audio, running else { return }
       if engine.isRunning { return await applyRoute() }
       do {
-        try activateSession(config)
-        try await run(engine, aec: config.aec)
-        events.stage("mic.restart vp=\(engine.inputNode.isVoiceProcessingEnabled)")
+        try activateSession()
+        try await run(engine)
         return await applyRoute()
       } catch {
-        events.stage("mic.restart_failed:\(attempt)")
+        events.error("engine_restart_retry", error)
       }
     }
     await recover()
@@ -349,8 +326,7 @@ actor VoiceEngine {
     await engineConfigurationChanged(engine)
   }
 
-  /// Converges the live call onto the chosen output after a toggle, a route change, an interruption
-  /// or a restart, since iOS drops the speaker override whenever the route changes.
+  /// iOS drops the speaker override whenever the route changes.
   private func applyRoute() async {
     guard running, audio != nil else { return }
     let output: AVAudioSession.Port?
@@ -366,7 +342,7 @@ actor VoiceEngine {
 
   /// Overrides only when the route has drifted from the choice: each override posts a route change
   /// that calls back here, and a device with no earpiece stays on the speaker either way.
-  func routeSpeaker(_ on: Bool) throws -> AVAudioSession.Port? {
+  private func routeSpeaker(_ on: Bool) throws -> AVAudioSession.Port? {
     let session = AVAudioSession.sharedInstance()
     let output = { session.currentRoute.outputs.first?.portType }
     if on, !speakerOverride || output() != .builtInSpeaker {
@@ -384,23 +360,11 @@ actor VoiceEngine {
     await setProximityMonitoring(false)
   }
 
-  @discardableResult
-  func setProximityMonitoring(_ on: Bool) async -> Bool {
-    await MainActor.run { () -> Bool in
-      UIDevice.current.isProximityMonitoringEnabled = on
-      return UIDevice.current.isProximityMonitoringEnabled
-    }
+  private func setProximityMonitoring(_ on: Bool) async {
+    await MainActor.run { UIDevice.current.isProximityMonitoringEnabled = on }
   }
 }
 
-private let buildStamp: String = {
-  let info = Bundle.main.infoDictionary ?? [:]
-  let value = { (key: String) in info[key] as? String ?? "?" }
-  return "\(value("CFBundleShortVersionString"))(\(value("CFBundleVersion"))) \(value("T3GitCommit"))"
-}()
-
-/// Converts the mic's native format to the 16 kHz mono Float32 that Parakeet and Silero take.
-/// One converter for the whole session keeps the resampler's filter state across buffers.
 final class MicConverter: @unchecked Sendable {
   static let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
   private let converter: AVAudioConverter
@@ -433,7 +397,6 @@ final class MicConverter: @unchecked Sendable {
   }
 }
 
-/// Sends under the lock, so the single 0 sent when the mic goes quiet lands after every earlier level.
 final class MicLevelEvents: @unchecked Sendable {
   private let lock = NSLock()
   private let events: EventSink
@@ -462,8 +425,6 @@ final class MicLevelEvents: @unchecked Sendable {
   }
 }
 
-/// Sends `models` progress once per whole percent per part, never going back within a part, so a
-/// download doesn't flood the bridge and FluidAudio's per-file restarts don't rewind the bar.
 final class DownloadProgressEvents: @unchecked Sendable {
   private let lock = NSLock()
   private let events: EventSink
@@ -490,7 +451,7 @@ final class DownloadProgressEvents: @unchecked Sendable {
 
   private func send(_ state: String, part: String?, fraction: Double) {
     events.send("models", [
-      "state": state, "part": part.map { $0 as Any } ?? NSNull(), "fraction": fraction, "bytesOnDisk": ModelStore.bytesOnDisk(),
+      "state": state, "part": part.map { $0 as Any } ?? NSNull(), "fraction": fraction,
     ])
   }
 }

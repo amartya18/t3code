@@ -3870,21 +3870,15 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         DateTime.toEpochMillis(untaggedShell.updatedAt),
       );
       const voiceThreads = yield* VoiceThreads;
-      for (const [step, tagged] of [
-        ["voice", true],
-        ["voice-retry", true],
-        ["unvoice", false],
-      ] as const) {
+      for (const tagged of [true, false]) {
         yield* orchestrator.dispatch({
           type: "thread.tag.set",
-          commandId: CommandId.make(`runtime-layer-lifecycle-tag-${step}`),
+          commandId: CommandId.make(`runtime-layer-lifecycle-voice-${tagged}`),
           threadId,
           tag: "voice",
           tagged,
         });
-        assert.equal(voiceThreads.has(threadId), tagged, step);
-        voiceThreads.noteRunThread({ id: threadId, tags: [] });
-        assert.equal(voiceThreads.has(threadId), tagged, step);
+        assert.equal(voiceThreads.has(threadId), tagged);
       }
 
       const preAutoProjection = yield* orchestrator.getThreadProjection(threadId);

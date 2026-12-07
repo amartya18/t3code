@@ -1,9 +1,10 @@
 import {
   createEnvironmentRpcCommand,
+  createEnvironmentRpcSubscriptionAtomFamily,
   runAtomCommand,
   squashAtomCommandFailure,
+  type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
@@ -11,13 +12,14 @@ import {
   ORCHESTRATION_V2_WS_METHODS,
   RunId,
   ThreadId,
+  WS_METHODS,
   type ScopedThreadRef,
+  type VoiceGateAskInput,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../../connection/runtime";
 import { makeQueuedMessageMetadata } from "../../lib/commandMetadata";
-import { scopedThreadKey } from "../../lib/scopedEntities";
 import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { serverEnvironment } from "../../state/server";
@@ -29,16 +31,16 @@ import {
   type HomeUpdateCursor,
 } from "./homeUpdates";
 import type { HomeView } from "./homeView";
-import { voiceInstanceEnabled, voiceTurnSelection } from "./voiceInstances";
-import { voiceLog } from "./voiceDiagnostics";
+import { voiceTurnSelection } from "./voiceInstances";
 import type { VoiceModeSettings } from "./voiceSettings";
 
 export const VOICE_THREAD_TAG = "voice";
 
-export interface VoiceSession extends HomeUpdateCursor {
+export interface VoiceSession {
   readonly thread: ScopedThreadRef;
   readonly threadCreated: boolean;
   readonly home: ScopedThreadRef;
+  readonly homeCursor: HomeUpdateCursor;
   readonly muted: boolean;
   readonly speaker: boolean;
   readonly liveAtMs: number | null;
@@ -49,23 +51,19 @@ export const voiceSessionAtom = Atom.make<VoiceSession | null>(null).pipe(
   Atom.withLabel("home-voice:session"),
 );
 
-const sameThread = (left: ScopedThreadRef, right: ScopedThreadRef) =>
-  left.environmentId === right.environmentId && left.threadId === right.threadId;
-
-export function startVoiceSession(input: {
-  readonly settings: VoiceModeSettings;
-  readonly home: ScopedThreadRef;
-  readonly view: HomeView;
-  readonly nowMs: number;
-}) {
+export function startVoiceSession(
+  settings: VoiceModeSettings,
+  home: ScopedThreadRef,
+  view: HomeView,
+) {
   appAtomRegistry.set(voiceSessionAtom, {
-    thread: { environmentId: input.settings.environmentId, threadId: ThreadId.make(uuidv4()) },
+    thread: { environmentId: settings.environmentId, threadId: ThreadId.make(uuidv4()) },
     threadCreated: false,
-    home: input.home,
+    home,
+    homeCursor: startHomeUpdateCursor(view, Date.now()),
     muted: false,
     speaker: false,
     liveAtMs: null,
-    ...startHomeUpdateCursor(input.view, input.nowMs),
   });
 }
 
@@ -73,148 +71,131 @@ export function endVoiceSession() {
   appAtomRegistry.set(voiceSessionAtom, null);
 }
 
-export function toggleVoiceMuted() {
+export function updateVoiceSession(change: (session: VoiceSession) => Partial<VoiceSession>) {
   const session = appAtomRegistry.get(voiceSessionAtom);
-  if (session !== null)
-    appAtomRegistry.set(voiceSessionAtom, { ...session, muted: !session.muted });
-}
-
-export function markVoiceLive(nowMs: number) {
-  const session = appAtomRegistry.get(voiceSessionAtom);
-  if (session !== null && session.liveAtMs === null)
-    appAtomRegistry.set(voiceSessionAtom, { ...session, liveAtMs: nowMs });
-}
-
-export function toggleVoiceSpeaker() {
-  const session = appAtomRegistry.get(voiceSessionAtom);
-  if (session !== null)
-    appAtomRegistry.set(voiceSessionAtom, { ...session, speaker: !session.speaker });
+  if (session !== null) {
+    appAtomRegistry.set(voiceSessionAtom, { ...session, ...change(session) });
+  }
 }
 
 export async function sendVoiceMessage(
-  thread: ScopedThreadRef,
   settings: VoiceModeSettings,
+  thread: ScopedThreadRef,
   text: string,
-  messageId?: string,
+  messageId: string,
 ) {
-  // Claimed before the write, so a line sent meanwhile can't create the thread a second time.
-  const creation = markThreadCreated(thread, true)
-    ? ({
-        projectId: settings.projectId,
-        workspaceMode: "local",
-        branch: null,
-        worktreePath: null,
-      } as const)
-    : null;
-  const metadata = makeQueuedMessageMetadata();
-  const modelSelection = voiceTurnSelection(
-    settings.modelSelection,
-    voiceInstanceEnabled(
-      appAtomRegistry.get(serverEnvironment.configValueAtom(thread.environmentId)),
-      settings.projectId,
-    ),
-    settings.thinking,
-  );
-  voiceLog(`[voice] turn on ${modelSelection.instanceId}/${modelSelection.model}`);
+  const creates = appAtomRegistry.get(voiceSessionAtom)?.threadCreated === false;
+  if (creates) updateVoiceSession(() => ({ threadCreated: true }));
+  const { modelSelection, projectId } = settings;
+  const config = appAtomRegistry.get(serverEnvironment.configValueAtom(thread.environmentId));
+  const { commandId, createdAt } = makeQueuedMessageMetadata();
   try {
     await enqueueThreadOutboxMessage({
       ...thread,
-      messageId: MessageId.make(messageId ?? metadata.messageId),
-      commandId: CommandId.make(metadata.commandId),
+      messageId: MessageId.make(messageId),
+      commandId: CommandId.make(commandId),
       text,
       attachments: [],
-      modelSelection,
+      modelSelection: voiceTurnSelection(modelSelection, config, projectId),
       // Home's MCP access check refuses senders in a narrower mode; the project's deny list keeps tools narrow.
       runtimeMode: "full-access",
       interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
-      ...(creation === null ? {} : { creation }),
-      createdAt: metadata.createdAt,
+      creation: creates
+        ? { projectId, workspaceMode: "local", branch: null, worktreePath: null }
+        : undefined,
+      createdAt,
     });
   } catch (error) {
-    if (creation !== null) markThreadCreated(thread, false);
+    if (creates) updateVoiceSession(() => ({ threadCreated: false }));
     throw error;
   }
 }
 
-function markThreadCreated(thread: ScopedThreadRef, created: boolean): boolean {
+export function takeHomeUpdates(view: HomeView): ReadonlyArray<string> {
   const session = appAtomRegistry.get(voiceSessionAtom);
-  if (
-    session === null ||
-    !sameThread(session.thread, thread) ||
-    session.threadCreated === created
-  ) {
-    return false;
-  }
-  appAtomRegistry.set(voiceSessionAtom, { ...session, threadCreated: created });
-  return true;
-}
-
-export function takeHomeUpdates(thread: ScopedThreadRef, view: HomeView): ReadonlyArray<string> {
-  const session = appAtomRegistry.get(voiceSessionAtom);
-  if (session === null || !sameThread(session.thread, thread) || !session.threadCreated) {
-    return [];
-  }
-  const { updates, cursor } = diffHomeUpdates(view, session);
-  if (cursor === session) return [];
-  // Advance before returning so a re-render while the outbox writes cannot send the same update.
-  appAtomRegistry.set(voiceSessionAtom, { ...session, ...cursor });
+  if (session === null || !session.threadCreated) return [];
+  const { updates, cursor } = diffHomeUpdates(view, session.homeCursor);
+  if (cursor !== session.homeCursor) updateVoiceSession(() => ({ homeCursor: cursor }));
   return updates.map(renderHomeUpdate);
 }
 
 export function sendHomeNews(thread: ScopedThreadRef, text: string) {
-  const metadata = makeQueuedMessageMetadata();
+  const { messageId, commandId, createdAt } = makeQueuedMessageMetadata();
   return enqueueThreadOutboxMessage({
     ...thread,
-    messageId: MessageId.make(metadata.messageId),
-    commandId: CommandId.make(metadata.commandId),
+    messageId: MessageId.make(messageId),
+    commandId: CommandId.make(commandId),
     text,
     attachments: [],
     dispatchMode: "queue",
-    createdAt: metadata.createdAt,
+    createdAt,
   });
 }
 
-const dispatchOrchestrationCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
+const dispatchCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "home-voice:dispatch",
   tag: ORCHESTRATION_V2_WS_METHODS.dispatchCommand,
 });
 
-export async function stopVoiceRun(thread: ScopedThreadRef, runId: string, queued: boolean) {
-  const command = {
-    commandId: CommandId.make(makeQueuedMessageMetadata().commandId),
-    threadId: thread.threadId,
-    runId: RunId.make(runId),
-  };
-  const result = await runAtomCommand(
-    appAtomRegistry,
-    dispatchOrchestrationCommand,
-    {
-      environmentId: thread.environmentId,
-      input: queued
-        ? { type: "queued-run.cancel", ...command }
-        : { type: "run.interrupt", ...command },
-    },
-    { reportFailure: false },
-  );
-  if (result._tag !== "Success") throw squashAtomCommandFailure(result);
+const askGate = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "home-voice:gate-ask",
+  tag: WS_METHODS.voiceGateAsk,
+});
+
+const holdGate = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "home-voice:gate-hold",
+  tag: WS_METHODS.voiceGateHold,
+});
+
+export const voiceGateAtom = createEnvironmentRpcSubscriptionAtomFamily(connectionAtomRuntime, {
+  label: "home-voice:gate",
+  tag: WS_METHODS.voiceGateOpen,
+  idleTtlMs: 0,
+});
+
+const QUIET = { reportFailure: false };
+
+function unwrap<A, E>(result: AtomCommandResult<A, E>): A {
+  if (result._tag === "Success") return result.value;
+  throw squashAtomCommandFailure(result);
 }
 
-const taggingThreads = new Set<string>();
+export async function askVoiceGate(
+  { environmentId, threadId }: ScopedThreadRef,
+  question: Omit<VoiceGateAskInput, "callId">,
+) {
+  const input = { callId: threadId, ...question };
+  return unwrap(await runAtomCommand(appAtomRegistry, askGate, { environmentId, input }, QUIET));
+}
 
-export function ensureVoiceTag(shell: EnvironmentThreadShell) {
-  if (shell.source.tags?.includes(VOICE_THREAD_TAG) === true) return;
-  const key = scopedThreadKey(shell.environmentId, shell.id);
-  if (taggingThreads.has(key)) return;
-  taggingThreads.add(key);
-  const metadata = makeQueuedMessageMetadata();
-  void runAtomCommand(appAtomRegistry, dispatchOrchestrationCommand, {
-    environmentId: shell.environmentId,
+export async function holdVoiceSends({ environmentId, threadId }: ScopedThreadRef, held: boolean) {
+  const input = { callId: threadId, held };
+  unwrap(await runAtomCommand(appAtomRegistry, holdGate, { environmentId, input }, QUIET));
+}
+
+export async function stopVoiceRun(
+  { environmentId, threadId }: ScopedThreadRef,
+  runId: string,
+  queued: boolean,
+) {
+  const input = {
+    type: queued ? ("queued-run.cancel" as const) : ("run.interrupt" as const),
+    commandId: CommandId.make(makeQueuedMessageMetadata().commandId),
+    threadId,
+    runId: RunId.make(runId),
+  };
+  unwrap(await runAtomCommand(appAtomRegistry, dispatchCommand, { environmentId, input }, QUIET));
+}
+
+export function tagVoiceThread({ environmentId, threadId }: ScopedThreadRef) {
+  void runAtomCommand(appAtomRegistry, dispatchCommand, {
+    environmentId,
     input: {
       type: "thread.tag.set",
-      commandId: CommandId.make(metadata.commandId),
-      threadId: shell.id,
+      commandId: CommandId.make(makeQueuedMessageMetadata().commandId),
+      threadId,
       tag: VOICE_THREAD_TAG,
       tagged: true,
     },
-  }).finally(() => taggingThreads.delete(key));
+  });
 }

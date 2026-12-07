@@ -5,6 +5,16 @@ const VOICE_NOTE = "[Voice note]";
 
 const QUOTED_WORDS = 8;
 
+interface Cut {
+  readonly text: string;
+  readonly heard: number;
+}
+
+interface StoppedRun {
+  readonly tools: ReadonlyArray<string>;
+  readonly held: ReadonlyArray<string>;
+}
+
 export function heardSplit(
   text: string,
   heard: number,
@@ -14,42 +24,40 @@ export function heardSplit(
 }
 
 export function voiceNote(
-  cuts: ReadonlyArray<{ readonly text: string; readonly heard: number }>,
-  asides: ReadonlyArray<string> = [],
-  sentBefore: ReadonlyArray<string> = [],
-  heldBack: ReadonlyArray<string> = [],
+  cuts: ReadonlyArray<Cut>,
+  asides: ReadonlyArray<string>,
+  stopped: StoppedRun,
 ): string | null {
-  if (cuts.length === 0 && asides.length === 0 && sentBefore.length === 0 && heldBack.length === 0)
-    return null;
-  const missed = cuts.map((cut) => {
-    const split = heardSplit(cut.text, cut.heard);
-    const heard = words(split.heard);
-    if (heard.length === 0) {
-      const opening = words(split.unheard).slice(0, QUOTED_WORDS).join(" ");
-      // oxlint-disable-next-line t3code/no-untranslated-copy -- sent to the voice agent, which reads English
-      return `Amar didn't hear your reply that starts "${opening}…".`;
-    }
-    const end = heard.slice(-QUOTED_WORDS).join(" ");
+  const parts = [
+    ...stoppedRun(stopped),
+    ...asides.map((aside) => `While you talked, Amar said "${aside}" and you kept going.`),
+    ...cuts.map(missed),
+  ];
+  return parts.length === 0 ? null : `${VOICE_NOTE} ${parts.join(" ")}`;
+}
+
+function missed(cut: Cut): string {
+  const split = heardSplit(cut.text, cut.heard);
+  const heard = words(split.heard);
+  if (heard.length === 0) {
+    const opening = words(split.unheard).slice(0, QUOTED_WORDS).join(" ");
     // oxlint-disable-next-line t3code/no-untranslated-copy -- sent to the voice agent, which reads English
-    return `Amar heard your reply only up to "…${end}"; the rest didn't play.`;
-  });
-  const said = asides.map((aside) => `While you talked, Amar said "${aside}" and you kept going.`);
-  const stopped =
-    sentBefore.length === 0 && heldBack.length === 0
-      ? []
-      : [
-          [
-            "Amar kept talking before your reply to his line finished, so it was stopped",
-            sentBefore.length === 0
-              ? ""
-              : `, but that turn had already called ${sentBefore.join(", then ")}`,
-            heldBack.length === 0
-              ? ""
-              : `. Its ${heldBack.join(", then ")} was held while he spoke and never reached Home`,
-            ".",
-          ].join(""),
-        ];
-  return `${VOICE_NOTE} ${[...stopped, ...said, ...missed].join(" ")}`;
+    return `Amar didn't hear your reply that starts "${opening}…".`;
+  }
+  const end = heard.slice(-QUOTED_WORDS).join(" ");
+  // oxlint-disable-next-line t3code/no-untranslated-copy -- sent to the voice agent, which reads English
+  return `Amar heard your reply only up to "…${end}"; the rest didn't play.`;
+}
+
+function stoppedRun(run: StoppedRun): ReadonlyArray<string> {
+  const called = run.tools.join(", then ");
+  const held = run.held.join(", then ");
+  if (called === "" && held === "") return [];
+  const did = called === "" ? "" : `, but that turn had already called ${called}`;
+  const kept = held === "" ? "" : `. Its ${held} was held while he spoke and never reached Home`;
+  return [
+    `Amar kept talking before your reply to his line finished, so it was stopped${did}${kept}.`,
+  ];
 }
 
 export function withoutVoiceNote(text: string): string {

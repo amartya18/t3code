@@ -471,62 +471,33 @@ const voiceDiagnosticsHandler = (baseDir: string, ...scopes: AuthEnvironmentScop
     { disableLogger: true },
   );
 
-const post = (handler: (request: Request) => Promise<Response>, path: string, body: Uint8Array) =>
-  Effect.promise(() =>
-    handler(
-      new Request(`http://localhost${path}`, {
+effectIt.live("stores a voice call's files, but not from a session that cannot operate", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-voice-diag-http-" });
+    const upload = Effect.fnUntraced(function* (scope: AuthEnvironmentScope, path: string) {
+      const { handler, dispose } = voiceDiagnosticsHandler(baseDir, scope);
+      yield* Effect.addFinalizer(() => Effect.promise(dispose));
+      const request = new Request(`http://localhost/api/voice/calls/${path}`, {
         method: "POST",
         headers: { "content-type": "application/octet-stream" },
-        body,
-      }),
-    ),
-  );
-
-effectIt.live("stores a voice call's log and audio under its thread", () =>
-  Effect.gen(function* () {
-    const fileSystem = yield* FileSystem.FileSystem;
-    const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-voice-diag-http-" });
-    const { handler, dispose } = voiceDiagnosticsHandler(baseDir, AuthOrchestrationOperateScope);
-    yield* Effect.addFinalizer(() => Effect.promise(dispose));
-    const flac = new Uint8Array([0x66, 0x4c, 0x61, 0x43, 1, 2, 3]);
-
-    expect(
-      (yield* post(handler, "/api/voice/calls/0b6f-call/log", new TextEncoder().encode("a\n")))
-        .status,
-    ).toBe(204);
-    expect(
-      (yield* post(handler, "/api/voice/calls/0b6f-call/audio?startedAtMs=1764515281031.5", flac))
-        .status,
-    ).toBe(204);
-    expect((yield* post(handler, "/api/voice/calls/bad.id/log", flac)).status).toBe(400);
-    expect((yield* post(handler, "/api/voice/calls/0b6f-call/audio", flac)).status).toBe(400);
-
-    const call = `${baseDir}/userdata/voice-diagnostics/0b6f-call`;
-    expect((yield* fileSystem.readDirectory(call)).toSorted()).toEqual([
-      "audio.flac",
-      "audio.json",
-      "log.txt",
-    ]);
-    expect(yield* fileSystem.readFileString(`${call}/log.txt`)).toBe("a\n");
-    expect([...(yield* fileSystem.readFile(`${call}/audio.flac`))]).toEqual([...flac]);
-    expect(JSON.parse(yield* fileSystem.readFileString(`${call}/audio.json`))).toEqual({
-      startedAtMs: 1764515281031.5,
-      startedAt: "2025-11-30T15:08:01.031Z",
-      sampleRate: 16_000,
+        body: new TextEncoder().encode(path),
+      });
+      return (yield* Effect.promise(() => handler(request))).status;
     });
-  }).pipe(Effect.provide(NodeServices.layer)),
-);
 
-effectIt.live("refuses voice diagnostics from a session that cannot operate", () =>
-  Effect.gen(function* () {
-    const fileSystem = yield* FileSystem.FileSystem;
-    const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-voice-diag-http-" });
-    const { handler, dispose } = voiceDiagnosticsHandler(baseDir, AuthSettingsWriteScope);
-    yield* Effect.addFinalizer(() => Effect.promise(dispose));
+    expect(yield* upload(AuthSettingsWriteScope, "0b6f-call/log.txt")).toBe(403);
+    expect(yield* upload(AuthOrchestrationOperateScope, "bad.id/log.txt")).toBe(400);
+    expect(yield* upload(AuthOrchestrationOperateScope, "0b6f-call/other.txt")).toBe(400);
+    expect(yield* upload(AuthOrchestrationOperateScope, "0b6f-call/audio.flac")).toBe(204);
 
-    const response = yield* post(handler, "/api/voice/calls/0b6f-call/log", new Uint8Array([1]));
-
-    expect(response.status).toBe(403);
-    expect(yield* fileSystem.exists(`${baseDir}/userdata/voice-diagnostics/0b6f-call`)).toBe(false);
+    const directory = `${baseDir}/userdata/voice-diagnostics`;
+    expect(yield* fileSystem.readDirectory(directory, { recursive: true })).toEqual([
+      "0b6f-call",
+      "0b6f-call/audio.flac",
+    ]);
+    expect(yield* fileSystem.readFileString(`${directory}/0b6f-call/audio.flac`)).toBe(
+      "0b6f-call/audio.flac",
+    );
   }).pipe(Effect.provide(NodeServices.layer)),
 );

@@ -52,29 +52,27 @@ do {
   var changes: [SpeechGate.Change] = []
   let probabilities: [Float] = [0.1, 0.9, 0.9, 0.1, 0.9, 0.8, 0.7, 0.9, 0.2, 0.9, 0.1, 0.1, 0.1]
   for (i, probability) in probabilities.enumerated() {
-    if let change = gate.push(start: i * frame, count: frame, probability: probability, energy: 0.25 * Double(frame)) {
+    if let change = gate.push(start: i * frame, count: frame, probability: probability) {
       changes.append(change)
     }
   }
   check(changes.count == 2, "a short blip and a short dip change nothing: \(changes)")
   check(changes.first?.speaking == true && changes.first?.sample == 4 * frame, "speech starts at its first voiced frame")
-  check(abs((changes.first?.probability ?? 0) - 0.8) < 0.0001, "the start carries the run's mean probability")
-  check(abs((changes.first?.level ?? 0) - 0.5) < 0.0001, "the level is the run's RMS")
   check(changes.last?.speaking == false && changes.last?.sample == 10 * frame, "speech ends after its last voiced frame")
 
   var held = SpeechGate(settings: settings)
-  _ = held.push(start: 0, count: frame, probability: 0.9, energy: 0)
-  _ = held.push(start: frame, count: frame, probability: 0.9, energy: 0)
-  let start = held.push(start: 2 * frame, count: frame, probability: 0.9, energy: 0)
+  _ = held.push(start: 0, count: frame, probability: 0.9)
+  _ = held.push(start: frame, count: frame, probability: 0.9)
+  let start = held.push(start: 2 * frame, count: frame, probability: 0.9)
   check(start?.speaking == true && start?.sample == 0, "three 32 ms frames hold 96 ms")
-  _ = held.push(start: 3 * frame, count: frame, probability: 0.1, energy: 0)
+  _ = held.push(start: 3 * frame, count: frame, probability: 0.1)
   let reset = held.reset()
   check(reset?.speaking == false && reset?.sample == 3 * frame, "reset ends speech after its last voiced frame")
   check(held.reset() == nil, "a second reset has nothing to end")
 
   var instant = SpeechGate(settings: .init(threshold: 0.5, minSpeechMs: 0, minSilenceMs: 0))
-  check(instant.push(start: 0, count: frame, probability: 0.5, energy: 0)?.speaking == true, "zero hold starts at once")
-  check(instant.push(start: frame, count: frame, probability: 0.4, energy: 0)?.speaking == false, "zero hold ends at once")
+  check(instant.push(start: 0, count: frame, probability: 0.5)?.speaking == true, "zero hold starts at once")
+  check(instant.push(start: frame, count: frame, probability: 0.4)?.speaking == false, "zero hold ends at once")
 }
 
 do {

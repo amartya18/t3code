@@ -33,7 +33,7 @@ import {
   useRemoteEnvironmentRuntime,
   useSavedRemoteConnection,
 } from "./use-remote-environment-registry";
-import { useQueuedThreadMessages } from "./use-thread-outbox";
+import { useThreadOutboxMessages } from "./use-thread-outbox";
 type ThreadSelectionRouteParams = {
   readonly environmentId?: string | string[];
   readonly threadId?: string | string[];
@@ -144,13 +144,12 @@ function useResolvedThreadSelection(params: ThreadSelectionRouteParams | undefin
     selectedThreadRef === null
       ? null
       : scopedThreadKey(selectedThreadRef.environmentId, selectedThreadRef.threadId);
-  const selectedThreadQueue = useQueuedThreadMessages(selectedThreadKey);
+  const queuedMessagesByThreadKey = useThreadOutboxMessages();
   const creationOutcome = useAtomValue(pendingThreadCreationOutcomesAtom);
   const { pendingCreation, detailRef: selectedThreadDetailRef } = selectThreadCreationDetail({
     threadRef: selectedThreadRef,
     threadKey: selectedThreadKey,
-    queuedMessagesByThreadKey:
-      selectedThreadKey === null ? {} : { [selectedThreadKey]: selectedThreadQueue },
+    queuedMessagesByThreadKey,
     outcomes: creationOutcome,
   });
   const [previousCreation, setPreviousCreation] = useState<PendingThreadCreation | null>(null);

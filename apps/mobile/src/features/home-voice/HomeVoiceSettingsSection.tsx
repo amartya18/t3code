@@ -1,108 +1,178 @@
 import { useAtomValue } from "@effect/atom-react";
+import { useNavigation } from "@react-navigation/native";
 import type { MenuAction } from "@react-native-menu/menu";
 import { userHomeThreadRef } from "@t3tools/client-runtime/state/home";
 import { useGT } from "gt-react-native";
-import { useEffect, useState } from "react";
-import { Pressable } from "react-native";
+import { useEffect, useState, type ComponentProps } from "react";
+import { Pressable, ScrollView, View } from "react-native";
 
 import { voiceEngine } from "../../../modules/t3-voice-mode";
-import { SymbolView } from "../../components/ui/AppSymbol";
 import * as Dialog from "../../components/ui/Dialog";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { ListToggleRow } from "../../components/ui/ListToggleRow";
+import { Menu } from "../../components/ui/Menu";
+import { SheetHeader } from "../../components/ui/SheetHeader";
 import { formatBytes } from "../../lib/formatBytes";
 import { groupByProvider, type ModelOption } from "../../lib/modelOptions";
 import { useProjects } from "../../state/entities";
 import { userHomeAtom } from "../../state/home";
 import { SettingsSection } from "../settings/components/SettingsSection";
-import {
-  DEFAULT_VOICE_TUNING,
-  isVoiceEngineAvailable,
-  voiceEngineConfig,
-  type VoiceTuning,
-} from "./voiceEngine";
-import { splitOlderModels, useVoiceModelOptions, withLowEffort } from "./voiceModels";
+import { engineConfig, VOICE_SUPPORT } from "./voiceEngine";
 import { setVoiceDiagnostics } from "./voiceDiagnostics";
-import { VoiceMenuRow, VoiceReasoningRow } from "./VoiceMenuRow";
+import { useVoiceModelOptions, voiceReasoning, withLowEffort } from "./voiceModels";
 import { voiceSessionAtom } from "./voiceSession";
 import {
+  PARADEE_VOICES,
   saveVoiceSettings,
   useVoiceModeSettings,
   voiceDiagnosticsSettingsAtom,
+  voiceIdAtom,
 } from "./voiceSettings";
+
+function MenuRow<Id extends string>(props: {
+  readonly icon: ComponentProps<typeof ListRowLayout>["icon"];
+  readonly label: string;
+  readonly value: string;
+  readonly choices: ReadonlyArray<{ readonly id: Id; readonly label: string }>;
+  readonly selected: Id | undefined;
+  readonly onSelect: (id: Id) => void;
+}) {
+  return (
+    <Menu
+      actions={props.choices.map(({ id, label }) => ({
+        id,
+        title: label,
+        state: id === props.selected ? "on" : "off",
+      }))}
+      onPressAction={({ nativeEvent }) => {
+        const picked = props.choices.find(({ id }) => id === nativeEvent.event);
+        if (picked !== undefined) props.onSelect(picked.id);
+      }}
+    >
+      <MenuRowButton icon={props.icon} label={props.label} value={props.value} />
+    </Menu>
+  );
+}
+
+function MenuRowButton(props: {
+  readonly icon: ComponentProps<typeof ListRowLayout>["icon"];
+  readonly label: string;
+  readonly value: string;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${props.label}, ${props.value}`}
+      className="active:opacity-70"
+    >
+      <ListRowLayout icon={props.icon} label={props.label} detail={props.value} />
+    </Pressable>
+  );
+}
+
+function VoiceRows() {
+  const gt = useGT();
+  const voiceId = useAtomValue(voiceIdAtom);
+  const settings = useVoiceModeSettings();
+  const { options, selected } = useVoiceModelOptions();
+  if (settings === null) return null;
+  const reasoning = voiceReasoning(selected, settings.modelSelection);
+  const modelActions = (models: ReadonlyArray<ModelOption>) =>
+    models.map((model): MenuAction => ({
+      id: model.key,
+      title: model.label,
+      state: model.key === selected?.key ? "on" : "off",
+    }));
+  return (
+    <>
+      <MenuRow
+        icon="mic"
+        label={gt("Voice")}
+        value={PARADEE_VOICES.find(({ id }) => id === voiceId)?.name ?? ""}
+        choices={PARADEE_VOICES.map(({ id, name }) => ({ id, label: name }))}
+        selected={voiceId}
+        onSelect={(id) => void saveVoiceSettings({ voiceId: id })}
+      />
+      <Menu
+        actions={groupByProvider(options).map(({ providerKey, providerLabel, models }) => ({
+          id: providerKey,
+          title: providerLabel,
+          subactions: [
+            ...modelActions(models.filter((model) => !model.isLegacy)),
+            {
+              id: `${providerKey}:older`,
+              title: gt("Older models"),
+              subactions: modelActions(models.filter((model) => model.isLegacy)),
+            },
+          ],
+        }))}
+        onPressAction={({ nativeEvent }) => {
+          const picked = options.find((option) => option.key === nativeEvent.event);
+          if (picked) void saveVoiceSettings({ modelSelection: withLowEffort(picked) });
+        }}
+      >
+        <MenuRowButton
+          icon="cube"
+          label={gt("Model")}
+          value={selected?.label ?? settings.modelSelection.model}
+        />
+      </Menu>
+      {reasoning === null ? null : (
+        <MenuRow
+          icon="brain"
+          label={reasoning.label}
+          value={reasoning.choices.find(({ id }) => id === reasoning.current)?.label ?? ""}
+          choices={reasoning.choices}
+          selected={String(reasoning.current)}
+          onSelect={(id) => void saveVoiceSettings({ modelSelection: reasoning.select(id) })}
+        />
+      )}
+    </>
+  );
+}
+
+export function VoiceSessionSheet() {
+  const gt = useGT();
+  const navigation = useNavigation();
+  return (
+    <View collapsable={false} className="flex-1 bg-sheet">
+      <SheetHeader
+        presentation="native"
+        title={gt("Session settings")}
+        onClose={() => navigation.goBack()}
+      />
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerClassName="p-4">
+        <SettingsSection title={gt("Voice mode")} footer={gt("Kept for your next sessions.")}>
+          <VoiceRows />
+        </SettingsSection>
+      </ScrollView>
+    </View>
+  );
+}
 
 export function HomeVoiceSettingsSection() {
   const gt = useGT();
   const settings = useVoiceModeSettings();
   const home = userHomeThreadRef(useAtomValue(userHomeAtom));
-  const environmentId = settings?.environmentId ?? home?.environmentId ?? null;
+  const environmentId = settings?.environmentId ?? home?.environmentId;
   const projects = useProjects().filter((project) => project.environmentId === environmentId);
-  const { options: modelOptions, selected: model } = useVoiceModelOptions(settings, environmentId);
   const project = projects.find((candidate) => candidate.id === settings?.projectId);
-
+  if (VOICE_SUPPORT === "unavailable") return null;
   return (
     <SettingsSection
       title={gt("Voice mode")}
       footer={gt("Starts from the voice button in Home's chat. Saved on this device.")}
     >
-      <VoiceMenuRow
+      <MenuRow
         icon="folder"
         label={gt("Project")}
         value={project?.title ?? gt("None found")}
-        actions={projects.map((candidate) => ({
-          id: candidate.id,
-          title: candidate.title,
-          state: candidate.id === project?.id ? "on" : "off",
-        }))}
-        onSelect={(id) => {
-          const picked = projects.find((candidate) => candidate.id === id);
-          if (picked) {
-            void saveVoiceSettings({ environmentId: picked.environmentId, projectId: picked.id });
-          }
-        }}
+        choices={projects.map(({ id, title }) => ({ id, label: title }))}
+        selected={project?.id}
+        onSelect={(projectId) => void saveVoiceSettings({ environmentId, projectId })}
       />
-      <VoiceMenuRow
-        icon="cube"
-        label={gt("Model")}
-        value={model?.label ?? settings?.modelSelection.model ?? gt("Default")}
-        actions={groupByProvider(modelOptions).map((group) => {
-          const { current, older } = splitOlderModels(group.models, model?.key);
-          const modelAction = (option: ModelOption): MenuAction => ({
-            id: option.key,
-            title: option.label,
-            state: option.key === model?.key ? "on" : "off",
-          });
-          return {
-            id: group.providerKey,
-            title: group.providerLabel,
-            subactions: [
-              ...current.map(modelAction),
-              ...(older.length === 0
-                ? []
-                : [
-                    {
-                      id: `${group.providerKey}:older`,
-                      title: gt("Older models"),
-                      subactions: older.map(modelAction),
-                    },
-                  ]),
-            ],
-          };
-        })}
-        onSelect={(key) => {
-          const picked = modelOptions.find((option) => option.key === key);
-          if (picked) void saveVoiceSettings({ modelSelection: withLowEffort(picked) });
-        }}
-      />
-      {settings === null ? null : (
-        <VoiceReasoningRow model={model} selection={settings.modelSelection} />
-      )}
-      {voiceEngine === null ? null : (
-        <VoiceDownloadRow
-          voiceId={settings?.voiceId ?? "af_heart"}
-          tuning={settings?.tuning ?? DEFAULT_VOICE_TUNING}
-        />
-      )}
+      <VoiceRows />
+      <VoiceDownloadRow />
     </SettingsSection>
   );
 }
@@ -110,7 +180,7 @@ export function HomeVoiceSettingsSection() {
 export function VoiceDiagnosticsSection() {
   const gt = useGT();
   const { diagnostics, audio } = useAtomValue(voiceDiagnosticsSettingsAtom);
-  const canRecord = isVoiceEngineAvailable() && voiceEngine?.startRecording !== undefined;
+  if (VOICE_SUPPORT === "unavailable") return null;
   return (
     <SettingsSection
       title={gt("Diagnostics")}
@@ -127,87 +197,56 @@ export function VoiceDiagnosticsSection() {
       <ListToggleRow
         icon="mic"
         label={gt("Include call audio")}
-        description={
-          canRecord
-            ? gt("Also sends a recording of your side of the call.")
-            : gt("Call audio needs on-device voice, which this phone doesn't have.")
-        }
-        disabled={!diagnostics || !canRecord}
-        value={canRecord && audio}
+        description={gt("Also sends a recording of your side of the call.")}
+        disabled={!diagnostics}
+        value={audio}
         onValueChange={(on) => void setVoiceDiagnostics({ diagnosticsAudio: on })}
       />
     </SettingsSection>
   );
 }
 
-function VoiceDownloadRow(props: { readonly voiceId: string; readonly tuning: VoiceTuning }) {
+function VoiceDownloadRow() {
   const gt = useGT();
+  const voiceId = useAtomValue(voiceIdAtom);
   const sessionLive = useAtomValue(voiceSessionAtom) !== null;
-  const [bytes, setBytes] = useState<number | null>(null);
-  const { minSpeechMs, minSilenceMs } = props.tuning;
+  const [bytes, setBytes] = useState(0);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the models live on disk, measured by the native engine
   useEffect(() => {
-    if (voiceEngine === null) return;
-    const engine = voiceEngine;
-    let current = true;
-    void engine
-      .configure(voiceEngineConfig(props.voiceId, { minSpeechMs, minSilenceMs }))
-      .then(() => engine.modelStatus())
-      .then((status) => {
-        if (current) setBytes(status.bytesOnDisk);
-      })
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
-  }, [props.voiceId, minSpeechMs, minSilenceMs]);
+    void voiceEngine
+      ?.configure(engineConfig(voiceId))
+      .then(() => voiceEngine?.modelStatus())
+      .then(
+        (status) => setBytes(status?.bytesOnDisk ?? 0),
+        () => {},
+      );
+  }, [voiceId]);
 
   const label = gt("Voice download");
-  const size = bytes === null ? "" : bytes === 0 ? gt("None") : formatBytes(bytes);
-  const remove = () => {
-    if (sessionLive) {
-      Dialog.alert(gt("End the voice session first"), gt("The voice is in use."));
-      return;
-    }
-    Dialog.confirm({
-      title: gt("Delete the voice download?"),
-      message: gt("Your next voice session downloads it again, about 700 MB."),
-      confirmText: gt("Delete"),
-      destructive: true,
-      onConfirm: () => {
-        void voiceEngine?.deleteModels().then(
-          () => setBytes(0),
-          () => Dialog.alert(gt("Couldn't delete the voice download")),
-        );
-      },
-    });
-  };
-
+  const size = bytes === 0 ? gt("None") : formatBytes(bytes);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${label}, ${size}`}
       accessibilityHint={gt("Deletes the voice download")}
-      disabled={bytes === null || bytes === 0}
-      onPress={remove}
+      disabled={bytes === 0 || sessionLive}
+      onPress={() =>
+        Dialog.confirm({
+          title: gt("Delete the voice download?"),
+          message: gt("Your next voice session downloads it again, about 700 MB."),
+          confirmText: gt("Delete"),
+          destructive: true,
+          onConfirm: () =>
+            void voiceEngine?.deleteModels().then(
+              () => setBytes(0),
+              () => Dialog.alert(gt("Couldn't delete the voice download")),
+            ),
+        })
+      }
       className="active:opacity-70"
     >
-      <ListRowLayout
-        icon="arrow.down.circle"
-        label={label}
-        detail={size}
-        accessory={
-          bytes === null || bytes === 0 ? undefined : (
-            <SymbolView
-              name="trash"
-              size={16}
-              tintColorClassName="accent-icon-muted"
-              type="monochrome"
-            />
-          )
-        }
-      />
+      <ListRowLayout icon="arrow.down.circle" label={label} detail={size} />
     </Pressable>
   );
 }
