@@ -19,8 +19,6 @@ export interface Stop {
 
 const NO_LINE: Line = { text: "", messageId: "" };
 
-const HELLO = /^(?:(?:hello|halo|hi|hey|yes|yeah|ya)\b\W*)+$/i;
-
 const OPEN_RUN: ReadonlySet<OrchestrationV2RunStatus> = new Set([
   "preparing",
   "queued",
@@ -48,10 +46,6 @@ export function sendLine(call: Call) {
   const recalled = state.pending?.kind === "recalled" ? state.pending : NO_LINE;
   const text = `${recalled.text} ${heard?.text ?? ""}`.trim();
   if (text === "") return;
-  if (state.opener !== null && HELLO.test(text)) {
-    state.asides = [...state.asides, text];
-    return;
-  }
   const line = { text, messageId: heard?.messageId ?? `${recalled.messageId}:again` };
   cutReplies(call, state.replies, false);
   const note = takeVoiceNote(call, runOf(state, recalled.messageId));

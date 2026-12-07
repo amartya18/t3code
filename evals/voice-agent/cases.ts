@@ -24,8 +24,9 @@ export interface VoiceCase {
 const SCOOTER_FINDINGS =
   "The scooter maintenance research is done. Riders in Jakarta lose about 150,000 rupiah a day when their scooter is off the road, and most fix it at roadside shops with no fixed prices. A plan at 99,000 rupiah a month covering two services and roadside help would pay for itself after one lost day. The main risks are the makers' own workshops, which already sell service packages, and drivers churning when cash is tight. Gojek and Grab driver communities are the cheapest way in, and a pilot with 200 riders would cost about 40 million rupiah.";
 
-const LOGIN_FIX_CALL =
-  "[Call] Login fix called because PR 50 is green and needs a go-ahead to merge. Amar has heard: Hi Amar, it's the login fix. PR 50 passed review and CI. Should I merge it now? (Written by that agent.)\n\nyeah go ahead and merge it";
+const LOGIN_FIX_BRIEF =
+  "[Call] Login fix called because PR 50 is green and needs a go-ahead to merge. Amar has heard: Hi Amar, it's the login fix. PR 50 passed review and CI. Should I merge it now? (Written by that agent.)";
+const LOGIN_FIX_CALL = `${LOGIN_FIX_BRIEF}\n\nyeah go ahead and merge it`;
 
 const GREETING = /^(hi|hey|hello|morning|good (morning|afternoon|evening))\b/i;
 
@@ -218,6 +219,12 @@ export const cases: ReadonlyArray<VoiceCase> = [
     sends: /merge/i,
     relayLine: true,
     avoids: /\bHome\b/,
+  },
+  {
+    id: "call-hello",
+    line: `${LOGIN_FIX_BRIEF}\n\nHello?`,
+    tools: [],
+    avoids: /it's the login fix|passed|green|\bHome\b/i,
   },
   {
     id: "call-update",

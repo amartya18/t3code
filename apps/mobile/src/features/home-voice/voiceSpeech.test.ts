@@ -590,28 +590,7 @@ describe("an agent's call", () => {
     expect(voice.sent).toEqual([]);
   });
 
-  it.each([1, 2])(
-    "answers hello number %i, said before the voice starts, with the opener alone",
-    (hellos) => {
-      const voice = call({ opener, slowStart: true });
-      if (hellos === 2) voice.talk("Hello?");
-      voice.startTalking("Hello?");
-      voice.engineStarts();
-      expect(voice.engine.synthesizing).toEqual([]);
-
-      voice.stopTalking();
-      voice.playAll();
-      expect(voice.played).toEqual(speechChunks(opener));
-      expect(voice.sent).toEqual([]);
-      voice.talk("Yes, roll it back.");
-      const heard = `While you talked, Amar said "Hello?" and you kept going.`;
-      expect(voice.sent).toEqual([
-        `[Voice note] ${Array(hellos).fill(heard).join(" ")}\n\nYes, roll it back.`,
-      ]);
-    },
-  );
-
-  it("sends more than a hello at once, and says the opener before the answer", () => {
+  it("waits for Amar to finish a line said while it connects, then says the opener before the answer", () => {
     const voice = call({ opener, slowStart: true });
     voice.startTalking("Hey, can this wait?");
     voice.engineStarts();
