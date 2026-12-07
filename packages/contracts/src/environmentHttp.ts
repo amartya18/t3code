@@ -852,8 +852,8 @@ export class EnvironmentVoiceBodyLimit extends HttpApiMiddleware.Service<Environ
   { error: EnvironmentRequestInvalidError },
 ) {}
 
-/** Over an hour of a call's 16 kHz FLAC; the server holds each upload in memory. */
-export const VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES = 80 * 1024 * 1024;
+/** About 2.5 hours of a call's 16 kHz FLAC; the server holds each upload in memory. */
+export const VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES = 256 * 1024 * 1024;
 
 export class EnvironmentVoiceDiagnosticsBodyLimit extends HttpApiMiddleware.Service<EnvironmentVoiceDiagnosticsBodyLimit>()(
   "EnvironmentVoiceDiagnosticsBodyLimit",
