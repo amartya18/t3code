@@ -10,10 +10,20 @@ const mocks = vi.hoisted(() => ({
   generations: new Map<string, number>(),
   catalogListeners: [] as Array<() => void>,
   shownCards: 1,
+  installed: { bundleId: null, environment: null } as {
+    bundleId: string | null;
+    environment: string | null;
+  },
   grantsOperate: false as boolean | null,
 }));
 
 vi.mock("./devSimulatorPushToken", () => ({ devSimulatorPushToken: () => null }));
+vi.mock("expo-application", () => ({
+  get applicationId() {
+    return mocks.installed.bundleId;
+  },
+  getIosPushNotificationServiceEnvironmentAsync: async () => mocks.installed.environment,
+}));
 vi.mock("./agentLiveActivity", () => ({
   dismissEndedAgentLiveActivities: () => undefined,
   getAgentLiveActivities: () => Array.from({ length: mocks.shownCards }),
@@ -111,6 +121,7 @@ beforeEach(() => {
   mocks.generations.clear();
   mocks.catalogListeners.length = 0;
   mocks.shownCards = 1;
+  mocks.installed = { bundleId: null, environment: null };
   mocks.grantsOperate = false;
   __resetDirectApnsRegistrationForTest();
 });
@@ -537,6 +548,22 @@ describe("letting agents call", () => {
       expect(sent()).toEqual([]);
     },
   );
+
+  it("registers the installed app's bundle ID and push environment over Metro's", async () => {
+    mocks.environmentIds = [ENV_A];
+    mocks.installed = { bundleId: "com.example.fork.dev", environment: "production" };
+    await registerDirectApnsDevice(request());
+    expect(sent()).toEqual([
+      [
+        "register",
+        ENV_A,
+        expect.objectContaining({
+          bundleId: "com.example.fork.dev",
+          apsEnvironment: "production",
+        }),
+      ],
+    ]);
+  });
 
   it("asks again when a refusal came from a session lookup that failed, not from the host", async () => {
     mocks.environmentIds = [ENV_A];

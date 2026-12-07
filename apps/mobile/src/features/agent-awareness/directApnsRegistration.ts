@@ -17,6 +17,7 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentSession } from "../../state/session";
 import { serverEnvironment } from "../../state/server";
 import { dismissEndedAgentLiveActivities, getAgentLiveActivities } from "./agentLiveActivity";
+import { installedPushTarget } from "./installedPushTarget";
 
 // Forks whose bundle ID the official relay's APNs key cannot reach run their own
 // push sender on each T3 server. That server needs this device's token, which
@@ -239,8 +240,9 @@ export function hasDirectApnsDevice(): boolean {
 }
 
 export async function registerDirectApnsDevice(
-  request: RelayDeviceRegistrationRequest,
+  configured: RelayDeviceRegistrationRequest,
 ): Promise<void> {
+  const request = { ...configured, ...(await installedPushTarget()) };
   lastRequest = request;
   // Servers connect, reconnect and get re-paired after the app registers its token, and
   // nothing else re-triggers registration for them.
