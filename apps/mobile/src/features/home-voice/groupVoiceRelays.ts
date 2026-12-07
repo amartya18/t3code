@@ -15,48 +15,42 @@ export function voiceRelayCard(message: ThreadFeedMessage): VoiceRelayCard | und
 
 const VOICE_PREFIX = /^[^:\n]{1,40} \(voice\):\s*/;
 
-function relaySender(entry: ThreadFeedEntry, isVoiceThread: (id: ThreadId) => boolean) {
-  if (entry.type !== "message") return null;
-  const { message } = entry;
-  if (message.role !== "user" || message.createdBy !== "agent") return null;
-  if (message.linkedSender !== undefined || message.senderThreadId === undefined) return null;
-  return isVoiceThread(message.senderThreadId) ? message.senderThreadId : null;
+interface Relay {
+  readonly entry: Extract<ThreadFeedEntry, { type: "message" }>;
+  readonly sender: ThreadId;
+}
+
+function relayOf(entry: ThreadFeedEntry, isVoiceThread: (id: ThreadId) => boolean): Relay | [] {
+  if (entry.type !== "message") return [];
+  const { role, createdBy, linkedSender, senderThreadId: sender } = entry.message;
+  const fromAgent = role === "user" && createdBy === "agent" && linkedSender === undefined;
+  return fromAgent && sender !== undefined && isVoiceThread(sender) ? { entry, sender } : [];
 }
 
 export function groupVoiceRelays(
   feed: ReadonlyArray<ThreadFeedEntry>,
   isVoiceThread: (id: ThreadId) => boolean,
 ): ReadonlyArray<ThreadFeedEntry> {
-  const relays = new Map<ThreadId, Array<ThreadFeedMessage>>();
-  for (const entry of feed) {
-    const sender = relaySender(entry, isVoiceThread);
-    if (sender === null || entry.type !== "message") continue;
-    const list = relays.get(sender) ?? [];
-    list.push(entry.message);
-    relays.set(sender, list);
-  }
-  if (relays.size === 0) return feed;
+  const relays = feed.flatMap((entry) => relayOf(entry, isVoiceThread));
+  if (relays.length === 0) return feed;
+  const senders = new Map(relays.map((relay) => [relay.entry.id, relay.sender]));
+  const folded = new Set<ThreadId>();
+  return feed.flatMap((entry) => {
+    const sender = senders.get(entry.id);
+    if (sender === undefined) return entry;
+    if (folded.has(sender)) return [];
+    folded.add(sender);
+    return foldCall(relays.flatMap((relay) => (relay.sender === sender ? relay.entry : [])));
+  });
+}
 
-  const grouped: Array<ThreadFeedEntry> = [];
-  for (const entry of feed) {
-    const sender = relaySender(entry, isVoiceThread);
-    if (sender === null || entry.type !== "message") {
-      grouped.push(entry);
-      continue;
-    }
-    const messages = relays.get(sender) ?? [];
-    if (messages[0] !== entry.message) continue;
-    const first = Date.parse(messages[0].createdAt);
-    const last = Date.parse(messages[messages.length - 1]!.createdAt);
-    const message: ThreadFeedMessage = {
-      ...entry.message,
-      text: messages.map((relay) => relay.text.replace(VOICE_PREFIX, "").trim()).join("\n\n"),
-    };
-    cards.set(message, {
-      requests: messages.length,
-      minutes: Math.max(1, Math.ceil((last - first) / 60_000)),
-    });
-    grouped.push({ ...entry, message });
-  }
-  return grouped;
+function foldCall(call: ReadonlyArray<Relay["entry"]>): ReadonlyArray<ThreadFeedEntry> {
+  const times = call.map(({ message }) => Date.parse(message.createdAt));
+  const minutes = Math.max(1, Math.ceil((Math.max(...times) - Math.min(...times)) / 60_000));
+  const text = call.map(({ message }) => message.text.replace(VOICE_PREFIX, "").trim());
+  return call.slice(0, 1).map((first) => {
+    const message = { ...first.message, text: text.join("\n\n") };
+    cards.set(message, { requests: call.length, minutes });
+    return { ...first, message };
+  });
 }

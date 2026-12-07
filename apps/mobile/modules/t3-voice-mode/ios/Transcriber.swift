@@ -6,25 +6,11 @@ struct VocabularyTerm: Equatable, Sendable {
   let aliases: [String]
   let minSimilarity: Double?
 
-  init(text: String, aliases: [String] = [], minSimilarity: Double? = nil) {
-    self.text = text
-    self.aliases = aliases
-    self.minSimilarity = minSimilarity
-  }
-
   init(_ record: VocabularyTermRecord) {
-    self.init(text: record.text, aliases: record.aliases, minSimilarity: record.minSimilarity)
+    text = record.text
+    aliases = record.aliases
+    minSimilarity = record.minSimilarity
   }
-}
-
-struct Transcript: Sendable {
-  struct Swap: Sendable {
-    let from: String
-    let to: String
-  }
-
-  let text: String
-  let replaced: [Swap]
 }
 
 actor Transcriber {
@@ -33,8 +19,6 @@ actor Transcriber {
   private var terms: [VocabularyTerm] = []
   private var boost: VocabularyBoostingSession?
   private var tail: Task<Void, Never>?
-
-  var vocabulary: [VocabularyTerm] { terms }
 
   func load() async throws {
     try await serial { try await self.loadNow() }
@@ -48,7 +32,7 @@ actor Transcriber {
     try await serial { try await self.setVocabularyNow(terms) }
   }
 
-  func transcribe(_ samples: [Float]) async throws -> Transcript {
+  func transcribe(_ samples: [Float]) async throws -> String {
     try await serial { try await self.transcribeNow(samples) }
   }
 
@@ -98,9 +82,9 @@ actor Transcriber {
     boost = try await VocabularyBoostingSession(vocabulary: context, ctcModels: ctc)
   }
 
-  private func transcribeNow(_ samples: [Float]) async throws -> Transcript {
+  private func transcribeNow(_ samples: [Float]) async throws -> String {
     guard let asr else { throw VoiceModeError.notStarted }
-    guard !samples.isEmpty else { return Transcript(text: "", replaced: []) }
+    guard !samples.isEmpty else { return "" }
     let minimum = ASRConstants.minimumRequiredSamples(forSampleRate: 16_000)
     let audio = samples + [Float](repeating: 0, count: max(0, minimum - samples.count))
     let layers = await asr.decoderLayerCount
@@ -108,11 +92,7 @@ actor Transcriber {
     let result = try await asr.transcribe(audio, decoderState: &state)
     guard let boost, let timings = result.tokenTimings, !timings.isEmpty,
       let rescored = await boost.rescore(text: result.text, tokenTimings: timings, audioSamples: audio)
-    else { return Transcript(text: result.text, replaced: []) }
-    let replaced = rescored.replacements.compactMap { swap -> Transcript.Swap? in
-      guard swap.shouldReplace, let to = swap.replacementWord else { return nil }
-      return Transcript.Swap(from: swap.originalWord, to: to)
-    }
-    return Transcript(text: rescored.text, replaced: replaced)
+    else { return result.text }
+    return rescored.text
   }
 }

@@ -1,7 +1,6 @@
 import Foundation
 
-/// Paradee pads each sentence with silence (about 0.3 s before, 0.5 s after). Cut the ends to a
-/// short margin and any pause inside to `maxGap`, judged in 10 ms windows by peak amplitude.
+/// Paradee pads each sentence with silence (about 0.3 s before, 0.5 s after).
 enum Silence {
   static func trimmed(_ samples: [Float]) -> [Float] {
     let window = 240

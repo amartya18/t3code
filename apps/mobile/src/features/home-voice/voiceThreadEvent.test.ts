@@ -31,7 +31,7 @@ it("names each run's finished calls to Home, and apart from them its sends still
     ],
   } as unknown as Thread;
 
-  expect(threadEvent(thread, 0).runs).toEqual([
+  expect(threadEvent(thread).runs).toEqual([
     {
       id: "run-1",
       userMessageId: "m1",

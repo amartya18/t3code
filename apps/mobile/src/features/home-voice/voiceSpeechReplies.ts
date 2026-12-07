@@ -1,215 +1,145 @@
-import { withoutEndCall } from "./endCall";
+import { endsCall, hasWords, withoutEndCall } from "./endCall";
 import { isTurnOpen } from "./endOfTurn";
 import { nextSpeechChunks, speechChunks } from "./speakable";
-import { bargeIn, enqueue, isSpeaking, type SpeechItem } from "./speechQueue";
 import { voiceNote } from "./voiceNote";
-import type {
-  AgentReply,
-  ReplyShown,
-  VoiceRun,
-  VoiceSpeechEffect,
-  VoiceSpeechEvent,
-  VoiceSpeechState,
-  VoiceSpeechStep,
-} from "./voiceSpeech";
-import { stay } from "./voiceSpeechStep";
+import type { AgentReply, Call, VoiceRun } from "./voiceSpeech";
 
-export const WHOLE: ReplyShown = { kind: "whole" };
-
-export interface ReplyProgress {
-  readonly spoken: number;
-  readonly played: number;
-  readonly revision: number;
-  readonly done: boolean;
+export interface SpeechItem {
+  readonly id: string;
+  readonly text: string;
 }
 
-export const STOP_FADE_MS = 80;
+export type ReplyPlayback =
+  | {
+      readonly kind: "playing";
+      readonly queued: number;
+      readonly started: number;
+      readonly played: number;
+      readonly complete: boolean;
+    }
+  | { readonly kind: "whole" }
+  | { readonly kind: "cut"; readonly heard: number; readonly reported: boolean };
 
-export function speakNotices(state: VoiceSpeechState): VoiceSpeechStep {
-  if (state.notices.length === 0 || state.engine.kind !== "listening" || isTurnOpen(state.turn)) {
-    return stay(state);
-  }
-  let queue = state.queue;
-  const effects: VoiceSpeechEffect[] = [];
-  for (const notice of state.notices) {
-    const step = enqueue(queue, { ...notice, source: "front", revision: queue.revision });
-    queue = step.queue;
-    for (const item of step.speak) effects.push({ type: "speak", id: item.id, text: item.text });
-  }
-  return { state: { ...state, queue, notices: [] }, effects };
+type Playing = Extract<ReplyPlayback, { kind: "playing" }>;
+
+const UNPLAYED: Playing = { kind: "playing", queued: 0, started: 0, played: 0, complete: false };
+const STOP_FADE_MS = 80;
+
+const LOOKAHEAD = 3;
+
+export function isSpeaking(state: Call["state"]): boolean {
+  return state.queue.sent.length > 0;
 }
 
-export function showUnheard(state: VoiceSpeechState): VoiceSpeechState {
-  let shown = state.shown;
-  for (const [id, progress] of state.progress) {
-    const stale = progress.revision < state.queue.revision && !allPlayed(progress);
-    if (stale && shown.get(id)?.kind !== "cut") {
-      shown = new Map(shown).set(id, { kind: "cut", heard: progress.played });
+export function say(call: Call, items: ReadonlyArray<SpeechItem>) {
+  const { state, effects } = call;
+  const waiting = [...state.queue.waiting, ...items];
+  const next = waiting.splice(0, Math.max(0, LOOKAHEAD - state.queue.sent.length));
+  for (const item of next) effects.push({ type: "speak", ...item });
+  state.queue = { sent: [...state.queue.sent, ...next], waiting };
+}
+
+export function speakReplies(call: Call) {
+  const { state } = call;
+  const judging = state.interrupt !== null && !isSpeaking(state);
+  if (state.engine.kind !== "listening" || isTurnOpen(state) || judging) return;
+  for (const reply of state.replies) {
+    const playback = state.playback.get(reply.id) ?? UNPLAYED;
+    if (playback.kind === "playing" && !playback.complete) speakMore(call, reply, playback);
+  }
+}
+
+function speakMore(call: Call, { id, text, streaming }: AgentReply, playback: Playing) {
+  const words = withoutEndCall(text);
+  const chunks = streaming
+    ? nextSpeechChunks(words, playback.queued)
+    : speechChunks(words).slice(playback.queued);
+  if (chunks.length === 0 && streaming) return;
+  const queued = playback.queued + chunks.length;
+  setPlayback(call, id, { ...playback, queued, complete: !streaming });
+  say(
+    call,
+    chunks.map((chunk, index) => ({ id: `${id}:${playback.queued + index}`, text: chunk })),
+  );
+}
+
+export function goodbyeReply(state: Call["state"]): string | null {
+  const newest = state.replies.at(-1);
+  if (newest === undefined || newest.streaming || !endsCall(newest.text)) return null;
+  return isTurnOpen(state) || state.own !== null ? null : newest.id;
+}
+
+export function onPlayback(
+  call: Call,
+  id: string,
+  playbackState: "started" | "finished" | "stopped",
+): boolean {
+  const { state } = call;
+  if (!state.queue.sent.some((item) => item.id === id)) return false;
+  const replyId = replyOf(id);
+  const playback = state.playback.get(replyId);
+  if (playback?.kind === "playing") {
+    const { started, played } = playback;
+    if (playbackState === "started") {
+      setPlayback(call, replyId, { ...playback, started: started + 1 });
+    } else if (playbackState === "finished") {
+      setPlayback(call, replyId, { ...playback, played: played + 1 });
+    } else {
+      setPlayback(call, replyId, { kind: "cut", heard: played, reported: false });
     }
   }
-  return shown === state.shown ? state : { ...state, shown };
+  if (playbackState === "started") return false;
+  state.queue = { ...state.queue, sent: state.queue.sent.filter((item) => item.id !== id) };
+  say(call, []);
+  return !isSpeaking(state);
 }
 
-export function showAll(state: VoiceSpeechState): VoiceSpeechState {
-  const hidden = state.replies.filter((reply) => {
-    const kind = state.shown.get(reply.id)?.kind;
-    return kind !== "whole" && kind !== "cut";
-  });
-  if (hidden.length === 0) return state;
-  const shown = new Map(state.shown);
-  for (const reply of hidden) shown.set(reply.id, WHOLE);
-  return { ...state, shown };
+export function stopSpeaking(call: Call, fadeMs = STOP_FADE_MS) {
+  const { state, effects } = call;
+  if (!isSpeaking(state)) return;
+  for (const [id, playback] of state.playback) {
+    if (playback.kind === "playing") {
+      setPlayback(call, id, { kind: "cut", heard: playback.played, reported: false });
+    }
+  }
+  state.queue = { sent: [], waiting: [] };
+  effects.push({ type: "stopSpeech", fadeMs });
 }
 
-export function stopSpeaking(state: VoiceSpeechState, fadeMs: number): VoiceSpeechStep {
-  return {
-    state: { ...state, queue: bargeIn(state.queue).queue, interrupt: null },
-    effects: [{ type: "stopSpeech", fadeMs }],
-  };
+export function cutReplies(call: Call, replies: ReadonlyArray<AgentReply>, reported: boolean) {
+  for (const { id, text } of replies) {
+    const playback = call.state.playback.get(id) ?? UNPLAYED;
+    if (!hasWords(text) || playback.kind === "whole") continue;
+    if (playback.kind === "cut") {
+      if (reported) setPlayback(call, id, { ...playback, reported });
+    } else if (!playback.complete) {
+      setPlayback(call, id, { kind: "cut", heard: playback.played, reported });
+    }
+  }
 }
 
 export function takeVoiceNote(
-  state: VoiceSpeechState,
-  stopped?: Pick<VoiceRun, "tools" | "held">,
-): {
-  readonly state: VoiceSpeechState;
-  readonly note: string | null;
-} {
+  call: Call,
+  stopped: Pick<VoiceRun, "tools" | "held"> = { tools: [], held: [] },
+): string | null {
+  const { state } = call;
   const cuts = state.replies.flatMap((reply) => {
-    const shown = state.shown.get(reply.id);
-    return shown?.kind === "cut" && !state.reported.has(reply.id)
-      ? [{ id: reply.id, text: reply.text, heard: shown.heard }]
-      : [];
+    const playback = state.playback.get(reply.id);
+    if (playback?.kind !== "cut" || playback.reported) return [];
+    setPlayback(call, reply.id, { ...playback, reported: true });
+    return [{ text: reply.text, heard: playback.heard }];
   });
-  const note = voiceNote(cuts, state.asides, stopped?.tools, stopped?.held);
-  if (note === null) return { state, note };
-  return {
-    state: {
-      ...state,
-      asides: [],
-      reported: new Set([...state.reported, ...cuts.map((cut) => cut.id)]),
-    },
-    note,
-  };
+  const note = voiceNote(cuts, state.asides, stopped);
+  state.asides = [];
+  return note;
 }
 
-export function markUnheard(
-  state: VoiceSpeechState,
-  replies: ReadonlyArray<AgentReply>,
-): VoiceSpeechState {
-  let progress = state.progress;
-  let shown = state.shown;
-  for (const reply of replies) {
-    const known = progress.get(reply.id);
-    if (known?.done === true || !/\w/.test(withoutEndCall(reply.text))) continue;
-    const played = known?.played ?? 0;
-    progress = new Map(progress).set(reply.id, {
-      spoken: known?.spoken ?? 0,
-      played,
-      revision: known?.revision ?? state.queue.revision,
-      done: true,
-    });
-    shown = new Map(shown).set(reply.id, { kind: "cut", heard: played });
-  }
-  return progress === state.progress ? state : { ...state, progress, shown };
+export function replyOf(itemId: string): string {
+  return itemId.slice(0, itemId.lastIndexOf(":"));
 }
 
-export function onSpeakFailed(
-  state: VoiceSpeechState,
-  event: Extract<VoiceSpeechEvent, { type: "speakFailed" }>,
-): VoiceSpeechStep {
-  const replyId = replyOf(event.id);
-  const log: VoiceSpeechEffect = {
-    type: "log",
-    line: `[voice] couldn't play ${event.id} (${event.code}); showing the reply as text`,
-  };
-  const progress = state.progress.get(replyId);
-  if (progress === undefined || state.shown.get(replyId)?.kind === "cut") {
-    return { state, effects: [log] };
-  }
-  return {
-    state: {
-      ...state,
-      shown: new Map(state.shown).set(replyId, { kind: "cut", heard: progress.played }),
-    },
-    effects: [log],
-  };
-}
-
-export function reveal(
-  state: VoiceSpeechState,
-  item: SpeechItem,
-  playback: "started" | "finished" | "stopped",
-): VoiceSpeechState {
-  const replyId = replyOf(item.id);
-  const progress = state.progress.get(replyId);
-  if (progress === undefined || playback === "stopped") return state;
-  if (playback === "started") {
-    const shown = state.shown.get(replyId);
-    if (shown !== undefined && shown.kind !== "spoken") return state;
-    const text = shown === undefined ? item.text : `${shown.text} ${item.text}`;
-    return { ...state, shown: new Map(state.shown).set(replyId, { kind: "spoken", text }) };
-  }
-  const played = { ...progress, played: progress.played + 1 };
-  return {
-    ...state,
-    progress: new Map(state.progress).set(replyId, played),
-    shown: allPlayed(played) ? new Map(state.shown).set(replyId, WHOLE) : state.shown,
-  };
-}
-
-export function allPlayed(progress: ReplyProgress): boolean {
-  return progress.done && progress.played === progress.spoken;
-}
-
-export function speakReplies(state: VoiceSpeechState): VoiceSpeechStep {
-  const held = state.interrupt !== null && !isSpeaking(state.queue);
-  if (state.engine.kind !== "listening" || isTurnOpen(state.turn) || held) return stay(state);
-  let queue = state.queue;
-  let progress = state.progress;
-  let shown = state.shown;
-  const effects: VoiceSpeechEffect[] = [];
-  for (const reply of state.replies) {
-    const known = progress.get(reply.id);
-    if (known?.done === true) continue;
-    const spoken = known?.spoken ?? 0;
-    const words = withoutEndCall(reply.text);
-    const chunks = reply.streaming
-      ? nextSpeechChunks(words, spoken)
-      : speechChunks(words).slice(spoken);
-    if (chunks.length === 0 && reply.streaming) continue;
-    const revision = known?.revision ?? queue.revision;
-    chunks.forEach((text, index) => {
-      const step = enqueue(queue, {
-        id: chunkId(reply.id, spoken + index),
-        text,
-        source: "front",
-        revision,
-      });
-      queue = step.queue;
-      for (const item of step.speak) effects.push({ type: "speak", id: item.id, text: item.text });
-    });
-    const next = {
-      spoken: spoken + chunks.length,
-      played: known?.played ?? 0,
-      revision,
-      done: !reply.streaming,
-    };
-    progress = new Map(progress).set(reply.id, next);
-    if (allPlayed(next)) shown = new Map(shown).set(reply.id, WHOLE);
-  }
-  if (progress === state.progress) return stay(state);
-  const restore = effects.length > 0 && state.volume !== 1 && state.interrupt === null;
-  return {
-    state: { ...state, queue, progress, shown, volume: restore ? 1 : state.volume },
-    effects: restore ? [{ type: "duck", level: 1 }, ...effects] : effects,
-  };
-}
-
-function chunkId(replyId: string, chunk: number): string {
-  return `${replyId}:${chunk}`;
-}
-
-export function replyOf(id: string): string {
-  return id.slice(0, id.lastIndexOf(":"));
+function setPlayback({ state }: Call, replyId: string, playback: ReplyPlayback) {
+  const whole =
+    playback.kind === "playing" && playback.complete && playback.played === playback.queued;
+  state.playback = new Map(state.playback).set(replyId, whole ? { kind: "whole" } : playback);
 }

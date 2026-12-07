@@ -2,8 +2,6 @@ import AVFoundation
 @_implementationOnly import FluidAudio
 import Foundation
 
-/// Paradee synthesis in call order onto a player node in the voice engine's graph, so the echo
-/// canceller hears what we play. Every accepted item ends with one `finished` or `stopped` event.
 actor Speaker {
   private struct Item {
     let id: String
@@ -57,23 +55,10 @@ actor Speaker {
     tts = nil
   }
 
-  func synthesize(_ text: String) async throws -> [Float] {
+  private func synthesize(_ text: String) async throws -> [Float] {
     guard let tts else { throw VoiceModeError.modelsMissing }
     let (voice, speed) = (self.voice, self.speed)
     return try await onParadeeThread { try await tts.synthesize(text: text, voice: voice, speed: speed) }
-  }
-
-  func phonemes(_ text: String) async throws -> String {
-    guard let tts else { throw VoiceModeError.modelsMissing }
-    let voice = self.voice
-    return try await onParadeeThread { try await tts.phonemes(for: text, voice: voice) }
-  }
-
-  func paradeeThreads() async throws -> [String: String] {
-    guard let tts else { throw VoiceModeError.modelsMissing }
-    let unpreferred = await Task.detached { await tts.threadName() }.value
-    let preferred = try await onParadeeThread { await tts.threadName() }
-    return ["preferred": preferred, "default": unpreferred]
   }
 
   /// An idle default actor runs on its caller's thread unless that thread is already a task executor's,
@@ -166,11 +151,9 @@ actor Speaker {
       finish(id, "stopped")
       return VoiceModeError.modelsMissing
     }
-    events.stage("synth.start:\(id)")
     do {
       let samples = try await Silence.trimmed(synthesize(text))
-      events.stage("synth.end:\(id) \(samples.count / 24)ms")
-      guard isLive(id) else { return nil }
+        guard isLive(id) else { return nil }
       schedule(id, samples)
       return nil
     } catch {
@@ -201,13 +184,11 @@ actor Speaker {
   private func played(_ id: String, on node: AVAudioPlayerNode) {
     guard node === player, playing.first == id else { return }
     playing.removeFirst()
-    events.stage("play.end:\(id)")
     finish(id, "finished")
     if let next = playing.first { started(next) }
   }
 
   private func started(_ id: String) {
-    events.stage("play.start:\(id)")
     events.playback(id, "started")
   }
 
@@ -230,11 +211,5 @@ actor Speaker {
     }
     node.stop()
     engine.detach(node)
-  }
-}
-
-extension ParadeeManager {
-  fileprivate func threadName() -> String {
-    Thread.current.name.flatMap { $0.isEmpty ? nil : $0 } ?? (Thread.isMainThread ? "main" : "unnamed")
   }
 }

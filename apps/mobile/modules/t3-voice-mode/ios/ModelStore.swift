@@ -2,7 +2,6 @@ import CryptoKit
 @_implementationOnly import FluidAudio
 import Foundation
 
-/// Every model lives under one directory we own, so status, size and delete agree with FluidAudio's loaders.
 enum ModelStore {
   static let base: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     .appendingPathComponent("T3VoiceMode", isDirectory: true)
@@ -14,7 +13,7 @@ enum ModelStore {
   static let turnModel = root.appendingPathComponent("smart-turn-v3.2", isDirectory: true)
     .appendingPathComponent("smart_turn.mlmodelc", isDirectory: true)
 
-  /// FluidAudio's VadManager loads only the 256 ms model, which ORs eight frames together.
+  /// FluidAudio's VadManager loads only the 256 ms model.
   private static let sileroFrameModel = "silero-vad-unified-v6.0.0.mlmodelc"
   private static let retiredFolders = ["parakeet-eou-streaming", "kokoro-82m-coreml"]
 
@@ -109,10 +108,7 @@ enum ModelStore {
   }
 
   static func status(_ config: VoiceConfig) -> [String: Any] {
-    let files = requiredFiles(config)
-    let present = files.filter { FileManager.default.fileExists(atPath: $0.path) }.count
-    let state = present == files.count ? "ready" : present == 0 ? "missing" : "partial"
-    return ["state": state, "bytesOnDisk": bytesOnDisk()]
+    ["state": isReady(config) ? "ready" : "missing", "bytesOnDisk": bytesOnDisk()]
   }
 
   static func isReady(_ config: VoiceConfig) -> Bool {

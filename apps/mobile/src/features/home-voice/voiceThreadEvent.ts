@@ -1,61 +1,34 @@
 import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts";
 
-import type { AgentReply, VoiceRun, VoiceSpeechEvent } from "./voiceSpeech";
+import type { VoiceRun, VoiceSpeechEvent } from "./voiceSpeech";
+
+type Thread = Pick<OrchestrationV2ThreadProjection, "messages" | "runs" | "turnItems">;
 
 const MCP_TOOL = /^mcp__.+?__(.+)$/;
 const HELD: ReadonlySet<string> = new Set(["running", "waiting", "interrupted"]);
 
-export function threadEvent(
-  thread: Pick<OrchestrationV2ThreadProjection, "messages" | "runs" | "turnItems">,
-  atMs: number,
-): Extract<VoiceSpeechEvent, { type: "thread" }> {
+export function threadEvent(thread: Thread): Extract<VoiceSpeechEvent, { type: "thread" }> {
   return {
     type: "thread",
-    replies: voiceReplies(thread.messages),
-    userMessageIds: new Set(
-      thread.messages.filter((message) => message.role === "user").map((message) => message.id),
+    replies: thread.messages.flatMap(({ id, role, text, streaming, runId, notification }) =>
+      role === "assistant" && notification === undefined ? { id, text, streaming, runId } : [],
     ),
-    runs: voiceRuns(thread.runs, thread.turnItems),
-    atMs,
+    userMessageIds: new Set(
+      thread.messages.flatMap((message) => (message.role === "user" ? message.id : [])),
+    ),
+    runs: thread.runs.map((run) => voiceRun(run, thread.turnItems)),
   };
 }
 
-export function voiceReplies(
-  messages: OrchestrationV2ThreadProjection["messages"],
-): ReadonlyArray<AgentReply> {
-  return messages
-    .filter((message) => message.role === "assistant" && message.notification === undefined)
-    .map((message) => ({
-      id: message.id,
-      text: message.text,
-      streaming: message.streaming,
-      runId: message.runId,
-    }));
-}
-
-function voiceRuns(
-  runs: OrchestrationV2ThreadProjection["runs"],
-  items: OrchestrationV2ThreadProjection["turnItems"],
-): ReadonlyArray<VoiceRun> {
-  const tools = new Map<string, Array<string>>();
-  const held = new Map<string, Array<string>>();
+function voiceRun(run: Thread["runs"][number], items: Thread["turnItems"]): VoiceRun {
+  const tools: string[] = [];
+  const held: string[] = [];
   for (const item of items) {
-    if (item.type !== "dynamic_tool" || item.runId === null) continue;
+    if (item.type !== "dynamic_tool" || item.runId !== run.id) continue;
     const name = MCP_TOOL.exec(item.toolName ?? "")?.[1];
-    if (name === undefined) continue;
     const call = `${name} with ${JSON.stringify(item.input)}`;
-    if (item.status === "completed") add(tools, item.runId, call);
-    else if (name === "t3_home_send" && HELD.has(item.status)) add(held, item.runId, call);
+    if (name !== undefined && item.status === "completed") tools.push(call);
+    else if (name === "t3_home_send" && HELD.has(item.status)) held.push(call);
   }
-  return runs.map((run) => ({
-    id: run.id,
-    userMessageId: run.userMessageId,
-    status: run.status,
-    tools: tools.get(run.id) ?? [],
-    held: held.get(run.id) ?? [],
-  }));
-}
-
-function add(calls: Map<string, Array<string>>, runId: string, call: string) {
-  calls.set(runId, [...(calls.get(runId) ?? []), call]);
+  return { id: run.id, userMessageId: run.userMessageId, status: run.status, tools, held };
 }

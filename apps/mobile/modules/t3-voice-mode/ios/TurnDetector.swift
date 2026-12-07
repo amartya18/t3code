@@ -1,7 +1,6 @@
 import CoreML
 import Foundation
 
-/// Smart Turn v3.2 (pipecat-ai/smart-turn-v3, Core ML conversion aufklarer/Smart-Turn-v3.2-CoreML).
 /// The Whisper log-mel front end and its waveform normalisation are inside the model, so it takes
 /// the last 8 s of raw 16 kHz audio, zero-padded at the front as upstream trained it.
 actor TurnDetector {

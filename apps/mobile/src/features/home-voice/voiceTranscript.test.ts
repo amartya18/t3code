@@ -5,28 +5,22 @@ import * as DateTime from "effect/DateTime";
 
 import { buildThreadFeed } from "../../lib/threadActivity";
 import { speechChunks } from "./speakable";
-import {
-  voiceToolCalls,
-  voiceTranscript,
-  type SentTranscriptMessage,
-  type TranscriptMessage,
-} from "./voiceTranscript";
+import { voiceToolCalls, voiceTranscript, type TranscriptMessage } from "./voiceTranscript";
 
 const AT = Date.parse("2026-11-30T15:12:00.000Z");
 let clock = 0;
-const user = (id: string, text: string, atMs = AT + ++clock): SentTranscriptMessage => ({
+const user = (id: string, text: string, atMs = AT + ++clock): TranscriptMessage => ({
   id,
   role: "user",
   text,
   createdAtMs: atMs,
 });
-const agent = (id: string, text: string, atMs = AT + ++clock): SentTranscriptMessage => ({
+const agent = (id: string, text: string, atMs = AT + ++clock): TranscriptMessage => ({
   id,
   role: "assistant",
   text,
   createdAtMs: atMs,
 });
-const queuedLine = (id: string, text: string): TranscriptMessage => ({ id, role: "user", text });
 
 function turnItem(
   id: string,
@@ -93,7 +87,6 @@ describe("voiceTranscript", () => {
           agent("s", "Home says PR 43 merged."),
         ],
         [],
-        [],
         null,
       ),
     ).toEqual([
@@ -109,9 +102,9 @@ describe("voiceTranscript", () => {
     const text = `${"Home is idle and nothing needs you right now. ".repeat(4)}It will tell you when PR 43 lands.`;
     const [first, ...rest] = speechChunks(text);
     const lines = (heard: number) =>
-      voiceTranscript([agent("r", text)], [], [], {
+      voiceTranscript([agent("r", text)], [], {
         own: null,
-        shown: new Map([["r", { kind: "cut", heard }]]),
+        playback: new Map([["r", { kind: "cut", heard, reported: false }]]),
       });
 
     expect(rest.length).toBeGreaterThan(0);
@@ -123,7 +116,7 @@ describe("voiceTranscript", () => {
 
   it("never shows Amar the note the phone added for the agent", () => {
     const note = '[Voice note] Amar didn\'t hear your reply that starts "Home is idle…".';
-    expect(voiceTranscript([user("u", `${note}\n\nWhat's next?`)], [], [], null)).toEqual([
+    expect(voiceTranscript([user("u", `${note}\n\nWhat's next?`)], [], null)).toEqual([
       { id: "u", kind: "user", text: "What's next?" },
     ]);
   });
@@ -132,7 +125,7 @@ describe("voiceTranscript", () => {
     const note =
       '[Voice note] Amar heard your reply only up to "…Home is idle."; the rest didn\'t play.';
     const news = "[Home update] Home replied: PR 43 merged.";
-    expect(voiceTranscript([user("h", `${note}\n\n${news}`)], [], [], null)).toEqual([
+    expect(voiceTranscript([user("h", `${note}\n\n${news}`)], [], null)).toEqual([
       { id: "h", kind: "homeReply" },
     ]);
   });
@@ -151,7 +144,6 @@ describe("voiceTranscript", () => {
         agent("a", "Home says PR 43 merged.", AT + 500),
       ],
       tools,
-      [],
       null,
     );
     expect(lines.map((line) => `${line.kind}:${line.id}`)).toEqual([
@@ -168,7 +160,6 @@ describe("voiceTranscript", () => {
       voiceTranscript(
         [user("u", "Bye."), agent("b", "Bye, Amar. [end call]"), agent("m", "[end call]")],
         [],
-        [],
         null,
       ),
     ).toEqual([
@@ -177,64 +168,35 @@ describe("voiceTranscript", () => {
     ]);
   });
 
-  it("appends queued messages once and keeps every line", () => {
-    const sent = Array.from({ length: 8 }, (_, index) => agent(`a${index}`, `Line ${index}`));
-    const lines = voiceTranscript(
-      sent,
-      [],
-      [agent("a7", "Line 7"), queuedLine("q", "Still there?")],
-      null,
-    );
-    expect(lines.map((line) => line.id)).toEqual([
-      "a0",
-      "a1",
-      "a2",
-      "a3",
-      "a4",
-      "a5",
-      "a6",
-      "a7",
-      "q",
-    ]);
-    expect(lines.at(-1)).toEqual({ id: "q", kind: "user", text: "Still there?" });
-  });
-
-  it("shows his own line in place of its outbox and thread copies", () => {
+  it("shows his own line last, in place of the thread's copy", () => {
     const speech = {
       own: { text: "Merge it.", messageId: "m" },
-      shown: new Map([["a", { kind: "whole" } as const]]),
+      playback: new Map([["a", { kind: "whole" } as const]]),
     };
-    const queued = [queuedLine("m", "Merge it.")];
-    const inThread = [agent("a", "Ready."), user("m", "Merge it.")];
-
-    for (const [sent, outbox] of [
-      [[agent("a", "Ready.")], []],
-      [[agent("a", "Ready.")], queued],
-      [inThread, []],
-    ] as const) {
-      expect(voiceTranscript(sent, [], outbox, speech)).toEqual([
-        { id: "a", kind: "agent", text: "Ready.", unheard: "" },
-        { id: "m", kind: "user", text: "Merge it." },
-      ]);
-    }
+    expect(voiceTranscript([agent("a", "Ready."), user("m", "Merge it.")], [], speech)).toEqual([
+      { id: "a", kind: "agent", text: "Ready.", unheard: "" },
+      { id: "m", kind: "user", text: "Merge it." },
+    ]);
   });
 
   it("shows a reply as far as the voice has spoken it, and all of it without a voice", () => {
     const sent = [
       agent("played", "Done. All of it."),
-      agent("playing", "First part. Second part."),
+      agent("playing", "Here is the first part. And then this is the second part."),
       agent("queued", "Not yet."),
     ];
-    const shown = new Map([
+    const playing = { kind: "playing", queued: 2, played: 0, complete: true } as const;
+    const playback = new Map([
       ["played", { kind: "whole" } as const],
-      ["playing", { kind: "spoken", text: "First part." } as const],
+      ["playing", { ...playing, started: 1 }],
+      ["queued", { ...playing, started: 0 }],
     ]);
 
-    expect(voiceTranscript(sent, [], [], { own: null, shown })).toEqual([
+    expect(voiceTranscript(sent, [], { own: null, playback })).toEqual([
       { id: "played", kind: "agent", text: "Done. All of it.", unheard: "" },
-      { id: "playing", kind: "agent", text: "First part.", unheard: "" },
+      { id: "playing", kind: "agent", text: "Here is the first part.", unheard: "" },
     ]);
-    expect(voiceTranscript(sent, [], [], null).map((line) => line.id)).toEqual([
+    expect(voiceTranscript(sent, [], null).map((line) => line.id)).toEqual([
       "played",
       "playing",
       "queued",

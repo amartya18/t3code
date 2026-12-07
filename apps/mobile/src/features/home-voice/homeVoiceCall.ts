@@ -1,10 +1,9 @@
 import { userHomeThreadRef } from "@t3tools/client-runtime/state/home";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { EMPTY_ENVIRONMENT_THREAD_STATE } from "@t3tools/client-runtime/state/threads";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { NavigationState, PartialState } from "@react-navigation/native";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { msg } from "gt-react-native";
 
 import * as Dialog from "../../components/ui/Dialog";
@@ -15,111 +14,80 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { userHomeAtom } from "../../state/home";
 import { environmentThreads, environmentThreadShells } from "../../state/threads";
 import { readHomeView } from "./homeView";
+import { VOICE_SUPPORT } from "./voiceEngine";
 import { startVoiceSession, voiceSessionAtom } from "./voiceSession";
-import {
-  storedVoiceSettingsLoaded,
-  voiceModeSettingsAtom,
-  type VoiceModeSettings,
-} from "./voiceSettings";
+import { storedVoiceSettingsLoaded, voiceModeSettingsAtom } from "./voiceSettings";
 
 export const VOICE_CALL_LINK_WAIT_MS = 20_000;
-
-export interface VoiceCallStart {
-  readonly settings: VoiceModeSettings;
-  readonly homeShell: EnvironmentThreadShell;
-}
-
-export function voiceCallStart(input: {
-  readonly settings: VoiceModeSettings | null;
-  readonly home: ScopedThreadRef | null;
-  readonly shells: ReadonlyArray<EnvironmentThreadShell>;
-}): VoiceCallStart | null {
-  const { settings, home } = input;
-  if (settings === null || home === null) return null;
-  const homeShell = input.shells.find(
-    (shell) => shell.environmentId === home.environmentId && shell.id === home.threadId,
-  );
-  return homeShell === undefined ? null : { settings, homeShell };
-}
-
-export function firstValue<A>(
-  registry: AtomRegistry.AtomRegistry,
-  atom: Atom.Atom<A | null>,
-  timeoutMs: number,
-): Promise<A | null> {
-  const now = registry.get(atom);
-  if (now !== null) return Promise.resolve(now);
-  return new Promise((resolve) => {
-    const stop = registry.subscribe(atom, (value) => {
-      if (value === null) return;
-      clearTimeout(timer);
-      stop();
-      resolve(value);
-    });
-    const timer = setTimeout(() => {
-      stop();
-      resolve(null);
-    }, timeoutMs);
-  });
-}
 
 export async function openHomeVoiceCall(options: {
   readonly home?: ScopedThreadRef;
   readonly waitMs: number;
-}): Promise<void> {
+}) {
+  if (VOICE_SUPPORT !== "available") {
+    Dialog.alert(m(msg("Voice is off on iOS 26.4 and later, where it crashes for now")));
+    return;
+  }
+  await storedVoiceSettingsLoaded;
   if (appAtomRegistry.get(voiceSessionAtom) === null) {
-    await storedVoiceSettingsLoaded;
-    const ready = Atom.make((get) =>
-      voiceCallStart({
-        settings: get(voiceModeSettingsAtom),
-        home: options.home ?? userHomeThreadRef(get(userHomeAtom)),
-        shells: get(environmentThreadShells.threadShellsAtom),
-      }),
-    );
-    const start = await firstValue(appAtomRegistry, ready, options.waitMs);
-    if (start === null) {
-      alertVoiceCallUnavailable();
+    const homeShell = await homeShellWithin(options.waitMs, options.home);
+    const settings = appAtomRegistry.get(voiceModeSettingsAtom);
+    if (settings === null) {
+      Dialog.alert(
+        m(msg("No Voice project")),
+        m(
+          msg(
+            "Voice mode needs a project titled Voice on Home's machine. Add one, or pick another project in Voice settings.",
+          ),
+        ),
+      );
       return;
     }
-    if (appAtomRegistry.get(voiceSessionAtom) === null) startCall(start);
+    if (homeShell === null) {
+      Dialog.alert(
+        m(msg("Home isn't connected")),
+        m(msg("The voice call needs Home's machine. Try again once it's online.")),
+      );
+      return;
+    }
+    const home = { environmentId: homeShell.environmentId, threadId: homeShell.id };
+    const homeState = AsyncResult.getOrElse(
+      appAtomRegistry.get(environmentThreads.stateAtom(home.environmentId, home.threadId)),
+      () => EMPTY_ENVIRONMENT_THREAD_STATE,
+    );
+    const view = readHomeView({
+      homeShell,
+      homeMessages: Option.getOrNull(homeState.data)?.messages ?? null,
+      shells: appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
+    });
+    if (appAtomRegistry.get(voiceSessionAtom) === null) startVoiceSession(settings, home, view);
   }
   whenRootNavigationReady(() => rootNavigationRef.navigate("VoiceCall"));
 }
 
-function startCall({ settings, homeShell }: VoiceCallStart) {
-  const home = { environmentId: homeShell.environmentId, threadId: homeShell.id };
-  const homeState = AsyncResult.getOrElse(
-    appAtomRegistry.get(environmentThreads.stateAtom(home.environmentId, home.threadId)),
-    () => EMPTY_ENVIRONMENT_THREAD_STATE,
-  );
-  startVoiceSession({
-    settings,
-    home,
-    view: readHomeView({
-      homeShell,
-      homeMessages: Option.getOrNull(Option.map(homeState.data, (data) => data.messages)),
-      shells: appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
-    }),
-    nowMs: Date.now(),
-  });
-}
-
-function alertVoiceCallUnavailable() {
-  if (appAtomRegistry.get(voiceModeSettingsAtom) === null) {
-    Dialog.alert(
-      m(msg("No Voice project")),
-      m(
-        msg(
-          "Voice mode needs a project titled Voice on Home's machine. Add one, or pick another project in Voice settings.",
-        ),
-      ),
+function homeShellWithin(waitMs: number, picked: ScopedThreadRef | undefined) {
+  const readyAtom = Atom.make((get) => {
+    const home = picked ?? userHomeThreadRef(get(userHomeAtom));
+    if (get(voiceModeSettingsAtom) === null) return null;
+    return (
+      get(environmentThreadShells.threadShellsAtom).find(
+        (shell) => shell.environmentId === home?.environmentId && shell.id === home.threadId,
+      ) ?? null
     );
-    return;
-  }
-  Dialog.alert(
-    m(msg("Home isn't connected")),
-    m(msg("The voice call needs Home's machine. Try again once it's online.")),
-  );
+  });
+  return new Promise<Atom.Type<typeof readyAtom>>((resolve) => {
+    const finish = (shell: Atom.Type<typeof readyAtom>) => {
+      clearTimeout(timer);
+      stop();
+      resolve(shell);
+    };
+    const timer = setTimeout(() => finish(null), waitMs);
+    const stop = appAtomRegistry.subscribe(readyAtom, (shell) => {
+      if (shell !== null) finish(shell);
+    });
+    const now = appAtomRegistry.get(readyAtom);
+    if (now !== null) finish(now);
+  });
 }
 
 export function takeVoiceCallLink(

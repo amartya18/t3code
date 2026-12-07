@@ -1,14 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
+import type { SFSymbol } from "expo-symbols";
 import * as Haptics from "expo-haptics";
 import { useGT } from "gt-react-native";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
   interpolateColor,
-  runOnJS,
   useAnimatedReaction,
   useAnimatedStyle,
   useReducedMotion,
@@ -20,60 +20,63 @@ import Animated, {
 import { useResolveClassNames } from "uniwind";
 
 import { voiceEngine } from "../../../modules/t3-voice-mode";
-import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
-import { followMicLevel, micWaveEnergy, SWEEPS, waveBar } from "./callWave";
-import { useVoiceClock } from "./useVoiceCall";
-import { voiceSentAtom } from "./useVoiceSpeech";
-import { logWave, WAVE_LOG } from "./waveLog";
+import { micWaveEnergy, smoothMicLevel, SWEEPS, waveBar, type WaveMoment } from "./callWave";
+import { voiceSpeechAtom } from "./useVoiceSpeech";
 import { VoiceCallSymbol } from "./VoiceCallSymbol";
-import { VOICE_ENGINE_SUPPORT } from "./voiceEngine";
-import {
-  endVoiceSession,
-  toggleVoiceMuted,
-  toggleVoiceSpeaker,
-  type VoiceSession,
-} from "./voiceSession";
+import { endVoiceSession, updateVoiceSession, type VoiceSession } from "./voiceSession";
 
-export function CircleButton(props: {
-  readonly icon: AppSymbolName;
+const TONES = {
+  plain: { button: "bg-subtle-strong", icon: "accent-foreground" },
+  raised: { button: "border border-border-subtle bg-card shadow-sm", icon: "accent-foreground" },
+  on: { button: "bg-foreground", icon: "accent-card" },
+  muted: { button: "bg-warning", icon: "accent-warning-foreground" },
+  danger: { button: "bg-danger-foreground", icon: "accent-white" },
+} as const;
+
+export function CallButton(props: {
+  readonly icon: SFSymbol;
   readonly label: string;
   readonly size: number;
-  readonly raised?: boolean;
+  readonly tone?: keyof typeof TONES;
+  readonly selected?: boolean;
   readonly onPress: () => void;
 }) {
+  const tone = TONES[props.tone ?? "plain"];
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={props.label}
+      accessibilityState={{ selected: props.selected }}
       hitSlop={4}
-      onPress={props.onPress}
+      onPress={() => {
+        void Haptics.selectionAsync();
+        props.onPress();
+      }}
       style={{ width: props.size, height: props.size }}
-      className={cn(
-        "items-center justify-center rounded-full active:opacity-70",
-        props.raised ? "border border-border-subtle bg-card shadow-sm" : "bg-subtle-strong",
-      )}
+      className={cn("items-center justify-center rounded-full active:opacity-70", tone.button)}
     >
-      <SymbolView
+      <VoiceCallSymbol
         name={props.icon}
         size={Math.round(props.size * 0.42)}
-        tintColorClassName="accent-foreground"
-        type="monochrome"
+        tintColorClassName={tone.icon}
       />
     </Pressable>
   );
 }
 
-export function SessionSettingsButton(props: { readonly size: number; readonly raised?: boolean }) {
+export function SessionSettingsButton(props: {
+  readonly size: number;
+  readonly tone?: keyof typeof TONES;
+}) {
   const gt = useGT();
   const navigation = useNavigation();
   return (
-    <CircleButton
+    <CallButton
+      {...props}
       icon="gearshape"
       label={gt("Session settings")}
-      size={props.size}
-      raised={props.raised}
       onPress={() => navigation.navigate("VoiceSessionSettings")}
     />
   );
@@ -81,66 +84,49 @@ export function SessionSettingsButton(props: { readonly size: number; readonly r
 
 export function MuteButton(props: { readonly muted: boolean; readonly size: number }) {
   const gt = useGT();
-  const iconSize = Math.round(props.size * 0.42);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={props.muted ? gt("Unmute") : gt("Mute")}
-      accessibilityState={{ selected: props.muted }}
-      hitSlop={4}
-      onPress={() => {
-        void Haptics.selectionAsync();
-        toggleVoiceMuted();
-      }}
-      style={{ width: props.size, height: props.size }}
-      className={cn(
-        "items-center justify-center rounded-full active:opacity-70",
-        props.muted ? "bg-warning" : "bg-subtle-strong",
-      )}
-    >
-      {props.muted ? (
-        <VoiceCallSymbol
-          name="micOff"
-          size={iconSize}
-          tintColorClassName="accent-warning-foreground"
-        />
-      ) : (
-        <SymbolView
-          name="mic"
-          size={iconSize}
-          tintColorClassName="accent-foreground"
-          type="monochrome"
-        />
-      )}
-    </Pressable>
+    <CallButton
+      icon={props.muted ? "mic.slash.fill" : "mic"}
+      label={props.muted ? gt("Unmute") : gt("Mute")}
+      size={props.size}
+      tone={props.muted ? "muted" : "plain"}
+      selected={props.muted}
+      onPress={() => updateVoiceSession(({ muted }) => ({ muted: !muted }))}
+    />
   );
 }
 
 export function SpeakerButton(props: { readonly on: boolean; readonly size: number }) {
   const gt = useGT();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={gt("Speaker")}
-      accessibilityState={{ selected: props.on }}
-      hitSlop={4}
-      onPress={() => {
-        void Haptics.selectionAsync();
-        toggleVoiceSpeaker();
-      }}
-      style={{ width: props.size, height: props.size }}
-      className={cn(
-        "items-center justify-center rounded-full active:opacity-70",
-        props.on ? "bg-foreground" : "bg-subtle-strong",
-      )}
-    >
-      <VoiceCallSymbol
-        name="speaker"
-        size={Math.round(props.size * 0.42)}
-        tintColorClassName={props.on ? "accent-card" : "accent-foreground"}
-      />
-    </Pressable>
+    <CallButton
+      icon="speaker.wave.2"
+      label={gt("Speaker")}
+      size={props.size}
+      tone={props.on ? "on" : "plain"}
+      selected={props.on}
+      onPress={() => updateVoiceSession(({ speaker }) => ({ speaker: !speaker }))}
+    />
   );
+}
+
+export function HangUpButton(props: { readonly size: number }) {
+  const gt = useGT();
+  return (
+    <CallButton
+      icon="phone.down.fill"
+      label={gt("End voice session")}
+      size={props.size}
+      tone="danger"
+      onPress={endVoiceSession}
+    />
+  );
+}
+
+function clock(elapsedMs: number): string {
+  const total = Math.max(0, Math.floor(elapsedMs / 1000));
+  const seconds = String(total % 60).padStart(2, "0");
+  return `${Math.floor(total / 60)}:${seconds}`;
 }
 
 export function VoiceClockTitle(props: {
@@ -148,118 +134,80 @@ export function VoiceClockTitle(props: {
   readonly className: string;
 }) {
   const gt = useGT();
-  const liveAtMs =
-    props.session.liveAtMs ??
-    (VOICE_ENGINE_SUPPORT === "available" ? null : props.session.startedAtMs);
-  const className = cn("tabular-nums text-foreground", props.className);
-  if (liveAtMs === null) {
-    return (
-      <AppText accessibilityRole="header" numberOfLines={1} className={className}>
-        {gt("Voice · Getting ready")}
-      </AppText>
-    );
-  }
-  return <RunningClock liveAtMs={liveAtMs} className={className} />;
-}
-
-function RunningClock(props: { readonly liveAtMs: number; readonly className: string }) {
-  const gt = useGT();
-  const clock = useVoiceClock(props.liveAtMs);
+  const { liveAtMs } = props.session;
+  const [now, setNow] = useState(Date.now);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a wall clock is an external system
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
   return (
-    <AppText accessibilityRole="header" numberOfLines={1} className={props.className}>
-      {gt("Voice · {clock}", { clock })}
-    </AppText>
-  );
-}
-
-export function HangUpButton(props: { readonly size: number }) {
-  const gt = useGT();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={gt("End voice session")}
-      hitSlop={4}
-      onPress={() => {
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        endVoiceSession();
-      }}
-      style={{ width: props.size, height: props.size }}
-      className="items-center justify-center rounded-full bg-danger-foreground active:opacity-70"
+    <AppText
+      accessibilityRole="header"
+      numberOfLines={1}
+      className={cn("tabular-nums text-foreground", props.className)}
     >
-      <VoiceCallSymbol name="hangUp" size={Math.round(props.size * 0.4)} tintColor="#ffffff" />
-    </Pressable>
+      {liveAtMs === null
+        ? gt("Voice · Getting ready")
+        : gt("Voice · {clock}", { clock: clock(now - liveAtMs) })}
+    </AppText>
   );
 }
 
 const WAVE_PERIOD_MS = 900;
 const SWEEP_PASS_MS = 900;
 
-export interface VoiceWave {
-  readonly energy: SharedValue<number>;
-  readonly phase: SharedValue<number>;
-  readonly sweep: SharedValue<number>;
-}
+export type VoiceWave = { readonly [Key in keyof WaveMoment]: SharedValue<number> };
 
-export function useVoiceWave(where: "call" | "pill"): VoiceWave {
+export function useVoiceWave(): VoiceWave {
   const reducedMotion = useReducedMotion();
   const level = useSharedValue(0);
   const energy = useSharedValue(0);
   const phase = useSharedValue(0);
   const sweep = useSharedValue(SWEEPS);
+  const sent = useAtomValue(voiceSpeechAtom)?.own?.messageId;
+  const swept = useRef(sent);
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the native mic's level feeds the wave
   useEffect(() => {
-    if (WAVE_LOG) logWave(where, "shown");
-    const stop = voiceEngine === null ? undefined : followMicLevel(voiceEngine, level);
-    return () => {
-      stop?.();
-      if (WAVE_LOG) logWave(where, "hidden");
-    };
-  }, [level, where]);
+    let smoothed = 0;
+    let lastAtMs = 0;
+    const subscription = voiceEngine?.addListener("micLevel", (event) => {
+      smoothed = smoothMicLevel(smoothed, event.level, event.atMs - lastAtMs);
+      lastAtMs = event.atMs;
+      level.set(smoothed);
+    });
+    return () => subscription?.remove();
+  }, [level]);
+
   useAnimatedReaction(
     () => micWaveEnergy(level.get()),
     (target, previous) => {
       if (target === previous) return;
-      if (WAVE_LOG && target > 0 !== (previous !== null && previous > 0)) {
-        runOnJS(logWave)(where, target > 0 ? "moving" : "resting");
-      }
       if (target > 0 && !previous) {
         cancelAnimation(sweep);
         sweep.set(SWEEPS);
         if (!reducedMotion) {
-          phase.set(
-            withRepeat(
-              withTiming(phase.get() + 1, { duration: WAVE_PERIOD_MS, easing: Easing.linear }),
-              -1,
-            ),
-          );
+          const turn = { duration: WAVE_PERIOD_MS, easing: Easing.linear };
+          phase.set(withRepeat(withTiming(phase.get() + 1, turn), -1));
         }
       }
       if (target === 0) cancelAnimation(phase);
       energy.set(reducedMotion ? target : withTiming(target, { duration: target > 0 ? 150 : 250 }));
     },
-    [reducedMotion, where],
+    [reducedMotion],
   );
-  return { energy, phase, sweep };
-}
 
-export function useSendSweep(wave: VoiceWave) {
-  const sent = useAtomValue(voiceSentAtom);
-  const reducedMotion = useReducedMotion();
-  const swept = useRef(sent);
-  const { sweep } = wave;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a sent line starts a fixed-length UI-thread animation
   useEffect(() => {
-    if (sent === swept.current) return;
+    if (sent === undefined || sent === swept.current) return;
     swept.current = sent;
-    if (sent === null || reducedMotion) return;
+    if (reducedMotion) return;
     sweep.set(0);
-    if (WAVE_LOG) logWave("call", "send sweep");
-    sweep.set(
-      withTiming(SWEEPS, { duration: SWEEPS * SWEEP_PASS_MS, easing: Easing.linear }, (done) => {
-        if (WAVE_LOG) runOnJS(logWave)("call", done === true ? "sweep done" : "sweep cut");
-      }),
-    );
+    sweep.set(withTiming(SWEEPS, { duration: SWEEPS * SWEEP_PASS_MS, easing: Easing.linear }));
   }, [sent, reducedMotion, sweep]);
+
+  return { energy, phase, sweep };
 }
 
 export function MicWaveform(props: {
@@ -267,26 +215,23 @@ export function MicWaveform(props: {
   readonly wave: VoiceWave;
   readonly dot?: number;
 }) {
-  const grey = useThemeColor("text-foreground-muted");
-  const blue = useThemeColor("text-primary");
+  const { heights, wave, dot } = props;
   return (
     <View
       className="flex-row items-center gap-[3px]"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {props.heights.map((height, index) => (
+      {heights.map((height, index) => (
         <WaveBar
           // oxlint-disable-next-line react/no-array-index-key -- a fixed decoration
           key={index}
           height={height}
           index={index}
-          count={props.heights.length}
-          rest={props.dot === undefined ? 1 : Math.min(1, props.dot / height)}
-          peak={props.dot === undefined ? 1.8 : 1}
-          wave={props.wave}
-          grey={grey}
-          blue={blue}
+          count={heights.length}
+          rest={dot === undefined ? 1 : Math.min(1, dot / height)}
+          peak={dot === undefined ? 1.8 : 1}
+          wave={wave}
         />
       ))}
     </View>
@@ -294,8 +239,7 @@ export function MicWaveform(props: {
 }
 
 export function useThemeColor(className: string): string {
-  const { color } = useResolveClassNames(className);
-  return typeof color === "string" ? color : "transparent";
+  return String(useResolveClassNames(className).color ?? "transparent");
 }
 
 function WaveBar(props: {
@@ -305,25 +249,18 @@ function WaveBar(props: {
   readonly rest: number;
   readonly peak: number;
   readonly wave: VoiceWave;
-  readonly grey: string;
-  readonly blue: string;
 }) {
-  const { index, count, rest, peak, grey, blue } = props;
+  const { height, index, count, rest, peak } = props;
   const { energy, phase, sweep } = props.wave;
+  const grey = useThemeColor("text-foreground-muted");
+  const blue = useThemeColor("text-primary");
   const style = useAnimatedStyle(() => {
-    const bar = waveBar(
-      { energy: energy.value, phase: phase.value, sweep: sweep.value },
-      index,
-      count,
-      rest,
-      peak,
-    );
+    const moment = { energy: energy.value, phase: phase.value, sweep: sweep.value };
+    const { scale, tint } = waveBar(moment, { index, count, rest, peak });
     return {
-      transform: [{ scaleY: bar.scale }],
-      backgroundColor: interpolateColor(bar.tint, [0, 1], [grey, blue]),
+      transform: [{ scaleY: scale }],
+      backgroundColor: interpolateColor(tint, [0, 1], [grey, blue]),
     };
   });
-  return (
-    <Animated.View style={[{ height: props.height, width: 3 }, style]} className="rounded-full" />
-  );
+  return <Animated.View style={[{ height, width: 3 }, style]} className="rounded-full" />;
 }

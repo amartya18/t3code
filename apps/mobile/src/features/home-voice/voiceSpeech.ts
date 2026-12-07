@@ -1,91 +1,62 @@
 import type { OrchestrationV2RunStatus } from "@t3tools/contracts";
 
 import type { VoiceModelPart } from "../../../modules/t3-voice-mode";
-import { goodbyeReply } from "./endCall";
 import {
-  INITIAL_TURN_STATE,
+  dropTurn,
   isTurnOpen,
+  onScored,
+  onTranscribed,
+  onTurnTick,
+  type Mic,
+  type Piece,
   type TurnConfig,
-  type TurnEffect,
-  type TurnEvent,
-  type TurnState,
+  type VadEvent,
 } from "./endOfTurn";
 import type { SegmentVerdict } from "./noiseFloor";
 import {
-  bargeIn,
-  EMPTY_SPEECH_QUEUE,
-  isSpeaking,
-  onPlayback,
-  type SpeechQueue,
-} from "./speechQueue";
-import {
-  LINK_ONLINE,
-  noticeLinkLost,
-  onConnection,
-  type Notice,
-  type VoiceLink,
-} from "./voiceLink";
-import {
-  check,
-  download,
-  onError,
-  onInterruption,
-  onModels,
-  onMuted,
-  onRoute,
-  start,
-  withEngine,
-} from "./voiceSpeechEngine";
-import {
-  afterSpeech,
+  dropNearSilence,
+  DUCK_LEVEL,
+  onAgentDone,
   onGated,
+  onInterruptTick,
   onProbed,
-  onSegment,
-  onVoiceOverAgent,
-  probeInterrupt,
-  type GateAsk,
+  onVoice,
   type Interrupt,
 } from "./voiceSpeechInterrupt";
 import {
-  awaitingRetry,
-  dropStoppedReplies,
-  holdable,
-  onSent,
-  onStopAnswered,
-  resendStranded,
-  runOpen,
+  holdsSends,
+  isOpen,
+  sendLine,
   settlePending,
   stopRuns,
-  syncHold,
-  withTurn,
+  type Line,
   type Pending,
   type Stop,
 } from "./voiceSpeechLine";
-import { timingLog, type TurnTiming } from "./voiceSpeechLog";
 import {
-  allPlayed,
-  onSpeakFailed,
-  reveal,
-  showAll,
-  showUnheard,
-  speakNotices,
+  goodbyeReply,
+  isSpeaking,
+  onPlayback,
+  say,
   speakReplies,
   stopSpeaking,
   takeVoiceNote,
-  WHOLE,
-  type ReplyProgress,
+  type ReplyPlayback,
+  type SpeechItem,
 } from "./voiceSpeechReplies";
-import { andThen, stay } from "./voiceSpeechStep";
 
 export type VoiceEngineStatus =
-  | { readonly kind: "checking" }
   | { readonly kind: "downloading"; readonly fraction: number }
-  | { readonly kind: "downloadFailed" }
-  | { readonly kind: "starting" }
-  | { readonly kind: "listening" }
-  | { readonly kind: "interrupted" }
-  | { readonly kind: "micDenied" }
-  | { readonly kind: "failed" };
+  | {
+      readonly kind:
+        | "checking"
+        | "downloadFailed"
+        | "starting"
+        | "listening"
+        | "interrupted"
+        | "micDenied"
+        | "failed";
+    };
 
 export interface AgentReply {
   readonly id: string;
@@ -102,51 +73,31 @@ export interface VoiceRun {
   readonly held: ReadonlyArray<string>;
 }
 
-export interface OwnLine {
-  readonly text: string;
-  readonly messageId: string;
-}
-
-export type ReplyShown =
-  | { readonly kind: "spoken"; readonly text: string }
-  | { readonly kind: "whole" }
-  | { readonly kind: "cut"; readonly heard: number };
-
-type CallEnding =
-  | { readonly kind: "open" }
-  | { readonly kind: "goodbye"; readonly replyId: string }
-  | { readonly kind: "ended" };
-
-const OPEN: CallEnding = { kind: "open" };
+type Link =
+  | { readonly kind: "online" | "saidLost" | "returned" }
+  | { readonly kind: "lost"; readonly atMs: number };
 
 export interface VoiceSpeechState {
   readonly engine: VoiceEngineStatus;
-  readonly turn: TurnState;
-  readonly interrupt: Interrupt | null;
-  readonly timedOutAsk: { readonly ask: GateAsk; readonly interrupt: Interrupt } | null;
-  readonly queue: SpeechQueue;
-  readonly volume: number;
-  readonly own: OwnLine | null;
-  readonly replies: ReadonlyArray<AgentReply>;
-  readonly progress: ReadonlyMap<string, ReplyProgress>;
-  readonly shown: ReadonlyMap<string, ReplyShown>;
-  readonly reported: ReadonlySet<string>;
-  readonly link: VoiceLink;
-  readonly notices: ReadonlyArray<Notice>;
-  readonly news: ReadonlyArray<string>;
-  readonly agentWorking: boolean;
-  readonly ending: CallEnding;
-  readonly timing: TurnTiming | null;
-  readonly speechMovedAtMs: number | null;
-  readonly output: string | null;
+  readonly link: Link;
   readonly gate: boolean;
-  readonly asides: ReadonlyArray<string>;
+  readonly mic: Mic;
+  readonly pieces: ReadonlyArray<Piece>;
+  readonly interrupt: Interrupt | null;
+  readonly own: Line | null;
   readonly pending: Pending | null;
   readonly stopped: ReadonlyArray<Stop>;
   readonly runs: ReadonlyArray<VoiceRun>;
+  readonly replies: ReadonlyArray<AgentReply>;
+  readonly playback: ReadonlyMap<string, ReplyPlayback>;
+  readonly queue: {
+    readonly sent: ReadonlyArray<SpeechItem>;
+    readonly waiting: ReadonlyArray<SpeechItem>;
+  };
+  readonly asides: ReadonlyArray<string>;
+  readonly news: ReadonlyArray<string>;
+  readonly ended: boolean;
 }
-
-export type VoiceSpeechConfig = TurnConfig;
 
 export type VoiceSpeechEvent =
   | { readonly type: "modelStatus"; readonly ready: boolean }
@@ -160,71 +111,45 @@ export type VoiceSpeechEvent =
   | { readonly type: "startFailed"; readonly code: string }
   | { readonly type: "retry" }
   | { readonly type: "interruption"; readonly phase: "began" | "ended" }
-  | { readonly type: "route"; readonly output: string }
-  | { readonly type: "gate"; readonly ready: boolean }
-  | {
-      readonly type: "gated";
-      readonly id: string;
-      readonly verdict: "stop" | "go" | null;
-      readonly detail: string;
-      readonly atMs: number;
-    }
-  | { readonly type: "news"; readonly text: string }
-  | { readonly type: "working"; readonly working: boolean }
-  | {
-      readonly type: "stopAnswered";
-      readonly runId: string;
-      readonly accepted: boolean;
-      readonly atMs: number;
-    }
-  | { readonly type: "connection"; readonly online: boolean; readonly atMs: number }
   | { readonly type: "error"; readonly code: string; readonly message: string }
-  | TurnEvent
+  | { readonly type: "connection"; readonly online: boolean; readonly atMs: number }
+  | { readonly type: "gate"; readonly ready: boolean }
+  | { readonly type: "gated"; readonly id: string; readonly verdict: "stop" | "go" | null }
+  | { readonly type: "news"; readonly text: string }
+  | { readonly type: "muted"; readonly muted: boolean }
+  | { readonly type: "tick"; readonly atMs: number }
+  | VadEvent
+  | { readonly type: "segment"; readonly fromMs: number; readonly verdict: SegmentVerdict }
+  | { readonly type: "scored"; readonly toMs: number; readonly probability: number }
   | {
-      readonly type: "segment";
+      readonly type: "transcribed";
       readonly fromMs: number;
-      readonly peak: number;
-      readonly verdict: SegmentVerdict;
+      readonly text: string;
+      readonly messageId: string;
     }
   | {
       readonly type: "probed";
       readonly speechMs: number;
       readonly toMs: number;
       readonly text: string;
-      readonly atMs: number;
     }
   | {
       readonly type: "playback";
       readonly id: string;
       readonly state: "started" | "finished" | "stopped";
-      readonly atMs: number;
     }
-  | {
-      readonly type: "speakFailed";
-      readonly id: string;
-      readonly code: string;
-      readonly atMs: number;
-    }
-  | {
-      readonly type: "sent";
-      readonly ok: boolean;
-      readonly messageId: string;
-      readonly atMs: number;
-    }
+  | { readonly type: "sent"; readonly ok: boolean; readonly messageId: string }
   | {
       readonly type: "thread";
       readonly replies: ReadonlyArray<AgentReply>;
       readonly userMessageIds: ReadonlySet<string>;
       readonly runs: ReadonlyArray<VoiceRun>;
-      readonly atMs: number;
     };
 
 export type VoiceSpeechEffect =
-  | { readonly type: "checkModels" }
-  | { readonly type: "download" }
-  | { readonly type: "start" }
+  | { readonly type: "checkModels" | "download" | "start" | "ready" | "hangUp" }
   | { readonly type: "setMuted"; readonly muted: boolean }
-  | Extract<TurnEffect, { type: "scoreTurn" | "transcribe" }>
+  | { readonly type: "scoreTurn" | "transcribe"; readonly fromMs: number; readonly toMs: number }
   | {
       readonly type: "probe";
       readonly fromMs: number;
@@ -245,347 +170,256 @@ export type VoiceSpeechEffect =
   | { readonly type: "news"; readonly text: string }
   | { readonly type: "speak"; readonly id: string; readonly text: string }
   | { readonly type: "stopSpeech"; readonly fadeMs: number }
-  | { readonly type: "duck"; readonly level: number }
-  | { readonly type: "ready" }
-  | { readonly type: "hangUp" }
-  | { readonly type: "log"; readonly line: string };
+  | { readonly type: "duck"; readonly level: number };
 
 export interface VoiceSpeechStep {
   readonly state: VoiceSpeechState;
   readonly effects: ReadonlyArray<VoiceSpeechEffect>;
 }
 
-const INITIAL: VoiceSpeechState = {
-  engine: { kind: "checking" },
-  turn: INITIAL_TURN_STATE,
-  interrupt: null,
-  timedOutAsk: null,
-  queue: EMPTY_SPEECH_QUEUE,
-  volume: 1,
-  own: null,
-  replies: [],
-  progress: new Map(),
-  shown: new Map(),
-  reported: new Set(),
-  link: LINK_ONLINE,
-  notices: [],
-  news: [],
-  agentWorking: false,
-  ending: OPEN,
-  timing: null,
-  speechMovedAtMs: null,
-  output: null,
-  gate: false,
-  asides: [],
-  pending: null,
-  stopped: [],
-  runs: [],
+export interface Call {
+  readonly state: { -readonly [Key in keyof VoiceSpeechState]: VoiceSpeechState[Key] };
+  readonly effects: Array<VoiceSpeechEffect>;
+  readonly config: TurnConfig;
+}
+
+const DOWNLOAD_SHARE: Record<VoiceModelPart, readonly [from: number, to: number]> = {
+  vad: [0, 0.005],
+  asr: [0.005, 0.845],
+  turn: [0.845, 0.87],
+  tts: [0.87, 1],
 };
 
-/** Longer than any one chunk takes to synthesize and play, so only a lost playback event trips it. */
-const SPEECH_STALL_MS = 30_000;
+const LINK_LOST_MS = 3_000;
+const LINK_LOST = "I've lost the connection to the server.";
+const LINK_BACK = "I'm back online.";
 
-export function openVoiceSpeech(previous: VoiceSpeechState | null): VoiceSpeechStep {
-  const state =
-    previous === null
-      ? INITIAL
-      : {
-          ...INITIAL,
-          turn: { ...INITIAL_TURN_STATE, count: previous.turn.count },
-          queue: bargeIn(previous.queue).queue,
-          replies: previous.replies,
-          progress: previous.progress,
-          shown: new Map(
-            previous.replies.map((reply) => {
-              const shown = previous.shown.get(reply.id);
-              return [reply.id, shown?.kind === "cut" ? shown : WHOLE];
-            }),
-          ),
-          reported: previous.reported,
-          news: previous.news,
-          pending: previous.pending?.kind === "recalled" ? previous.pending : null,
-          stopped: previous.stopped,
-          runs: previous.runs,
-        };
-  return syncHold(
-    resendStranded({ state: showUnheard(state), effects: [{ type: "checkModels" }] }),
-    INITIAL,
-  );
+export function openVoiceSpeech(heard: ReadonlyArray<string> | null): VoiceSpeechStep {
+  return {
+    state: {
+      engine: { kind: "checking" },
+      link: { kind: "online" },
+      gate: false,
+      mic: { kind: "idle" },
+      pieces: [],
+      interrupt: null,
+      own: null,
+      pending: null,
+      stopped: [],
+      runs: [],
+      replies: [],
+      playback: new Map((heard ?? []).map((id) => [id, { kind: "whole" }])),
+      queue: { sent: [], waiting: [] },
+      asides: [],
+      news: [],
+      ended: false,
+    },
+    effects: [{ type: "checkModels" }],
+  };
 }
 
 export function stepVoiceSpeech(
-  state: VoiceSpeechState,
+  before: VoiceSpeechState,
   event: VoiceSpeechEvent,
-  config: VoiceSpeechConfig,
+  config: TurnConfig,
 ): VoiceSpeechStep {
-  const step = resumeAfterHold(resendStranded(stepWatched(state, event, config)), state);
-  const shown = speechOff(step.state.engine) ? showAll(step.state) : showUnheard(step.state);
-  return syncHold(
-    andThen(
-      hangUpAfterGoodbye(shown === step.state ? step : { ...step, state: shown }),
-      deliverNews,
-    ),
-    state,
-  );
-}
+  const call: Call = { state: { ...before }, effects: [], config };
+  const { state, effects } = call;
+  onEvent(call, event);
+  sendLine(call);
+  stopRuns(call);
+  speakReplies(call);
+  settlePending(call);
+  sayLinkBack(call);
+  hangUpAfterGoodbye(call);
+  sendNews(call);
 
-function resumeAfterHold(step: VoiceSpeechStep, before: VoiceSpeechState): VoiceSpeechStep {
-  return before.interrupt !== null && step.state.interrupt === null
-    ? andThen(step, speakReplies)
-    : step;
-}
-
-function hangUpAfterGoodbye(step: VoiceSpeechStep): VoiceSpeechStep {
-  const { state } = step;
-  if (state.ending.kind !== "goodbye") return step;
-  if (amarAhead(state)) return { ...step, state: { ...state, ending: OPEN } };
-  const progress = state.progress.get(state.ending.replyId);
-  const unheard =
-    progress === undefined ||
-    !allPlayed(progress) ||
-    state.shown.get(state.ending.replyId)?.kind === "cut";
-  if (!speechOff(state.engine) && unheard) return step;
-  return {
-    state: { ...state, ending: { kind: "ended" } },
-    effects: [...step.effects, { type: "hangUp" }],
-  };
-}
-
-function amarAhead(state: VoiceSpeechState): boolean {
-  return isTurnOpen(state.turn) || state.own !== null;
-}
-
-function speechOff(engine: VoiceEngineStatus): boolean {
-  return engine.kind !== "checking" && engine.kind !== "starting" && engine.kind !== "listening";
-}
-
-function stepWatched(
-  state: VoiceSpeechState,
-  event: VoiceSpeechEvent,
-  config: VoiceSpeechConfig,
-): VoiceSpeechStep {
-  const ticking = event.type === "tick" && isSpeaking(state.queue);
-  if (
-    ticking &&
-    state.speechMovedAtMs !== null &&
-    event.atMs - state.speechMovedAtMs > SPEECH_STALL_MS
-  ) {
-    return andThen(stopSpeaking(state, 0), (next) => ({
-      state: next,
-      effects: [{ type: "log", line: "[voice] speech stalled with no playback event; dropped it" }],
-    }));
+  const held = holdsSends(state);
+  const gateBack = state.gate && !before.gate;
+  if (held !== holdsSends(before) || (held && gateBack)) effects.push({ type: "holdSends", held });
+  if ((state.interrupt === null) !== (before.interrupt === null)) {
+    effects.push({ type: "duck", level: state.interrupt === null ? 1 : DUCK_LEVEL });
   }
-  const watched =
-    ticking && state.speechMovedAtMs === null ? { ...state, speechMovedAtMs: event.atMs } : state;
-  const step = andThen(stepSpeech(watched, event, config), speakNotices);
-  if (step.state.queue.sent === state.queue.sent) return step;
-  const movedAt = "atMs" in event ? event.atMs : null;
-  return { ...step, state: { ...step.state, speechMovedAtMs: movedAt } };
-}
-
-function stepSpeech(
-  state: VoiceSpeechState,
-  event: VoiceSpeechEvent,
-  config: VoiceSpeechConfig,
-): VoiceSpeechStep {
-  switch (event.type) {
-    case "modelStatus":
-      if (state.engine.kind !== "checking") return stay(state);
-      return event.ready ? start(state) : download(state);
-    case "models":
-      return onModels(state, event);
-    case "started":
-      if (state.engine.kind !== "starting") return stay(state);
-      return andThen(
-        { state: { ...state, engine: { kind: "listening" } }, effects: [{ type: "ready" }] },
-        speakReplies,
-      );
-    case "startFailed":
-      if (state.engine.kind !== "starting" && state.engine.kind !== "checking") return stay(state);
-      if (event.code === "permission_denied") return stay(withEngine(state, { kind: "micDenied" }));
-      if (event.code === "models_missing") return download(state);
-      return {
-        state: withEngine(state, { kind: "failed" }),
-        effects: [{ type: "log", line: `[voice] start failed: ${event.code}` }],
-      };
-    case "retry":
-      if (state.engine.kind === "downloadFailed") return download(state);
-      if (state.engine.kind === "failed") return check(state);
-      return stay(state);
-    case "interruption":
-      return onInterruption(state, event.phase);
-    case "route":
-      return onRoute(state, event.output);
-    case "connection":
-      return stay(onConnection(state, event.online, event.atMs));
-    case "gate":
-      return state.gate === event.ready
-        ? stay(state)
-        : {
-            state: { ...state, gate: event.ready },
-            effects: [{ type: "log", line: `[voice] gate ${event.ready ? "ready" : "not ready"}` }],
-          };
-    case "gated":
-      return onGated(state, event, config);
-    case "news":
-      return stay({ ...state, news: [...state.news, event.text] });
-    case "working":
-      return stay({ ...state, agentWorking: event.working });
-    case "stopAnswered":
-      return stay(onStopAnswered(state, event.runId, event.accepted));
-    case "error":
-      return onError(state, event);
-    case "muted":
-      return onMuted(state, event, config);
-    case "tick":
-      return andThen(
-        andThen(
-          probeInterrupt(
-            state.engine.kind === "listening" ? noticeLinkLost(state, event.atMs) : state,
-            event.atMs,
-            config,
-          ),
-          (next) => withTurn(next, event, config),
-        ),
-        (next) => stopRuns(next, event.atMs),
-      );
-    case "segment":
-      return onSegment(state, event);
-    case "vad":
-      return state.interrupt !== null || isSpeaking(state.queue) || holdable(state)
-        ? onVoiceOverAgent(state, event)
-        : withTurn(state, event, config);
-    case "scored":
-    case "transcribed":
-      return withTurn(state, event, config);
-    case "probed":
-      return onProbed(state, event, config);
-    case "playback":
-      return onPlaybackEvent(state, event, config);
-    case "speakFailed":
-      return andThen(
-        onPlaybackEvent(
-          state,
-          { type: "playback", id: event.id, state: "stopped", atMs: event.atMs },
-          config,
-        ),
-        (next) => onSpeakFailed(next, event),
-      );
-    case "sent":
-      return onSent(state, event);
-    case "thread":
-      return andThen(
-        stopRuns(
-          dropStoppedReplies(
-            settlePending({
-              ...state,
-              replies: event.replies,
-              runs: event.runs,
-              own:
-                state.own !== null && event.userMessageIds.has(state.own.messageId)
-                  ? null
-                  : state.own,
-            }),
-          ),
-          event.atMs,
-        ),
-        (next) => speakReplies(noteGoodbye(noteFirstText(next, event.atMs))),
-      );
-  }
+  return { state, effects };
 }
 
 export function needsTicks(state: VoiceSpeechState): boolean {
-  return (
-    state.turn.live.kind === "paused" ||
-    isSpeaking(state.queue) ||
-    state.link.kind === "lost" ||
-    state.interrupt !== null ||
-    state.stopped.some((stop) => awaitingRetry(state, stop))
-  );
+  return state.mic.kind === "paused" || state.link.kind === "lost" || state.interrupt !== null;
 }
 
-function deliverNews(state: VoiceSpeechState): VoiceSpeechStep {
-  if (state.ending.kind === "ended") return stay(state);
-  const busy =
-    isTurnOpen(state.turn) ||
-    state.interrupt !== null ||
-    isSpeaking(state.queue) ||
-    state.own !== null ||
-    state.agentWorking ||
-    state.replies.some((reply) => reply.streaming);
-  return state.news.length === 0 || busy ? stay(state) : sendNews(state);
-}
-
-function sendNews(state: VoiceSpeechState): VoiceSpeechStep {
-  const told = takeVoiceNote(state);
-  const text = [told.note, ...state.news].filter((part) => part !== null).join("\n\n");
-  return {
-    state: { ...told.state, news: [] },
-    effects: [
-      { type: "news", text },
-      {
-        type: "log",
-        line: `[voice] Home's news to the agent${told.note === null ? "" : ", with what Amar missed"}`,
-      },
-    ],
-  };
-}
-
-function noteFirstText(state: VoiceSpeechState, atMs: number): VoiceSpeechState {
-  const timing = state.timing;
-  if (timing === null || timing.repliesBefore === null || timing.replyId !== null) return state;
-  const before = timing.repliesBefore;
-  const reply = state.replies.find(
-    (candidate) => !before.has(candidate.id) && /\w/.test(candidate.text),
-  );
-  if (reply === undefined) return state;
-  return { ...state, timing: { ...timing, replyId: reply.id, firstTextMs: atMs } };
-}
-
-function noteGoodbye(state: VoiceSpeechState): VoiceSpeechState {
-  if (state.ending.kind === "ended") return state;
-  const replyId = amarAhead(state) ? null : goodbyeReply(state.replies);
-  const current = state.ending.kind === "goodbye" ? state.ending.replyId : null;
-  if (replyId === current) return state;
-  return { ...state, ending: replyId === null ? OPEN : { kind: "goodbye", replyId } };
-}
-
-function onPlaybackEvent(
-  state: VoiceSpeechState,
-  event: Extract<VoiceSpeechEvent, { type: "playback" }>,
-  config: VoiceSpeechConfig,
-): VoiceSpeechStep {
-  const item = state.queue.sent.find((candidate) => candidate.id === event.id);
-  const { pending } = state;
-  const heard =
-    event.state === "started" && pending?.kind === "sent"
-      ? {
-          ...state,
-          pending: runOpen(state, pending.messageId)
-            ? { ...pending, kind: "playing" as const }
-            : null,
-        }
-      : state;
-  const revealed = item === undefined ? heard : reveal(heard, item, event.state);
-  const timing = revealed.timing;
-  if (
-    event.state === "started" &&
-    timing !== null &&
-    timing.replyId !== null &&
-    event.id.startsWith(`${timing.replyId}:`)
-  ) {
-    return {
-      state: { ...revealed, timing: null },
-      effects: [timingLog(timing, event.atMs)],
-    };
+function onEvent(call: Call, event: VoiceSpeechEvent) {
+  const { state, effects } = call;
+  switch (event.type) {
+    case "modelStatus":
+    case "models":
+    case "started":
+    case "startFailed":
+    case "retry":
+    case "interruption":
+    case "error":
+      return onEngine(call, event);
+    case "connection":
+      return onConnection(call, event.online, event.atMs);
+    case "gate":
+      state.gate = event.ready;
+      return;
+    case "gated":
+      return onGated(call, event.id, event.verdict);
+    case "news":
+      state.news = [...state.news, event.text];
+      return;
+    case "muted":
+      state.interrupt = null;
+      dropTurn(call);
+      state.mic = { kind: event.muted ? "muted" : "idle" };
+      effects.push({ type: "setMuted", muted: event.muted });
+      return;
+    case "tick":
+      sayLinkLost(call, event.atMs);
+      onInterruptTick(call, event.atMs);
+      return onTurnTick(call, event.atMs);
+    case "vad":
+      return onVoice(call, event);
+    case "segment":
+      if (event.verdict.kind === "judged" && event.verdict.nearSilent) {
+        dropNearSilence(call, event.fromMs);
+      }
+      return;
+    case "scored":
+      return onScored(call, event.toMs, event.probability);
+    case "transcribed":
+      return onTranscribed(call, event.fromMs, { text: event.text, messageId: event.messageId });
+    case "probed":
+      return onProbed(call, event.speechMs, event.toMs, event.text);
+    case "playback": {
+      const agentDone = onPlayback(call, event.id, event.state);
+      if (agentDone) onAgentDone(call);
+      return;
+    }
+    case "sent":
+      if (event.ok) return;
+      if (state.own?.messageId === event.messageId) state.own = null;
+      if (state.pending?.messageId === event.messageId) state.pending = null;
+      return;
+    case "thread":
+      state.replies = event.replies;
+      state.runs = event.runs;
+      if (state.own !== null && event.userMessageIds.has(state.own.messageId)) state.own = null;
+      return;
   }
-  const step = onPlayback(revealed.queue, event);
-  if (step.queue === revealed.queue) return stay(revealed);
-  const next: VoiceSpeechStep = {
-    state: { ...revealed, queue: step.queue },
-    effects: step.speak.map((item) => ({ type: "speak", id: item.id, text: item.text })),
+}
+
+type EngineEvent = Extract<
+  VoiceSpeechEvent,
+  {
+    type: "modelStatus" | "models" | "started" | "startFailed" | "retry" | "interruption" | "error";
+  }
+>;
+
+function onEngine(call: Call, event: EngineEvent) {
+  const { state, effects } = call;
+  const { engine } = state;
+  const download = () => {
+    state.engine = { kind: "downloading", fraction: 0 };
+    effects.push({ type: "download" });
   };
-  return isSpeaking(step.queue)
-    ? next
-    : andThen(next, (done) => afterSpeech(done, event.atMs, config));
+  const start = () => {
+    state.engine = { kind: "starting" };
+    effects.push({ type: "start" });
+  };
+  switch (event.type) {
+    case "modelStatus":
+      if (engine.kind !== "checking") return;
+      return event.ready ? start() : download();
+    case "models": {
+      if (engine.kind !== "downloading") return;
+      if (event.state === "ready") return start();
+      if (event.state === "failed") {
+        state.engine = { kind: "downloadFailed" };
+        return;
+      }
+      const [from, to] = event.part === null ? [0, 1] : DOWNLOAD_SHARE[event.part];
+      const fraction = from + (to - from) * event.fraction;
+      if (fraction > engine.fraction) state.engine = { kind: "downloading", fraction };
+      return;
+    }
+    case "started":
+      state.engine = { kind: "listening" };
+      effects.push({ type: "ready" });
+      return;
+    case "startFailed":
+      if (event.code === "models_missing") return download();
+      state.engine = { kind: event.code === "permission_denied" ? "micDenied" : "failed" };
+      return;
+    case "retry":
+      if (engine.kind === "downloadFailed") return download();
+      state.engine = { kind: "checking" };
+      effects.push({ type: "checkModels" });
+      return;
+    case "interruption":
+      if (event.phase === "began" && engine.kind === "listening") goQuiet(call, "interrupted");
+      if (event.phase === "ended" && engine.kind === "interrupted") {
+        state.engine = { kind: "listening" };
+      }
+      return;
+    case "error":
+      if (event.code === "engine_restart_failed") goQuiet(call, "failed");
+      return;
+  }
+}
+
+function goQuiet(call: Call, kind: "interrupted" | "failed") {
+  dropTurn(call);
+  stopSpeaking(call, 0);
+  call.state.interrupt = null;
+  call.state.engine = { kind };
+}
+
+function canSayNotice(state: Call["state"]): boolean {
+  return state.engine.kind === "listening" && !isTurnOpen(state);
+}
+
+function onConnection({ state }: Call, online: boolean, atMs: number) {
+  const { kind } = state.link;
+  if (!online && kind === "online") state.link = { kind: "lost", atMs };
+  if (!online && kind === "returned") state.link = { kind: "saidLost" };
+  if (online && kind === "lost") state.link = { kind: "online" };
+  if (online && kind === "saidLost") state.link = { kind: "returned" };
+}
+
+function sayLinkLost(call: Call, atMs: number) {
+  const { state } = call;
+  const due = state.link.kind === "lost" && atMs - state.link.atMs >= LINK_LOST_MS;
+  if (!due || !canSayNotice(state)) return;
+  state.link = { kind: "saidLost" };
+  say(call, [{ id: `lost:${atMs}`, text: LINK_LOST }]);
+}
+
+function sayLinkBack(call: Call) {
+  const { state } = call;
+  if (state.link.kind !== "returned" || !canSayNotice(state)) return;
+  state.link = { kind: "online" };
+  say(call, [{ id: "back:online", text: LINK_BACK }]);
+}
+
+function hangUpAfterGoodbye({ state, effects }: Call) {
+  const goodbye = goodbyeReply(state);
+  if (state.ended || goodbye === null || state.playback.get(goodbye)?.kind !== "whole") return;
+  state.ended = true;
+  effects.push({ type: "hangUp" });
+}
+
+function sendNews(call: Call) {
+  const { state, effects } = call;
+  const busy =
+    state.ended ||
+    state.own !== null ||
+    state.interrupt !== null ||
+    isTurnOpen(state) ||
+    isSpeaking(state) ||
+    state.runs.some(isOpen);
+  if (busy || state.news.length === 0) return;
+  const text = [takeVoiceNote(call), ...state.news].filter((part) => part !== null).join("\n\n");
+  state.news = [];
+  effects.push({ type: "news", text });
 }

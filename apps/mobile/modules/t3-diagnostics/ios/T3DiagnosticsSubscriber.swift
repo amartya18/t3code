@@ -11,7 +11,6 @@ final class DiagnosticPayloadReceiver: NSObject, MXMetricManagerSubscriber, Send
   }
 }
 
-// Registers at launch, before JS loads, so a report MetricKit delivers early is still kept.
 public final class T3DiagnosticsSubscriber: ExpoAppDelegateSubscriber {
   private static let importedPastKey = "T3DiagnosticsImportedPastPayloads"
 
@@ -20,7 +19,6 @@ public final class T3DiagnosticsSubscriber: ExpoAppDelegateSubscriber {
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
     MXMetricManager.shared.add(DiagnosticPayloadReceiver.shared)
-    // Reports from before this subscriber existed; later launches get theirs through didReceive.
     if !UserDefaults.standard.bool(forKey: Self.importedPastKey) {
       UserDefaults.standard.set(true, forKey: Self.importedPastKey)
       DispatchQueue.global(qos: .utility).async {

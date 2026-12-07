@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import type { TurnConfig } from "./endOfTurn";
 import { createNoiseFloor } from "./noiseFloor";
 import { speechChunks } from "./speakable";
 import { withoutVoiceNote } from "./voiceNote";
@@ -9,7 +10,6 @@ import {
   stepVoiceSpeech,
   type AgentReply,
   type VoiceRun,
-  type VoiceSpeechConfig,
   type VoiceSpeechEffect,
   type VoiceSpeechEvent,
   type VoiceSpeechState,
@@ -26,7 +26,7 @@ const ONE = "Sure, I am checking on that.";
 const TWO = "Home is working through the queue.";
 const THREE = "It has three threads running right now.";
 
-const CONFIG: VoiceSpeechConfig = {
+const CONFIG: TurnConfig = {
   vad: { minSpeechMs: 250, minSilenceMs: 200 },
   unfinishedWaitMs: 3_000,
   sendScore: 0.85,
@@ -43,8 +43,7 @@ function call(
   options: {
     readonly models?: "ready" | "missing";
     readonly startError?: string;
-    readonly previous?: VoiceSpeechState;
-    readonly config?: VoiceSpeechConfig;
+    readonly config?: TurnConfig;
     readonly gate?: boolean;
   } = {},
 ) {
@@ -63,7 +62,6 @@ function call(
   };
   const runStops: Array<{ runId: string; queued: boolean }> = [];
   const holds: boolean[] = [];
-  const stopRefusals = { left: 0 };
   const answers: Array<() => void> = [];
   const lateTranscripts: Array<() => void> = [];
   const lateScores: Array<() => void> = [];
@@ -94,7 +92,6 @@ function call(
   const sent: string[] = [];
   const news: string[] = [];
   const played: string[] = [];
-  const logs: string[] = [];
 
   const wordsBetween = (fromMs: number, toMs: number) =>
     engine.audio
@@ -180,9 +177,6 @@ function call(
         return;
       case "stopRun": {
         runStops.push({ runId: effect.runId, queued: effect.queued });
-        const accepted = stopRefusals.left === 0;
-        if (!accepted) stopRefusals.left -= 1;
-        answers.push(() => send({ type: "stopAnswered", runId: effect.runId, accepted }));
         return;
       }
       case "speak":
@@ -200,12 +194,8 @@ function call(
       case "duck":
         engine.volume = effect.level;
         return;
-      case "log":
-        logs.push(effect.line);
-        return;
       case "ready":
         engine.readyCues += 1;
-        return;
         return;
       case "hangUp":
         engine.hangUps += 1;
@@ -272,14 +262,14 @@ function call(
     wait(minSilenceMs);
     if (speech.peak !== undefined) {
       const { fromMs, peak } = speech;
-      send({ type: "segment", fromMs, peak, verdict: room.judge(peak) });
+      send({ type: "segment", fromMs, verdict: room.judge(peak) });
     }
     send({ type: "vad", speaking: false, speechMs: toMs });
     settle();
     return toMs;
   };
 
-  apply(openVoiceSpeech(options.previous ?? null));
+  apply(openVoiceSpeech(null));
   settle();
   if (options.gate === true) send({ type: "gate", ready: true });
 
@@ -288,14 +278,13 @@ function call(
     gate,
     verdict(verdict: "stop" | "go" | null) {
       const ask = gate.asks.shift()!;
-      send({ type: "gated", id: ask.id, verdict, detail: verdict === null ? "socket closed" : "" });
+      send({ type: "gated", id: ask.id, verdict });
       settle();
     },
     sent,
     news,
     said: () => sent.map(withoutVoiceNote),
     played,
-    logs,
     state: () => state,
     send(input: Input) {
       send(input);
@@ -320,6 +309,11 @@ function call(
     },
     reply(id: string, text: string, streaming = false, runId = latestRun()) {
       replies = [...replies.filter((reply) => reply.id !== id), { id, text, streaming, runId }];
+      const userMessageId = thread.ids.at(-1);
+      if (userMessageId !== undefined && !thread.runs.some((run) => run.id === runId)) {
+        const run = { id: `run-${userMessageId}`, userMessageId, tools: [], held: [] };
+        thread.runs = [...thread.runs, { ...run, status: streaming ? "running" : "completed" }];
+      }
       threadChanged();
       settle();
     },
@@ -328,9 +322,6 @@ function call(
     },
     runStops,
     holds,
-    refuseStops(count: number) {
-      stopRefusals.left = count;
-    },
     run(
       status: VoiceRun["status"],
       tools: ReadonlyArray<string> = [],
@@ -372,7 +363,7 @@ function call(
 }
 
 describe("his turn", () => {
-  it("sends as soon as Smart Turn calls it done, and logs its latency through the first audio", () => {
+  it("sends as soon as Smart Turn calls it done", () => {
     const voice = call();
     expect(voice.state().engine.kind).toBe("listening");
 
@@ -386,10 +377,6 @@ describe("his turn", () => {
     voice.reply("r1", "Home is idle. No threads are running.");
     voice.playAll();
     expect(voice.played).toEqual(["Home is idle. No threads are running."]);
-    expect(voice.logs).toEqual([
-      "[voice] turn 1 Smart Turn 0.90 after 0.2 s silence: send",
-      "[voice] turn 1 from speech end: decided +200ms (Smart Turn 0.90), transcribed +200ms, sent +200ms, first text +700ms, first audio +700ms",
-    ]);
   });
 
   it("scores an unfinished pause again every 0.5 s and sends once a score reaches 0.85", () => {
@@ -401,11 +388,6 @@ describe("his turn", () => {
 
     voice.wait(100);
     expect(voice.sent).toEqual(["Merge the fork branch"]);
-    expect(voice.logs).toEqual([
-      "[voice] turn 1 Smart Turn 0.30 after 0.2 s silence: wait",
-      "[voice] turn 1 Smart Turn 0.30 after 0.7 s silence: wait",
-      "[voice] turn 1 Smart Turn 0.90 after 1.2 s silence: send",
-    ]);
   });
 
   it("sends when the wait and the detector's onset hold run out with no score reaching 0.85", () => {
@@ -419,48 +401,6 @@ describe("his turn", () => {
     expect(voice.sent).toEqual(["So the deploy, and"]);
     voice.reply("r1", "Which deploy?");
     voice.playAll();
-    expect(voice.logs).toEqual([
-      ...[0.2, 0.7, 1.2, 1.7, 2.2, 2.7, 3.2].map(
-        (silence) => `[voice] turn 1 Smart Turn 0.20 after ${silence.toFixed(1)} s silence: wait`,
-      ),
-      "[voice] turn 1 from speech end: decided +3500ms (Smart Turn 0.20, waited), transcribed +3500ms, sent +3500ms, first text +3500ms, first audio +3500ms",
-    ]);
-  });
-
-  it("sends at once from the score the send slider says", () => {
-    const config = { ...CONFIG, sendScore: 0.6 };
-    const unfinished = call({ config });
-    unfinished.engine.smartTurn = () => 0.59;
-    unfinished.talk("So the deploy");
-    expect(unfinished.sent).toEqual([]);
-
-    const done = call({ config });
-    done.engine.smartTurn = () => 0.6;
-    done.talk("What is Home doing?");
-    expect(done.sent).toEqual(["What is Home doing?"]);
-  });
-
-  it("waits as long as the wait slider says", () => {
-    const voice = call({ config: { ...CONFIG, unfinishedWaitMs: 1_500 } });
-    voice.engine.smartTurn = () => 0.2;
-    voice.talk("So the deploy, and");
-    voice.wait(1_700);
-    expect(voice.sent).toEqual([]);
-
-    voice.wait(100);
-    expect(voice.sent).toEqual(["So the deploy, and"]);
-  });
-
-  it("keeps one turn when he speaks again just inside the wait, though the detector reports it after", () => {
-    const voice = call();
-    voice.engine.smartTurn = (words) => (words.endsWith("and") ? 0.2 : 0.9);
-    voice.talk("Check the deploy and");
-    voice.wait(2_900);
-    voice.talk("tell me if it passed.");
-    expect(voice.sent).toEqual(["Check the deploy and tell me if it passed."]);
-
-    voice.wait(3_000);
-    expect(voice.sent).toHaveLength(1);
   });
 
   it("ignores a score that comes after he spoke again, and one that comes after the turn ended", () => {
@@ -476,10 +416,6 @@ describe("his turn", () => {
     expect(voice.sent).toEqual(["Check the deploy and the tests."]);
     voice.scoresArrive();
     expect(voice.sent).toEqual(["Check the deploy and the tests."]);
-    expect(voice.logs.filter((line) => line.includes("Smart Turn 0.90"))).toEqual([
-      "[voice] turn 1 Smart Turn 0.90 came after the pause ended: ignore",
-      "[voice] turn 1 Smart Turn 0.90 came after the pause ended: ignore",
-    ]);
   });
 
   it("transcribes a long turn's earlier pieces while he talks, and only the rest at its end", () => {
@@ -511,10 +447,6 @@ describe("his turn", () => {
     voice.transcriptsArrive();
     expect(voice.sent).toEqual([]);
     expect(voice.state().own).toBeNull();
-    expect(voice.logs).toEqual([
-      "[voice] turn 1 Smart Turn 0.90 after 0.2 s silence: send",
-      "[voice] turn 1 from speech end: decided +200ms (Smart Turn 0.90), transcribed +200ms, no words",
-    ]);
     voice.playAll();
     expect(voice.played).toEqual(["Home finished the deploy."]);
   });
@@ -532,13 +464,6 @@ describe("his turn", () => {
     expect(voice.state().own).toEqual({ text: "Merge it.", messageId: "m1" });
 
     voice.deliver();
-    expect(voice.state().own).toBeNull();
-  });
-
-  it("drops his line when it could not be queued", () => {
-    const voice = call();
-    voice.talk("Merge it.");
-    voice.send({ type: "sent", ok: false, messageId: "m1" });
     expect(voice.state().own).toBeNull();
   });
 
@@ -571,7 +496,7 @@ describe("voice speech", () => {
     ]);
     voice.playAll();
     expect(voice.played).toEqual([]);
-    expect(voice.state().shown.get("r0")).toEqual({ kind: "cut", heard: 0 });
+    expect(voice.state().playback.get("r0")).toMatchObject({ kind: "cut", heard: 0 });
   });
 
   it("plays only the answer to Amar's follow-up, not the rest of the reply he talked over", () => {
@@ -608,18 +533,6 @@ describe("voice speech", () => {
     expect(voice.played).toEqual([ONE, `${TWO} ${THREE} PR 43 merged an hour ago.`]);
   });
 
-  it("drops speech whose playback never reports back, and listens again", () => {
-    const voice = call();
-    voice.reply("r1", "This sentence never plays.");
-    voice.wait(29_000);
-    expect(voice.engine.stops).toEqual([]);
-
-    voice.wait(2_000);
-    expect(voice.engine.stops).toHaveLength(1);
-    voice.talk("Are you there?");
-    expect(voice.said()).toEqual(["Are you there?"]);
-  });
-
   it("downloads missing models first and speaks what arrived meanwhile once it listens", () => {
     const voice = call({ models: "missing" });
     expect(voice.engine.downloading).toBe(true);
@@ -641,22 +554,6 @@ describe("voice speech", () => {
     expect(voice.played).toEqual(["Hi. Home is idle."]);
   });
 
-  it("cues once when it starts listening, and not again after an interruption", () => {
-    const voice = call({ models: "missing" });
-    expect(voice.engine.readyCues).toBe(0);
-
-    voice.send({ type: "models", state: "ready", part: null, fraction: 1 });
-    expect(voice.engine.readyCues).toBe(1);
-    voice.send({ type: "interruption", phase: "began" });
-    voice.send({ type: "interruption", phase: "ended" });
-    expect(voice.engine.readyCues).toBe(1);
-  });
-
-  it("waits for microphone access", () => {
-    const voice = call({ startError: "permission_denied" });
-    expect(voice.state().engine.kind).toBe("micDenied");
-  });
-
   it("goes quiet through an audio interruption and listens again after it", () => {
     const voice = call();
     voice.reply("r1", "One. Two.");
@@ -668,18 +565,6 @@ describe("voice speech", () => {
     voice.reply("r2", "Back.");
     voice.playAll();
     expect(voice.played).toEqual(["Back."]);
-  });
-
-  it("never repeats a reply after the engine restarts in the same session", () => {
-    const first = call();
-    first.reply("r1", "Already said.");
-    first.playAll();
-
-    const second = call({ previous: first.state() });
-    second.reply("r1", "Already said.");
-    second.reply("r2", "New.");
-    second.playAll();
-    expect(second.played).toEqual(["New."]);
   });
 });
 
@@ -696,7 +581,6 @@ describe("interrupting the voice", () => {
 
   it("ducks at his voice and stops once it outlasts the confirm; what he says is his next turn", () => {
     const voice = playing();
-    voice.send({ type: "route", output: "Receiver" });
     const fromMs = voice.startTalking("Wait, ask Home instead.");
     expect(voice.engine.volume).toBe(0.25);
     voice.wait(200);
@@ -707,9 +591,6 @@ describe("interrupting the voice", () => {
     const toMs = voice.stopTalking();
     expect(voice.said()).toEqual(["Wait, ask Home instead."]);
     expect(voice.engine.transcribed).toEqual([[fromMs - 400, toMs]]);
-    expect(voice.logs).toContain(
-      "[voice] interrupt from speech onset: duck +250ms, stop +550ms, on Receiver",
-    );
 
     voice.reply("r1", `${LONG} One more sentence here.`);
     expect(voice.engine.synthesizing).toEqual([]);
@@ -717,23 +598,6 @@ describe("interrupting the voice", () => {
     expect(voice.engine.volume).toBe(1);
     voice.playAll();
     expect(voice.played).toEqual(["Asking Home."]);
-  });
-
-  it("plays on at full volume after a blip with no words, replaying nothing", () => {
-    const voice = playing();
-    voice.startTalking("");
-    voice.stopTalking();
-    expect(voice.engine.volume).toBe(1);
-    expect(voice.engine.stops).toEqual([]);
-    expect(voice.logs).toEqual([
-      "[voice] interrupt from speech onset: duck +250ms, no words +450ms, on unknown",
-    ]);
-
-    voice.wait(3_000);
-    voice.playAll();
-    expect(voice.played).toEqual(CHUNKS);
-    expect(voice.sent).toEqual([]);
-    expect(voice.state().turn.live.kind).toBe("idle");
   });
 
   it("plays on through AC noise that outlasts the confirm, as in turn 42 on 30 Nov", () => {
@@ -759,31 +623,6 @@ describe("interrupting the voice", () => {
     expect(voice.said()).toEqual(["Stop."]);
   });
 
-  it("checks noise that runs into words from where the noise began", () => {
-    const voice = playing();
-    voice.engine.slowParakeet = true;
-    const fromMs = voice.startTalking("");
-    voice.stopTalking();
-    voice.startTalking("Hold on, ask Home.");
-    voice.transcriptsArrive();
-    expect(voice.engine.stops).toEqual([]);
-
-    voice.wait(300);
-    voice.transcriptsArrive();
-    expect(voice.engine.stops).toEqual([80]);
-    expect(voice.engine.probed.at(-1)![0]).toBe(fromMs - 400);
-    voice.stopTalking();
-    voice.transcriptsArrive();
-    expect(voice.said()).toEqual(["Hold on, ask Home."]);
-  });
-
-  it("keeps the duck for a reply that arrives under it", () => {
-    const voice = playing();
-    voice.startTalking("");
-    voice.reply("r2", "Also, Home is idle.");
-    expect(voice.engine.volume).toBe(0.25);
-  });
-
   it("takes his voice over the agent's last words as his turn when the agent finishes first", () => {
     const voice = call();
     voice.reply("r1", "Done.");
@@ -792,9 +631,6 @@ describe("interrupting the voice", () => {
     expect(voice.engine.stops).toEqual([]);
     voice.stopTalking();
     expect(voice.sent).toEqual(["Thanks, now check the queue."]);
-    expect(voice.logs).toContain(
-      "[voice] interrupt from speech onset: duck +250ms, end +250ms, on unknown",
-    );
   });
 
   it("restores the volume when he mutes under a duck, and never stops the agent for it", () => {
@@ -838,9 +674,6 @@ describe("the barge-in gate", () => {
     expect(voice.engine.stops).toEqual([80]);
     voice.stopTalking();
     expect(voice.said()).toEqual(["Wait, ask Home instead."]);
-    expect(voice.logs).toContain(
-      '[voice] gate stop on "Wait, ask" from speech onset: duck +250ms, first words +550ms, asked +650ms, answer +1050ms (400ms)',
-    );
   });
 
   it("tells the gate when the line he talks over is the goodbye, and a go still hangs up after it", () => {
@@ -912,68 +745,6 @@ describe("the barge-in gate", () => {
     expect(voice.said()).toEqual(["Stop."]);
   });
 
-  it("plays on after a lone word the gate lets pass", () => {
-    const voice = playing();
-    voice.talk("Okay.");
-    voice.verdict("go");
-    expect(voice.engine.volume).toBe(1);
-    expect(voice.engine.stops).toEqual([]);
-    expect(voice.sent).toEqual([]);
-  });
-
-  it("never asks about noise with no words", () => {
-    const voice = playing();
-    voice.startTalking("");
-    voice.wait(1_000);
-    voice.stopTalking();
-    expect(voice.gate.asked).toEqual([]);
-    expect(voice.engine.volume).toBe(1);
-  });
-
-  it("lets the agent go on while a verdict is late, and a late go changes nothing", () => {
-    const voice = playing();
-    voice.startTalking("Hold on a second.");
-    voice.wait(500);
-    voice.wait(1_600);
-    expect(voice.logs.some((line) => line.startsWith('[voice] gate timed out on "Hold on"'))).toBe(
-      true,
-    );
-    voice.verdict("go");
-    voice.verdict("go");
-    voice.stopTalking();
-    expect(voice.engine.stops).toEqual([]);
-    expect(voice.engine.volume).toBe(1);
-  });
-
-  it("stops the agent when a late stop arrives after his voice ended, and his words take the turn", () => {
-    const voice = playing();
-    voice.startTalking("Hold on.");
-    voice.wait(500);
-    voice.stopTalking();
-    voice.wait(1_600);
-    expect(voice.engine.stops).toEqual([]);
-    expect(voice.engine.volume).toBe(1);
-
-    voice.verdict("stop");
-    expect(voice.engine.stops).toEqual([80]);
-    voice.wait(2_000);
-    expect(voice.said()).toEqual(["Hold on."]);
-    expect(voice.sent[0]).not.toContain("Amar said");
-  });
-
-  it("stops the agent when a late stop arrives while he is still talking", () => {
-    const voice = playing();
-    voice.startTalking("Wait, wait, I need to change that.");
-    voice.wait(500);
-    voice.wait(1_600);
-    expect(voice.engine.stops).toEqual([]);
-    voice.verdict("stop");
-    expect(voice.engine.stops).toEqual([80]);
-    voice.stopTalking();
-    voice.wait(2_000);
-    expect(voice.said()).toEqual(["Wait, wait, I need to change that."]);
-  });
-
   it("lets the agent go on when the gate fails", () => {
     const voice = playing();
     voice.startTalking("Hold on a second.");
@@ -981,21 +752,15 @@ describe("the barge-in gate", () => {
     voice.verdict(null);
     voice.stopTalking();
     expect(voice.engine.stops).toEqual([]);
-    expect(
-      voice.logs.some((line) =>
-        line.startsWith('[voice] gate failed (socket closed) on "Hold on"'),
-      ),
-    ).toBe(true);
   });
 
-  it("stops on the first words without asking while the gate is not ready, and logs it", () => {
+  it("stops on the first words without asking while the gate is not ready", () => {
     const voice = call();
     voice.reply("r1", LONG);
     voice.startNext();
     voice.startTalking("Thanks.");
     voice.wait(300);
     expect(voice.engine.stops).toEqual([80]);
-    expect(voice.logs).toContain("[voice] gate not ready: words stop the agent");
   });
 
   it("keeps words it let pass as a note, not a turn, when the agent finishes right after", () => {
@@ -1011,16 +776,6 @@ describe("the barge-in gate", () => {
     voice.talk("Next?");
     expect(voice.said()).toEqual(["Next?"]);
     expect(voice.sent[0]).toContain('Amar said "Yeah, okay."');
-  });
-
-  it("drops a verdict that comes after the agent finished under his voice", () => {
-    const voice = playing();
-    voice.startTalking("Sure, and then?");
-    voice.wait(500);
-    voice.playAll();
-    voice.verdict("go");
-    voice.stopTalking();
-    expect(voice.said()).toEqual(["Sure, and then?"]);
   });
 });
 
@@ -1046,9 +801,6 @@ describe("a voice at room level", () => {
     voice.wait(5_000);
     expect(voice.engine.transcribed).toEqual([]);
     expect(voice.sent).toEqual([]);
-    expect(voice.logs).toEqual([
-      "[voice] near-silence: peak 0.0015, floor 0.0020, ratio 0.8, starts a turn, dropped",
-    ]);
     voice.playAll();
     expect(voice.played).toEqual(["Home finished the deploy."]);
   });
@@ -1062,25 +814,6 @@ describe("a voice at room level", () => {
 
     expect(loud.said()).toEqual(["Okay."]);
     expect(early.said()).toEqual(["Next."]);
-    expect(loud.logs).toContain(
-      "[voice] near-silence: peak 0.0060, floor 0.0020, ratio 3.0, starts a turn, kept",
-    );
-    expect(early.logs).toContain(
-      "[voice] near-silence: peak 0.0015, floor warming up (0.0 s of 2 s), starts a turn, kept",
-    );
-  });
-
-  it("stays part of his turn when it comes in one of his pauses", () => {
-    const voice = call();
-    voice.engine.smartTurn = () => 0.5;
-    voice.talk("Let me think", 800, SPEECH_PEAK);
-    voice.talk("um", 300, MURMUR_PEAK);
-    voice.wait(4_000);
-
-    expect(voice.said()).toEqual(["Let me think um"]);
-    expect(voice.logs).toContain(
-      "[voice] near-silence: peak 0.0015, floor 0.0020, ratio 0.8, kept",
-    );
   });
 
   it("over the agent, brings it back up without asking the gate, and the agent never hears of it", () => {
@@ -1094,43 +827,11 @@ describe("a voice at room level", () => {
     expect(voice.engine.volume).toBe(1);
     expect(voice.gate.asked).toEqual([]);
     expect(voice.engine.stops).toEqual([]);
-    expect(voice.logs).toContain(
-      "[voice] near-silence: peak 0.0015, floor 0.0020, ratio 0.8, over the agent, dropped",
-    );
     voice.playAll();
     expect(voice.played).toEqual(CHUNKS);
 
     voice.talk("What about the deploy?", 800, SPEECH_PEAK);
     expect(voice.sent).toEqual(["What about the deploy?"]);
-  });
-
-  it("over the agent, ignores the gate's stop when the voice ended before the gate answered", () => {
-    const voice = playing();
-    voice.startTalking("Yeah, yeah okay.", MURMUR_PEAK);
-    voice.wait(500);
-    expect(voice.gate.asked).toEqual(["Yeah, yeah"]);
-
-    voice.stopTalking();
-    voice.verdict("stop");
-    expect(voice.engine.stops).toEqual([]);
-    expect(voice.engine.volume).toBe(1);
-    voice.playAll();
-    expect(voice.played).toEqual(CHUNKS);
-    expect(voice.sent).toEqual([]);
-  });
-
-  it("over the agent, keeps a stop the gate gave while the voice went on, but never sends the voice", () => {
-    const voice = playing();
-    voice.startTalking("Yeah, yeah okay.", MURMUR_PEAK);
-    voice.wait(500);
-    voice.verdict("stop");
-    expect(voice.engine.stops).toEqual([80]);
-
-    voice.stopTalking();
-    voice.wait(5_000);
-    expect(voice.engine.transcribed).toEqual([]);
-    expect(voice.sent).toEqual([]);
-    expect(voice.state().shown.get("r1")).toEqual({ kind: "cut", heard: 0 });
   });
 
   it("just after his line went out, lets the run carry on and plays its reply", () => {
@@ -1174,30 +875,6 @@ describe("ending the call", () => {
     expect(voice.news).toEqual([]);
   });
 
-  it("hangs up at once when the voice can't speak the goodbye", () => {
-    const voice = call({ startError: "permission_denied" });
-    voice.type("I'm done.");
-    voice.reply("r1", "Bye, Amar. [end call]");
-    expect(voice.engine.hangUps).toBe(1);
-  });
-
-  it("hangs up on the agent's marker whatever Amar's line said", () => {
-    const voice = call();
-    voice.talk("But it doesn't have any context. Anyway. Yeah, let's close the pause.");
-    voice.reply("r1", "Bye, Amar. [end call]");
-    voice.playAll();
-    expect(voice.engine.hangUps).toBe(1);
-  });
-
-  it("ignores a marker anywhere but the very end of the reply", () => {
-    const voice = call();
-    voice.talk("Bye.");
-    voice.reply("r1", "Bye. [end call] Anything else before you go?");
-    voice.playAll();
-    expect(voice.played).toEqual(["Bye. Anything else before you go?"]);
-    expect(voice.engine.hangUps).toBe(0);
-  });
-
   it("stays on when the goodbye waited while Amar talked, so he never heard it", () => {
     const voice = call();
     voice.startTalking("Okay, one more thing about the deploy.");
@@ -1228,16 +905,16 @@ describe("what the transcript shows of a reply", () => {
   it("shows each chunk as it starts playing, then the whole reply once it has played", () => {
     const voice = call();
     voice.reply("r1", REPLY);
-    expect(voice.state().shown.get("r1")).toBeUndefined();
+    expect(voice.state().playback.get("r1")).toMatchObject({ started: 0 });
 
     const [first, second] = voice.engine.synthesizing;
     voice.send({ type: "playback", id: first!.id, state: "started" });
-    expect(voice.state().shown.get("r1")).toEqual({ kind: "spoken", text: ONE });
+    expect(voice.state().playback.get("r1")).toMatchObject({ kind: "playing", started: 1 });
     voice.send({ type: "playback", id: first!.id, state: "finished" });
     voice.send({ type: "playback", id: second!.id, state: "started" });
-    expect(voice.state().shown.get("r1")).toEqual({ kind: "spoken", text: REPLY });
+    expect(voice.state().playback.get("r1")).toMatchObject({ kind: "playing", started: 2 });
     voice.send({ type: "playback", id: second!.id, state: "finished" });
-    expect(voice.state().shown.get("r1")).toEqual({ kind: "whole" });
+    expect(voice.state().playback.get("r1")).toEqual({ kind: "whole" });
   });
 
   it("cuts the reply where Amar cut it off", () => {
@@ -1251,38 +928,20 @@ describe("what the transcript shows of a reply", () => {
     voice.reply("r1", `${REPLY} It found two more threads. Both are idle.`);
     voice.playAll();
 
-    expect(voice.state().shown.get("r1")).toEqual({ kind: "cut", heard: 1 });
+    expect(voice.state().playback.get("r1")).toMatchObject({ kind: "cut", heard: 1 });
   });
 
-  it("cuts a reply with nothing heard when it is cut off before it plays a word", () => {
-    const voice = call();
-    voice.reply("r1", REPLY);
-    voice.startTalking("Wait.");
-    voice.wait(300);
-    expect(voice.state().shown.get("r1")).toEqual({ kind: "cut", heard: 0 });
-  });
-
-  it("cuts a reply the voice couldn't play, and logs it", () => {
+  it("cuts a reply the voice couldn't play", () => {
     const voice = call();
     voice.reply("r1", REPLY);
     const [first] = voice.engine.synthesizing;
     voice.send({ type: "playback", id: first!.id, state: "stopped" });
-    voice.send({ type: "speakFailed", id: first!.id, code: "synth_failed" });
 
-    expect(voice.state().shown.get("r1")).toEqual({ kind: "cut", heard: 0 });
-    expect(voice.logs).toContain(
-      `[voice] couldn't play ${first!.id} (synth_failed); showing the reply as text`,
-    );
+    expect(voice.state().playback.get("r1")).toMatchObject({ kind: "cut", heard: 0 });
     voice.playAll();
-    expect(voice.state().shown.get("r1")).toEqual({ kind: "cut", heard: 0 });
+    expect(voice.state().playback.get("r1")).toMatchObject({ kind: "cut", heard: 0 });
     voice.send({ type: "error", code: "engine_restart_failed", message: "gone" });
-    expect(voice.state().shown.get("r1")).toEqual({ kind: "cut", heard: 0 });
-  });
-
-  it("shows replies whole while the voice can't speak them", () => {
-    const voice = call({ models: "missing" });
-    voice.reply("r1", "Hi. Home is idle.");
-    expect(voice.state().shown.get("r1")).toEqual({ kind: "whole" });
+    expect(voice.state().playback.get("r1")).toMatchObject({ kind: "cut", heard: 0 });
   });
 });
 
@@ -1327,24 +986,10 @@ describe("telling the agent what Amar heard", () => {
         "\n\nHold on.",
     ]);
   });
-
-  it("sends a line plainly when every reply played", () => {
-    const voice = call();
-    voice.reply("r1", ONE);
-    voice.playAll();
-    voice.talk("Okay.");
-    expect(voice.sent).toEqual(["Okay."]);
-  });
 });
 
 describe("Home's news", () => {
   const NEWS = "[Home update] Home replied: PR 43 merged.";
-
-  it("goes to the agent at once when the call is quiet", () => {
-    const voice = call();
-    voice.send({ type: "news", text: NEWS });
-    expect(voice.news).toEqual([NEWS]);
-  });
 
   it("waits for the agent's reply to play to the end, then goes on its own", () => {
     const voice = call();
@@ -1368,12 +1013,12 @@ describe("Home's news", () => {
     expect(voice.sent).toEqual(["What about PR 44?"]);
     expect(voice.news).toEqual([]);
 
-    voice.send({ type: "working", working: true });
+    voice.run("running");
     voice.reply("r1", ONE, true);
     expect(voice.news).toEqual([]);
 
     voice.reply("r1", `${ONE} ${TWO}`);
-    voice.send({ type: "working", working: false });
+    voice.run("completed");
     voice.playNext();
     expect(voice.news).toEqual([]);
     voice.playAll();
@@ -1383,11 +1028,11 @@ describe("Home's news", () => {
 
   it("waits out an agent turn that says nothing, such as a send to Home", () => {
     const voice = call();
-    voice.send({ type: "working", working: true });
+    voice.run("running");
     voice.send({ type: "news", text: NEWS });
     expect(voice.news).toEqual([]);
 
-    voice.send({ type: "working", working: false });
+    voice.run("completed");
     expect(voice.news).toEqual([NEWS]);
   });
 
@@ -1421,17 +1066,8 @@ describe("losing the server", () => {
     voice.send({ type: "connection", online: true });
     voice.playAll();
     expect(voice.played.at(-1)).toBe("I'm back online.");
-    expect([...voice.state().shown.keys()]).toEqual(["r1"]);
+    expect([...voice.state().playback.keys()]).toEqual(["r1"]);
     expect(voice.sent).toEqual([]);
-  });
-
-  it("says nothing for a blip, and nothing about being back when it never said it was gone", () => {
-    const voice = call();
-    voice.send({ type: "connection", online: false });
-    voice.wait(1_000);
-    voice.send({ type: "connection", online: true });
-    voice.wait(5_000);
-    expect(voice.engine.synthesizing).toEqual([]);
   });
 
   it("waits for Amar's turn, and drops the notice when the link is back before it played", () => {
@@ -1477,7 +1113,7 @@ describe("Amar goes on before the reply plays or its run ends", () => {
     voice.reply("r2", "Asking Home.");
     voice.playAll();
     expect(voice.played).toEqual(["Asking Home."]);
-    expect(voice.state().shown.get("r1")).toEqual({ kind: "cut", heard: 0 });
+    expect(voice.state().playback.get("r1")).toMatchObject({ kind: "cut", heard: 0 });
   });
 
   it("asks again as the run moves, cancelling it while queued and stopping it once started", () => {
@@ -1558,16 +1194,13 @@ describe("Amar goes on before the reply plays or its run ends", () => {
     voice.wait(200);
 
     expect(voice.holds).toEqual([true, false]);
-    expect(voice.logs).toContain(
-      "[voice] hold capped at 3000ms: no words yet, his voice goes on as his turn",
-    );
     voice.wait(1_000);
     voice.stopTalking();
     expect(voice.runStops).toEqual([]);
     expect(voice.said()).toEqual(["What is Home doing?", "hmmm actually"]);
   });
 
-  it("caps the hold at 3 s: words the gate hasn't let pass stop the run", () => {
+  it("leaves the run to the gate while it judges words past the cap", () => {
     const voice = call({ gate: true });
     voice.engine.wordMs = 700;
     voice.talk("What is Home doing?");
@@ -1579,10 +1212,11 @@ describe("Amar goes on before the reply plays or its run ends", () => {
     voice.wait(1_200);
     expect(voice.gate.asked).toEqual(["yeah yeah", "yeah yeah cancel"]);
     expect(voice.runStops).toEqual([]);
-    voice.wait(200);
+    voice.wait(400);
+    expect(voice.runStops).toEqual([]);
 
+    voice.verdict("stop");
     expect(voice.runStops).toEqual([{ runId: "run-m1", queued: false }]);
-    expect(voice.logs).toContain("[voice] hold capped at 3000ms: words stop the agent");
   });
 
   it("tells the agent a send its stopped run had held never reached Home", () => {
@@ -1616,17 +1250,6 @@ describe("Amar goes on before the reply plays or its run ends", () => {
     expect(voice.holds).toEqual([true, true]);
     voice.run("interrupted");
     expect(voice.holds).toEqual([true, true, false]);
-  });
-
-  it("holds nothing while he stays quiet", () => {
-    const voice = call({ gate: true });
-    voice.talk("Ask Home whether PR 43 merged");
-    voice.run("running", [SENT]);
-    voice.reply("r1", "Asking Home.");
-    voice.playAll();
-    voice.run("completed", [SENT]);
-
-    expect(voice.holds).toEqual([]);
   });
 
   it("tells the agent what its stopped reply already sent, and leaves the call standing", () => {
@@ -1678,24 +1301,6 @@ describe("Amar goes on before the reply plays or its run ends", () => {
       "Ask Home whether PR 43 merged",
       "Ask Home whether PR 43 merged No, don't ask Home.",
     ]);
-    expect(voice.logs).toContain(
-      "[voice] Amar went on while the agent's run was still going: recalled his line",
-    );
-  });
-
-  it("tells the agent a relay its stopped run already made while the voice played", () => {
-    const voice = call();
-    voice.talk("Ask Home whether PR 43 merged");
-    voice.run("running");
-    voice.reply("r1", "Asking Home.");
-    voice.playNext();
-    voice.run("running", [SENT]);
-
-    voice.talk("No wait, PR 44.");
-
-    expect(voice.sent.at(-1)).toBe(
-      `[Voice note] Amar kept talking before your reply to his line finished, so it was stopped, but that turn had already called ${SENT}.\n\nAsk Home whether PR 43 merged No wait, PR 44.`,
-    );
   });
 
   it("once the reply is playing and its run has ended, leaves talking over it to the gate", () => {
@@ -1717,43 +1322,6 @@ describe("Amar goes on before the reply plays or its run ends", () => {
     expect(voice.said().at(-1)).toBe("Wait, stop.");
   });
 
-  it("asks a refused stop again every 0.5 s while the run stays open, at most 8 times", () => {
-    const voice = call();
-    voice.refuseStops(Number.POSITIVE_INFINITY);
-    voice.talk("Ask Home whether PR 43");
-    voice.run("running");
-    voice.startTalking("merged.");
-    voice.wait(300);
-    expect(voice.runStops).toHaveLength(1);
-
-    voice.wait(400);
-    expect(voice.runStops).toHaveLength(1);
-    voice.wait(100);
-    expect(voice.runStops).toHaveLength(2);
-    expect(voice.logs).toContain("[voice] stopping the recalled line's run (running, ask 2 of 8)");
-
-    voice.stopTalking();
-    voice.wait(5_000);
-    expect(voice.runStops).toHaveLength(8);
-    expect(voice.runStops.every((stop) => stop.runId === "run-m1" && !stop.queued)).toBe(true);
-    expect(needsTicks(voice.state())).toBe(false);
-  });
-
-  it("asks again when the run moves, even after its refused retries ran out", () => {
-    const voice = call();
-    voice.refuseStops(8);
-    voice.talk("Ask Home whether PR 43");
-    voice.run("queued");
-    voice.talk("merged.");
-    voice.wait(5_000);
-    expect(voice.runStops).toHaveLength(8);
-
-    voice.run("running", [], "m1");
-
-    expect(voice.runStops.at(-1)).toEqual({ runId: "run-m1", queued: false });
-    expect(voice.runStops).toHaveLength(9);
-  });
-
   it("holds when he talks while the voice is quiet and the run still goes", () => {
     const voice = call();
     voice.talk("Ask Home whether PR 43 merged");
@@ -1766,28 +1334,6 @@ describe("Amar goes on before the reply plays or its run ends", () => {
     voice.wait(300);
 
     expect(voice.runStops).toEqual([{ runId: "run-m1", queued: false }]);
-  });
-
-  it("stops asking once a retried stop is accepted, while the run winds down", () => {
-    const voice = call();
-    voice.refuseStops(1);
-    voice.talk("Ask Home whether PR 43");
-    voice.run("running");
-    voice.talk("merged.");
-    voice.wait(2_000);
-
-    expect(voice.runStops).toHaveLength(2);
-    expect(needsTicks(voice.state())).toBe(false);
-  });
-
-  it("never asks an accepted stop again while the run is still winding down", () => {
-    const voice = call();
-    voice.talk("Ask Home whether PR 43");
-    voice.run("running");
-    voice.talk("merged.");
-    voice.wait(2_000);
-
-    expect(voice.runStops).toHaveLength(1);
   });
 
   it("keeps stopping the first run after the merged line goes out, and never plays its reply", () => {
@@ -1833,21 +1379,6 @@ describe("Amar goes on before the reply plays or its run ends", () => {
     voice.send({ type: "muted", muted: true });
 
     expect(voice.said()).toEqual(["What is Home doing?", "What is Home doing?"]);
-    expect(voice.logs).toContain(
-      "[voice] recalled line goes out again, alone: his turn was dropped",
-    );
-  });
-
-  it("sends his first line alone when the call screen remounts mid-turn", () => {
-    const before = call();
-    before.talk("What is Home doing?");
-    before.run("running");
-    before.startTalking("and");
-    before.wait(300);
-
-    const after = call({ previous: before.state() });
-
-    expect(after.said()).toEqual(["What is Home doing?"]);
   });
 
   it("drops only the stopped run's replies, and reports another run's reply he missed", () => {

@@ -1,6 +1,6 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import type { Atom } from "effect/reactivity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { VoiceSession } from "./voiceSession";
@@ -8,6 +8,7 @@ import type { VoiceModeSettings } from "./voiceSettings";
 
 const spies = vi.hoisted(() => ({ alert: vi.fn(), navigate: vi.fn() }));
 
+vi.mock("./voiceEngine", () => ({ VOICE_SUPPORT: "available" }));
 vi.mock("../../components/ui/Dialog", () => ({ alert: spies.alert }));
 vi.mock("../../lib/rootNavigation", () => ({
   rootNavigationRef: { navigate: spies.navigate },
@@ -37,8 +38,8 @@ vi.mock("./voiceSession", async () => {
   const voiceSessionAtom = Atom.make<unknown>(null);
   return {
     voiceSessionAtom,
-    startVoiceSession: (input: { readonly home: unknown }) =>
-      appAtomRegistry.set(voiceSessionAtom, { home: input.home }),
+    startVoiceSession: (_settings: unknown, home: unknown) =>
+      appAtomRegistry.set(voiceSessionAtom, { home }),
   };
 });
 
@@ -47,8 +48,7 @@ const { userHomeAtom } = await import("../../state/home");
 const { environmentThreadShells } = await import("../../state/threads");
 const { voiceModeSettingsAtom } = await import("./voiceSettings");
 const { voiceSessionAtom } = await import("./voiceSession");
-const { VOICE_CALL_LINK_WAIT_MS, firstValue, takeVoiceCallLink, voiceCallStart } =
-  await import("./homeVoiceCall");
+const { VOICE_CALL_LINK_WAIT_MS, takeVoiceCallLink } = await import("./homeVoiceCall");
 
 const writable = <A>(atom: unknown) => atom as Atom.Writable<A>;
 const environmentId = EnvironmentId.make("env");
@@ -77,35 +77,6 @@ afterEach(() => {
   vi.useRealTimers();
   spies.alert.mockReset();
   spies.navigate.mockReset();
-});
-
-describe("voiceCallStart", () => {
-  it("waits for the Voice project and Home's thread", () => {
-    expect(voiceCallStart({ settings: null, home, shells: [homeShell] })).toBeNull();
-    expect(voiceCallStart({ settings, home: null, shells: [homeShell] })).toBeNull();
-    expect(voiceCallStart({ settings, home, shells: [] })).toBeNull();
-    expect(voiceCallStart({ settings, home, shells: [homeShell] })).toEqual({
-      settings,
-      homeShell,
-    });
-  });
-});
-
-describe("firstValue", () => {
-  it("resolves with the first value that arrives", async () => {
-    const registry = AtomRegistry.make();
-    const atom = Atom.make<number | null>(null);
-    const value = firstValue(registry, atom, 1_000);
-    registry.set(atom, 7);
-    await expect(value).resolves.toBe(7);
-  });
-
-  it("resolves null when nothing arrives in time", async () => {
-    const registry = AtomRegistry.make();
-    const value = firstValue(registry, Atom.make<number | null>(null), 1_000);
-    await vi.advanceTimersByTimeAsync(1_000);
-    await expect(value).resolves.toBeNull();
-  });
 });
 
 describe("takeVoiceCallLink", () => {

@@ -1,79 +1,50 @@
-import type { HomeView, LaunchedThread } from "./homeView";
-import { speakable } from "./speakable";
+import type { HomeAlert, HomeView } from "./homeView";
 
 export const HOME_UPDATE = "[Home update]";
 
 export type HomeUpdate =
   | { readonly kind: "reply"; readonly text: string }
-  | { readonly kind: "needsInput"; readonly title: string }
-  | { readonly kind: "failed"; readonly title: string };
+  | { readonly kind: HomeAlert["kind"]; readonly title: string };
 
 export interface HomeUpdateCursor {
   readonly startedAtMs: number;
-  readonly homeCursor: number;
-  readonly seenAttention: ReadonlySet<string>;
+  readonly newestReplyMs: number;
+  readonly seenAlerts: ReadonlySet<string>;
 }
-
-const TITLE_CHARS = 80;
-
-type AttentionState = Extract<LaunchedThread["state"], "needsInput" | "failed">;
-
-function attentionState(thread: LaunchedThread): AttentionState | null {
-  return thread.state === "needsInput" || thread.state === "failed" ? thread.state : null;
-}
-
-const attentionKey = (thread: LaunchedThread, state: AttentionState) =>
-  `${state}:${thread.key}:${thread.runId ?? ""}`;
 
 export function startHomeUpdateCursor(view: HomeView, nowMs: number): HomeUpdateCursor {
-  const seenAttention = new Set<string>();
-  for (const thread of view.threads) {
-    const state = attentionState(thread);
-    if (state !== null) seenAttention.add(attentionKey(thread, state));
-  }
-  const newest = view.messages?.reduce((max, message) => Math.max(max, message.createdAtMs), 0);
-  return { startedAtMs: nowMs, homeCursor: newest ?? nowMs, seenAttention };
+  return {
+    startedAtMs: nowMs,
+    newestReplyMs:
+      view.replies === null ? nowMs : Math.max(0, ...view.replies.map((r) => r.createdAtMs)),
+    seenAlerts: new Set(view.alerts.map((alert) => alert.key)),
+  };
 }
 
 export function diffHomeUpdates(
   view: HomeView,
   cursor: HomeUpdateCursor,
 ): { readonly updates: ReadonlyArray<HomeUpdate>; readonly cursor: HomeUpdateCursor } {
-  const updates: Array<HomeUpdate> = [];
-  let homeCursor = cursor.homeCursor;
-  const unseen = view.messages?.filter((message) => message.createdAtMs > homeCursor) ?? [];
-  if (!view.homeActive && unseen.length > 0 && unseen.every((message) => !message.streaming)) {
-    homeCursor = Math.max(...unseen.map((message) => message.createdAtMs));
-    for (const message of unseen) {
-      if (message.role === "assistant" && message.text.trim() !== "") {
-        updates.push({ kind: "reply", text: message.text });
-      }
-    }
-  }
-
-  const seenAttention = new Set(cursor.seenAttention);
-  for (const thread of view.threads) {
-    const state = attentionState(thread);
-    if (state === null) continue;
-    const key = attentionKey(thread, state);
-    if (seenAttention.has(key)) continue;
-    if (
-      state === "failed" &&
-      thread.finishedAtMs !== null &&
-      thread.finishedAtMs < cursor.startedAtMs
-    ) {
-      continue;
-    }
-    seenAttention.add(key);
-    updates.push({ kind: state, title: speakable(thread.title, TITLE_CHARS) });
-  }
-
+  const unseen = view.replies?.filter((r) => r.createdAtMs > cursor.newestReplyMs) ?? [];
+  const replies = view.active || unseen.some((reply) => reply.streaming) ? [] : unseen;
+  const alerts = view.alerts.filter(
+    ({ key, kind, completedAtMs }) =>
+      !cursor.seenAlerts.has(key) &&
+      !(kind === "failed" && completedAtMs !== null && completedAtMs < cursor.startedAtMs),
+  );
+  if (replies.length === 0 && alerts.length === 0) return { updates: [], cursor };
   return {
-    updates,
-    cursor:
-      updates.length === 0 && homeCursor === cursor.homeCursor
-        ? cursor
-        : { ...cursor, homeCursor, seenAttention },
+    updates: [
+      ...replies.flatMap(({ text }) =>
+        text.trim() === "" ? [] : { kind: "reply" as const, text },
+      ),
+      ...alerts,
+    ],
+    cursor: {
+      ...cursor,
+      newestReplyMs: Math.max(cursor.newestReplyMs, ...replies.map((r) => r.createdAtMs)),
+      seenAlerts: new Set([...cursor.seenAlerts, ...alerts.map((alert) => alert.key)]),
+    },
   };
 }
 

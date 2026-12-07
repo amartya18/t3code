@@ -1,8 +1,6 @@
 import CoreML
 import Foundation
 
-/// Silero v6 on single 32 ms frames: 512 new samples after the previous frame's last 64, with the
-/// LSTM state carried from frame to frame. Not thread-safe; each owner keeps its own.
 final class SileroVad {
   static let frameSamples = 512
   static let contextSamples = 64
@@ -52,7 +50,6 @@ final class SileroVad {
   }
 }
 
-/// Reads a Core ML output as Float32 whatever precision the runtime handed back.
 func outputFloats(_ output: MLFeatureProvider, _ name: String, count: Int) throws -> [Float] {
   guard let array = output.featureValue(for: name)?.multiArrayValue, array.count >= count else {
     throw VoiceModeError.make("model_output", "Core ML returned no \(name).")
