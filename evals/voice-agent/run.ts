@@ -48,7 +48,7 @@ const { voiceNote } = (await import(voiceNoteModule)) as {
   readonly voiceNote: (
     cuts: ReadonlyArray<{ readonly text: string; readonly heard: number }>,
     asides: ReadonlyArray<string>,
-    sentBefore: ReadonlyArray<string>,
+    stopped: { readonly tools: ReadonlyArray<string>; readonly held: ReadonlyArray<string> },
   ) => string | null;
 };
 
