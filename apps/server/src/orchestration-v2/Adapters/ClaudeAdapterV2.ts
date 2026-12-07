@@ -5,6 +5,8 @@ import {
   toolOutputImages,
 } from "@t3tools/shared/toolOutput";
 import { makeProviderTextDeltaCoalescer } from "./ProviderTextDeltaCoalescer.ts";
+import { VoiceThreads } from "../VoiceThreads.ts";
+import { endVoiceTurnAfterHomeSend } from "./ClaudeVoiceTurn.ts";
 import { claudeTaskOutputRoot, tailClaudeTaskOutput } from "./ClaudeTaskOutputTail.ts";
 import {
   dynamicToolTitle,
@@ -2605,6 +2607,8 @@ export function makeClaudeQueryOptions(input: {
   readonly onUserDialog?: ClaudeQueryOptions["onUserDialog"];
   readonly onElicitation?: ClaudeQueryOptions["onElicitation"];
   readonly onStop?: HookCallback;
+  /** Checked at each send, since a voice thread's tag can land after its session opens. */
+  readonly isVoiceThread?: () => boolean;
   readonly supportedDialogKinds?: ClaudeQueryOptions["supportedDialogKinds"];
   readonly allowDangerouslySkipPermissions?: boolean;
   readonly appendSystemPromptFileText?: string;
@@ -2770,13 +2774,16 @@ export function makeClaudeQueryOptions(input: {
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
-    ...(deviceInstructions || input.onStop !== undefined
+    ...(deviceInstructions || input.onStop !== undefined || input.isVoiceThread !== undefined
       ? {
           hooks: {
             ...(deviceInstructions
               ? { SubagentStart: [{ hooks: [subagentDeviceInstructions] }] }
               : {}),
             ...(input.onStop === undefined ? {} : { Stop: [{ hooks: [input.onStop] }] }),
+            ...(input.isVoiceThread === undefined
+              ? {}
+              : { PostToolUse: [endVoiceTurnAfterHomeSend(input.isVoiceThread)] }),
           },
         }
       : {}),
@@ -5712,6 +5719,7 @@ interface ActiveClaudeTurnContext {
   heldResult: SDKResultMessage | undefined;
   // Claude can run another model than requested, such as when an organization disallows it.
   executedModel: string | undefined;
+  readonly closeAfterStop: Deferred.Deferred<boolean>;
 }
 
 interface ActiveClaudeProviderRetry {
@@ -10040,6 +10048,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           );
         });
 
+        const voiceThreads = yield* VoiceThreads;
         const assistantDeltas = yield* makeProviderTextDeltaCoalescer({
           flushIntervalMs: 50,
           emit:
@@ -10220,6 +10229,15 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             requested.status === "interrupted" && retryBudgetFailure !== undefined
               ? { ...requested, status: "failed" as const, failure: retryBudgetFailure }
               : requested;
+          const stoppedProcess =
+            input.status === "interrupted" ? yield* Ref.get(queryContext) : null;
+          const closeAfterStop =
+            input.status !== "interrupted" ||
+            (stoppedProcess?.lastTurn === input.context &&
+              !stoppedProcess.stopping &&
+              (input.context.pendingSteers.size > 0 ||
+                scheduledWakeupsByNativeThread.has(stoppedProcess.nativeThreadId) ||
+                (yield* liveProcessRunsBackgroundWork(stoppedProcess))));
           input.context.steersClosed = true;
           if (connectingTurn === input.context) {
             connectingTurn = undefined;
@@ -10610,6 +10628,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             next.delete(input.context.providerTurnId);
             return next;
           });
+          yield* Deferred.succeed(input.context.closeAfterStop, closeAfterStop);
         });
 
         const emitAssistantTextArtifacts = Effect.fnUntraced(function* (input: {
@@ -11780,6 +11799,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 turnId: context.nativeTurnId,
                 itemId,
                 delta: event.content_block.text,
+                leading: voiceThreads.has(context.input.threadId),
               });
             } else if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
               const itemId = context.assistant.streamBlocks.get(event.index);
@@ -11788,6 +11808,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   turnId: context.nativeTurnId,
                   itemId,
                   delta: event.delta.text,
+                  leading: voiceThreads.has(context.input.threadId),
                 });
               }
             } else if (event.type === "content_block_stop") {
@@ -14199,6 +14220,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             onUserDialog,
             onElicitation,
             onStop,
+            isVoiceThread: () => voiceThreads.has(turnInput.threadId),
             supportedDialogKinds: ["resume_return"],
             ...(appendSystemPromptFileText === undefined ? {} : { appendSystemPromptFileText }),
             ...(toolSearchOverride === undefined ? {} : { toolSearchOverride }),
@@ -14650,6 +14672,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               steerUuids: new Set(),
               heldResult: undefined,
               executedModel: undefined,
+              closeAfterStop: yield* Deferred.make<boolean>(),
             };
             const attachTurn = Effect.gen(function* () {
               // Set before claiming: a query that exits after the claim finalizes this turn; one that exits before it fails the start.
@@ -14946,15 +14969,27 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               return next;
             });
             if (!(yield* Deferred.isDone(existing.closed))) {
-              yield* existing.query.interrupt.pipe(
+              const acknowledged = yield* existing.query.interrupt.pipe(
                 Effect.timeoutOption("10 seconds"),
                 // Teardown can close the CLI between the check and the write.
                 Effect.catch((error) =>
                   Deferred.isDone(existing.closed).pipe(
-                    Effect.flatMap((closed) => (closed ? Effect.void : Effect.fail(error))),
+                    Effect.flatMap((closed) => (closed ? Effect.succeedNone : Effect.fail(error))),
                   ),
                 ),
               );
+              // Only a prompt Claude echoed is surely running: an idle CLI never answers the interrupt,
+              // and one that has not started the prompt can still run it after.
+              if (
+                Option.isSome(acknowledged) &&
+                currentTurn.promptUuid !== null &&
+                currentTurn.promptEcho === "confirmed"
+              ) {
+                const close = yield* Deferred.await(currentTurn.closeAfterStop).pipe(
+                  Effect.timeoutOption(CLAUDE_STOP_CONFIRM_TIMEOUT_MS),
+                );
+                if (Option.isSome(close) && !close.value) return;
+              }
               yield* existing.query.close.pipe(Effect.ignore);
             }
             const closed = yield* Deferred.await(existing.closed).pipe(

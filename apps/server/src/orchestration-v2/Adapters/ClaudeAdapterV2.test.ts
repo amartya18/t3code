@@ -1044,6 +1044,28 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
   });
 });
 
+it("ends a voice thread's turn once it messages Home, even when its tag lands after the session opens", async () => {
+  let voice = false;
+  const [afterHomeSend] =
+    ClaudeAdapterV2.makeClaudeQueryOptions({
+      modelSelection: {
+        instanceId: ProviderInstanceId.make("claudeAgent"),
+        model: "claude-opus-5-5",
+      },
+      nativeThreadId: "native-thread-voice",
+      resume: false,
+      cwd: "/workspace",
+      environment: {},
+      isVoiceThread: () => voice,
+    }).hooks?.PostToolUse ?? [];
+  assert.equal(afterHomeSend?.matcher, "mcp__t3-code__t3_home_send");
+  const run = () =>
+    afterHomeSend?.hooks[0]?.({} as never, undefined, { signal: new AbortController().signal });
+  assert.deepEqual(await run(), {});
+  voice = true;
+  assert.deepEqual(await run(), { continue: false });
+});
+
 const decodeProviderTurnTokenUsage = Schema.decodeSync(OrchestrationV2ProviderTurnTokenUsage);
 
 describe("ClaudeAdapterV2 context usage", () => {
@@ -6450,24 +6472,43 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     {
       readBy: "none",
       echoes: true,
+      closesClaude: true,
       title: "warns that a steer Claude never read before Stop was not delivered",
     },
     {
       readBy: "none",
       echoes: false,
+      closesClaude: true,
       title: "does not warn about a steer on a CLI that never echoes prompt uuids",
     },
     {
       readBy: "assistant",
       echoes: true,
+      closesClaude: false,
       title: "does not warn about a steer Claude read before Stop",
     },
-  ] as const)("$title", ({ readBy, echoes }) =>
+  ] as const)("$title", ({ readBy, echoes, closesClaude }) =>
     Effect.gen(function* () {
+      let answerStop = Effect.void;
+      let closed = false;
       const harness = yield* makeWakeHarnessWithOptions({
-        close: (sdkMessages) => Queue.shutdown(sdkMessages),
+        close: (sdkMessages) =>
+          Effect.sync(() => {
+            closed = true;
+          }).pipe(Effect.andThen(Queue.shutdown(sdkMessages))),
         freshQueueOnReopen: true,
+        interrupt: Effect.suspend(() => answerStop),
       });
+      answerStop = Queue.offer(
+        harness.sdkMessages,
+        makeResultFrame({
+          uuid: "00000000-0000-4000-8000-000000015704",
+          result: "",
+          subtype: "error_during_execution",
+          errors: ["Error: Request was aborted."],
+          terminalReason: "aborted_tools",
+        }),
+      ).pipe(Effect.asVoid);
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
       const firstInput = makeClaudeTestTurnInput({
         threadId: harness.threadId,
@@ -6559,6 +6600,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         providerTurnId,
       });
       assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "interrupted");
+      assert.equal(closed, closesClaude);
 
       const notices = harness.events
         .slice(noticesBefore)
@@ -16063,11 +16105,15 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       ),
   );
 
-  it.effect("lets the native SDK acknowledge Stop before closing its own query", () =>
+  it.effect.each([
+    { backgroundWork: false, processes: 1 },
+    { backgroundWork: true, processes: 2 },
+  ])("keeps Claude warm after Stop, background work: $backgroundWork", (expected) =>
     Effect.gen(function* () {
       let closes = 0;
       let acknowledge = Effect.void;
       const harness = yield* makeWakeHarnessWithOptions({
+        freshQueueOnReopen: true,
         interrupt: Effect.suspend(() => {
           assert.equal(closes, 0);
           return acknowledge;
@@ -16146,6 +16192,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           uuid: "00000000-0000-4000-8000-000000000618",
           session_id: WAKE_NATIVE_SESSION,
           parent_tool_use_id: null,
+          user_message_uuids: [harness.promptUuid(0)],
           message: {
             id: "msg_running_bash",
             model: "claude-sonnet-4-6",
@@ -16171,13 +16218,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           },
         }),
       );
+      if (expected.backgroundWork) yield* harness.offerAndWait(wakeTaskStarted);
       yield* harness.runtime.interruptTurn({
         providerThread: harness.providerThread,
         providerTurnId: active.providerTurn.id,
         requestRuntimeRestart: true,
       });
       assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "interrupted");
-      assert.equal(closes, 1);
+      assert.equal(closes, expected.processes - 1);
       assert.lengthOf(harness.terminalEvents(), 1);
       const stoppedTool = harness.events.findLast(
         (event) =>
@@ -16197,6 +16245,23 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         stoppedTool?.type === "turn_item.updated" ? stoppedTool.turnItem.status : undefined,
         "interrupted",
       );
+
+      yield* harness.runtime.startTurn(
+        makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("after-graceful-stop"),
+          text: "Try again",
+          attachments: [],
+          providerTurnOrdinal: 2,
+        }),
+      );
+      assert.lengthOf(harness.processQueues, expected.processes);
+      yield* harness.offerAndWait(
+        makeResultFrame({ uuid: "00000000-0000-4000-8000-000000000621", result: "Done." }),
+      );
+      assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "completed");
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
@@ -16209,16 +16274,28 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     ),
   );
 
-  it.effect("bounds an unacknowledged native Stop and settles its turn once", () =>
+  it.effect.each([
+    "never acknowledges it",
+    "acknowledges it a second later without a result",
+    "acknowledges it a second later and outlives close",
+  ] as const)("bounds a native Stop Claude %s", (cli) =>
     Effect.gen(function* () {
       let closes = 0;
       const interruptStarted = yield* Deferred.make<void>();
       const harness = yield* makeWakeHarnessWithOptions({
-        interrupt: Deferred.succeed(interruptStarted, undefined).pipe(Effect.andThen(Effect.never)),
+        interrupt: Deferred.succeed(interruptStarted, undefined).pipe(
+          Effect.andThen(cli === "never acknowledges it" ? Effect.never : Effect.sleep("1 second")),
+        ),
         close: (messages) =>
           Effect.sync(() => {
             closes++;
-          }).pipe(Effect.andThen(Queue.shutdown(messages))),
+          }).pipe(
+            Effect.andThen(
+              cli === "acknowledges it a second later and outlives close"
+                ? Effect.void
+                : Queue.shutdown(messages),
+            ),
+          ),
       });
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
@@ -16228,6 +16305,15 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           attemptId: RunAttemptId.make("unacknowledged-stop"),
           text: "Work until stopped",
           attachments: [],
+        }),
+      );
+      yield* harness.offerAndWait(
+        claudeSdkFrame({
+          ...makeAssistantTextFrame({
+            uuid: "00000000-0000-4000-8000-000000000622",
+            text: "Working.",
+          }),
+          user_message_uuids: [harness.promptUuid(0)],
         }),
       );
       yield* harness.until(() =>
@@ -16248,14 +16334,94 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           providerTurnId: active.providerTurn.id,
           requestRuntimeRestart: true,
         })
-        .pipe(Effect.forkChild);
+        .pipe(Effect.result, Effect.forkChild);
       yield* Deferred.await(interruptStarted);
       assert.equal(closes, 0);
       yield* TestClock.adjust("11 seconds");
-      yield* Fiber.join(stop);
+      if (cli === "acknowledges it a second later and outlives close") {
+        yield* TestClock.adjust("10 seconds");
+        const stopped = yield* Fiber.join(stop);
+        assert.equal(
+          stopped._tag === "Failure" ? stopped.failure._tag : stopped._tag,
+          "ProviderAdapterInterruptTimeoutError",
+        );
+        assert.equal(closes, 1);
+        assert.lengthOf(harness.terminalEvents(), 0);
+        return;
+      }
+      assert.equal((yield* Fiber.join(stop))._tag, "Success");
       assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "interrupted");
       assert.equal(closes, 1);
       assert.lengthOf(harness.terminalEvents(), 1);
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
+  it.effect("closes Claude after stopping a turn it failed for going silent", () =>
+    Effect.gen(function* () {
+      let closes = 0;
+      let acknowledge = Effect.void;
+      const harness = yield* makeWakeHarnessWithOptions({
+        freshQueueOnReopen: true,
+        interrupt: Effect.suspend(() => acknowledge),
+        close: (messages) =>
+          Effect.sync(() => {
+            closes++;
+          }).pipe(Effect.andThen(Queue.shutdown(messages))),
+      });
+      yield* harness.runtime.startTurn(
+        makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("silent-turn-stop"),
+          text: "Work until the API goes quiet",
+          attachments: [],
+        }),
+      );
+      yield* harness.offerAndWait(
+        claudeSdkFrame({
+          ...makeAssistantTextFrame({
+            uuid: "00000000-0000-4000-8000-000000000624",
+            text: "Working.",
+          }),
+          user_message_uuids: [harness.promptUuid(0)],
+        }),
+      );
+      yield* harness.offerAndWait(wakeTaskStarted);
+      yield* harness.offerAndWait(
+        claudeSdkFrame({
+          type: "system",
+          subtype: "status",
+          status: "requesting",
+          uuid: "00000000-0000-4000-8000-000000000625",
+          session_id: WAKE_NATIVE_SESSION,
+        }),
+      );
+      acknowledge = harness.offerAndWait(
+        makeResultFrame({
+          uuid: "00000000-0000-4000-8000-000000000626",
+          result: "",
+          subtype: "error_during_execution",
+          errors: ["Error: Request was aborted."],
+          terminalReason: "aborted_tools",
+        }),
+      );
+      yield* TestClock.adjust(PROVIDER_RETRY_BUDGET_MS);
+      yield* yieldTicks(50);
+      assert.deepEqual(
+        harness.terminalEvents().map((event) => event.status),
+        ["failed"],
+      );
+      assert.equal(closes, 1);
     }).pipe(
       Effect.provide(
         Layer.mergeAll(

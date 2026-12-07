@@ -62,6 +62,7 @@ import * as RunFinalizationService from "./RunFinalizationService.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 import { userFacingDatabaseErrorMessage } from "./UserFacingErrors.ts";
+import { VOICE_THREAD_TAG, VoiceThreads } from "./VoiceThreads.ts";
 
 export interface ProviderEventRoutingState {
   readonly ownedThreadIds: ReadonlySet<ThreadId>;
@@ -1298,7 +1299,14 @@ export const layer: Layer.Layer<
         // continuation. Unlike the root's, these must hold the stream past owner loss.
         const childSnapshotPendingWork = new Set<ProviderThreadId>();
         let rootTurnOwnershipChecked = false;
-        const assistantStreaming = makeAssistantStreamingFilter(responseStreamingMode);
+        const voiceThreads = yield* VoiceThreads;
+        // The run's thread can predate the tag landing, so it only ever adds.
+        if (input.appThread.tags?.includes(VOICE_THREAD_TAG)) voiceThreads.add(input.appThread.id);
+        const assistantStreaming = makeAssistantStreamingFilter(
+          responseStreamingMode,
+          undefined,
+          (threadId) => voiceThreads.has(threadId),
+        );
         // Set when ingestion ends or finalization settles the run's open items, which a later
         // streaming snapshot must not reopen.
         let idleFlushClosed = false;

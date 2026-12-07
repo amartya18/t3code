@@ -11,6 +11,7 @@ import type {
   ProviderRuntimeModeLimit,
   ServerProvider,
   ServerProviderWorkspaceSnapshot,
+  VoiceGateError,
 } from "@t3tools/contracts";
 import type * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
@@ -23,6 +24,18 @@ import type { ProviderDriverError } from "./errors.ts";
 import type { ManagedServerProvider } from "./snapshot.ts";
 import type { ProviderTextGeneration } from "./textGeneration.ts";
 import type { ProviderUsageReader } from "./usage.ts";
+
+/** A warm model asked one question at a time, each with no memory of the ones before. */
+export interface ProviderVoiceGate {
+  readonly ask: (
+    question: string,
+  ) => Effect.Effect<
+    { readonly text: string; readonly modelMs: number; readonly thinking: boolean },
+    VoiceGateError
+  >;
+  /** Fails once the gate takes no more questions: its process died or a turn got stuck. */
+  readonly broken: Effect.Effect<never, VoiceGateError>;
+}
 
 export interface ProviderDriverMetadata {
   readonly displayName: string;
@@ -73,6 +86,10 @@ export interface ProviderInstance {
   ) => Effect.Effect<ProviderConsumeResetCreditOutcome, ProviderDriverError>;
   readonly orchestrationAdapter: ProviderAdapter.ProviderAdapterV2["Service"];
   readonly textGeneration: ProviderTextGeneration;
+  /** Fork: the voice call's barge-in gate, open for the scope. Claude only. */
+  readonly openVoiceGate?: (
+    systemPrompt: string,
+  ) => Effect.Effect<ProviderVoiceGate, VoiceGateError, Scope.Scope>;
   readonly auth?: ProviderAuthController;
   readonly acpSessionManagement?: {
     readonly listSessions: (input: {

@@ -223,3 +223,15 @@ it("scans each streamed line once while a long code fence is still open", () => 
   text += "```\n";
   assert.equal(shown(filter.filter(snapshot("m", text, true), lineCount * 400)), text);
 });
+
+it("streams a thread tagged voice after its first delta without replaying held text", () => {
+  const voiceThreads = new Set<string>();
+  const filter = makeAssistantStreamingFilter("paragraph", 800, (threadId) =>
+    voiceThreads.has(threadId),
+  );
+  assert.equal(shown(filter.filter(snapshot("m", "A\n\nB", true), 0)), "A\n\n");
+  voiceThreads.add("thread");
+  assert.equal(shown(filter.filter(snapshot("m", "A\n\nB c", true), 100)), "A\n\nB c");
+  assert.deepEqual(filter.takeIdleFlushes(5_000).map(shown), []);
+  assert.equal(shown(filter.filter(snapshot("m", "A\n\nB c d", true), 150)), "A\n\nB c d");
+});

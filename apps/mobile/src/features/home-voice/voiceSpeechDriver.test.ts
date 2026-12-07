@@ -1,0 +1,215 @@
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+
+import type { VoiceEngine, VoiceEngineEvents } from "../../../modules/t3-voice-mode";
+import type { VoiceSpeechState } from "./voiceSpeech";
+import { createVoiceSpeechDriver, type VoiceSpeechPorts } from "./voiceSpeechDriver";
+
+vi.mock("react-native", () => ({ Platform: { OS: "ios", Version: "26.0" } }));
+vi.mock("../../../modules/t3-voice-mode", () => ({ voiceEngine: null }));
+vi.mock("./voiceDiagnostics", () => ({ voiceLog: () => {} }));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+type Listeners = { [K in keyof VoiceEngineEvents]?: (event: VoiceEngineEvents[K]) => void };
+
+function open(ports: Partial<VoiceSpeechPorts> = {}, overrides: Partial<VoiceEngine> = {}) {
+  const calls: string[] = [];
+  const listeners: Listeners = {};
+  const did =
+    (name: string) =>
+    async (...args: unknown[]) => {
+      calls.push([name, ...args].join(" "));
+    };
+  const engine: VoiceEngine = {
+    configure: async () => {},
+    modelStatus: async () => ({ state: "ready", bytesOnDisk: 1 }),
+    downloadModels: did("download"),
+    deleteModels: async () => {},
+    prepare: async () => {},
+    start: did("start"),
+    stop: did("stop"),
+    setMuted: () => {},
+    setSpeaker: did("speaker"),
+    playChime: async () => {},
+    setVocabulary: async () => {},
+    transcribe: async () => ({ text: "Wait, stop." }),
+    turnScore: async () => ({ probability: 1 }),
+    speak: async ({ id, text }) => {
+      calls.push(`speak ${text}`);
+      listeners.playback?.({ id, state: "started" });
+    },
+    duck: (level) => calls.push(`duck ${level.toFixed(2)}`),
+    stopSpeech: did("stopSpeech"),
+    startRecording: async () => 0,
+    addListener: (event, listener) => {
+      Object.assign(listeners, { [event]: listener });
+      return { remove: () => delete listeners[event] };
+    },
+    ...overrides,
+  };
+  let clockMs = 1_000;
+  let state: VoiceSpeechState | undefined;
+  const driver = createVoiceSpeechDriver({
+    engine,
+    audio: { voiceId: "af_heart", speaker: false },
+    heard: [],
+    vocabulary: [],
+    ports: {
+      send: did("send"),
+      news: did("news"),
+      askGate: async () => ({ verdict: "go" }),
+      holdSends: async () => {},
+      stopRun: did("stopRun"),
+      chime: did("chime"),
+      record: did("record"),
+      newMessageId: () => "m1",
+      log: () => {},
+      onReady: () => calls.push("ready"),
+      onHangUp: () => calls.push("hangUp"),
+      onChange: (next) => (state = next),
+      ...ports,
+    },
+  });
+  return {
+    driver,
+    calls,
+    state: () => state!,
+    hear<K extends keyof VoiceEngineEvents>(event: K, body: VoiceEngineEvents[K]) {
+      listeners[event]?.(body);
+    },
+    async voice(peak: number, ms = 500) {
+      this.hear("vad", { speaking: true, atMs: clockMs });
+      this.hear("micLevel", { level: peak, atMs: clockMs });
+      await vi.advanceTimersByTimeAsync(ms);
+      clockMs += ms;
+      this.hear("vad", { speaking: false, atMs: clockMs });
+      await vi.advanceTimersByTimeAsync(0);
+    },
+    agentSays(text: string) {
+      const reply = { id: `r:${text}`, text, streaming: false, runId: null };
+      driver.dispatch({
+        type: "thread",
+        replies: [reply],
+        userMessageIds: new Set(["m1"]),
+        runs: [],
+      });
+    },
+  };
+}
+
+const settle = () => vi.advanceTimersByTimeAsync(0);
+
+it("records, starts and chimes before the call goes live, and chimes before it stops", async () => {
+  const call = open();
+  await settle();
+  expect(call.calls).toEqual(["stop", "record", "start", "speaker false", "chime start", "ready"]);
+  call.calls.length = 0;
+  await call.driver.dispose();
+  expect(call.calls).toEqual(["stopSpeech 0", "chime end", "stop"]);
+});
+
+it("starts the next call only once the last one's engine has stopped", async () => {
+  let stopped = () => {};
+  const first = open({}, { stop: () => new Promise<void>((resolve) => (stopped = resolve)) });
+  void first.driver.dispose();
+  const next = open();
+  await settle();
+  expect(next.calls).toEqual([]);
+  stopped();
+  await settle();
+  expect(next.calls).toContain("start");
+});
+
+it("sends what Parakeet heard of his turn", async () => {
+  const call = open();
+  await settle();
+  await call.voice(0.3);
+  expect(call.calls).toContain("send Wait, stop. m1");
+});
+
+it("ducks in steps, tells the gate how loud he was, and lets the agent go on when no answer comes", async () => {
+  const askGate = vi.fn<VoiceSpeechPorts["askGate"]>(() => new Promise(() => {}));
+  const call = open({ askGate });
+  call.driver.dispatch({ type: "gate", ready: true });
+  await settle();
+  await call.voice(0.2);
+  call.agentSays("Home is working through the queue.");
+  await call.voice(0.1);
+  expect(call.calls.filter((line) => line.startsWith("duck"))).toEqual([
+    "duck 0.81",
+    "duck 0.63",
+    "duck 0.44",
+    "duck 0.25",
+  ]);
+  expect(askGate).toHaveBeenCalledWith({
+    heard: "Wait, stop.",
+    agentSaid: "Home is working through the queue.",
+    endsCall: false,
+    loudness: 0.5,
+  });
+
+  await vi.advanceTimersByTimeAsync(3_200);
+  expect(call.calls.at(-1)).toBe("duck 1.00");
+  expect(call.calls).not.toContain("stopSpeech 80");
+});
+
+it("leaves a loud room's noise out of how loud he usually is, and logs each measurement", async () => {
+  const askGate = vi.fn<VoiceSpeechPorts["askGate"]>(() => new Promise(() => {}));
+  const lines: string[] = [];
+  const call = open({ askGate, log: (line) => lines.push(line) });
+  await settle();
+  call.hear("route", { output: "Speaker" });
+  for (let window = 0; window < 100; window++) call.hear("micLevel", { level: 0.01, atMs: 0 });
+  for (const peak of [0.02, 0.02, 0.02, 0.02, 0.3]) await call.voice(peak);
+  call.driver.dispatch({ type: "gate", ready: true });
+  call.agentSays("Home is working through the queue.");
+  await call.voice(0.024);
+
+  expect(askGate.mock.lastCall?.[0].loudness).toBeCloseTo(0.08);
+  expect(lines).toContain("route Speaker");
+  expect(lines.some((line) => /^gate ask .*"loudness":0\.08/.test(line))).toBe(true);
+  expect(lines.some((line) => /"peak":0\.3,.*"floor":0\.01/.test(line))).toBe(true);
+});
+
+it("ignores a voice no louder than the room", async () => {
+  const call = open();
+  await settle();
+  for (let window = 0; window < 100; window++) call.hear("micLevel", { level: 0.002, atMs: 0 });
+  await call.voice(0.003);
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(call.calls.filter((line) => line.startsWith("send"))).toEqual([]);
+});
+
+it("shows a reply the engine couldn't voice as cut", async () => {
+  const call = open({}, { speak: () => Promise.reject(new Error("synth_failed")) });
+  await settle();
+  call.agentSays("Sure, I am on it.");
+  await settle();
+  expect([...call.state().playback.values()]).toEqual([{ kind: "cut", heard: 0, reported: false }]);
+});
+
+it("asks a refused stop again every 0.5 s until the server takes it", async () => {
+  const stopRun = vi
+    .fn<VoiceSpeechPorts["stopRun"]>()
+    .mockRejectedValueOnce(new Error("not running yet"))
+    .mockResolvedValue(undefined);
+  const call = open({ stopRun });
+  await settle();
+  await call.voice(0.3);
+  const run = { id: "run-1", userMessageId: "m1", status: "running", tools: [], held: [] } as const;
+  call.driver.dispatch({
+    type: "thread",
+    replies: [],
+    userMessageIds: new Set(["m1"]),
+    runs: [run],
+  });
+  await call.voice(0.3);
+  expect(stopRun).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(stopRun).toHaveBeenCalledTimes(2);
+});

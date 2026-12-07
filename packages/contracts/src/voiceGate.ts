@@ -1,0 +1,36 @@
+import * as Schema from "effect/Schema";
+
+import { TrimmedNonEmptyString } from "./baseSchemas.ts";
+
+/** The call's gate and its held sends live exactly as long as this subscription. */
+export const VoiceGateOpenInput = Schema.Struct({ callId: TrimmedNonEmptyString });
+export type VoiceGateOpenInput = typeof VoiceGateOpenInput.Type;
+
+export const VoiceGateStatus = Schema.Struct({ ready: Schema.Boolean });
+export type VoiceGateStatus = typeof VoiceGateStatus.Type;
+
+/** Do words heard over the voice agent take the turn ("stop") or let it keep talking ("go")? */
+export const VoiceGateAskInput = Schema.Struct({
+  callId: TrimmedNonEmptyString,
+  heard: Schema.String,
+  agentSaid: Schema.String,
+  /** The line the agent is saying ends the call once it has played. */
+  endsCall: Schema.optionalKey(Schema.Boolean),
+  /** The words' mic peak as a share of his usual peak, so 1 is usual. */
+  loudness: Schema.optionalKey(Schema.Number),
+});
+export type VoiceGateAskInput = typeof VoiceGateAskInput.Type;
+
+export const VoiceGateAnswer = Schema.Struct({ verdict: Schema.Literals(["stop", "go"]) });
+export type VoiceGateAnswer = typeof VoiceGateAnswer.Type;
+
+/** While held, the voice agent's sends to Home wait for the gate's verdict. */
+export const VoiceGateHoldInput = Schema.Struct({
+  callId: TrimmedNonEmptyString,
+  held: Schema.Boolean,
+});
+export type VoiceGateHoldInput = typeof VoiceGateHoldInput.Type;
+
+export class VoiceGateError extends Schema.TaggedError<VoiceGateError>()("VoiceGateError", {
+  message: Schema.String,
+}) {}

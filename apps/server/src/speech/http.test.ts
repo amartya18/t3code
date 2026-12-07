@@ -21,6 +21,7 @@ import {
   EnvironmentVoiceHttpApi,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -31,6 +32,7 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import type * as NetAddress from "effect/net/NetAddress";
 import * as SpeechService from "./SpeechService.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
+import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
@@ -52,6 +54,9 @@ const principalWith = (scopes: ReadonlySet<AuthEnvironmentScope>) =>
 const principal = (...scopes: AuthEnvironmentScope[]) => principalWith(new Set(scopes));
 
 const dependencies = Layer.mergeAll(
+  ServerConfig.layerTest(process.cwd(), { prefix: "t3-speech-http-" }).pipe(
+    Layer.provide(NodeServices.layer),
+  ),
   Layer.mock(CloudSpeech.CloudSpeech)({}),
   Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
   Layer.mock(ServerSettings.ServerSettingsService)({
@@ -450,4 +455,49 @@ effectIt.effect("tells the client why transcript cleanup failed", () =>
     expect(response.ok).toBe(false);
     expect(yield* Effect.promise(() => response.text())).toContain(detail);
   }),
+);
+
+const voiceDiagnosticsHandler = (baseDir: string, ...scopes: AuthEnvironmentScope[]) =>
+  HttpRouter.toWebHandler(
+    HttpApiBuilder.layer(HttpApi.make("environment").add(EnvironmentVoiceHttpApi)).pipe(
+      Layer.provide(speechHttpApiLayer),
+      Layer.provide(principal(...scopes)),
+      Layer.provide(Layer.mock(SpeechService.SpeechService)({})),
+      Layer.provide(ServerConfig.layerTest(process.cwd(), baseDir)),
+      Layer.provide(dependencies),
+      Layer.provide(NodeServices.layer),
+      Layer.provide(HttpServer.layerServices),
+    ),
+    { disableLogger: true },
+  );
+
+effectIt.live("stores a voice call's files, but not from a session that cannot operate", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-voice-diag-http-" });
+    const upload = Effect.fnUntraced(function* (scope: AuthEnvironmentScope, path: string) {
+      const { handler, dispose } = voiceDiagnosticsHandler(baseDir, scope);
+      yield* Effect.addFinalizer(() => Effect.promise(dispose));
+      const request = new Request(`http://localhost/api/voice/calls/${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/octet-stream" },
+        body: new TextEncoder().encode(path),
+      });
+      return (yield* Effect.promise(() => handler(request))).status;
+    });
+
+    expect(yield* upload(AuthSettingsWriteScope, "0b6f-call/log.txt")).toBe(403);
+    expect(yield* upload(AuthOrchestrationOperateScope, "bad.id/log.txt")).toBe(400);
+    expect(yield* upload(AuthOrchestrationOperateScope, "0b6f-call/other.txt")).toBe(400);
+    expect(yield* upload(AuthOrchestrationOperateScope, "0b6f-call/audio.flac")).toBe(204);
+
+    const directory = `${baseDir}/userdata/voice-diagnostics`;
+    expect(yield* fileSystem.readDirectory(directory, { recursive: true })).toEqual([
+      "0b6f-call",
+      "0b6f-call/audio.flac",
+    ]);
+    expect(yield* fileSystem.readFileString(`${directory}/0b6f-call/audio.flac`)).toBe(
+      "0b6f-call/audio.flac",
+    );
+  }).pipe(Effect.provide(NodeServices.layer)),
 );

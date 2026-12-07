@@ -3,6 +3,7 @@ import * as Layer from "effect/Layer";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
+import * as VoiceSendHold from "../voice/VoiceSendHold.ts";
 import * as FleetService from "./FleetService.ts";
 import * as HomeService from "./HomeService.ts";
 import * as HomeWatcher from "./HomeWatcher.ts";
@@ -17,4 +18,5 @@ export const HomeLayer = Layer.mergeAll(
   ),
   FleetService.layer.pipe(Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry)),
   MemoryCapture.layer,
+  VoiceSendHold.layer,
 );

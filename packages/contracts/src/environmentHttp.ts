@@ -122,6 +122,7 @@ export const EnvironmentRequestInvalidReason = Schema.Literals([
   "invalid_audio",
   "speech_unavailable",
   "speech_busy",
+  "diagnostics_too_large",
 ]);
 export type EnvironmentRequestInvalidReason = typeof EnvironmentRequestInvalidReason.Type;
 
@@ -851,6 +852,17 @@ export class EnvironmentVoiceBodyLimit extends HttpApiMiddleware.Service<Environ
   { error: EnvironmentRequestInvalidError },
 ) {}
 
+/** About 2.5 hours of a call's 16 kHz FLAC; the server holds each upload in memory. */
+export const VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES = 256 * 1024 * 1024;
+
+export class EnvironmentVoiceDiagnosticsBodyLimit extends HttpApiMiddleware.Service<EnvironmentVoiceDiagnosticsBodyLimit>()(
+  "EnvironmentVoiceDiagnosticsBodyLimit",
+  { error: EnvironmentRequestInvalidError },
+) {}
+
+export const VoiceCallFile = Schema.Literals(["log.txt", "audio.flac"]);
+export type VoiceCallFile = typeof VoiceCallFile.Type;
+
 export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
   .add(
     HttpApiEndpoint.get("cloudKeys", "/api/voice/cloud/keys", {
@@ -991,6 +1003,21 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
       success: EnvironmentSpeechPostProcessingResult,
       error: EnvironmentScopedOperationErrors,
     }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    // Voice diagnostics: a call's `[voice]` log, or its mic audio after echo cancellation.
+    HttpApiEndpoint.post("uploadCallFile", "/api/voice/calls/:threadId/:file", {
+      headers: OptionalBearerHeaders,
+      params: Schema.Struct({
+        threadId: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9-]{1,64}$/)),
+        file: VoiceCallFile,
+      }),
+      payload: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array()),
+      success: HttpApiSchema.NoContent,
+      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
+    })
+      .middleware(EnvironmentVoiceDiagnosticsBodyLimit)
+      .middleware(EnvironmentAuthenticatedAuth),
   ) {}
 
 class EnvironmentConnectHttpApi extends HttpApiGroup.make("connect")

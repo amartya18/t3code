@@ -34,3 +34,11 @@ t3 trace summary --since 2h --limit 50
 ```
 
 Pass `--base-dir <path>` (or set `T3CODE_HOME`) for a non-default data directory.
+
+## Voice call diagnostics
+
+To help fix voice call problems, the mobile app can send each call's log, and optionally a recording, to the server the call runs on. Both are off by default. Turn them on in **Settings → Voice → Voice diagnostics** on the phone; **Include call audio** needs on-device voice.
+
+- The log covers what the phone heard and did during the call, including words it heard but did not send. The recording is your side of the call, after echo cancellation. A recording longer than about two and a half hours is not sent.
+- The phone sends them when the call ends, and keeps trying for up to 30 days until the server has them. Turning the setting off deletes anything still waiting on the phone.
+- The server keeps them for 30 days, in a folder per call under `voice-diagnostics` in its data directory (for example `~/.t3/userdata/voice-diagnostics`). Delete a folder to delete that call's diagnostics. Nothing is sent anywhere else.
