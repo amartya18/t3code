@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useNavigation } from "@react-navigation/native";
+import { useIsFocused, useNavigation } from "@react-navigation/native";
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { useGT, useLocale, useMessages } from "gt-react-native";
@@ -60,10 +60,11 @@ import { voiceToolCalls, voiceTranscript, type TranscriptLine } from "./voiceTra
 export function VoiceCallScreen() {
   const session = useAtomValue(voiceSessionAtom);
   const navigation = useNavigation();
+  const focused = useIsFocused();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the router owns this screen; hanging up, or a restored route with no call, closes it
   useEffect(() => {
-    if (session === null && navigation.isFocused() && navigation.canGoBack()) navigation.goBack();
-  }, [session, navigation]);
+    if (session === null && focused && navigation.canGoBack()) navigation.goBack();
+  }, [session, focused, navigation]);
   if (session === null) return null;
   return <VoiceCall session={session} />;
 }
