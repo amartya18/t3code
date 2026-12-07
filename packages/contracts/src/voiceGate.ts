@@ -1,9 +1,13 @@
 import * as Schema from "effect/Schema";
 
-import { TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 /** The call's gate and its held sends live exactly as long as this subscription. */
-export const VoiceGateOpenInput = Schema.Struct({ callId: TrimmedNonEmptyString });
+export const VoiceGateOpenInput = Schema.Struct({
+  callId: TrimmedNonEmptyString,
+  /** The thread the voice agent relays to on this server; an older phone names none, meaning Home. */
+  peer: Schema.optionalKey(ThreadId),
+});
 export type VoiceGateOpenInput = typeof VoiceGateOpenInput.Type;
 
 export const VoiceGateStatus = Schema.Struct({ ready: Schema.Boolean });
@@ -24,7 +28,7 @@ export type VoiceGateAskInput = typeof VoiceGateAskInput.Type;
 export const VoiceGateAnswer = Schema.Struct({ verdict: Schema.Literals(["stop", "go"]) });
 export type VoiceGateAnswer = typeof VoiceGateAnswer.Type;
 
-/** While held, the voice agent's sends to Home wait for the gate's verdict. */
+/** While held, the voice agent's relays wait for the gate's verdict. */
 export const VoiceGateHoldInput = Schema.Struct({
   callId: TrimmedNonEmptyString,
   held: Schema.Boolean,
