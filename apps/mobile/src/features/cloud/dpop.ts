@@ -9,6 +9,7 @@ import * as ExpoCrypto from "expo-crypto";
 import { msg } from "gt-react-native";
 
 import { m } from "../../i18n/messages";
+import { SECRET_ACCESS, SECRET_KEYS } from "../../persistence/secret-access";
 import * as SecureStore from "expo-secure-store";
 import { DpopProof } from "@t3tools/client-runtime/relay";
 import { DpopPublicJwk } from "@t3tools/shared/dpopCommon";
@@ -75,7 +76,7 @@ export interface DpopProofKeyPair {
   readonly publicJwk: DpopPublicJwk;
 }
 
-const DPOP_PROOF_KEY_STORAGE_KEY = "t3code.cloud.dpop-proof-key";
+const DPOP_PROOF_KEY_STORAGE_KEY = SECRET_KEYS.dpopProofKey;
 
 interface NativeDpopKeys {
   /** A 32-byte private scalar followed by its 65-byte uncompressed public point. */
@@ -172,7 +173,8 @@ export const loadOrCreateDpopProofKeyPair = Effect.fn("dpop.loadOrCreateDpopProo
       Effect.mapError(cloudDpopError(m(msg("Could not encode the DPoP proof key.")))),
     );
     yield* Effect.tryPromise({
-      try: () => SecureStore.setItemAsync(DPOP_PROOF_KEY_STORAGE_KEY, encodedPrivateJwk),
+      try: () =>
+        SecureStore.setItemAsync(DPOP_PROOF_KEY_STORAGE_KEY, encodedPrivateJwk, SECRET_ACCESS),
       catch: cloudDpopError(m(msg("Could not store the DPoP proof key."))),
     });
     return generated;

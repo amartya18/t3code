@@ -5770,15 +5770,20 @@
   "767b44ce2eb12531": "La voz dejó de funcionar",
   "e938f50fb90d0112": "Cargando modelos de voz…",
   "ccf11b653c77fa4e": "La primera llamada después de una actualización puede tardar hasta un minuto.",
-  "0913b9eeddbc347c": "Home respondió",
   "c058fc1877117d96": "Se mantiene para tus próximas sesiones.",
   "e61531a5d8f55061": "No hay proyecto Voice",
-  "19d05acdd376b7d2": "El modo de voz necesita un proyecto llamado Voice en la máquina de Home. Añade uno o elige otro proyecto en los ajustes de Voice.",
   "8a0f1ceda38d9122": "Home no está conectado",
   "42f42660a3568fd8": "La llamada de voz necesita la máquina de Home. Vuelve a intentarlo cuando esté en línea.",
   "66ec4cf525d6d926": "{requests, plural, one {{requests} solicitud} other {{requests} solicitudes}} · {minutes} min",
   "943b62e853361e92": "Diagnóstico de voz",
   "e7b83bfbae700ae0": "Después de cada llamada de voz, envía a tu servidor T3 lo que el teléfono oyó e hizo, para ayudar a corregir problemas de voz. Incluye palabras que oyó pero no envió. El servidor lo guarda durante un tiempo limitado y nada va a ningún otro sitio.",
   "2576782c40a5355b": "Incluir audio de la llamada",
-  "fe7736108a189873": "También envía una grabación de tu lado de la llamada."
+  "fe7736108a189873": "También envía una grabación de tu lado de la llamada.",
+  "42806f4a4eb6db1d": "Permitir que los agentes me llamen",
+  "d79a3404d4978c91": "Los agentes pueden llamar a este teléfono cuando te necesiten; al contestar empieza una llamada de voz.",
+  "445511757fcd365a": "Conectando…",
+  "54d2216e79fbcf6d": "{name} respondió",
+  "a469f969343e7767": "El modo de voz necesita un proyecto llamado Voice en la máquina del hilo con el que hablas. Añade uno o elige otro proyecto en los ajustes de voz.",
+  "bf9c00d81aa12224": "Ese hilo no está conectado",
+  "4f437451475f60f0": "La llamada de voz necesita la máquina de ese hilo. Vuelve a intentarlo cuando esté en línea."
 }

@@ -30,6 +30,7 @@ vi.mock("expo", async () => {
 });
 
 vi.mock("expo-secure-store", () => ({
+  AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 4,
   getItemAsync: (key: string) => {
     if (failNextRead) {
       failNextRead = false;
