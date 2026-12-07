@@ -145,7 +145,7 @@ async function runSample(voiceCase: VoiceCase, cwd: string): Promise<Sample> {
       const note = voiceNote(
         missed.map((heard, at) => ({ text: replies.at(at - missed.length) ?? "", heard })),
         [],
-        last ? (voiceCase.wentOut ?? []) : [],
+        { tools: last ? (voiceCase.wentOut ?? []) : [], held: [] },
       );
       blocks.length = 0;
       calls.length = 0;
