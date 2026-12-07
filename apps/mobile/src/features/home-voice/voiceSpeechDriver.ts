@@ -174,8 +174,10 @@ export function createVoiceSpeechDriver(options: {
       }
       case "askGate": {
         const { id, heard, agentSaid, endsCall } = effect;
+        const loudness = mic.loudness();
+        ports.log(`gate ask ${JSON.stringify({ id, ...loudness })}`);
         const late = after(GATE_TIMEOUT_MS).then(() => Promise.reject(new Error("no answer")));
-        Promise.race([ports.askGate({ heard, agentSaid, endsCall, ...mic.loudness() }), late]).then(
+        Promise.race([ports.askGate({ heard, agentSaid, endsCall, ...loudness }), late]).then(
           ({ verdict }) => dispatch({ type: "gated", id, verdict }),
           (error) => {
             log("gate")(error);
@@ -223,7 +225,7 @@ export function createVoiceSpeechDriver(options: {
     engine.addListener("micLevel", ({ level }) => mic.hear(level)),
     engine.addListener("vad", ({ speaking, atMs: speechMs }) => {
       if (speaking) mic.startSegment();
-      else dispatch({ type: "segment", fromMs: segmentFromMs, verdict: mic.endSegment() });
+      else dispatch({ type: "segment", fromMs: segmentFromMs, ...mic.endSegment() });
       segmentFromMs = speechMs;
       dispatch({ type: "vad", speaking, speechMs, atMs: Date.now() });
     }),
@@ -231,7 +233,10 @@ export function createVoiceSpeechDriver(options: {
     engine.addListener("models", ({ state, part, fraction }) =>
       dispatch({ type: "models", state, part, fraction }),
     ),
-    engine.addListener("route", mic.resetRoom),
+    engine.addListener("route", ({ output }) => {
+      ports.log(`route ${output}`);
+      mic.resetRoom();
+    }),
     engine.addListener("interruption", ({ phase }) => dispatch({ type: "interruption", phase })),
     engine.addListener("error", ({ code, message }) => dispatch({ type: "error", code, message })),
   ];
@@ -281,11 +286,11 @@ function followMic(state: () => VoiceSpeechState) {
     endSegment() {
       voiceOn = false;
       const verdict = room.judge(segment.peak);
-      const nearSilent = verdict.kind === "judged" && verdict.nearSilent;
-      if (!segment.overAgent && !nearSilent) {
+      const roomNoise = verdict.kind === "judged" && verdict.roomNoise;
+      if (!segment.overAgent && !roomNoise) {
         usualPeaks = [...usualPeaks.slice(1 - USUAL_PEAKS_KEPT), segment.peak];
       }
-      return verdict;
+      return { peak: segment.peak, verdict };
     },
     loudness() {
       const usual = median(usualPeaks);

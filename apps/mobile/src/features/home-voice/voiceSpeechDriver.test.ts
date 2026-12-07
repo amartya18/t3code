@@ -158,6 +158,24 @@ it("ducks in steps, tells the gate how loud he was, and lets the agent go on whe
   expect(call.calls).not.toContain("stopSpeech 80");
 });
 
+it("leaves a loud room's noise out of how loud he usually is, and logs each measurement", async () => {
+  const askGate = vi.fn<VoiceSpeechPorts["askGate"]>(() => new Promise(() => {}));
+  const lines: string[] = [];
+  const call = open({ askGate, log: (line) => lines.push(line) });
+  await settle();
+  call.hear("route", { output: "Speaker" });
+  for (let window = 0; window < 100; window++) call.hear("micLevel", { level: 0.01, atMs: 0 });
+  for (const peak of [0.02, 0.02, 0.02, 0.02, 0.3]) await call.voice(peak);
+  call.driver.dispatch({ type: "gate", ready: true });
+  call.agentSays("Home is working through the queue.");
+  await call.voice(0.024);
+
+  expect(askGate.mock.lastCall?.[0].loudness).toBeCloseTo(0.08);
+  expect(lines).toContain("route Speaker");
+  expect(lines.some((line) => /^gate ask .*"loudness":0\.08/.test(line))).toBe(true);
+  expect(lines.some((line) => /"peak":0\.3,.*"floor":0\.01/.test(line))).toBe(true);
+});
+
 it("ignores a voice no louder than the room", async () => {
   const call = open();
   await settle();

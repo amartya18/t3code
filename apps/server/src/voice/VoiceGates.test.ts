@@ -16,7 +16,10 @@ function fakeClaude(answer: string, broken: ProviderVoiceGate["broken"] = Effect
   const questions: string[] = [];
   const openVoiceGate: ProviderInstance["openVoiceGate"] = () =>
     Effect.succeed({
-      ask: (question) => Effect.sync(() => questions.push(question)).pipe(Effect.as(answer)),
+      ask: (question) =>
+        Effect.sync(() => questions.push(question)).pipe(
+          Effect.as({ text: answer, modelMs: 640, thinking: false }),
+        ),
       broken,
     });
   const layer = Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({

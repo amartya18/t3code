@@ -17,6 +17,8 @@ const openGate = (apiKeySource = "none", released = new Promise<void>(() => {}))
         if (message.content === "die") return;
         if (message.content === "slow") await released;
         yield frame({ type: "system", subtype: "init", apiKeySource });
+        const type = message.content === "think" ? "thinking" : "text";
+        yield frame({ type: "assistant", message: { content: [{ type }] } });
         yield frame({ type: "result", subtype: "success", result: message.content });
       }
     }
@@ -32,7 +34,8 @@ describe("openClaudeVoiceGate", () => {
       yield* TestClock.adjust("3 seconds");
       expect((yield* Fiber.join(slow)).message).toBe("no answer in 3 seconds");
       resolve();
-      expect(yield* gate.ask("next")).toBe("next");
+      expect(yield* gate.ask("think")).toMatchObject({ text: "think", thinking: true });
+      expect(yield* gate.ask("next")).toEqual({ text: "next", thinking: false, modelMs: 0 });
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 

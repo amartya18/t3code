@@ -1,6 +1,7 @@
 import * as ClaudeSdk from "@anthropic-ai/claude-agent-sdk";
 import { type ClaudeSettings, VoiceGateError } from "@t3tools/contracts";
 import type { ProviderVoiceGate } from "@t3tools/provider-core/server/driver";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -34,7 +35,11 @@ export const openClaudeVoiceGate = Effect.fn("openClaudeVoiceGate")(function* (
   const scope = yield* Effect.scope;
   const oneAtATime = yield* Semaphore.make(1);
   const prompts = yield* Queue.unbounded<ClaudeSdk.SDKUserMessage>();
-  const results = yield* Queue.unbounded<ClaudeSdk.SDKResultMessage, VoiceGateError>();
+  const results = yield* Queue.unbounded<
+    { readonly message: ClaudeSdk.SDKResultMessage; readonly thinking: boolean },
+    VoiceGateError
+  >();
+  let thinking = false;
   const options: ClaudeSdk.Options = {
     pathToClaudeCodeExecutable: settings.binaryPath || "claude",
     // An empty folder, so no project's CLAUDE.md reaches the gate.
@@ -69,7 +74,14 @@ export const openClaudeVoiceGate = Effect.fn("openClaudeVoiceGate")(function* (
   );
   yield* Stream.fromAsyncIterable(session, (cause) => failed(String(cause))).pipe(
     Stream.runForEach((message) => {
-      if (message.type === "result") return Queue.offer(results, message);
+      if (message.type === "assistant") {
+        thinking ||= message.message.content.some((block) => /thinking$/.test(block.type));
+      }
+      if (message.type === "result") {
+        const answer = { message, thinking };
+        thinking = false;
+        return Queue.offer(results, answer);
+      }
       if (message.type !== "system" || message.subtype !== "init") return Effect.void;
       return message.apiKeySource === "none"
         ? Effect.void
@@ -86,7 +98,7 @@ export const openClaudeVoiceGate = Effect.fn("openClaudeVoiceGate")(function* (
       message: { role: "user", content },
       parent_tool_use_id: null,
     });
-    const result = yield* Queue.take(results).pipe(
+    const { message: result, thinking } = yield* Queue.take(results).pipe(
       Effect.timeoutOrElse({
         duration: STUCK_TIMEOUT,
         orElse: () => {
@@ -95,7 +107,9 @@ export const openClaudeVoiceGate = Effect.fn("openClaudeVoiceGate")(function* (
         },
       }),
     );
-    if (result.subtype === "success" && !result.is_error) return result.result;
+    if (result.subtype === "success" && !result.is_error) {
+      return { text: result.result, thinking };
+    }
     return yield* failed(result.subtype === "success" ? result.result : result.errors.join("\n"));
   });
   yield* say("/clear");
@@ -106,14 +120,15 @@ export const openClaudeVoiceGate = Effect.fn("openClaudeVoiceGate")(function* (
       Effect.uninterruptibleMask((restore) =>
         Effect.gen(function* () {
           yield* restore(Semaphore.take(oneAtATime, 1));
-          const answer = yield* Effect.forkIn(say(question), scope);
+          const answer = yield* Effect.forkIn(Effect.timed(say(question)), scope);
           yield* Fiber.await(answer).pipe(
             Effect.andThen(say("/clear")),
             Effect.ensuring(Semaphore.release(oneAtATime, 1)),
             Effect.ignore,
             Effect.forkIn(scope),
           );
-          return yield* restore(Fiber.join(answer));
+          const [took, said] = yield* restore(Fiber.join(answer));
+          return { ...said, modelMs: Duration.toMillis(took) };
         }),
       ).pipe(
         Effect.timeoutOrElse({

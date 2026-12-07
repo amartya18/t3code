@@ -59,6 +59,11 @@ vi.mock("expo-file-system", () => {
   }
   return { File, Directory, Paths: { cache: "cache" } };
 });
+vi.mock("expo", () => ({
+  requireOptionalNativeModule: () => ({
+    manifest: { ios: { infoPlist: { T3GitCommit: "95b7f56528" } } },
+  }),
+}));
 vi.mock("expo-application", () => ({ nativeApplicationVersion: "1", nativeBuildVersion: "7" }));
 vi.mock("react-native", () => ({
   Platform: { OS: "ios", Version: "26.0" },
@@ -113,7 +118,9 @@ it("sends a call's log and recording in the background after it ends, then delet
   await close();
   await vi.waitFor(() => expect(phone.files.size).toBe(0));
   expect(sent()).toEqual(["call-1/log.txt", "call-1/audio.flac"]);
-  expect(phone.uploads[0]!.body).toMatch(/^\S+Z ios 26\.0, app 1 \(7\)\n.*\n\S+Z heard him\n$/);
+  expect(phone.uploads[0]!.body).toMatch(
+    /^\S+Z ios 26\.0, app 1 \(7\) 95b7f56528\n.*\n\S+Z heard him\n$/,
+  );
   expect(phone.uploads[0]!.sessionType).toBe("background");
 });
 

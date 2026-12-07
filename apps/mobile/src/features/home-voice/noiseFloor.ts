@@ -7,7 +7,12 @@ const KEPT_WINDOWS = Math.round(10_000 / WINDOW_MS);
 
 export type SegmentVerdict =
   | { readonly kind: "warmingUp" }
-  | { readonly kind: "judged"; readonly nearSilent: boolean };
+  | {
+      readonly kind: "judged";
+      readonly floor: number;
+      readonly roomNoise: boolean;
+      readonly nearSilent: boolean;
+    };
 
 export function createNoiseFloor() {
   let quiet: number[] = [];
@@ -20,10 +25,9 @@ export function createNoiseFloor() {
     },
     judge(peak: number): SegmentVerdict {
       if (quiet.length < WARM_UP_WINDOWS) return { kind: "warmingUp" };
-      return {
-        kind: "judged",
-        nearSilent: peak < Math.min(median(quiet) * NEAR_SILENCE_MARGIN, MAX_NEAR_SILENCE),
-      };
+      const floor = median(quiet);
+      const roomNoise = peak < floor * NEAR_SILENCE_MARGIN;
+      return { kind: "judged", floor, roomNoise, nearSilent: roomNoise && peak < MAX_NEAR_SILENCE };
     },
   };
 }

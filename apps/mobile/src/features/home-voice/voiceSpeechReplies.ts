@@ -27,6 +27,10 @@ const STOP_FADE_MS = 80;
 
 const LOOKAHEAD = 3;
 
+const LOST_SPEECH_MS = 30_000;
+
+export const EMPTY_QUEUE: Call["state"]["queue"] = { sent: [], waiting: [], stillSinceMs: null };
+
 export function isSpeaking(state: Call["state"]): boolean {
   return state.queue.sent.length > 0;
 }
@@ -36,7 +40,7 @@ export function say(call: Call, items: ReadonlyArray<SpeechItem>) {
   const waiting = [...state.queue.waiting, ...items];
   const next = waiting.splice(0, Math.max(0, LOOKAHEAD - state.queue.sent.length));
   for (const item of next) effects.push({ type: "speak", ...item });
-  state.queue = { sent: [...state.queue.sent, ...next], waiting };
+  state.queue = { sent: [...state.queue.sent, ...next], waiting, stillSinceMs: null };
 }
 
 export function speakReplies(call: Call) {
@@ -103,8 +107,18 @@ export function stopSpeaking(call: Call, fadeMs = STOP_FADE_MS) {
       setPlayback(call, id, { kind: "cut", heard: playback.played, reported: false });
     }
   }
-  state.queue = { sent: [], waiting: [] };
+  state.queue = EMPTY_QUEUE;
   effects.push({ type: "stopSpeech", fadeMs });
+}
+
+export function dropLostSpeech(call: Call, atMs: number): boolean {
+  const { state } = call;
+  const { stillSinceMs } = state.queue;
+  if (!isSpeaking(state)) return false;
+  if (stillSinceMs === null) state.queue = { ...state.queue, stillSinceMs: atMs };
+  if (stillSinceMs === null || atMs - stillSinceMs < LOST_SPEECH_MS) return false;
+  stopSpeaking(call, 0);
+  return true;
 }
 
 export function cutReplies(call: Call, replies: ReadonlyArray<AgentReply>, reported: boolean) {

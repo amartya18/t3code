@@ -34,6 +34,8 @@ import {
   type Stop,
 } from "./voiceSpeechLine";
 import {
+  dropLostSpeech,
+  EMPTY_QUEUE,
   goodbyeReply,
   isSpeaking,
   onPlayback,
@@ -93,6 +95,7 @@ export interface VoiceSpeechState {
   readonly queue: {
     readonly sent: ReadonlyArray<SpeechItem>;
     readonly waiting: ReadonlyArray<SpeechItem>;
+    readonly stillSinceMs: number | null;
   };
   readonly asides: ReadonlyArray<string>;
   readonly news: ReadonlyArray<string>;
@@ -119,7 +122,12 @@ export type VoiceSpeechEvent =
   | { readonly type: "muted"; readonly muted: boolean }
   | { readonly type: "tick"; readonly atMs: number }
   | VadEvent
-  | { readonly type: "segment"; readonly fromMs: number; readonly verdict: SegmentVerdict }
+  | {
+      readonly type: "segment";
+      readonly fromMs: number;
+      readonly peak: number;
+      readonly verdict: SegmentVerdict;
+    }
   | { readonly type: "scored"; readonly toMs: number; readonly probability: number }
   | {
       readonly type: "transcribed";
@@ -215,7 +223,7 @@ export function openVoiceSpeech(heard: ReadonlyArray<string> | null): VoiceSpeec
       runs: [],
       replies: [],
       playback: new Map((heard ?? []).map((id) => [id, { kind: "whole" }])),
-      queue: { sent: [], waiting: [] },
+      queue: EMPTY_QUEUE,
       asides: [],
       news: [],
       ended: false,
@@ -250,7 +258,12 @@ export function stepVoiceSpeech(
 }
 
 export function needsTicks(state: VoiceSpeechState): boolean {
-  return state.mic.kind === "paused" || state.link.kind === "lost" || state.interrupt !== null;
+  return (
+    state.mic.kind === "paused" ||
+    state.link.kind === "lost" ||
+    state.interrupt !== null ||
+    isSpeaking(state)
+  );
 }
 
 function onEvent(call: Call, event: VoiceSpeechEvent) {
@@ -280,10 +293,13 @@ function onEvent(call: Call, event: VoiceSpeechEvent) {
       state.mic = { kind: event.muted ? "muted" : "idle" };
       effects.push({ type: "setMuted", muted: event.muted });
       return;
-    case "tick":
+    case "tick": {
       sayLinkLost(call, event.atMs);
+      const agentDone = dropLostSpeech(call, event.atMs);
+      if (agentDone) onAgentDone(call);
       onInterruptTick(call, event.atMs);
       return onTurnTick(call, event.atMs);
+    }
     case "vad":
       return onVoice(call, event);
     case "segment":

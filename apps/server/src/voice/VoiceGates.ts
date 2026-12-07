@@ -68,10 +68,10 @@ export const makeVoiceGates = Effect.fn("VoiceGates.make")(function* () {
     const gate = gates.get(input.callId);
     if (gate === undefined) return yield* new VoiceGateError({ message: "No gate for this call." });
     const answer = yield* gate.ask(voiceGateQuestion(input));
-    yield* Effect.logInfo("voice gate", { ...input, answer });
-    const verdict = /^\W*(stop|go)\b/i.exec(answer)?.[1]?.toLowerCase();
+    yield* Effect.logInfo("voice gate", { ...input, ...answer });
+    const verdict = /^\W*(stop|go)\b/i.exec(answer.text)?.[1]?.toLowerCase();
     if (verdict === "stop" || verdict === "go") return { verdict } as const;
-    return yield* new VoiceGateError({ message: `Answered "${answer}".` });
+    return yield* new VoiceGateError({ message: `Answered "${answer.text}".` });
   });
 
   return { open, ask };

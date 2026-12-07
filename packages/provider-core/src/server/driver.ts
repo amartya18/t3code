@@ -27,7 +27,12 @@ import type { ProviderUsageReader } from "./usage.ts";
 
 /** A warm model asked one question at a time, each with no memory of the ones before. */
 export interface ProviderVoiceGate {
-  readonly ask: (question: string) => Effect.Effect<string, VoiceGateError>;
+  readonly ask: (
+    question: string,
+  ) => Effect.Effect<
+    { readonly text: string; readonly modelMs: number; readonly thinking: boolean },
+    VoiceGateError
+  >;
   /** Fails once the gate takes no more questions: its process died or a turn got stuck. */
   readonly broken: Effect.Effect<never, VoiceGateError>;
 }

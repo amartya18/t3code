@@ -262,7 +262,7 @@ function call(
     wait(minSilenceMs);
     if (speech.peak !== undefined) {
       const { fromMs, peak } = speech;
-      send({ type: "segment", fromMs, verdict: room.judge(peak) });
+      send({ type: "segment", fromMs, peak, verdict: room.judge(peak) });
     }
     send({ type: "vad", speaking: false, speechMs: toMs });
     settle();
@@ -946,6 +946,18 @@ describe("what the transcript shows of a reply", () => {
 });
 
 describe("losing the audio", () => {
+  it("gives up after 30 s on speech whose playback event never comes, and passes on Home's news", () => {
+    const voice = call();
+    voice.reply("r1", "This sentence never reports back.");
+    voice.send({ type: "news", text: "[Home update] Home replied: PR 43 merged." });
+    voice.wait(29_000);
+    expect(voice.engine.stops).toEqual([]);
+
+    voice.wait(2_000);
+    expect(voice.engine.stops).toEqual([0]);
+    expect(voice.news).toHaveLength(1);
+  });
+
   it("goes on with a reply still being written when a route change stops a sentence", () => {
     const voice = call();
     voice.reply("r1", `${ONE} Home`, true);

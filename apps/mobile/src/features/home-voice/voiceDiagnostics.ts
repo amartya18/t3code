@@ -2,6 +2,7 @@ import { authorizeVoiceCallUpload } from "@t3tools/client-runtime/voice-input";
 import { EnvironmentId, type ScopedThreadRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Application from "expo-application";
+import { requireOptionalNativeModule } from "expo";
 import { Directory, File, Paths } from "expo-file-system";
 import { AppState, Platform } from "react-native";
 
@@ -26,6 +27,11 @@ interface LiveCall {
   lines: string;
   timer: ReturnType<typeof setTimeout> | undefined;
 }
+
+// The config built into the app; in development `Constants.expoConfig` is Metro's instead.
+const embedded = requireOptionalNativeModule<{
+  readonly manifest?: { readonly ios?: { readonly infoPlist?: { readonly T3GitCommit?: string } } };
+}>("ExponentConstants")?.manifest;
 
 let live: LiveCall | null = null;
 const uploading = new Set<string>();
@@ -73,7 +79,7 @@ export function openCallLog(thread: ScopedThreadRef): () => Promise<void> {
   };
   live = call;
   voiceLog(
-    `${Platform.OS} ${Platform.Version}, app ${Application.nativeApplicationVersion} (${Application.nativeBuildVersion})`,
+    `${Platform.OS} ${Platform.Version}, app ${Application.nativeApplicationVersion} (${Application.nativeBuildVersion}) ${embedded?.ios?.infoPlist?.T3GitCommit ?? "unknown build"}`,
   );
   return async () => {
     await flush(call);
