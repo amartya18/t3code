@@ -47,6 +47,10 @@ export function speakReplies(call: Call) {
   const { state } = call;
   const judging = state.interrupt !== null && !isSpeaking(state);
   if (state.engine.kind !== "listening" || isTurnOpen(state) || judging) return;
+  if (state.opener !== null) {
+    say(call, chunkItems("opener", speechChunks(state.opener), 0));
+    state.opener = null;
+  }
   for (const reply of state.replies) {
     const playback = state.playback.get(reply.id) ?? UNPLAYED;
     if (playback.kind === "playing" && !playback.complete) speakMore(call, reply, playback);
@@ -61,10 +65,11 @@ function speakMore(call: Call, { id, text, streaming }: AgentReply, playback: Pl
   if (chunks.length === 0 && streaming) return;
   const queued = playback.queued + chunks.length;
   setPlayback(call, id, { ...playback, queued, complete: !streaming });
-  say(
-    call,
-    chunks.map((chunk, index) => ({ id: `${id}:${playback.queued + index}`, text: chunk })),
-  );
+  say(call, chunkItems(id, chunks, playback.queued));
+}
+
+function chunkItems(id: string, chunks: ReadonlyArray<string>, from: number) {
+  return chunks.map((text, index) => ({ id: `${id}:${from + index}`, text }));
 }
 
 export function goodbyeReply(state: Call["state"]): string | null {

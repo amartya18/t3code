@@ -46,6 +46,7 @@ function call(
     readonly config?: TurnConfig;
     readonly gate?: boolean;
     readonly opener?: string;
+    readonly slowStart?: boolean;
   } = {},
 ) {
   let now = 1_000;
@@ -66,6 +67,7 @@ function call(
   const answers: Array<() => void> = [];
   const lateTranscripts: Array<() => void> = [];
   const lateScores: Array<() => void> = [];
+  const lateStarts: Array<() => void> = [];
   let talking: { readonly fromMs: number; readonly text: string; readonly peak?: number } | null =
     null;
   const room = createNoiseFloor();
@@ -109,7 +111,7 @@ function call(
         engine.downloading = true;
         return;
       case "start":
-        answers.push(() =>
+        (options.slowStart === true ? lateStarts : answers).push(() =>
           send(
             options.startError === undefined
               ? { type: "started" }
@@ -299,6 +301,10 @@ function call(
       const fromMs = startTalking(text, peak);
       wait(ms - minSpeechMs);
       return { fromMs, toMs: stopTalking() };
+    },
+    engineStarts() {
+      for (const answer of lateStarts.splice(0)) answer();
+      settle();
     },
     scoresArrive() {
       for (const answer of lateScores.splice(0)) answer();
@@ -580,6 +586,40 @@ describe("an agent's call", () => {
     voice.playAll();
     expect(voice.played).toEqual([...speechChunks(opener), ONE]);
     expect(voice.sent).toEqual([]);
+  });
+
+  it.each([1, 2])(
+    "answers hello number %i, said before the voice starts, with the opener alone",
+    (hellos) => {
+      const voice = call({ opener, slowStart: true });
+      if (hellos === 2) voice.talk("Hello?");
+      voice.startTalking("Hello?");
+      voice.engineStarts();
+      expect(voice.engine.synthesizing).toEqual([]);
+
+      voice.stopTalking();
+      voice.playAll();
+      expect(voice.played).toEqual(speechChunks(opener));
+      expect(voice.sent).toEqual([]);
+      voice.talk("Yes, roll it back.");
+      const heard = `While you talked, Amar said "Hello?" and you kept going.`;
+      expect(voice.sent).toEqual([
+        `[Voice note] ${Array(hellos).fill(heard).join(" ")}\n\nYes, roll it back.`,
+      ]);
+    },
+  );
+
+  it("sends more than a hello at once, and says the opener before the answer", () => {
+    const voice = call({ opener, slowStart: true });
+    voice.startTalking("Hey, can this wait?");
+    voice.engineStarts();
+    expect(voice.engine.synthesizing).toEqual([]);
+
+    voice.stopTalking();
+    expect(voice.sent).toEqual(["Hey, can this wait?"]);
+    voice.reply("r1", ONE);
+    voice.playAll();
+    expect(voice.played).toEqual([...speechChunks(opener), ONE]);
   });
 
   it("stops the opener when Amar talks over it", () => {

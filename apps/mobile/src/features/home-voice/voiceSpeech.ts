@@ -13,7 +13,6 @@ import {
   type VadEvent,
 } from "./endOfTurn";
 import type { SegmentVerdict } from "./noiseFloor";
-import { speechChunks } from "./speakable";
 import {
   dropNearSilence,
   DUCK_LEVEL,
@@ -95,6 +94,7 @@ export interface VoiceSpeechState {
   readonly runs: ReadonlyArray<VoiceRun>;
   readonly replies: ReadonlyArray<AgentReply>;
   readonly playback: ReadonlyMap<string, ReplyPlayback>;
+  readonly opener: string | null;
   readonly queue: {
     readonly sent: ReadonlyArray<SpeechItem>;
     readonly waiting: ReadonlyArray<SpeechItem>;
@@ -221,10 +221,6 @@ export function openVoiceSpeech(
   heard: ReadonlyArray<string> | null,
   opener: string | null = null,
 ): VoiceSpeechStep {
-  const waiting = speechChunks(opener ?? "").map((text, index) => ({
-    id: `opener:${index}`,
-    text,
-  }));
   return {
     state: {
       engine: { kind: "checking" },
@@ -240,7 +236,8 @@ export function openVoiceSpeech(
       runs: [],
       replies: [],
       playback: new Map((heard ?? []).map((id) => [id, { kind: "whole" }])),
-      queue: { ...EMPTY_QUEUE, waiting },
+      opener,
+      queue: EMPTY_QUEUE,
       asides: [],
       news: [],
       ended: false,
@@ -385,7 +382,6 @@ function onEngine(call: Call, event: EngineEvent) {
     case "started":
       state.engine = { kind: "listening" };
       effects.push({ type: "ready" });
-      say(call, []);
       return;
     case "startFailed":
       if (event.code === "models_missing") return download();
