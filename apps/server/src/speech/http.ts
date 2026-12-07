@@ -66,20 +66,6 @@ const diagnosticsBodyLimit = Layer.succeed(EnvironmentVoiceDiagnosticsBodyLimit,
   }),
 );
 
-const mapDiagnosticsError = <A, R>(
-  effect: Effect.Effect<
-    A,
-    VoiceDiagnostics.VoiceDiagnosticsTooLargeError | VoiceDiagnostics.VoiceDiagnosticsStorageError,
-    R
-  >,
-) =>
-  effect.pipe(
-    Effect.catchTags({
-      VoiceDiagnosticsTooLargeError: () => failEnvironmentInvalidRequest("diagnostics_too_large"),
-      VoiceDiagnosticsStorageError: (error) => failEnvironmentInternal("internal_error", error),
-    }),
-  );
-
 const mapSpeechError = <A, R>(effect: Effect.Effect<A, SpeechService.SpeechError, R>) =>
   effect.pipe(
     Effect.catchTags({
@@ -290,19 +276,12 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
         }),
       )
       .handle(
-        "uploadCallLog",
-        Effect.fn("environment.voice.uploadCallLog")(function* (args) {
-          yield* guard(args.endpoint.name);
-          yield* diagnostics.writeLog(args.params.threadId, args.payload).pipe(mapDiagnosticsError);
-        }),
-      )
-      .handle(
-        "uploadCallAudio",
-        Effect.fn("environment.voice.uploadCallAudio")(function* (args) {
+        "uploadCallFile",
+        Effect.fn("environment.voice.uploadCallFile")(function* (args) {
           yield* guard(args.endpoint.name);
           yield* diagnostics
-            .writeAudio(args.params.threadId, args.query.startedAtMs, args.payload)
-            .pipe(mapDiagnosticsError);
+            .write(args.params.threadId, args.params.file, args.payload)
+            .pipe(Effect.catch((error) => failEnvironmentInternal("internal_error", error)));
         }),
       );
   }),

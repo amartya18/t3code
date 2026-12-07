@@ -12,6 +12,7 @@ import type {
   SpeechModelUnloadTimeout,
   SpeechTranscriptionOptions,
   SpeechPostProcessingOptions,
+  VoiceCallFile,
 } from "@t3tools/contracts";
 
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
@@ -160,31 +161,20 @@ export const transcribeCloudPcm = (
   );
 };
 
-const authorizeVoiceUpload = (
+export const authorizeVoiceCallUpload = (
   prepared: PreparedConnection,
-  path: (urls: ReturnType<typeof makeEnvironmentHttpApiUrlBuilder>["voice"]) => string,
+  threadId: string,
+  file: VoiceCallFile,
 ) => {
   let url = prepared.httpBaseUrl;
   return request({
     group: "voice",
     prepared,
     method: "POST",
-    path: (urls) => (url = path(urls)),
+    path: (urls) => (url = urls.uploadCallFile({ params: { threadId, file } })),
     run: ({ headers }) => Effect.succeed({ url, headers }),
   });
 };
-
-export const authorizeVoiceCallLogUpload = (prepared: PreparedConnection, threadId: string) =>
-  authorizeVoiceUpload(prepared, (urls) => urls.uploadCallLog({ params: { threadId } }));
-
-export const authorizeVoiceCallAudioUpload = (
-  prepared: PreparedConnection,
-  threadId: string,
-  startedAtMs: number,
-) =>
-  authorizeVoiceUpload(prepared, (urls) =>
-    urls.uploadCallAudio({ params: { threadId }, query: { startedAtMs } }),
-  );
 
 export const getEnvironmentSpeechStreamUrl = (prepared: PreparedConnection) => {
   let endpoint = prepared.httpBaseUrl;

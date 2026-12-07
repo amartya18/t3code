@@ -1,116 +1,48 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
-import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import { expect } from "vite-plus/test";
 
+import * as ServerConfig from "../config.ts";
 import * as VoiceDiagnostics from "./VoiceDiagnostics.ts";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-const bytes = (size: number) => new Uint8Array(size).fill(7);
-
-const store = (limits: Partial<VoiceDiagnostics.VoiceDiagnosticsLimits> = {}) =>
+it.live("replaces a call's file and deletes only calls older than 30 days", () =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
-    const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-voice-diag-" });
-    const diagnostics = yield* VoiceDiagnostics.make(directory, {
-      retentionMs: 30 * DAY_MS,
-      maxBytes: 1024 * 1024,
-      ...limits,
+    const diagnostics = yield* VoiceDiagnostics.VoiceDiagnostics;
+    const directory = `${(yield* ServerConfig.ServerConfig).stateDir}/voice-diagnostics`;
+    const log = (threadId: string, text: string) =>
+      diagnostics.write(threadId, "log.txt", new TextEncoder().encode(text));
+    const age = Effect.fnUntraced(function* (name: string, days: number) {
+      const at = DateTime.toDateUtc(DateTime.subtract(yield* DateTime.now, { days }));
+      yield* fileSystem.utimes(`${directory}/${name}`, at, at);
     });
-    const age = (threadId: string, days: number) =>
-      Effect.gen(function* () {
-        const at = DateTime.toDateUtc(
-          DateTime.makeUnsafe((yield* Clock.currentTimeMillis) - days * DAY_MS),
-        );
-        for (const name of yield* fileSystem.readDirectory(`${directory}/${threadId}`)) {
-          yield* fileSystem.utimes(`${directory}/${threadId}/${name}`, at, at);
-        }
-      });
-    return { diagnostics, directory, fileSystem, age };
-  });
-
-it.live("stores a call's log and audio under its thread and lists them", () =>
-  Effect.gen(function* () {
-    const { diagnostics, directory, fileSystem } = yield* store();
-    yield* diagnostics.writeLog("call-1", new TextEncoder().encode("first\n"));
-    yield* diagnostics.writeLog("call-1", new TextEncoder().encode("whole log\n"));
-    yield* diagnostics.writeAudio("call-1", 1764515281031, bytes(10));
-
-    expect(yield* fileSystem.readFileString(`${directory}/call-1/log.txt`)).toBe("whole log\n");
-    const [call] = yield* diagnostics.list;
-    expect(call).toMatchObject({
-      threadId: "call-1",
-      bytes: 20,
-      log: { path: `${directory}/call-1/log.txt`, bytes: 10 },
-      audio: { path: `${directory}/call-1/audio.flac`, bytes: 10, startedAtMs: 1764515281031 },
-    });
-    expect(yield* fileSystem.readDirectory(`${directory}/.incoming`)).toEqual([]);
-  }).pipe(Effect.provide(NodeServices.layer)),
-);
-
-it.live("sweeps calls past retention", () =>
-  Effect.gen(function* () {
-    const { diagnostics, age } = yield* store();
-    yield* diagnostics.writeLog("old", bytes(5));
-    yield* diagnostics.writeLog("recent", bytes(5));
+    yield* log("old", "old");
+    yield* log("recent", "recent");
+    yield* fileSystem.writeFileString(`${directory}/notes.txt`, "a reviewer's note");
+    yield* age("notes.txt", 31);
     yield* age("old", 31);
     yield* age("recent", 29);
 
-    yield* diagnostics.sweep;
+    yield* log("call", "half");
+    yield* log("call", "whole");
 
-    expect((yield* diagnostics.list).map((call) => call.threadId)).toEqual(["recent"]);
-  }).pipe(Effect.provide(NodeServices.layer)),
-);
-
-it.live("deletes the oldest calls past the size cap and keeps the one just written", () =>
-  Effect.gen(function* () {
-    const { diagnostics, age } = yield* store({ maxBytes: 100 });
-    yield* diagnostics.writeLog("oldest", bytes(40));
-    yield* age("oldest", 3);
-    yield* diagnostics.writeLog("older", bytes(40));
-    yield* age("older", 2);
-
-    yield* diagnostics.writeLog("newest", bytes(50));
-
-    expect((yield* diagnostics.list).map((call) => call.threadId)).toEqual(["newest", "older"]);
-  }).pipe(Effect.provide(NodeServices.layer)),
-);
-
-it.live("deletes every call older than the first that does not fit, however small", () =>
-  Effect.gen(function* () {
-    const { diagnostics, age } = yield* store({ maxBytes: 100 });
-    yield* diagnostics.writeLog("small-oldest", bytes(5));
-    yield* age("small-oldest", 3);
-    yield* diagnostics.writeLog("big-older", bytes(60));
-    yield* age("big-older", 2);
-
-    yield* diagnostics.writeLog("newest", bytes(50));
-
-    expect((yield* diagnostics.list).map((call) => call.threadId)).toEqual(["newest"]);
-  }).pipe(Effect.provide(NodeServices.layer)),
-);
-
-it.live("ignores stray files beside the calls", () =>
-  Effect.gen(function* () {
-    const { diagnostics, directory, fileSystem } = yield* store();
-    yield* fileSystem.writeFileString(`${directory}/notes.txt`, "a reviewer's note");
-
-    yield* diagnostics.writeLog("call-1", bytes(5));
-    yield* diagnostics.sweep;
-
-    expect((yield* diagnostics.list).map((call) => call.threadId)).toEqual(["call-1"]);
-    expect(yield* fileSystem.exists(`${directory}/notes.txt`)).toBe(true);
-  }).pipe(Effect.provide(NodeServices.layer)),
-);
-
-it.live("rejects an upload larger than the whole cap and stores nothing", () =>
-  Effect.gen(function* () {
-    const { diagnostics } = yield* store({ maxBytes: 100 });
-    const error = yield* diagnostics.writeLog("big", bytes(101)).pipe(Effect.flip);
-    expect(error._tag).toBe("VoiceDiagnosticsTooLargeError");
-    expect(yield* diagnostics.list).toEqual([]);
-  }).pipe(Effect.provide(NodeServices.layer)),
+    expect((yield* fileSystem.readDirectory(directory)).toSorted()).toEqual([
+      "call",
+      "notes.txt",
+      "recent",
+    ]);
+    expect(yield* fileSystem.readDirectory(`${directory}/call`)).toEqual(["log.txt"]);
+    expect(yield* fileSystem.readFileString(`${directory}/call/log.txt`)).toBe("whole");
+  }).pipe(
+    Effect.provide(
+      VoiceDiagnostics.layer.pipe(
+        Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-voice-diag-" })),
+        Layer.provideMerge(NodeServices.layer),
+      ),
+    ),
+  ),
 );
