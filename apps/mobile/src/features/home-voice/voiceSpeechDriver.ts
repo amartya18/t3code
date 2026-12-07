@@ -109,9 +109,10 @@ export function createVoiceSpeechDriver(options: {
       if (stale()) return;
       await ports.record();
       if (stale()) return;
+      if (agentCall !== null) engine.setSpeaker(audio.speaker);
       await engine.start();
       if (stale()) return;
-      engine.setSpeaker(audio.speaker);
+      if (agentCall === null) engine.setSpeaker(audio.speaker);
       await chime("start");
       engine.setVocabulary(options.vocabulary).catch(log("word list"));
       if (!stale()) dispatch({ type: "started" });
@@ -246,10 +247,10 @@ export function createVoiceSpeechDriver(options: {
     engine.addListener("route", ({ output }) => {
       ports.log(`route ${output}`);
       mic.resetRoom();
-    }),
-    engine.addListener("speaker", ({ on }) => {
-      audio = { ...audio, speaker: on };
-      ports.onSpeaker(on);
+      const speaker = output === "Speaker";
+      if (agentCall === null || speaker === audio.speaker) return;
+      audio = { ...audio, speaker };
+      ports.onSpeaker(speaker);
     }),
     engine.addListener("interruption", ({ phase }) => dispatch({ type: "interruption", phase })),
     engine.addListener("error", ({ code, message }) => dispatch({ type: "error", code, message })),

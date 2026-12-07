@@ -108,6 +108,26 @@ do {
   check(Silence.trimmed(tone(3) + [0.5]).count == 3 * window + 1, "a partial last window is kept whole")
 }
 
+do {
+  let home: [(overridden: Bool, wanted: Bool, onSpeaker: Bool, expected: Bool?)] = [
+    (false, true, false, true), (false, true, true, true), (true, true, false, true), (true, true, true, nil),
+    (false, false, false, nil), (false, false, true, nil), (true, false, false, false), (true, false, true, false),
+  ]
+  for row in home {
+    let change = RouteOwner.app(overridden: row.overridden).speakerOverride(wanted: row.wanted, onSpeaker: row.onSpeaker)
+    check(change == row.expected, "Amar's own call keeps its speaker choice: \(row)")
+  }
+
+  for wanted in [true, false] {
+    for onSpeaker in [true, false] {
+      let followed = RouteOwner.callKit(chosen: false).speakerOverride(wanted: wanted, onSpeaker: onSpeaker)
+      check(followed == nil, "an agent's call leaves iOS's route alone")
+      let tapped = RouteOwner.callKit(chosen: true).speakerOverride(wanted: wanted, onSpeaker: onSpeaker)
+      check(tapped == (wanted == onSpeaker ? nil : wanted), "a tap moves an agent's call only when it must")
+    }
+  }
+}
+
 if failures > 0 {
   print("\(failures) check(s) failed")
   exit(1)

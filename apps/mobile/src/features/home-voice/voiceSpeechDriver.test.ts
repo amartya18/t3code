@@ -134,20 +134,24 @@ it("leaves the audio session to CallKit on an agent's call, and stops without a 
   expect(call.calls).toEqual(["stopSpeech 0", "stop"]);
 });
 
-it("keeps the speaker choice made on the phone's call screen while the call connects", async () => {
-  let started = () => {};
-  const start = () => new Promise<void>((resolve) => (started = resolve));
-  const call = open({}, { start }, { opener: "Can I deploy?" });
+it("lets iOS pick an agent call's output, and follows it unless Amar taps the app's speaker", async () => {
+  const call = open({}, {}, { opener: "Can I deploy?" });
+  const speaker = () => call.calls.splice(0).filter((line) => /speaker|^start$/i.test(line));
+  call.driver.setAudio({ voiceId: "af_heart", speaker: true });
   await settle();
-  call.hear("speaker", { on: true });
-  started();
-  await settle();
-  expect(call.calls.filter((line) => /speaker/i.test(line))).toEqual([
-    "onSpeaker true",
-    "speaker true",
-  ]);
+  expect(speaker()).toEqual(["speaker true", "speaker true", "start"]);
+
+  for (const output of ["Speaker", "BluetoothHFP", "Receiver", "Speaker"]) {
+    call.hear("route", { output });
+  }
+  expect(speaker()).toEqual(["onSpeaker false", "onSpeaker true"]);
   call.driver.setAudio({ voiceId: "af_heart", speaker: false });
-  expect(call.calls.at(-1)).toBe("speaker false");
+  expect(speaker()).toEqual(["speaker false"]);
+
+  const own = open();
+  await settle();
+  own.hear("route", { output: "Speaker" });
+  expect(own.calls.filter((line) => line.startsWith("onSpeaker"))).toEqual([]);
 });
 
 it("starts over once CallKit gives the audio back, after the start it broke has settled", async () => {

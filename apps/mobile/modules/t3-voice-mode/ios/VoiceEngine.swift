@@ -91,7 +91,7 @@ actor VoiceEngine {
     let config = try requireConfig()
     running = true
     callKitOwnsAudioSession = config.callKitOwnsAudioSession
-    controls.speaker = false
+    if !callKitOwnsAudioSession { controls.speaker = false }
     do {
       guard await AVAudioApplication.requestRecordPermission() else { throw VoiceModeError.permissionDenied }
       guard ModelStore.isReady(config) else { throw VoiceModeError.modelsMissing }
@@ -101,8 +101,8 @@ actor VoiceEngine {
       listener.input.yield(.reset)
       try activateSession()
       try await buildAudio()
+      await applyRoute(chosen: controls.speaker)
       observeSession()
-      if callKitOwnsAudioSession { await routeChanged(overridden: true) }
       settling = Task { try? await Task.sleep(nanoseconds: 1_000_000_000) }
     } catch {
       await stop()
@@ -176,7 +176,7 @@ actor VoiceEngine {
 
   nonisolated func setSpeaker(_ on: Bool) {
     controls.speaker = on
-    Task { await self.applyRoute() }
+    Task { await self.applyRoute(chosen: true) }
   }
 
   /// Voice processing stops the engine just after start and iOS restarts it about 0.4 s later, so
@@ -221,7 +221,6 @@ actor VoiceEngine {
     ) { [weak self] _ in
       Task { await self?.engineConfigurationChanged(engine) }
     }
-    await applyRoute()
   }
 
   /// Right after a route change or voice processing reconfigures the session, the input can read
@@ -275,6 +274,7 @@ actor VoiceEngine {
     do {
       try activateSession()
       try await buildAudio()
+      await applyRoute()
     } catch {
       if running { events.error("engine_restart_failed", error) }
     }
@@ -319,9 +319,8 @@ actor VoiceEngine {
         Task { await self?.interrupted(began: type == .began) }
       },
       center.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: nil) {
-        [weak self] note in
-        let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
-        Task { await self?.routeChanged(overridden: reason == AVAudioSession.RouteChangeReason.override.rawValue) }
+        [weak self] _ in
+        Task { await self?.applyRoute() }
       },
       center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: nil) {
         [weak self] _ in
@@ -337,23 +336,13 @@ actor VoiceEngine {
     await engineConfigurationChanged(engine)
   }
 
-  /// The phone's own call screen has a speaker button too. Reapplying our choice would undo it.
-  private func routeChanged(overridden: Bool) async {
-    let onSpeaker = AVAudioSession.sharedInstance().currentRoute.outputs.first?.portType == .builtInSpeaker
-    if callKitOwnsAudioSession, overridden, onSpeaker != speakerOverride {
-      speakerOverride = onSpeaker
-      controls.speaker = onSpeaker
-      events.send("speaker", ["on": onSpeaker])
-    }
-    await applyRoute()
-  }
-
-  /// iOS drops the speaker override whenever the route changes.
-  private func applyRoute() async {
-    guard running, audio != nil else { return }
+  private func applyRoute(chosen: Bool = false) async {
+    guard running, let audio else { return }
+    // Once CallKit or Siri takes the audio, the session can report another app's route.
+    if callKitOwnsAudioSession, !chosen, !audio.isRunning { return }
     let output: AVAudioSession.Port?
     do {
-      output = try routeSpeaker(controls.speaker)
+      output = try routeSpeaker(controls.speaker, chosen: chosen)
     } catch {
       events.error("speaker_failed", error)
       output = AVAudioSession.sharedInstance().currentRoute.outputs.first?.portType
@@ -364,21 +353,19 @@ actor VoiceEngine {
 
   /// Overrides only when the route has drifted from the choice: each override posts a route change
   /// that calls back here, and a device with no earpiece stays on the speaker either way.
-  private func routeSpeaker(_ on: Bool) throws -> AVAudioSession.Port? {
+  private func routeSpeaker(_ on: Bool, chosen: Bool) throws -> AVAudioSession.Port? {
     let session = AVAudioSession.sharedInstance()
     let output = { session.currentRoute.outputs.first?.portType }
-    if on, !speakerOverride || output() != .builtInSpeaker {
-      try session.overrideOutputAudioPort(.speaker)
-      speakerOverride = true
-    } else if !on, speakerOverride {
-      try session.overrideOutputAudioPort(.none)
-      speakerOverride = false
+    let owner: RouteOwner = callKitOwnsAudioSession ? .callKit(chosen: chosen) : .app(overridden: speakerOverride)
+    if let toSpeaker = owner.speakerOverride(wanted: on, onSpeaker: output() == .builtInSpeaker) {
+      try session.overrideOutputAudioPort(toSpeaker ? .speaker : .none)
+      if case .app = owner { speakerOverride = toSpeaker }
     }
     return output()
   }
 
   private func leaveRoute() async {
-    _ = try? routeSpeaker(false)
+    _ = try? routeSpeaker(false, chosen: true)
     await setProximityMonitoring(false)
   }
 

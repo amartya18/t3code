@@ -48,8 +48,6 @@ export interface VoiceEngineEvents {
     readonly fraction: number;
   };
   readonly route: { readonly output: string };
-  /** The phone's own call screen switched the speaker. */
-  readonly speaker: { readonly on: boolean };
   readonly interruption: { readonly phase: "began" | "ended" };
   readonly error: { readonly code: string; readonly message: string };
 }
@@ -69,7 +67,10 @@ export interface VoiceEngine {
   start(): Promise<void>;
   stop(): Promise<void>;
   setMuted(muted: boolean): void;
-  /** The built-in speaker instead of the earpiece; `start()` goes back to the earpiece. */
+  /**
+   * The built-in speaker instead of the earpiece; `start()` goes back to the earpiece. On an agent
+   * call `start()` keeps the choice, and from then on iOS may move the sound: follow `route`.
+   */
   setSpeaker(on: boolean): void;
   /** Plays a local sound file through the running call's output; resolves once it has played. */
   playChime(fileUri: string): Promise<void>;
