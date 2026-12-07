@@ -22,6 +22,7 @@ import {
   onProbed,
   onVoice,
   type Interrupt,
+  type LateAsk,
 } from "./voiceSpeechInterrupt";
 import {
   holdsSends,
@@ -86,6 +87,7 @@ export interface VoiceSpeechState {
   readonly mic: Mic;
   readonly pieces: ReadonlyArray<Piece>;
   readonly interrupt: Interrupt | null;
+  readonly late: LateAsk | null;
   readonly own: Line | null;
   readonly pending: Pending | null;
   readonly stopped: ReadonlyArray<Stop>;
@@ -117,7 +119,12 @@ export type VoiceSpeechEvent =
   | { readonly type: "error"; readonly code: string; readonly message: string }
   | { readonly type: "connection"; readonly online: boolean; readonly atMs: number }
   | { readonly type: "gate"; readonly ready: boolean }
-  | { readonly type: "gated"; readonly id: string; readonly verdict: "stop" | "go" | null }
+  | {
+      readonly type: "gated";
+      readonly id: string;
+      readonly verdict: "stop" | "go" | null;
+      readonly atMs: number;
+    }
   | { readonly type: "news"; readonly text: string }
   | { readonly type: "muted"; readonly muted: boolean }
   | { readonly type: "tick"; readonly atMs: number }
@@ -140,6 +147,7 @@ export type VoiceSpeechEvent =
       readonly speechMs: number;
       readonly toMs: number;
       readonly text: string;
+      readonly atMs: number;
     }
   | {
       readonly type: "playback";
@@ -217,6 +225,7 @@ export function openVoiceSpeech(heard: ReadonlyArray<string> | null): VoiceSpeec
       mic: { kind: "idle" },
       pieces: [],
       interrupt: null,
+      late: null,
       own: null,
       pending: null,
       stopped: [],
@@ -283,7 +292,7 @@ function onEvent(call: Call, event: VoiceSpeechEvent) {
       state.gate = event.ready;
       return;
     case "gated":
-      return onGated(call, event.id, event.verdict);
+      return onGated(call, event.id, event.verdict, event.atMs);
     case "news":
       state.news = [...state.news, event.text];
       return;
@@ -312,7 +321,7 @@ function onEvent(call: Call, event: VoiceSpeechEvent) {
     case "transcribed":
       return onTranscribed(call, event.fromMs, { text: event.text, messageId: event.messageId });
     case "probed":
-      return onProbed(call, event.speechMs, event.toMs, event.text);
+      return onProbed(call, event);
     case "playback": {
       const agentDone = onPlayback(call, event.id, event.state);
       if (agentDone) onAgentDone(call);

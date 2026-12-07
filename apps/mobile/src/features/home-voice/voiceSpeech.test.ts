@@ -745,6 +745,62 @@ describe("the barge-in gate", () => {
     expect(voice.said()).toEqual(["Stop."]);
   });
 
+  it("brings the voice back up after 1.5 s without an answer, and a late go changes nothing", () => {
+    const voice = playing();
+    voice.talk("Stop.", 600);
+    voice.wait(1_400);
+    expect(voice.engine.volume).toBe(0.25);
+    voice.wait(200);
+    expect(voice.engine.volume).toBe(1);
+
+    voice.verdict("go");
+    voice.playAll();
+    expect(voice.engine.stops).toEqual([]);
+    expect(voice.played).toEqual(CHUNKS);
+    expect(voice.sent).toEqual([]);
+  });
+
+  it("asks about his newer words after 1.5 s, and a late stop to the first ones still stops the agent", () => {
+    const voice = playing();
+    voice.startTalking("Hold on a second, not that one.");
+    voice.wait(500);
+    expect(voice.gate.asked).toEqual(["Hold on"]);
+    voice.wait(1_600);
+    expect(voice.gate.asked).toHaveLength(2);
+    expect(voice.engine.stops).toEqual([]);
+
+    voice.verdict("stop");
+    expect(voice.engine.stops).toEqual([80]);
+    voice.stopTalking();
+    expect(voice.said()).toEqual(["Hold on a second, not that one."]);
+  });
+
+  it("obeys a late stop after the agent played on, and his words take the turn", () => {
+    const voice = playing();
+    voice.talk("Hold on.", 600);
+    voice.wait(1_600);
+    voice.verdict("stop");
+    expect(voice.engine.stops).toEqual([80]);
+    voice.wait(2_000);
+    expect(voice.said()).toEqual(["Hold on."]);
+    expect(voice.sent[0]).not.toContain("Amar said");
+  });
+
+  it("ignores a late stop once its reply has ended, though another plays, and still passes on his words", () => {
+    const voice = playing();
+    voice.talk("Hold on.", 600);
+    voice.wait(1_600);
+    voice.playAll();
+    voice.reply("r2", `${ONE} ${TWO}`);
+    voice.startNext();
+    voice.verdict("stop");
+    expect(voice.engine.stops).toEqual([]);
+
+    voice.playAll();
+    voice.talk("Next?", 800);
+    expect(voice.sent).toEqual([expect.stringContaining('Amar said "Hold on."')]);
+  });
+
   it("lets the agent go on when the gate fails", () => {
     const voice = playing();
     voice.startTalking("Hold on a second.");
@@ -1258,6 +1314,34 @@ describe("Amar goes on before the reply plays or its run ends", () => {
     expect(voice.runStops).toEqual([]);
     voice.wait(200);
     expect(voice.runStops).toEqual([{ runId: "run-m1", queued: false }]);
+  });
+
+  it("hears the end of a turn the cap gave him while the agent still talks", () => {
+    const voice = call({ gate: true });
+    voice.engine.wordMs = 3_500;
+    voice.talk("What is Home doing?");
+    voice.run("running");
+    voice.reply("r1", `${ONE} ${TWO}`);
+    voice.startNext();
+
+    voice.startTalking("hmmm actually");
+    voice.wait(4_000);
+    voice.stopTalking();
+    expect(voice.said().at(-1)).toBe("hmmm actually");
+  });
+
+  it("sends what he added when the gate never answers within 3 s", () => {
+    const voice = call({ gate: true });
+    voice.engine.wordMs = 300;
+    voice.talk("What is Home doing?");
+    voice.run("running");
+
+    voice.talk("on the fork, not on main", 1_900);
+    voice.wait(1_300);
+    expect(voice.runStops).toEqual([{ runId: "run-m1", queued: false }]);
+    voice.run("interrupted");
+    voice.wait(2_000);
+    expect(voice.said().at(-1)).toBe("What is Home doing? on the fork, not on main");
   });
 
   it("tells the agent a send its stopped run had held never reached Home", () => {

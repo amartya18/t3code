@@ -1,4 +1,4 @@
-import { onVad, PRE_ROLL_MS, type VadEvent } from "./endOfTurn";
+import { isTalking, onVad, PRE_ROLL_MS, type VadEvent } from "./endOfTurn";
 import { withoutEndCall } from "./endCall";
 import { speechChunks } from "./speakable";
 import type { Call } from "./voiceSpeech";
@@ -11,20 +11,27 @@ export interface Interrupt {
   readonly latest: VadEvent;
   readonly probeToMs: number | null;
   readonly heard: string;
-  readonly ask: { readonly id: string; readonly heard: string } | null;
+  readonly ask: { readonly id: string; readonly heard: string; readonly atMs: number } | null;
   readonly passed: string | null;
+}
+
+export interface LateAsk {
+  readonly id: string;
+  readonly interrupt: Interrupt;
 }
 
 export const DUCK_LEVEL = 0.25;
 const CONFIRM_MS = 250;
 const THINKING_CAP_MS = 3_000;
+const GATE_WAIT_MS = 1_500;
 const AGENT_SAID_WORDS = 25;
 
 export function onVoice(call: Call, event: VadEvent) {
   const { state } = call;
   const { interrupt } = state;
   const thinking = canRecall(state);
-  if (interrupt === null && !thinking && !isSpeaking(state)) return onVad(call, event);
+  const overAgent = !isTalking(state.mic) && (thinking || isSpeaking(state));
+  if (interrupt === null && !overAgent) return onVad(call, event);
   if (interrupt === null) {
     if (!event.speaking) return;
     state.interrupt = {
@@ -45,10 +52,17 @@ export function onVoice(call: Call, event: VadEvent) {
 export function onInterruptTick(call: Call, atMs: number) {
   const { interrupt } = call.state;
   if (interrupt === null) return;
-  const { over, started, latest, probeToMs } = interrupt;
-  if (over === "thinking" && latest.speaking && atMs - started.atMs >= THINKING_CAP_MS) {
+  const { over, started, latest, probeToMs, ask } = interrupt;
+  if (over === "thinking" && atMs - started.atMs >= THINKING_CAP_MS) {
     if (hasNewWords(interrupt)) takeTheFloor(call, interrupt);
-    else handOver(call, interrupt);
+    else if (latest.speaking) handOver(call, interrupt);
+    else playOn(call, interrupt);
+    return;
+  }
+  if (ask !== null && atMs - ask.atMs > GATE_WAIT_MS) {
+    const passed = { ...interrupt, ask: null, passed: ask.heard };
+    call.state.late = { id: ask.id, interrupt: passed };
+    judge(call, passed, atMs);
     return;
   }
   const onForMs = atMs - latest.atMs;
@@ -63,20 +77,41 @@ function probe({ state, effects }: Call, interrupt: Interrupt, toMs: number) {
   effects.push({ type: "probe", fromMs: speechMs - PRE_ROLL_MS, toMs, speechMs });
 }
 
-export function onProbed(call: Call, speechMs: number, toMs: number, text: string) {
+export function onProbed(
+  call: Call,
+  event: {
+    readonly speechMs: number;
+    readonly toMs: number;
+    readonly text: string;
+    readonly atMs: number;
+  },
+) {
   const { interrupt } = call.state;
-  if (interrupt?.started.speechMs !== speechMs || interrupt.probeToMs !== toMs) return;
-  judge(call, { ...interrupt, probeToMs: null, heard: text.trim() });
+  if (interrupt?.started.speechMs !== event.speechMs || interrupt.probeToMs !== event.toMs) return;
+  judge(call, { ...interrupt, probeToMs: null, heard: event.text.trim() }, event.atMs);
 }
 
-export function onGated(call: Call, id: string, verdict: "stop" | "go" | null) {
-  const { interrupt } = call.state;
-  if (interrupt?.ask?.id !== id) return;
-  if (verdict === "stop") takeTheFloor(call, interrupt);
-  else judge(call, { ...interrupt, ask: null, passed: interrupt.ask.heard });
+export function onGated(call: Call, id: string, verdict: "stop" | "go" | null, atMs: number) {
+  const { interrupt, late } = call.state;
+  if (late?.id === id) {
+    call.state.late = null;
+    if (verdict === "stop") stopLate(call, late.interrupt);
+  } else if (interrupt?.ask?.id === id) {
+    if (verdict === "stop") takeTheFloor(call, interrupt);
+    else judge(call, { ...interrupt, ask: null, passed: interrupt.ask.heard }, atMs);
+  }
 }
 
-function judge(call: Call, interrupt: Interrupt) {
+function stopLate(call: Call, late: Interrupt) {
+  const { state } = call;
+  if (state.interrupt !== null) takeTheFloor(call, state.interrupt);
+  else if (isSpeaking(state)) {
+    state.asides = state.asides.filter((aside) => aside !== late.passed);
+    takeTheFloor(call, late);
+  }
+}
+
+function judge(call: Call, interrupt: Interrupt, atMs: number) {
   const { state, effects } = call;
   state.interrupt = interrupt;
   if (interrupt.ask !== null) return;
@@ -87,11 +122,12 @@ function judge(call: Call, interrupt: Interrupt) {
   } else if (!state.gate) {
     takeTheFloor(call, interrupt);
   } else if (ended || wordCount(heard) > 1) {
-    const ask = { id: `${started.speechMs}:${heard}`, heard };
-    state.interrupt = { ...interrupt, ask };
+    const id = `${started.speechMs}:${heard}`;
+    state.interrupt = { ...interrupt, ask: { id, heard, atMs } };
     effects.push({
       type: "askGate",
-      ...ask,
+      id,
+      heard,
       agentSaid: agentSaying(state),
       endsCall: goodbyeReply(state) !== null,
       fromMs: started.speechMs,
@@ -112,13 +148,16 @@ function handOver(call: Call, { started, latest }: Interrupt) {
   if (!latest.speaking) onVad(call, latest);
 }
 
-function playOn({ state }: Call, { passed }: Interrupt) {
+function playOn({ state }: Call, interrupt: Interrupt) {
+  const { passed, started } = interrupt;
   state.interrupt = null;
+  if (state.late?.interrupt.started === started) state.late = { ...state.late, interrupt };
   if (passed !== null) state.asides = [...state.asides, passed];
 }
 
 export function onAgentDone(call: Call) {
   const { interrupt } = call.state;
+  call.state.late = null;
   if (interrupt?.over !== "reply") return;
   const { latest, probeToMs, passed, heard } = interrupt;
   if (!latest.speaking && probeToMs === null && passed === heard) playOn(call, interrupt);

@@ -22,7 +22,6 @@ const DUCK_STEPS = 4;
 const DUCK_STEP_MS = 20;
 const ECHO_TAIL_MS = 500;
 const USUAL_PEAKS_KEPT = 10;
-const GATE_TIMEOUT_MS = 3_000;
 const STOP_RETRY_MS = 500;
 const MAX_STOP_ASKS = 8;
 
@@ -168,7 +167,7 @@ export function createVoiceSpeechDriver(options: {
       case "probe": {
         const { speechMs, toMs } = effect;
         void transcribe(effect.fromMs, toMs).then((text) =>
-          dispatch({ type: "probed", speechMs, toMs, text }),
+          dispatch({ type: "probed", speechMs, toMs, text, atMs: Date.now() }),
         );
         return;
       }
@@ -176,12 +175,11 @@ export function createVoiceSpeechDriver(options: {
         const { id, heard, agentSaid, endsCall } = effect;
         const loudness = mic.loudness();
         ports.log(`gate ask ${JSON.stringify({ id, ...loudness })}`);
-        const late = after(GATE_TIMEOUT_MS).then(() => Promise.reject(new Error("no answer")));
-        Promise.race([ports.askGate({ heard, agentSaid, endsCall, ...loudness }), late]).then(
-          ({ verdict }) => dispatch({ type: "gated", id, verdict }),
+        ports.askGate({ heard, agentSaid, endsCall, ...loudness }).then(
+          ({ verdict }) => dispatch({ type: "gated", id, verdict, atMs: Date.now() }),
           (error) => {
             log("gate")(error);
-            dispatch({ type: "gated", id, verdict: null });
+            dispatch({ type: "gated", id, verdict: null, atMs: Date.now() });
           },
         );
         return;

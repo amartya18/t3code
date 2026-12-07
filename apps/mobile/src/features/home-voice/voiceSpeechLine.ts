@@ -50,6 +50,7 @@ export function sendLine(call: Call) {
   cutReplies(call, state.replies, false);
   const note = takeVoiceNote(call, runOf(state, recalled.messageId));
   state.own = line;
+  state.late = null;
   state.pending = { kind: "sent", ...line };
   effects.push({ type: "send", ...line, text: note === null ? text : `${note}\n\n${text}` });
 }
