@@ -249,7 +249,7 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
       McpHttpServer.layerThreadToolkit,
     ).pipe(
       Layer.provide(DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer))),
-      Layer.provide(NodeCrypto.layer),
+      Layer.provide(Layer.merge(NodeCrypto.layer, notHomeLayer)),
       Layer.provide(boxThreads(seen, linkSession)),
       Layer.provide(Layer.mock(ThreadSearch.ThreadSearch)({})),
       Layer.provide(boxLaunches(seen)),
@@ -275,7 +275,7 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
       Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
       Layer.provide(Layer.mock(RemoteDelegation.RemoteDelegation)({})),
       Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
-      Layer.provide(Layer.mergeAll(Layer.mock(PeerLinks.PeerLinks)({}), notHomeLayer)),
+      Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
     ),
   );
 
@@ -296,7 +296,7 @@ const mcpClient = McpSchema.McpServerClient.of({
  * Environment A: its own orchestrator toolkit with forwarding, and a thread
  * caller whose modes the test picks. Its local threads never matter here.
  */
-const makeLaptop = Effect.fn("test.makeLaptop")(function* (homeThread?: ThreadId) {
+const laptopFor = Effect.fn("test.laptopFor")(function* (homeThread?: ThreadId) {
   const linking = yield* layerLinkingEnvironment(laptop).pipe(Layer.build);
   const layerHere = Layer.mergeAll(
     McpHttpServer.layerOrchestratorToolkit,
@@ -321,6 +321,24 @@ const makeLaptop = Effect.fn("test.makeLaptop")(function* (homeThread?: ThreadId
     Layer.provide(PeerForwarding.layer),
     Layer.provide(Layer.succeedContext(linking)),
     Layer.provide(NodeCrypto.layer),
+    Layer.provide(
+      homeThread === undefined
+        ? notHomeLayer
+        : Layer.mergeAll(
+            Layer.mock(HomeService.HomeService)({
+              isHome: (threadId) => Effect.succeed(threadId === homeThread),
+            }),
+            Layer.mock(FleetService.FleetService)({
+              execute: () =>
+                Effect.fail(
+                  new OrchestratorMcpFailure({
+                    code: "thread_not_found",
+                    message: "Home's fleet acts on the laptop, where no box thread lives.",
+                  }),
+                ),
+            }),
+          ),
+    ),
     Layer.provideMerge(
       Layer.mock(ThreadManagement.ThreadManagementService)({
         getThreadShell: (threadId) =>
@@ -358,22 +376,6 @@ const makeLaptop = Effect.fn("test.makeLaptop")(function* (homeThread?: ThreadId
           followUp: (_scope, _environmentId, _request, sent) => Effect.succeed(sent),
         }),
         Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
-        homeThread === undefined
-          ? notHomeLayer
-          : Layer.mergeAll(
-              Layer.mock(HomeService.HomeService)({
-                isHome: (threadId) => Effect.succeed(threadId === homeThread),
-              }),
-              Layer.mock(FleetService.FleetService)({
-                execute: () =>
-                  Effect.fail(
-                    new OrchestratorMcpFailure({
-                      code: "thread_not_found",
-                      message: "Home's fleet acts on the laptop, where no box thread lives.",
-                    }),
-                  ),
-              }),
-            ),
       ),
     ),
     Layer.fresh,
@@ -423,6 +425,8 @@ const makeLaptop = Effect.fn("test.makeLaptop")(function* (homeThread?: ThreadId
   return { links: Context.get(linking, PeerLinks.PeerLinks), call, callAsClient };
 });
 
+const makeLaptop = laptopFor();
+
 const failureOf = (result: McpSchema.CallToolResult) => {
   const text = result.content[0];
   return result.isError === true && text?.type === "text" ? JSON.parse(text.text) : undefined;
@@ -434,7 +438,7 @@ it.effect("an agent here works on a linked environment's threads within its own 
       const seen = yield* Ref.make<Seen>(nothingSeen);
       const linkSession = yield* Ref.make("");
       const b = yield* serveBox(seen, linkSession);
-      const a = yield* makeLaptop();
+      const a = yield* makeLaptop;
       yield* linkTo(a.links, b, "auto");
       yield* Ref.set(linkSession, (yield* b.linkedSessions)[0]!.sessionId);
 
@@ -510,7 +514,7 @@ it.effect("keeps a forwarded wait short and its retries scoped to the caller", (
       const seen = yield* Ref.make<Seen>(nothingSeen);
       const linkSession = yield* Ref.make("");
       const b = yield* serveBox(seen, linkSession);
-      const a = yield* makeLaptop();
+      const a = yield* makeLaptop;
       yield* linkTo(a.links, b, "auto");
       yield* Ref.set(linkSession, (yield* b.linkedSessions)[0]!.sessionId);
 
@@ -555,7 +559,7 @@ it.effect("launches in a linked environment with the caller's modes, retry-safe"
       const seen = yield* Ref.make<Seen>(nothingSeen);
       const linkSession = yield* Ref.make("");
       const b = yield* serveBox(seen, linkSession);
-      const a = yield* makeLaptop();
+      const a = yield* makeLaptop;
       yield* linkTo(a.links, b, "full-access");
       yield* Ref.set(linkSession, (yield* b.linkedSessions)[0]!.sessionId);
       const codex = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" };
@@ -582,7 +586,6 @@ it.effect("launches in a linked environment with the caller's modes, retry-safe"
       // link's full access, and a retry asks for the same thread.
       expect(launched).toMatchObject({ runtimeMode: "full-access", interactionMode: "plan" });
       expect(relaunched?.threadId).toBe(launched?.threadId);
-      expect(launched?.threadId).not.toContain(HOME_LAUNCHED_THREAD_ID_PREFIX);
       expect(retried.structuredContent).toEqual(first.structuredContent);
 
       // An escalation past the caller's own modes is refused here.
@@ -610,22 +613,24 @@ it.effect("Home's launch in a linked environment stays Home's; Home waits on and
       const linkSession = yield* Ref.make("");
       const b = yield* serveBox(seen, linkSession);
       const home = ThreadId.make("home:laptop");
-      const a = yield* makeLaptop(home);
+      const a = yield* laptopFor(home);
       yield* linkTo(a.links, b, "full-access");
       yield* Ref.set(linkSession, (yield* b.linkedSessions)[0]!.sessionId);
 
-      const launched = yield* a.call(home, "t3_thread_launch", {
-        environmentId: box.environmentId,
-        projectId: boxProject,
-        title: "Run the suite there",
-        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
-        message: "Run the suite.",
-        clientRequestId: "launch-1",
-      });
-      expect(failureOf(launched)).toBeUndefined();
-      expect((yield* Ref.get(seen)).launches[0]?.threadId).toMatch(
-        new RegExp(`^${HOME_LAUNCHED_THREAD_ID_PREFIX}`),
-      );
+      const launch = (caller: string, clientRequestId: string) =>
+        a.call(caller, "t3_thread_launch", {
+          environmentId: box.environmentId,
+          projectId: boxProject,
+          title: "Run the suite there",
+          modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
+          message: "Run the suite.",
+          clientRequestId,
+        });
+      expect(failureOf(yield* launch("thread:laptop-plan", "launch-0"))).toBeUndefined();
+      expect(failureOf(yield* launch(home, "launch-1"))).toBeUndefined();
+      const [notHomes, homes] = (yield* Ref.get(seen)).launches;
+      expect(notHomes?.threadId).not.toContain(HOME_LAUNCHED_THREAD_ID_PREFIX);
+      expect(homes?.threadId).toMatch(new RegExp(`^${HOME_LAUNCHED_THREAD_ID_PREFIX}`));
 
       const waited = yield* a.call(home, "t3_thread_wait", {
         environmentId: box.environmentId,
@@ -653,7 +658,7 @@ it.effect("brings a repository to a linked environment, only through full access
     Effect.gen(function* () {
       const seen = yield* Ref.make<Seen>(nothingSeen);
       const b = yield* serveBox(seen, yield* Ref.make(""));
-      const a = yield* makeLaptop();
+      const a = yield* makeLaptop;
       const clone = { repository: "pingdotgg/t3code", destinationPath: "/home/box/t3code" };
       const register = { title: "t3code", workspaceRoot: "/home/box/t3code" };
 
@@ -708,7 +713,7 @@ it.effect("runs any tool that takes a linked environment there", () =>
       const seen = yield* Ref.make<Seen>(nothingSeen);
       const linkSession = yield* Ref.make("");
       const b = yield* serveBox(seen, linkSession);
-      const a = yield* makeLaptop();
+      const a = yield* makeLaptop;
       yield* linkTo(a.links, b, "auto");
       yield* Ref.set(linkSession, (yield* b.linkedSessions)[0]!.sessionId);
 
@@ -758,7 +763,7 @@ it.effect("refuses what a linked environment cannot take before anything leaves"
       const seen = yield* Ref.make<Seen>(nothingSeen);
       const linkSession = yield* Ref.make("");
       const b = yield* serveBox(seen, linkSession);
-      const a = yield* makeLaptop();
+      const a = yield* makeLaptop;
       yield* linkTo(a.links, b, "auto");
       yield* Ref.set(linkSession, (yield* b.linkedSessions)[0]!.sessionId);
       yield* Ref.set(b.bearers, []);
@@ -830,7 +835,7 @@ it.effect("refuses a launch there above the link's access, naming the link", () 
       const seen = yield* Ref.make<Seen>(nothingSeen);
       const linkSession = yield* Ref.make("");
       const b = yield* serveBox(seen, linkSession);
-      const a = yield* makeLaptop();
+      const a = yield* makeLaptop;
       yield* linkTo(a.links, b, "auto");
       yield* Ref.set(linkSession, (yield* b.linkedSessions)[0]!.sessionId);
 
