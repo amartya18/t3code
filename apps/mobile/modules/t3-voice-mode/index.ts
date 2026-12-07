@@ -12,6 +12,8 @@ export interface VoiceEngineConfig {
   };
   readonly aec: { readonly enabled: boolean };
   readonly logStages: boolean;
+  /** Taken at `start()`, which must then wait for the agent call's `audioActivated`. */
+  readonly callKitOwnsAudioSession: boolean;
 }
 
 export interface VoiceModelStatus {
@@ -46,6 +48,8 @@ export interface VoiceEngineEvents {
     readonly fraction: number;
   };
   readonly route: { readonly output: string };
+  /** The phone's own call screen switched the speaker. */
+  readonly speaker: { readonly on: boolean };
   readonly interruption: { readonly phase: "began" | "ended" };
   readonly error: { readonly code: string; readonly message: string };
 }

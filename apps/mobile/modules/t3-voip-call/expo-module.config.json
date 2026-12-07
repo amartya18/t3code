@@ -1,0 +1,8 @@
+{
+  "platforms": ["apple"],
+  "apple": {
+    "modules": ["T3VoipCallModule"],
+    "appDelegateSubscribers": ["T3VoipCallSubscriber"],
+    "podspecPath": "ios/T3VoipCall.podspec"
+  }
+}

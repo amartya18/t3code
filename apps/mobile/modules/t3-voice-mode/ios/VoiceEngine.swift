@@ -24,6 +24,7 @@ actor VoiceEngine {
   private var restart: Task<Void, Never>?
   private var settling: Task<Void, Never>?
   private var speakerOverride = false
+  private var callKitOwnsAudioSession = false
 
   init() {
     let events = EventSink()
@@ -89,6 +90,7 @@ actor VoiceEngine {
     guard !running else { return }
     let config = try requireConfig()
     running = true
+    callKitOwnsAudioSession = config.callKitOwnsAudioSession
     controls.speaker = false
     do {
       guard await AVAudioApplication.requestRecordPermission() else { throw VoiceModeError.permissionDenied }
@@ -100,6 +102,7 @@ actor VoiceEngine {
       try activateSession()
       try await buildAudio()
       observeSession()
+      if callKitOwnsAudioSession { await routeChanged(overridden: true) }
       settling = Task { try? await Task.sleep(nanoseconds: 1_000_000_000) }
     } catch {
       await stop()
@@ -131,13 +134,16 @@ actor VoiceEngine {
     settling?.cancel()
     for observer in sessionObservers { NotificationCenter.default.removeObserver(observer) }
     sessionObservers.removeAll()
+    let releasesSession = !callKitOwnsAudioSession
     let task = Task {
       await self.teardownAudio()
       self.recorder.stop()
       await self.speaker.stopAll()
       self.listener.input.yield(.reset)
       await self.leaveRoute()
-      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      if releasesSession {
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      }
     }
     stopping = task
     await task.value
@@ -194,7 +200,9 @@ actor VoiceEngine {
     input.isVoiceProcessingInputMuted = controls.muted
   }
 
+  /// On an agent call, t3-voip-call sets the category on answer and CallKit activates the session.
   private func activateSession() throws {
+    guard !callKitOwnsAudioSession else { return }
     let session = AVAudioSession.sharedInstance()
     try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP])
     try session.setActive(true)
@@ -309,8 +317,9 @@ actor VoiceEngine {
         Task { await self?.interrupted(began: type == .began) }
       },
       center.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: nil) {
-        [weak self] _ in
-        Task { await self?.applyRoute() }
+        [weak self] note in
+        let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+        Task { await self?.routeChanged(overridden: reason == AVAudioSession.RouteChangeReason.override.rawValue) }
       },
       center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: nil) {
         [weak self] _ in
@@ -324,6 +333,17 @@ actor VoiceEngine {
     if began { return levels.silence() }
     guard let engine = audio else { return await recover() }
     await engineConfigurationChanged(engine)
+  }
+
+  /// The phone's own call screen has a speaker button too. Reapplying our choice would undo it.
+  private func routeChanged(overridden: Bool) async {
+    let onSpeaker = AVAudioSession.sharedInstance().currentRoute.outputs.first?.portType == .builtInSpeaker
+    if callKitOwnsAudioSession, overridden, onSpeaker != speakerOverride {
+      speakerOverride = onSpeaker
+      controls.speaker = onSpeaker
+      events.send("speaker", ["on": onSpeaker])
+    }
+    await applyRoute()
   }
 
   /// iOS drops the speaker override whenever the route changes.
