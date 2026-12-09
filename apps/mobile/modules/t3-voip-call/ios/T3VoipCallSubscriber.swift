@@ -14,10 +14,19 @@ public final class T3VoipCallSubscriber: ExpoAppDelegateSubscriber {
     _ application: UIApplication, continue userActivity: NSUserActivity,
     restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void
   ) -> Bool {
-    guard let intent = userActivity.interaction?.intent as? INStartCallIntent,
-      let threadId = intent.contacts?.first?.personHandle?.value, !threadId.isEmpty
+    guard let threadId = Self.calledContacts(userActivity.interaction?.intent)?.first?.personHandle?.value,
+      !threadId.isEmpty
     else { return false }
     VoipCallCenter.shared.events.send(.startCallFromRecents(threadId: threadId))
     return true
+  }
+
+  /// Phone's Recents still calls back with the deprecated INStartAudioCallIntent, not INStartCallIntent.
+  private static func calledContacts(_ intent: INIntent?) -> [INPerson]? {
+    switch intent {
+    case let intent as INStartCallIntent: return intent.contacts
+    case let intent as INStartAudioCallIntent: return intent.contacts
+    default: return nil
+    }
   }
 }
