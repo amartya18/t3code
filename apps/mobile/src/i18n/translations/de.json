@@ -5791,5 +5791,7 @@
   "54d2216e79fbcf6d": "{name} hat geantwortet",
   "a469f969343e7767": "Der Sprachmodus braucht ein Projekt namens Voice auf dem Rechner des Threads, mit dem du sprichst. Füge eines hinzu oder wähle in den Voice-Einstellungen ein anderes Projekt.",
   "bf9c00d81aa12224": "Dieser Thread ist nicht verbunden",
-  "4f437451475f60f0": "Der Sprachanruf braucht den Rechner dieses Threads. Versuche es erneut, sobald er online ist."
+  "4f437451475f60f0": "Der Sprachanruf braucht den Rechner dieses Threads. Versuche es erneut, sobald er online ist.",
+  "237dc6501d95fa9f": "{machine} ist nicht verbunden",
+  "03be4a8493072bd7": "Der Sprachanruf braucht {machine}. Versuche es erneut, sobald er online ist."
 }

@@ -5785,5 +5785,7 @@
   "54d2216e79fbcf6d": "{name} respondió",
   "a469f969343e7767": "El modo de voz necesita un proyecto llamado Voice en la máquina del hilo con el que hablas. Añade uno o elige otro proyecto en los ajustes de voz.",
   "bf9c00d81aa12224": "Ese hilo no está conectado",
-  "4f437451475f60f0": "La llamada de voz necesita la máquina de ese hilo. Vuelve a intentarlo cuando esté en línea."
+  "4f437451475f60f0": "La llamada de voz necesita la máquina de ese hilo. Vuelve a intentarlo cuando esté en línea.",
+  "237dc6501d95fa9f": "{machine} no está conectado",
+  "03be4a8493072bd7": "La llamada de voz necesita {machine}. Vuelve a intentarlo cuando esté en línea."
 }

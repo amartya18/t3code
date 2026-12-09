@@ -1,11 +1,15 @@
+import {
+  ConnectionTransientError,
+  type SupervisorConnectionState,
+} from "@t3tools/client-runtime/connection";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { AgentCallId, EnvironmentId, ThreadId } from "@t3tools/contracts";
-import type { Atom } from "effect/reactivity";
+import { AsyncResult, type Atom } from "effect/reactivity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { VoiceModeSettings } from "./voiceSettings";
 
-const spies = vi.hoisted(() => ({ alert: vi.fn(), navigate: vi.fn() }));
+const spies = vi.hoisted(() => ({ alert: vi.fn(), navigate: vi.fn(), retry: vi.fn() }));
 
 vi.mock("./voiceEngine", () => ({ VOICE_SUPPORT: "available" }));
 vi.mock("../../components/ui/Dialog", () => ({ alert: spies.alert }));
@@ -13,6 +17,33 @@ vi.mock("../../lib/rootNavigation", () => ({
   rootNavigationRef: { navigate: spies.navigate },
   whenRootNavigationReady: (navigate: () => void) => navigate(),
 }));
+vi.mock("../../connection/catalog", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const Effect = await import("effect/Effect");
+  return {
+    environmentCatalog: {
+      catalogValueAtom: Atom.make<unknown>(null),
+      stateAtom: Atom.family((_environmentId: string) =>
+        Atom.make<unknown>(null).pipe(Atom.keepAlive),
+      ),
+      retryNow: {
+        label: "retry",
+        run: (_registry: unknown, environmentId: string) =>
+          Effect.sync(() => spies.retry(environmentId)),
+      },
+    },
+  };
+});
+vi.mock("../../state/shell", async () => {
+  const { Atom } = await import("effect/reactivity");
+  return {
+    environmentShell: {
+      statusAtom: Atom.family((_environmentId: string) =>
+        Atom.make<unknown>(null).pipe(Atom.keepAlive),
+      ),
+    },
+  };
+});
 vi.mock("../../state/home", async () => {
   const { Atom } = await import("effect/reactivity");
   return { userHomeAtom: Atom.make<unknown>({ kind: "off" }) };
@@ -36,9 +67,10 @@ vi.mock("./voiceSettings", async () => {
 vi.mock("./voiceSession", async () => {
   const { Atom } = await import("effect/reactivity");
   const { appAtomRegistry } = await import("../../state/atom-registry");
-  const voiceSessionAtom = Atom.make<unknown>(null);
+  const voiceSessionAtom = Atom.make<unknown>(null).pipe(Atom.keepAlive);
   return {
     voiceSessionAtom,
+    endVoiceSession: () => appAtomRegistry.set(voiceSessionAtom, null),
     startVoiceSession: (
       settings: unknown,
       peer: unknown,
@@ -53,6 +85,8 @@ vi.mock("./voiceSession", async () => {
 });
 
 const { appAtomRegistry } = await import("../../state/atom-registry");
+const { environmentCatalog } = await import("../../connection/catalog");
+const { environmentShell } = await import("../../state/shell");
 const { userHomeAtom } = await import("../../state/home");
 const { environmentThreadShells } = await import("../../state/threads");
 const { voiceSettingsOnAtom } = await import("./voiceSettings");
@@ -63,7 +97,13 @@ const { VOICE_CALL_LINK_WAIT_MS, openVoiceCall, takeVoiceCallLink } =
 const writable = <A>(atom: unknown) => atom as Atom.Writable<A>;
 const environmentId = EnvironmentId.make("env");
 const home = { environmentId, threadId: ThreadId.make("home:1") };
-const homeShell = { environmentId, id: home.threadId, title: "Home" } as EnvironmentThreadShell;
+const homeShell = {
+  environmentId,
+  id: home.threadId,
+  title: "Home",
+  archivedAt: null,
+  deletedAt: null,
+} as EnvironmentThreadShell;
 const settings = { environmentId } as VoiceModeSettings;
 
 const laptop = EnvironmentId.make("laptop");
@@ -72,6 +112,8 @@ const callerShell = {
   environmentId: laptop,
   id: caller.threadId,
   title: "Fix **relay** `3b2dd41`",
+  archivedAt: null,
+  deletedAt: null,
 } as EnvironmentThreadShell;
 const laptopSettings = { environmentId: laptop } as VoiceModeSettings;
 const agentCall = {
@@ -83,6 +125,22 @@ const agentCall = {
 
 // What React Navigation parses `t3code://voice` into, given voiceRoutes' `linking: "voice"`.
 const voiceLink = () => ({ routes: [{ name: "Home" }, { name: "VoiceCall" }] });
+
+const connected = { phase: "connected", lastFailure: null } as SupervisorConnectionState;
+const connecting = { phase: "connecting", lastFailure: null } as SupervisorConnectionState;
+const failed = () =>
+  ({
+    phase: "backoff",
+    lastFailure: new ConnectionTransientError({ reason: "transport", detail: "Timed out." }),
+  }) as SupervisorConnectionState;
+
+function reach(machine: EnvironmentId, state: SupervisorConnectionState) {
+  appAtomRegistry.set(writable(environmentCatalog.stateAtom(machine)), AsyncResult.success(state));
+}
+
+function load(machine: EnvironmentId, status: "cached" | "live") {
+  appAtomRegistry.set(writable(environmentShell.statusAtom(machine)), status);
+}
 
 function connect(shells: ReadonlyArray<EnvironmentThreadShell>, ...found: VoiceModeSettings[]) {
   appAtomRegistry.set(writable(environmentThreadShells.threadShellsAtom), shells);
@@ -96,6 +154,17 @@ function connect(shells: ReadonlyArray<EnvironmentThreadShell>, ...found: VoiceM
 
 beforeEach(() => {
   vi.useFakeTimers();
+  appAtomRegistry.set(writable(environmentCatalog.catalogValueAtom), {
+    isReady: true,
+    entries: new Map([
+      [environmentId, { enabled: true, target: { label: "laptop13" } }],
+      [laptop, { enabled: true, target: { label: "laptop" } }],
+    ]),
+  });
+  for (const machine of [environmentId, laptop]) {
+    reach(machine, connected);
+    load(machine, "live");
+  }
   appAtomRegistry.set(writable(userHomeAtom), { kind: "on", ...home });
   appAtomRegistry.set(writable(voiceSessionAtom), null);
   connect([]);
@@ -105,6 +174,7 @@ afterEach(() => {
   vi.useRealTimers();
   spies.alert.mockReset();
   spies.navigate.mockReset();
+  spies.retry.mockReset();
 });
 
 describe("takeVoiceCallLink", () => {
@@ -213,5 +283,117 @@ describe("openVoiceCall with another thread", () => {
     await expect(openVoiceCall({ peer: home, waitMs: 1_000, agentCall })).resolves.toBe(false);
     expect(appAtomRegistry.get(voiceSessionAtom)).toBe(running);
     expect(spies.navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe("openVoiceCall from Recents", () => {
+  const recents = (threadId: string) => ({
+    peer: { threadId: ThreadId.make(threadId) },
+    waitMs: 1_000,
+  });
+  const callingHome = { settings, peer: { ...home, name: "Home" }, call: null, muted: false };
+
+  it("calls today's Home back for any Home thread id", async () => {
+    connect([homeShell], settings);
+    await expect(openVoiceCall(recents("home:old"))).resolves.toBe(true);
+    expect(appAtomRegistry.get(voiceSessionAtom)).toEqual(callingHome);
+  });
+
+  it("calls Home in place of an archived thread", async () => {
+    connect([homeShell, { ...callerShell, archivedAt: "2026-12-01T00:00:00.000Z" }], settings);
+    await expect(openVoiceCall(recents(caller.threadId))).resolves.toBe(true);
+    expect(appAtomRegistry.get(voiceSessionAtom)).toEqual(callingHome);
+  });
+
+  it("calls Home in place of a missing thread, once every machine's threads are loaded", async () => {
+    connect([homeShell], settings, laptopSettings);
+    load(laptop, "cached");
+    reach(laptop, connecting);
+    const opened = openVoiceCall({ ...recents(caller.threadId), waitMs: VOICE_CALL_LINK_WAIT_MS });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(appAtomRegistry.get(voiceSessionAtom)).toBeNull();
+
+    load(laptop, "live");
+    await expect(opened).resolves.toBe(true);
+    expect(appAtomRegistry.get(voiceSessionAtom)).toEqual(callingHome);
+  });
+
+  it("finds the thread on a machine that loads its threads after the call back", async () => {
+    connect([homeShell], settings, laptopSettings);
+    load(laptop, "cached");
+    reach(laptop, connecting);
+    const opened = openVoiceCall({ ...recents(caller.threadId), waitMs: VOICE_CALL_LINK_WAIT_MS });
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    connect([homeShell, callerShell], settings, laptopSettings);
+    await expect(opened).resolves.toBe(true);
+    expect(appAtomRegistry.get(voiceSessionAtom)).toMatchObject({ peer: { ...caller } });
+  });
+});
+
+describe("a call Amar places", () => {
+  it("shows the call while its machine connects, and keeps it once connected", async () => {
+    connect([homeShell], settings);
+    reach(environmentId, connecting);
+    takeVoiceCallLink(voiceLink());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(spies.navigate).toHaveBeenCalledWith("VoiceCall");
+    expect(appAtomRegistry.get(voiceSessionAtom)).not.toBeNull();
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    reach(environmentId, connected);
+    await vi.advanceTimersByTimeAsync(VOICE_CALL_LINK_WAIT_MS);
+    expect(appAtomRegistry.get(voiceSessionAtom)).not.toBeNull();
+    expect(spies.alert).not.toHaveBeenCalled();
+  });
+
+  it("retries an earlier failure, then hangs up at once and names the machine when it fails again", async () => {
+    connect([homeShell], settings);
+    reach(environmentId, failed());
+    await expect(openVoiceCall({ waitMs: VOICE_CALL_LINK_WAIT_MS })).resolves.toBe(true);
+    expect(spies.retry).toHaveBeenCalledWith(environmentId);
+    expect(spies.navigate).toHaveBeenCalledWith("VoiceCall");
+
+    reach(environmentId, failed());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(appAtomRegistry.get(voiceSessionAtom)).toBeNull();
+    expect(spies.alert).toHaveBeenCalledWith(
+      "laptop13 isn't connected",
+      "The voice call needs laptop13. Try again once it's online.",
+    );
+  });
+
+  it("starts no call when its machine failed before its threads loaded", async () => {
+    reach(environmentId, connecting);
+    const opened = openVoiceCall({ waitMs: VOICE_CALL_LINK_WAIT_MS });
+    await vi.advanceTimersByTimeAsync(0);
+    reach(environmentId, failed());
+    connect([homeShell], settings);
+    await vi.advanceTimersByTimeAsync(0);
+    await expect(opened).resolves.toBe(false);
+    expect(spies.navigate).not.toHaveBeenCalled();
+    expect(spies.alert).toHaveBeenCalledWith("laptop13 isn't connected", expect.any(String));
+  });
+
+  it("leaves a call Amar already hung up alone", async () => {
+    connect([homeShell], settings);
+    reach(environmentId, connecting);
+    await openVoiceCall({ waitMs: VOICE_CALL_LINK_WAIT_MS });
+    appAtomRegistry.set(writable(voiceSessionAtom), null);
+
+    reach(environmentId, failed());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(spies.alert).not.toHaveBeenCalled();
+  });
+});
+
+describe("a call Amar answers", () => {
+  it("waits through a failed attempt for the caller's machine", async () => {
+    connect([homeShell, callerShell], settings, laptopSettings);
+    reach(laptop, failed());
+    const opened = openVoiceCall({ peer: caller, waitMs: VOICE_CALL_LINK_WAIT_MS, agentCall });
+    await expect(opened).resolves.toBe(true);
+    expect(spies.retry).not.toHaveBeenCalled();
+    expect(spies.alert).not.toHaveBeenCalled();
   });
 });

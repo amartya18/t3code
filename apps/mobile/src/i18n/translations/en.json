@@ -5793,5 +5793,7 @@
   "54d2216e79fbcf6d": "{name} replied",
   "a469f969343e7767": "Voice mode needs a project titled Voice on the machine of the thread you're talking to. Add one, or pick another project in Voice settings.",
   "bf9c00d81aa12224": "That thread isn't connected",
-  "4f437451475f60f0": "The voice call needs that thread's machine. Try again once it's online."
+  "4f437451475f60f0": "The voice call needs that thread's machine. Try again once it's online.",
+  "237dc6501d95fa9f": "{machine} isn't connected",
+  "03be4a8493072bd7": "The voice call needs {machine}. Try again once it's online."
 }
