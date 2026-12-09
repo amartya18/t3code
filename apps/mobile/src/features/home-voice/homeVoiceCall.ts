@@ -124,7 +124,6 @@ function peerShell(
   const home = userHomeThreadRef(get(userHomeAtom));
   if (target === undefined) return findShell(shells, home);
   if (target.environmentId !== undefined) return findShell(shells, target);
-  // Recents keep a thread id for good, so an old Home or a thread that is gone calls today's Home.
   if (isHomeThreadId(target.threadId)) return findShell(shells, home);
   const shell = findShell(shells, target);
   if (shell === null && !threadsKnown(get, staleFailures)) return null;
