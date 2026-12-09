@@ -2,6 +2,7 @@ import type { OrchestrationV2RunStatus } from "@t3tools/contracts";
 
 import type { VoiceModelPart } from "../../../modules/t3-voice-mode";
 import type { SegmentVerdict } from "./noiseFloor";
+import type { VoiceChime } from "./voiceChime";
 
 export interface TurnConfig {
   readonly vad: { readonly minSpeechMs: number; readonly minSilenceMs: number };
@@ -143,6 +144,8 @@ export interface VoiceSpeechState {
   };
   readonly asides: ReadonlyArray<string>;
   readonly news: ReadonlyArray<string>;
+  readonly homeWorking: boolean;
+  readonly homeQuietSinceMs: number | null;
   readonly ended: boolean;
 }
 
@@ -169,6 +172,7 @@ export type VoiceSpeechEvent =
       readonly atMs: number;
     }
   | { readonly type: "news"; readonly text: string }
+  | { readonly type: "home"; readonly working: boolean }
   | { readonly type: "muted"; readonly muted: boolean }
   | { readonly type: "tick"; readonly atMs: number }
   | VadEvent
@@ -177,6 +181,7 @@ export type VoiceSpeechEvent =
       readonly fromMs: number;
       readonly peak: number;
       readonly verdict: SegmentVerdict;
+      readonly chimeEcho: boolean;
     }
   | { readonly type: "scored"; readonly toMs: number; readonly probability: number }
   | {
@@ -229,6 +234,7 @@ export type VoiceSpeechEffect =
   | { readonly type: "news"; readonly text: string }
   | { readonly type: "speak"; readonly id: string; readonly text: string }
   | { readonly type: "stopSpeech"; readonly fadeMs: number }
+  | { readonly type: "chime"; readonly sound: VoiceChime }
   | { readonly type: "duck"; readonly level: number };
 
 export interface VoiceSpeechStep {

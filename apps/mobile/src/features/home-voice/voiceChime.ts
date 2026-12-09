@@ -5,6 +5,8 @@ import type { VoiceEngine } from "../../../modules/t3-voice-mode";
 const CHIMES = {
   start: require("./call-start.wav"),
   end: require("./call-end.wav"),
+  waiting: require("./call-waiting.wav"),
+  offline: require("./call-offline.wav"),
 } as const;
 
 export type VoiceChime = keyof typeof CHIMES;

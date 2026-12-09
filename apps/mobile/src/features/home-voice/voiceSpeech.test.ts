@@ -93,6 +93,7 @@ function call(
   const sent: string[] = [];
   const news: string[] = [];
   const played: string[] = [];
+  const chimes: string[] = [];
 
   const wordsBetween = (fromMs: number, toMs: number) =>
     engine.audio
@@ -197,6 +198,9 @@ function call(
       case "duck":
         engine.volume = effect.level;
         return;
+      case "chime":
+        chimes.push(effect.sound);
+        return;
       case "ready":
         engine.readyCues += 1;
         return;
@@ -265,7 +269,7 @@ function call(
     wait(minSilenceMs);
     if (speech.peak !== undefined) {
       const { fromMs, peak } = speech;
-      send({ type: "segment", fromMs, peak, verdict: room.judge(peak) });
+      send({ type: "segment", fromMs, peak, verdict: room.judge(peak), chimeEcho: false });
     }
     send({ type: "vad", speaking: false, speechMs: toMs });
     settle();
@@ -288,6 +292,7 @@ function call(
     news,
     said: () => sent.map(withoutVoiceNotes),
     played,
+    chimes,
     state: () => state,
     send(input: Input) {
       send(input);
@@ -1207,6 +1212,80 @@ describe("Home's news", () => {
   });
 });
 
+describe("waiting on Home", () => {
+  const ASK = 't3_voice_relay with {"message":"Amar (voice): Review this call."}';
+
+  function asked() {
+    const voice = call();
+    voice.talk("Ask Home to review this call.");
+    voice.reply("r1", "Asking Home to review this call.");
+    voice.run("completed", [ASK]);
+    voice.playAll();
+    voice.send({ type: "home", working: true });
+    return voice;
+  }
+
+  it("taps after every 5 s of quiet while Home works on what the call asked, until Home is done", () => {
+    const voice = asked();
+    voice.wait(4_900);
+    expect(voice.chimes).toEqual([]);
+    voice.wait(200);
+    expect(voice.chimes).toEqual(["waiting"]);
+    voice.wait(5_000);
+    expect(voice.chimes).toEqual(["waiting", "waiting"]);
+
+    voice.send({ type: "home", working: false });
+    expect(needsTicks(voice.state())).toBe(false);
+    voice.wait(20_000);
+    expect(voice.chimes).toHaveLength(2);
+  });
+
+  it("stays quiet while either of them talks or the agent thinks, and counts 5 s again after", () => {
+    const voice = asked();
+    voice.wait(3_000);
+    voice.talk("Is it done yet?");
+    voice.wait(4_000);
+    voice.reply("r2", "Not yet, Home is still on it.");
+    expect(voice.chimes).toEqual([]);
+
+    voice.playAll();
+    voice.wait(4_900);
+    expect(voice.chimes).toEqual([]);
+    voice.wait(200);
+    expect(voice.chimes).toEqual(["waiting"]);
+  });
+
+  it("never taps for Home's work the call didn't ask for, nor after the goodbye", () => {
+    const idle = call();
+    idle.send({ type: "home", working: true });
+    idle.wait(10_000);
+    expect(idle.chimes).toEqual([]);
+
+    const voice = asked();
+    voice.talk("Thanks, bye.");
+    voice.reply("r2", "Bye, Amar. [end call]");
+    voice.playAll();
+    expect(voice.engine.hangUps).toBe(1);
+    voice.wait(10_000);
+    expect(voice.chimes).toEqual([]);
+  });
+
+  it("plays the offline sound instead while the server is gone, and taps again once it is back", () => {
+    const voice = asked();
+    voice.send({ type: "connection", online: false });
+    voice.wait(3_100);
+    expect(voice.chimes).toEqual(["offline"]);
+    voice.playAll();
+    voice.wait(10_000);
+    expect(voice.chimes).toEqual(["offline"]);
+
+    voice.send({ type: "connection", online: true });
+    voice.playAll();
+    voice.wait(5_100);
+    expect(voice.chimes).toEqual(["offline", "waiting"]);
+  });
+});
+
 describe("losing the server", () => {
   it("says so once the link has been down 3 s, once per drop, and says it is back after", () => {
     const voice = call();
@@ -1221,6 +1300,7 @@ describe("losing the server", () => {
     voice.wait(5_000);
     voice.playAll();
     expect(voice.played).toEqual([ONE, "I've lost the connection to the server."]);
+    expect(voice.chimes).toEqual(["offline"]);
 
     voice.send({ type: "connection", online: true });
     voice.playAll();
@@ -1239,11 +1319,12 @@ describe("losing the server", () => {
     voice.stopTalking();
     voice.playAll();
     expect(voice.played).toEqual([]);
+    expect(voice.chimes).toEqual([]);
   });
 });
 
 describe("Amar goes on before the reply plays or its run ends", () => {
-  const SENT = 't3_home_send with {"message":"Amar (voice): Has PR 43 merged?"}';
+  const SENT = 't3_voice_relay with {"message":"Amar (voice): Has PR 43 merged?"}';
 
   it("holds the run's sends at his first sound; a stop from the gate stops the run and sends his two lines as one", () => {
     const voice = call({ gate: true });

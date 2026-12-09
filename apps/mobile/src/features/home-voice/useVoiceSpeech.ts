@@ -70,7 +70,7 @@ export function useVoiceOffline({ environmentId }: ScopedThreadRef): boolean {
   return runtime !== null && runtime.connectionState !== "connected";
 }
 
-export function useVoiceSpeech(session: VoiceSession) {
+export function useVoiceSpeech(session: VoiceSession, homeWorking: boolean) {
   const { thread, peer, call, muted, speaker } = session;
   const { environmentId, threadId } = thread;
   const voiceId = useAtomValue(voiceIdAtom);
@@ -116,6 +116,9 @@ export function useVoiceSpeech(session: VoiceSession) {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a lost server is told through the native voice
   useEffect(() => driver?.dispatch({ type: "connection", online, atMs: Date.now() }), [online]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Home's work sets the native waiting sound
+  useEffect(() => driver?.dispatch({ type: "home", working: homeWorking }), [homeWorking]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- streamed replies go out through the native voice
   useEffect(
