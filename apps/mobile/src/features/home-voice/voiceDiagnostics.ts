@@ -26,6 +26,11 @@ const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1_000;
 
 type CallFile = "log.txt" | "audio.flac";
 
+// iOS runs a transfer started while the app is not active at its own discretion, even once it is.
+type Upload =
+  | { readonly state: "sending"; readonly transfer: AbortController; readonly active: boolean }
+  | { readonly state: "resting"; readonly untilMs: number };
+
 interface LiveCall {
   readonly log: File;
   readonly audio: File;
@@ -39,10 +44,8 @@ const embedded = requireOptionalNativeModule<{
 }>("ExponentConstants")?.manifest;
 
 let live: LiveCall | null = null;
-const uploading = new Set<string>();
-const restUntilMs = new Map<string, number>();
+const uploads = new Map<string, Upload>();
 let triggers = 0;
-let transfers = new AbortController();
 
 // Caches, unlike Documents, stay out of device backups.
 function outbox() {
@@ -112,11 +115,7 @@ export async function setVoiceDiagnostics(patch: {
 }) {
   await saveVoiceSettings(patch);
   const { diagnostics, audio } = appAtomRegistry.get(voiceDiagnosticsSettingsAtom);
-  if (!audio) {
-    transfers.abort();
-    transfers = new AbortController();
-    if (live !== null) deleteFile(live.audio);
-  }
+  if (!audio && live !== null) deleteFile(live.audio);
   if (!diagnostics) live = null;
   await sendOutbox();
 }
@@ -128,47 +127,54 @@ async function sendOutbox() {
   // All at once: iOS may suspend the app right after hang-up, and only transfers it already has go on.
   // By name: iOS lists the same file under /private/var that the app knows under /var.
   const inCall = [live?.log.name, live?.audio.name];
+  const active = AppState.currentState === "active";
   for (const file of outbox().list()) {
     if (!(file instanceof File) || inCall.includes(file.name)) continue;
     const wanted =
       (diagnostics && file.name.endsWith("~log.txt")) ||
       (audio && file.name.endsWith("~audio.flac"));
     const ageMs = Date.now() - (file.info().modificationTime ?? 0);
-    const resting = Date.now() < (restUntilMs.get(file.name) ?? 0);
-    if (!wanted || ageMs > MAX_AGE_MS || file.size === 0) deleteFile(file);
-    else if (!uploading.has(file.name) && !resting) void upload(file);
+    const current = uploads.get(file.name);
+    if (!wanted || ageMs > MAX_AGE_MS || file.size === 0) {
+      if (current?.state === "sending") current.transfer.abort();
+      deleteFile(file);
+    } else if (current?.state === "sending") {
+      if (active && !current.active) current.transfer.abort();
+    } else if (current === undefined || Date.now() >= current.untilMs) void upload(file);
   }
 }
 
 async function upload(file: File) {
-  uploading.add(file.name);
+  let refusals = 0;
   try {
-    for (let refusals = 0; file.exists;) {
+    while (file.exists && refusals < 2) {
       const trigger = triggers;
       const startedAtMs = Date.now();
       const outcome = await send(file);
-      if (outcome === "done") return deleteFile(file);
-      if (outcome === "unreachable") {
-        if (trigger === triggers) return;
-        continue;
-      }
-      // iOS can hold a transfer until its signature has expired, which says nothing about the next one.
-      const held = outcome === "unauthorized" && Date.now() - startedAtMs > SIGNED_FOR_MS;
-      refusals = held ? 0 : refusals + 1;
-      if (refusals === 2) {
-        restUntilMs.set(file.name, Date.now() + REST_MS);
-        return;
+      if (outcome === "done") deleteFile(file);
+      else if (outcome === "unreachable") {
+        if (trigger === triggers) break;
+      } else {
+        // iOS can hold a transfer until its signature has expired, which says nothing about the next one.
+        const held = outcome === "unauthorized" && Date.now() - startedAtMs > SIGNED_FOR_MS;
+        refusals = held ? 0 : refusals + 1;
       }
     }
   } catch (error) {
     voiceLog(`upload failed: ${String(error)}`);
-  } finally {
-    uploading.delete(file.name);
   }
+  if (refusals === 2) uploads.set(file.name, { state: "resting", untilMs: Date.now() + REST_MS });
+  else uploads.delete(file.name);
 }
 
 async function send(file: File): Promise<"done" | "unauthorized" | "refused" | "unreachable"> {
-  const { signal } = transfers;
+  const transfer = new AbortController();
+  const { signal } = transfer;
+  uploads.set(file.name, {
+    state: "sending",
+    transfer,
+    active: AppState.currentState === "active",
+  });
   const [environment = "", threadId = ""] = file.name.split("~");
   const environmentId = EnvironmentId.make(decodeURIComponent(environment));
   const prepared = Option.getOrNull(
@@ -182,15 +188,14 @@ async function send(file: File): Promise<"done" | "unauthorized" | "refused" | "
       signal,
     );
     signal.throwIfAborted();
-    const { status, body } = await file
+    const { status } = await file
       .createUploadTask(url, {
         sessionType: "background",
         signal,
         headers: { ...headers, "content-type": "application/octet-stream" },
       })
       .uploadAsync();
-    const tooLarge = status === 400 && body.includes("diagnostics_too_large");
-    if (status === 204 || tooLarge) return "done";
+    if (status === 204) return "done";
     return status === 401 ? "unauthorized" : "refused";
   } catch (error) {
     voiceLog(`upload failed: ${String(error)}`);
