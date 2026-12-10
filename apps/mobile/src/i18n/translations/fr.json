@@ -11663,7 +11663,7 @@
   "ecff7f0e12c370b8": "None found",
   "3a7cd28bb7fa0518": "Laisser les agents m’appeler",
   "2b8b2340c8b0e12f": "Les agents peuvent faire sonner ce téléphone quand ils ont besoin de vous ; répondre lance un appel vocal.",
-  "c96a1090543495dd": "Après chaque appel vocal, envoie à ton serveur T3 ce que le téléphone a entendu et fait, pour aider à corriger les problèmes vocaux. Cela inclut des mots entendus mais non envoyés. Le serveur les conserve pendant une durée limitée, et rien ne part ailleurs.",
+  "82ae298871bb3135": "Après chaque appel vocal, envoie à ton serveur T3 ce que le téléphone a entendu et fait, pour aider à corriger les problèmes vocaux. Cela inclut des mots entendus mais non envoyés. Le serveur les conserve jusqu’à ce que tu les supprimes, et rien ne part ailleurs.",
   "ee87199c7e1c5938": "Diagnostics vocaux",
   "1fac95be187dc72e": "Inclure l’audio de l’appel",
   "d22de4107d96935c": "Envoie aussi un enregistrement de ton côté de l’appel.",
