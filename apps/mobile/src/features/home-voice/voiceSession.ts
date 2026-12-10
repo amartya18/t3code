@@ -15,6 +15,9 @@ import {
   ThreadId,
   WS_METHODS,
   type AgentCallId,
+  type EnvironmentId,
+  type ModelSelection,
+  type ProjectId,
   type ScopedThreadRef,
   type VoiceGateAskInput,
 } from "@t3tools/contracts";
@@ -36,7 +39,13 @@ import { VOICE_THREAD_TAG } from "./groupVoiceRelays";
 import type { HomeView } from "./homeView";
 import { voiceTurnSelection } from "./voiceInstances";
 import { calledBackBrief, calledBrief } from "./voiceNote";
-import type { VoiceModeSettings } from "./voiceSettings";
+
+// Lives here, not in voiceSettings, which reads voiceSessionAtom: Metro breaks on import cycles.
+export interface VoiceModeSettings {
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
+  readonly modelSelection: ModelSelection;
+}
 
 export interface AgentCallBrief {
   readonly callId: AgentCallId;

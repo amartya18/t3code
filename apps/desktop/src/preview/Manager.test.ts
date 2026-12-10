@@ -649,6 +649,9 @@ describe("PreviewManager", () => {
               { type: "keyDown", key: "r", meta, control, shift: false, alt: false } as never,
             );
             expect(preventDefault).toHaveBeenCalledTimes(expected ? 1 : 0);
+            // The reload waits for the busy-page probe to answer.
+            yield* Effect.yieldNow;
+            yield* Effect.yieldNow;
             expect(preview.reload).toHaveBeenCalledTimes(expected ? 1 : 0);
           }),
         platform,

@@ -544,10 +544,20 @@ export const make = Effect.gen(function* () {
 
   const publishThreadUnsafe = Effect.fn("publishThreadUnsafe")(function* (threadId: ThreadId) {
     const publishAgentActivity = yield* readPublishAgentActivityEnabled;
-    const relayConfig = publishAgentActivity ? yield* readRelayConfig : null;
+    const linkedRelayConfig = publishAgentActivity ? yield* readRelayConfig : null;
+    const relayRejected =
+      rejectedEnvironmentCredential !== undefined &&
+      linkedRelayConfig?.environmentCredential === rejectedEnvironmentCredential;
+    const relayConfig = relayRejected ? null : linkedRelayConfig;
     // The relay's APNs key cannot reach a fork's bundle, so the server pushes itself, relay or not.
     if (!relayConfig && !(yield* directAgentActivity.isEnabled)) {
       yield* cancelPublishRetries;
+      if (relayRejected) {
+        yield* Effect.logDebug("agent activity publish skipped; relay rejected this link", {
+          threadId,
+        });
+        return;
+      }
       yield* resetPublishedConnection;
       yield* Effect.logDebug(
         publishAgentActivity
@@ -555,13 +565,6 @@ export const make = Effect.gen(function* () {
           : "agent activity publish skipped; publication disabled",
         { threadId },
       );
-      return;
-    }
-    if (relayConfig.environmentCredential === rejectedEnvironmentCredential) {
-      yield* cancelPublishRetries;
-      yield* Effect.logDebug("agent activity publish skipped; relay rejected this link", {
-        threadId,
-      });
       return;
     }
     if (

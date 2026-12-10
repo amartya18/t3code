@@ -8,7 +8,9 @@ import { writeFileAtomically } from "../../lib/atomic-file";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentProjects } from "../../state/projects";
 import { userHomeAtom } from "../../state/home";
-import { voiceSessionAtom } from "./voiceSession";
+import { voiceSessionAtom, type VoiceModeSettings } from "./voiceSession";
+
+export type { VoiceModeSettings };
 
 export const PARADEE_VOICES = [
   { id: "af_heart", name: "Heart" },
@@ -63,10 +65,8 @@ export async function saveVoiceSettings(patch: StoredVoiceSettings) {
   await writeFileAtomically(await settingsFile(), encodeStored(next));
 }
 
-export type VoiceModeSettings = NonNullable<Atom.Type<typeof voiceModeSettingsAtom>>;
-
 export const voiceSettingsOnAtom = Atom.family((environmentId: EnvironmentId | undefined) =>
-  Atom.make((get) => {
+  Atom.make((get): VoiceModeSettings | null => {
     const stored = get(storedAtom);
     const here = get(environmentProjects.projectsAtom).filter(
       (project) => project.environmentId === environmentId,
