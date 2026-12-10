@@ -80,6 +80,11 @@ export class HomeService extends Context.Service<
     ) => Effect.Effect<HomeReadResult, HomeUnavailableError>;
     /** Wakes Home with the watched events in one message. */
     readonly report: (report: HomeWatchReport) => Effect.Effect<void, HomeUnavailableError>;
+    /** Wakes Home with a server notice. Does nothing while Home is off. */
+    readonly notify: (notice: {
+      readonly text: string;
+      readonly summary: string;
+    }) => Effect.Effect<void, HomeUnavailableError>;
   }
 >()("t3/home/HomeService") {}
 
@@ -294,14 +299,14 @@ const make = Effect.gen(function* () {
   // keeps its ended watches. A Home thread that is gone has nothing to wake.
   const deliver = Effect.fn("HomeService.deliver")(function* (
     homeThreadId: ThreadId,
-    events: ReadonlyArray<HomeWatchEvent>,
+    text: string,
+    notification: OrchestrationV2Notification,
   ) {
     const shell = yield* threads
       .getThreadShell(homeThreadId)
       .pipe(Effect.mapError(() => fail("Home could not be read.")));
     if (shell === null || shell.deletedAt !== null || shell.archivedAt !== null) return;
     const id = yield* crypto.uuidV4().pipe(Effect.orDie);
-    const text = formatWatchReport(events);
     // A notification shows as a status row, not a chat message, and the
     // orchestrator accepts one only as a queued, agent-created message.
     yield* threads
@@ -311,7 +316,7 @@ const make = Effect.gen(function* () {
         threadId: homeThreadId,
         messageId: MessageId.make(`${HOME_REPORT_MESSAGE_ID_PREFIX}${id}`),
         text,
-        notification: watchReportNotification(events, text),
+        notification,
         attachments: [],
         dispatchMode: { type: "queue_after_active" },
         createdBy: "agent",
@@ -541,7 +546,10 @@ const make = Effect.gen(function* () {
                 isHomeLaunchedThreadId(event.threadId) ||
                 watched.has(watchKey(event))),
           );
-          if (wake.length > 0) yield* deliver(home.threadId, wake);
+          if (wake.length > 0) {
+            const text = formatWatchReport(wake);
+            yield* deliver(home.threadId, text, watchReportNotification(wake, text));
+          }
           // Watches end only after delivery, so a retried batch is still eligible.
           const ended = new Set(
             events.filter((event) => event.kind === "ended").map((event) => watchKey(event)),
@@ -553,6 +561,21 @@ const make = Effect.gen(function* () {
             ...home,
             watches: home.watches.filter((watch) => !ended.has(watchKey(watch))),
           }).pipe(Effect.ignore);
+        }),
+      ),
+    ),
+
+    notify: Effect.fn("HomeService.notify")(({ text, summary }) =>
+      withLock(
+        Effect.gen(function* () {
+          const home = yield* readHome;
+          if (home.threadId === null) return;
+          yield* deliver(home.threadId, text, {
+            source: { kind: "system" },
+            outcome: "updated",
+            summary,
+            detail: text,
+          });
         }),
       ),
     ),
