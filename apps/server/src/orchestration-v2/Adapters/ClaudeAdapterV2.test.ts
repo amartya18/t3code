@@ -82,6 +82,7 @@ import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 
 import * as PortScanner from "../../preview/PortScanner.ts";
 import { attachmentRelativePath } from "../../attachmentStore.ts";
+import { VoiceThreads } from "../VoiceThreads.ts";
 import { WorkflowAgentTranscriptReadObserver } from "../workflowAgentTranscript.ts";
 import * as ServerConfig from "../../config.ts";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
@@ -7435,6 +7436,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
 
   // Default display sends the first pre-tool thinking block empty; a blank update is never promoted.
   const update = "Found it: the memory file is the cause.";
+  const voiceLine = "There's nothing on the audit cost, so I'm asking Home directly.";
   it.effect.each([
     {
       model: "claude-opus-5-5",
@@ -7442,16 +7444,26 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       expected: ["assistant_message"],
       shown: [update],
     },
+    { model: "claude-opus-5-5", texts: [voiceLine], expected: ["reasoning"] },
+    {
+      model: "claude-opus-5-5",
+      texts: [voiceLine],
+      voice: true,
+      expected: ["assistant_message"],
+    },
   ] as ReadonlyArray<{
     readonly model: string;
     readonly texts: ReadonlyArray<string>;
+    readonly voice?: boolean;
     readonly expected: ReadonlyArray<string>;
     readonly shown?: ReadonlyArray<string>;
   }>)(
-    "shows $model thinking $texts before a tool call as $expected",
-    ({ model, texts, expected, shown }) =>
-      Effect.gen(function* () {
+    "shows $model thinking $texts before a tool call, on a call: $voice, as $expected",
+    ({ model, texts, voice, expected, shown }) => {
+      const calls = new Set<string>();
+      return Effect.gen(function* () {
         const harness = yield* makeWakeHarness;
+        if (voice === true) calls.add(harness.threadId);
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
@@ -7501,6 +7513,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           [...(shown ?? texts)],
         );
       }).pipe(
+        Effect.provideService(VoiceThreads, calls),
         Effect.scoped,
         Effect.provide(
           Layer.mergeAll(
@@ -7510,7 +7523,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             NodeCrypto.layer,
           ),
         ),
-      ),
+      );
+    },
   );
 
   describe("a model change after a Claude Code update", () => {
