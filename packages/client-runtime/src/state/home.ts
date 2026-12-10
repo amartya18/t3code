@@ -1,63 +1,27 @@
 import {
   type EnvironmentId,
+  type PeerLinkName,
+  type ServerConfig,
   type ServerSettings,
   type ThreadId,
   WS_METHODS,
 } from "@t3tools/contracts";
-import * as Effect from "effect/Effect";
-import { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
-import { scopeThreadRef } from "../environment/scoped.ts";
-import { request, requestGuarded } from "../rpc/client.ts";
+import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
+import { offersLinkedEnvironments } from "../linkRequest.ts";
 import { type EnvironmentCatalogState, enabledEnvironmentIds } from "./connections.ts";
 import {
-  createAtomCommandScheduler,
-  createEnvironmentCommand,
-  createEnvironmentRpcCommand,
-} from "./runtime.ts";
-
-export interface HomeFolderFile {
-  readonly relativePath: string;
-  readonly contents: string;
-}
-
-export interface HomeFolderSnapshot {
-  readonly files: ReadonlyArray<HomeFolderFile>;
-  /** Files a move leaves behind: too large to read whole, or unreadable as text. */
-  readonly skipped: ReadonlyArray<string>;
-}
-
-// Claude's import file is the same everywhere; the new host writes its own.
-const NOT_COPIED = new Set(["CLAUDE.md"]);
-
-/** Reads Home's notes and instructions, so a move can bring them along. */
-const readHomeFolder = Effect.fn("home.readFolder")(function* (input: { readonly cwd: string }) {
-  const files: Array<HomeFolderFile> = [];
-  const skipped: Array<string> = [];
-  const pending: Array<string | undefined> = [undefined];
-  while (pending.length > 0) {
-    const directoryPath = pending.pop();
-    const listing = yield* request(WS_METHODS.projectsListEntries, {
-      cwd: input.cwd,
-      ...(directoryPath === undefined ? {} : { directoryPath }),
-    });
-    for (const entry of listing.entries) {
-      if (entry.kind === "directory") {
-        pending.push(entry.path);
-        continue;
-      }
-      if (NOT_COPIED.has(entry.path)) continue;
-      const read = yield* request(WS_METHODS.projectsReadFile, {
-        cwd: input.cwd,
-        relativePath: entry.path,
-      }).pipe(Effect.option);
-      if (read._tag === "None" || read.value.truncated) skipped.push(entry.path);
-      else files.push({ relativePath: entry.path, contents: read.value.contents });
-    }
-  }
-  return { files, skipped } satisfies HomeFolderSnapshot;
-});
+  EMPTY_HOME_CHILDREN,
+  type HomeChildShell,
+  homeChildAttention,
+  isHomeChild,
+  rollUpHomeAttention,
+  sameHomeChildren,
+  selectHomeChildren,
+} from "./homeChildren.ts";
+import { createAtomCommandScheduler, createEnvironmentRpcCommand } from "./runtime.ts";
 
 /** Turns Home on, off, or fresh on the environment that hosts it. */
 export function createHomeEnvironmentAtoms<R, E>(
@@ -87,26 +51,6 @@ export function createHomeEnvironmentAtoms<R, E>(
       scheduler,
       concurrency: serialPerEnvironment,
     }),
-    readFolder: createEnvironmentCommand(runtime, {
-      label: "environment-data:home:read-folder",
-      execute: readHomeFolder,
-    }),
-    writeFolder: createEnvironmentCommand(runtime, {
-      label: "environment-data:home:write-folder",
-      execute: (input: { readonly cwd: string; readonly files: ReadonlyArray<HomeFolderFile> }) =>
-        Effect.forEach(
-          input.files,
-          (file) =>
-            requestGuarded(WS_METHODS.projectsWriteFile, {
-              cwd: input.cwd,
-              relativePath: file.relativePath,
-              contents: file.contents,
-            }),
-          { discard: true },
-        ),
-      scheduler,
-      concurrency: serialPerEnvironment,
-    }),
   };
 }
 
@@ -115,47 +59,110 @@ export interface HomeHost {
   readonly threadId: ThreadId;
 }
 
+const sameHomes = (left: ReadonlyArray<HomeHost>, right: ReadonlyArray<HomeHost>) =>
+  left.length === right.length &&
+  left.every(
+    (home, index) =>
+      home.environmentId === right[index]!.environmentId &&
+      home.threadId === right[index]!.threadId,
+  );
+
 /**
- * The user's one Home. Each server only knows its own Home, so two hosts can
- * both be on after a failed move; clients show that instead of picking one.
+ * Every enabled environment's Home. Each server keeps its own, so several can be on at once.
+ * The primary environment's Home comes first, then catalog order.
  */
-export type UserHome =
-  | { readonly kind: "off" }
-  | ({ readonly kind: "on" } & HomeHost)
-  | { readonly kind: "conflict"; readonly hosts: ReadonlyArray<HomeHost> };
-
-const OFF: UserHome = { kind: "off" };
-
-function resolveUserHome(hosts: ReadonlyArray<HomeHost>): UserHome {
-  const [first, ...rest] = hosts;
-  if (first === undefined) return OFF;
-  if (rest.length === 0) return { kind: "on", ...first };
-  return { kind: "conflict", hosts };
-}
-
-/** The Home thread to open. With Home on in two places, the first one found. */
-export function userHomeThreadRef(home: UserHome) {
-  const host = home.kind === "on" ? home : home.kind === "conflict" ? home.hosts[0] : undefined;
-  return host === undefined ? null : scopeThreadRef(host.environmentId, host.threadId);
-}
-
-const sameHome = (left: UserHome, right: UserHome) =>
-  JSON.stringify(left) === JSON.stringify(right);
-
-/** Finds the user's Home across every enabled environment's settings. */
-export function createUserHomeAtom(input: {
+export function createHomesAtom(input: {
   readonly catalogValueAtom: Atom.Atom<EnvironmentCatalogState>;
   readonly settingsValueAtom: (environmentId: EnvironmentId) => Atom.Atom<ServerSettings | null>;
+  readonly primaryEnvironmentIdAtom?: Atom.Atom<EnvironmentId | null>;
 }) {
-  let previous = OFF;
+  let previous: ReadonlyArray<HomeHost> = [];
   return Atom.make((get) => {
-    const hosts: Array<HomeHost> = [];
+    const primary =
+      input.primaryEnvironmentIdAtom === undefined ? null : get(input.primaryEnvironmentIdAtom);
+    const next: Array<HomeHost> = [];
     for (const environmentId of enabledEnvironmentIds(get(input.catalogValueAtom))) {
       const threadId = get(input.settingsValueAtom(environmentId))?.home.threadId ?? null;
-      if (threadId !== null) hosts.push({ environmentId, threadId });
+      if (threadId === null) continue;
+      if (environmentId === primary) next.unshift({ environmentId, threadId });
+      else next.push({ environmentId, threadId });
     }
-    const next = resolveUserHome(hosts);
-    if (!sameHome(previous, next)) previous = next;
+    if (!sameHomes(previous, next)) previous = next;
     return previous;
-  }).pipe(Atom.withLabel("environment-data:home:user-home"));
+  }).pipe(Atom.withLabel("environment-data:home:homes"));
+}
+
+/**
+ * The Home a `home-launched:` thread on `environmentId` belongs to. Like the server, a Home
+ * watches its own environment and the environments its environment links to.
+ */
+export function launchingHome(
+  environmentId: EnvironmentId,
+  homes: ReadonlyArray<HomeHost>,
+  linkedFrom: (homeEnvironmentId: EnvironmentId) => ReadonlySet<EnvironmentId>,
+): HomeHost | null {
+  if (homes.length === 1) return homes[0]!;
+  return (
+    homes.find((home) => home.environmentId === environmentId) ??
+    homes.find((home) => linkedFrom(home.environmentId).has(environmentId)) ??
+    null
+  );
+}
+
+const NO_LINKS: ReadonlySet<EnvironmentId> = new Set();
+
+export const homeKey = (home: HomeHost) =>
+  scopedThreadKey(scopeThreadRef(home.environmentId, home.threadId));
+
+/** Each Home's launched threads and what they need, keyed by `homeKey`. */
+export function createHomeChildAtoms<E>(input: {
+  readonly label: string;
+  readonly homesAtom: Atom.Atom<ReadonlyArray<HomeHost>>;
+  readonly threadShellsAtom: Atom.Atom<ReadonlyArray<HomeChildShell>>;
+  readonly configValueAtom: (environmentId: EnvironmentId) => Atom.Atom<ServerConfig | null>;
+  readonly linkNamesAtom: (
+    environmentId: EnvironmentId,
+  ) => Atom.Atom<AsyncResult.AsyncResult<{ readonly links: ReadonlyArray<PeerLinkName> }, E>>;
+}) {
+  const linkedFromAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get): ReadonlySet<EnvironmentId> => {
+      if (!offersLinkedEnvironments(get(input.configValueAtom(environmentId)))) return NO_LINKS;
+      const names = get(input.linkNamesAtom(environmentId));
+      return AsyncResult.isSuccess(names)
+        ? new Set(names.value.links.map((link) => link.environmentId))
+        : NO_LINKS;
+    }).pipe(Atom.withLabel(`${input.label}:linked-from:${environmentId}`)),
+  );
+  const launchedBy = (get: Atom.AtomContext, key: string) => {
+    const homes = get(input.homesAtom);
+    const home = homes.find((candidate) => homeKey(candidate) === key);
+    if (home === undefined) return { home: null, launched: [] };
+    const launched = get(input.threadShellsAtom).filter(
+      (shell) =>
+        isHomeChild(shell) &&
+        launchingHome(shell.environmentId, homes, (environmentId) =>
+          get(linkedFromAtom(environmentId)),
+        ) === home,
+    );
+    return { home, launched };
+  };
+  return {
+    homeChildrenAtom: Atom.family((key: string) => {
+      let previous = EMPTY_HOME_CHILDREN;
+      return Atom.make((get) => {
+        const { home, launched } = launchedBy(get, key);
+        const next =
+          home === null
+            ? EMPTY_HOME_CHILDREN
+            : selectHomeChildren(launched, scopeThreadRef(home.environmentId, home.threadId));
+        if (!sameHomeChildren(previous, next)) previous = next;
+        return previous;
+      }).pipe(Atom.withLabel(`${input.label}:children:${key}`));
+    }),
+    homeChildAttentionAtom: Atom.family((key: string) =>
+      Atom.make((get) =>
+        rollUpHomeAttention(launchedBy(get, key).launched.map(homeChildAttention)),
+      ).pipe(Atom.withLabel(`${input.label}:child-attention:${key}`)),
+    ),
+  };
 }

@@ -1,49 +1,35 @@
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 import {
+  createHomeChildAtoms,
   createHomeEnvironmentAtoms,
-  createUserHomeAtom,
-  userHomeThreadRef,
+  createHomesAtom,
 } from "@t3tools/client-runtime/state/home";
-import {
-  EMPTY_HOME_CHILDREN,
-  homeChildAttention,
-  isHomeChild,
-  rollUpHomeAttention,
-  sameHomeChildren,
-  selectHomeChildren,
-} from "@t3tools/client-runtime/state/home-children";
 import { isHomeProject } from "@t3tools/client-runtime/state/projects";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
+import { peerLinkEnvironment } from "./peerLinks";
+import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
 import { serverEnvironment } from "./server";
 import { environmentThreadShells } from "./threads";
 
 export const homeEnvironment = createHomeEnvironmentAtoms(connectionAtomRuntime);
 
-export const userHomeAtom = createUserHomeAtom({
+export const homesAtom = createHomesAtom({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   settingsValueAtom: serverEnvironment.settingsValueAtom,
+  primaryEnvironmentIdAtom,
 });
 
-export const homeChildAttentionAtom = Atom.make((get) =>
-  rollUpHomeAttention(
-    get(environmentThreadShells.threadShellsAtom).filter(isHomeChild).map(homeChildAttention),
-  ),
-).pipe(Atom.withLabel("web-home-child-attention"));
-
-let previousChildren = EMPTY_HOME_CHILDREN;
-export const homeChildrenAtom = Atom.make((get) => {
-  const homeRef = userHomeThreadRef(get(userHomeAtom));
-  const next =
-    homeRef === null
-      ? EMPTY_HOME_CHILDREN
-      : selectHomeChildren(get(environmentThreadShells.threadShellsAtom), homeRef);
-  if (!sameHomeChildren(previousChildren, next)) previousChildren = next;
-  return previousChildren;
-}).pipe(Atom.withLabel("web-home-children"));
+export const { homeChildrenAtom, homeChildAttentionAtom } = createHomeChildAtoms({
+  label: "web-home",
+  homesAtom,
+  threadShellsAtom: environmentThreadShells.threadShellsAtom,
+  configValueAtom: serverEnvironment.configValueAtom,
+  linkNamesAtom: (environmentId) => peerLinkEnvironment.names({ environmentId, input: {} }),
+});
 
 let previousRoots: ReadonlyMap<EnvironmentId, string> = new Map();
 /** Each environment's Home folder. It belongs to Home alone, so pickers skip it. */

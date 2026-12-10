@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
-import { userHomeThreadRef } from "@t3tools/client-runtime/state/home";
+import { type HomeHost, homeKey } from "@t3tools/client-runtime/state/home";
 import type { HomeChildAttention } from "@t3tools/client-runtime/state/home-children";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { msg, useGT, useMessages } from "gt-react-native";
@@ -11,7 +11,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
 import type { MessageResolver } from "../../i18n/messages";
-import { homeChildAttentionAtom, userHomeAtom } from "../../state/home";
+import { homeChildAttentionAtom } from "../../state/home";
 import type { WorkspaceEnvironment } from "../../state/workspaceModel";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
 import { DONE_STATUS_LABEL, STATUS_LABEL_BY_STATUS } from "../threads/thread-list-v2-items";
@@ -48,8 +48,9 @@ function homeStatus(
   };
 }
 
-/** The user's one Home, pinned above the thread list on whichever environment runs it. */
+/** An environment's Home, pinned above the thread list and labelled by that environment. */
 export function HomeAgentRow(props: {
+  readonly home: HomeHost;
   readonly thread: EnvironmentThreadShell | undefined;
   readonly environments: ReadonlyArray<
     HomeListFilterMenuEnvironment & Pick<WorkspaceEnvironment, "connectionState">
@@ -58,20 +59,14 @@ export function HomeAgentRow(props: {
 }) {
   const gt = useGT();
   const messages = useMessages();
-  const userHome = useAtomValue(userHomeAtom);
+  const { home: ref } = props;
   const { machineByEnvironmentId } = useAtomValue(threadListEnvironmentsAtom);
-  const childAttention = useAtomValue(homeChildAttentionAtom);
-  const ref = userHomeThreadRef(userHome);
-  if (ref === null) return null;
+  const childAttention = useAtomValue(homeChildAttentionAtom(homeKey(ref)));
   const environment = props.environments.find(
     (candidate) => candidate.environmentId === ref.environmentId,
   );
-  const conflict = userHome.kind === "conflict";
-  const place = conflict
-    ? gt`On in ${{ count: userHome.hosts.length }} places`
-    : (environment?.label ?? gt`another environment`);
-  const offline =
-    !conflict && environment !== undefined && UNREACHABLE_PHASES.has(environment.connectionState);
+  const place = environment?.label ?? gt`another environment`;
+  const offline = environment !== undefined && UNREACHABLE_PHASES.has(environment.connectionState);
   const status = offline
     ? {
         label: gt({ context: "connection status" })`Offline`,
@@ -113,23 +108,10 @@ export function HomeAgentRow(props: {
         )}
       </View>
       <View className="flex-row items-center gap-1.5">
-        <Text
-          numberOfLines={1}
-          className={cn(
-            "flex-1 text-xs",
-            conflict ? "text-warning-foreground" : "text-thread-selected-foreground-muted",
-          )}
-        >
+        <Text numberOfLines={1} className="flex-1 text-xs text-thread-selected-foreground-muted">
           {place}
         </Text>
-        {conflict ? (
-          <SymbolView
-            name="exclamationmark.triangle"
-            size={13}
-            tintColorClassName="accent-warning-foreground"
-            type="monochrome"
-          />
-        ) : machine === undefined ? null : (
+        {machine === undefined ? null : (
           <EnvironmentMachineSymbol
             kind={machine}
             size={13}

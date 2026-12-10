@@ -46,7 +46,7 @@ vi.mock("../../state/shell", async () => {
 });
 vi.mock("../../state/home", async () => {
   const { Atom } = await import("effect/reactivity");
-  return { userHomeAtom: Atom.make<unknown>({ kind: "off" }) };
+  return { homesAtom: Atom.make<ReadonlyArray<unknown>>([]) };
 });
 vi.mock("../../state/threads", async () => {
   const { AsyncResult, Atom } = await import("effect/reactivity");
@@ -87,7 +87,7 @@ vi.mock("./voiceSession", async () => {
 const { appAtomRegistry } = await import("../../state/atom-registry");
 const { environmentCatalog } = await import("../../connection/catalog");
 const { environmentShell } = await import("../../state/shell");
-const { userHomeAtom } = await import("../../state/home");
+const { homesAtom } = await import("../../state/home");
 const { environmentThreadShells } = await import("../../state/threads");
 const { voiceSettingsOnAtom } = await import("./voiceSettings");
 const { voiceSessionAtom } = await import("./voiceSession");
@@ -165,7 +165,7 @@ beforeEach(() => {
     reach(machine, connected);
     load(machine, "live");
   }
-  appAtomRegistry.set(writable(userHomeAtom), { kind: "on", ...home });
+  appAtomRegistry.set(writable(homesAtom), [home]);
   appAtomRegistry.set(writable(voiceSessionAtom), null);
   connect([]);
 });
