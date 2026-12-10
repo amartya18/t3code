@@ -6,17 +6,28 @@ export interface Block {
   readonly firstCharAt?: number;
   readonly text: string;
   readonly tool?: string | undefined;
+  /** Which API message of the turn the block came in. */
+  readonly message?: number | undefined;
 }
 
 export interface ToolCall {
   readonly name: string;
   readonly input: Readonly<Record<string, unknown>>;
+  readonly resultChars?: number | undefined;
+}
+
+export interface Usage {
+  readonly input: number;
+  readonly output: number;
+  readonly cacheRead: number;
+  readonly cacheCreation: number;
 }
 
 export interface Sample {
   readonly model: string;
   readonly blocks: ReadonlyArray<Block>;
   readonly calls: ReadonlyArray<ToolCall>;
+  readonly usage?: Usage | undefined;
 }
 
 const END_CALL = "[end call]";
@@ -45,6 +56,21 @@ export const spokenText = (sample: Sample) =>
     .join(" ")
     .trim();
 
+/**
+ * `thinkingIsUpdate` in apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts: on a voice
+ * thread, non-empty thinking right before a tool call in the same API message becomes a reply.
+ */
+export const thinkingIsReply = (blocks: ReadonlyArray<Block>, index: number) => {
+  const block = blocks[index];
+  const next = blocks[index + 1];
+  return (
+    block?.type === "thinking" &&
+    next?.type === "tool_use" &&
+    next.message === block.message &&
+    block.text.trim() !== ""
+  );
+};
+
 export const ackBlock = (sample: Sample): "text" | "thinking" | "none" | null => {
   const firstTool = sample.blocks.findIndex((block) => block.type === "tool_use");
   if (firstTool === -1) return null;
@@ -53,11 +79,20 @@ export const ackBlock = (sample: Sample): "text" | "thinking" | "none" | null =>
   return before.length > 0 ? "thinking" : "none";
 };
 
-export const timings = (sample: Sample) => ({
-  firstTextAt: sample.blocks.find((block) => block.type === "text" && block.firstCharAt)
-    ?.firstCharAt,
-  toolAt: sample.blocks.find((block) => block.type === "tool_use")?.startedAt,
-});
+export const timings = (sample: Sample) => {
+  const firstTextAt = sample.blocks.find(
+    (block) => block.type === "text" && block.firstCharAt !== undefined,
+  )?.firstCharAt;
+  const toolAt = sample.blocks.find((block) => block.type === "tool_use")?.startedAt;
+  const lastTool = sample.blocks.findLastIndex((block) => block.type === "tool_use");
+  const answerAt =
+    lastTool === -1
+      ? firstTextAt
+      : sample.blocks
+          .slice(lastTool + 1)
+          .find((block) => block.type === "text" && block.firstCharAt !== undefined)?.firstCharAt;
+  return { firstTextAt, toolAt, answerAt };
+};
 
 interface Graded {
   readonly voiceCase: VoiceCase;
@@ -76,7 +111,12 @@ const CHECKS: Readonly<Record<string, (graded: Graded) => boolean | undefined>> 
   plain: ({ speech }) => speech !== "" && NOT_PLAIN.every((pattern) => !pattern.test(speech)),
   short: ({ speech }) => (speech.match(/[.!?](\s|$)/g) ?? []).length <= 3,
   speaksBeforeTool: ({ voiceCase, sample }) =>
-    voiceCase.speaksBeforeTool && ackBlock(sample) === "text",
+    voiceCase.speaksBeforeTool &&
+    (ackBlock(sample) === "text" ||
+      thinkingIsReply(
+        sample.blocks,
+        sample.blocks.findIndex((block) => block.type === "tool_use") - 1,
+      )),
   relayLine: ({ voiceCase, sample, speech }) =>
     voiceCase.relayLine &&
     ackBlock(sample) === "text" &&

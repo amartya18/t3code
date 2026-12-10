@@ -3,6 +3,10 @@ import {
   HomeSendResult,
   HomeReadInput,
   HomeReadResult,
+  HomeSearchInput,
+  HomeSearchResult,
+  HomeThreadReadInput,
+  HomeThreadReadResult,
   HomeWatch,
   OrchestratorMcpFailure,
   ThreadId,
@@ -13,6 +17,7 @@ import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 
 import * as AgentCalls from "../../../agentCall/AgentCalls.ts";
+import * as HomeService from "../../../home/HomeService.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import { VoiceThreads } from "../../../orchestration-v2/VoiceThreads.ts";
 import { VoiceSessions } from "../../../voice/VoiceSessions.ts";
@@ -87,6 +92,44 @@ const shownOnVoiceCalls = (): boolean => {
   );
 };
 
+const HomeThreadReadTool = Tool.make("t3_home_thread_read", {
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    HomeService.HomeService,
+  ],
+  description:
+    "Read messages in Home's thread or one Home started. Returns the newest page oldest to newest (default 10, max 20; older: `beforePosition=earlierPosition`), each message whole up to 20,000 characters. Read-only; it never starts a turn.",
+  parameters: HomeThreadReadInput,
+  success: HomeThreadReadResult,
+})
+  .annotate(Tool.Title, "Read one of Home's threads")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(McpSchema.EnabledWhen, shownOnVoiceCalls);
+
+const HomeSearchTool = Tool.make("t3_home_search", {
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    HomeService.HomeService,
+  ],
+  description:
+    "Search Home's thread and the threads it started by keyword. Returns matching messages ranked by matched query words, newest first among equals, each with its position in its thread and whole up to 4,000 characters. A longer one is cut and marked truncated: true, and is not an answer. To read on from a hit, such as the reply after it, call `t3_home_thread_read` with its threadId and `afterPosition` just below its position. Read-only; it never starts a turn.",
+  parameters: HomeSearchInput,
+  success: HomeSearchResult,
+})
+  .annotate(Tool.Title, "Search Home")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(McpSchema.EnabledWhen, shownOnVoiceCalls);
+
 const VoiceRelayTool = Tool.make("t3_voice_relay", {
   failure: OrchestratorMcpFailure,
   failureMode: "return",
@@ -111,5 +154,7 @@ export const HomeToolkit = Toolkit.make(
   ThreadWatchTool,
   HomeReadTool,
   HomeSendTool,
+  HomeThreadReadTool,
+  HomeSearchTool,
   VoiceRelayTool,
 );
