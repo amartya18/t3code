@@ -70,7 +70,7 @@ function open(
       askGate: async () => ({ verdict: "go" }),
       holdSends: async () => {},
       stopRun: did("stopRun"),
-      chime: did("chime"),
+      chime: async (sound) => void calls.push(`chime ${sound}`),
       record: did("record"),
       newMessageId: () => "m1",
       log: () => {},
@@ -289,7 +289,7 @@ function chimeOnHold(held: string) {
   const chime = vi.fn<VoiceSpeechPorts["chime"]>((sound) =>
     sound === held ? new Promise((resolve) => done.push(resolve)) : Promise.resolve(),
   );
-  return { chime, end: () => done.shift()!() };
+  return { chime, end: () => done.splice(0).forEach((resolve) => resolve()) };
 }
 
 it("never sends a voice heard only inside a chime, and sends speech that runs on past it", async () => {
@@ -306,16 +306,18 @@ it("never sends a voice heard only inside a chime, and sends speech that runs on
   } as const;
   call.driver.dispatch({ type: "thread", replies: [], userMessageIds: new Set(), runs: [run] });
   call.driver.dispatch({ type: "home", working: true });
-  await vi.advanceTimersByTimeAsync(5_100);
-  expect(waiting.chime).toHaveBeenLastCalledWith("waiting");
+  await vi.advanceTimersByTimeAsync(1_600);
+  expect(waiting.chime).toHaveBeenLastCalledWith("waiting", expect.any(Function));
 
   await vi.advanceTimersByTimeAsync(150);
   await call.voice(0.3, 300);
   waiting.end();
-  await vi.advanceTimersByTimeAsync(2_000);
+  await vi.advanceTimersByTimeAsync(1_000);
   expect(call.calls.filter((line) => line.startsWith("send"))).toEqual([]);
 
-  await vi.advanceTimersByTimeAsync(3_100);
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(waiting.chime).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(700);
   expect(waiting.chime).toHaveBeenCalledTimes(3);
   call.hear("vad", { speaking: true, atMs: 50_000 });
   await vi.advanceTimersByTimeAsync(300);
@@ -326,17 +328,17 @@ it("never sends a voice heard only inside a chime, and sends speech that runs on
   expect(call.calls).toContain("send Wait, stop. m1");
 });
 
-it("holds the agent's words until the chime before them has played", async () => {
+it("holds the agent's words until the chime before them has played, but never past 2 s", async () => {
   const offline = chimeOnHold("offline");
   vi.setSystemTime(0);
   const call = open({ chime: offline.chime });
   await settle();
   call.driver.dispatch({ type: "connection", online: false, atMs: 0 });
   await vi.advanceTimersByTimeAsync(3_100);
-  expect(offline.chime).toHaveBeenLastCalledWith("offline");
+  expect(offline.chime).toHaveBeenLastCalledWith("offline", expect.any(Function));
+  await vi.advanceTimersByTimeAsync(1_800);
   expect(call.calls.filter((line) => line.startsWith("speak "))).toEqual([]);
 
-  offline.end();
-  await settle();
+  await vi.advanceTimersByTimeAsync(200);
   expect(call.calls).toContain("speak I've lost the connection to the server.");
 });

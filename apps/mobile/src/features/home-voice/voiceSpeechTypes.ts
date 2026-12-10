@@ -145,7 +145,8 @@ export interface VoiceSpeechState {
   readonly asides: ReadonlyArray<string>;
   readonly news: ReadonlyArray<string>;
   readonly homeWorking: boolean;
-  readonly homeQuietSinceMs: number | null;
+  readonly homeTapAtMs: number | null;
+  readonly homeTappedAtMs: number | null;
   readonly ended: boolean;
 }
 
