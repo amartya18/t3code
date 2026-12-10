@@ -6779,6 +6779,21 @@
   "c5b11890aa7f406f": "我们来做些什么？",
   "01059eb93804de5a": "添加项目",
   "dd2ac2de2ccbf08b": "不关联项目开始",
+  "89e97f6ce9412b22": "Other projects",
+  "377a87d516689c41": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " other project"],
+        "other": [["count"], " other projects"]
+      }
+    ]
+  ],
+  "bd7d1bd748873dd7": ["Other projects in the new worktree: ", ["selection"]],
+  "216e31aa2e6a06b0": "Filter projects",
+  "a5dcc6c4f75fdef0": "Other projects, each with a worktree on the thread's branch",
+  "495851e0e7025eb1": "No projects match",
   "b811b5f23bd8c714": [["label"], " 的权限已变更"],
   "84e3d9146dd3e79f": "此连接仍在使用旧权限，部分操作可能已不可用。请使用包含所需权限的新链接重新配对。",
   "0456cc6a5159b7f9": "打开共享与访问",
