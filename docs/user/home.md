@@ -4,16 +4,18 @@ Home is one agent that works across your projects. Ask it to start threads,
 check on them, answer their questions, approve their requests, rename, settle,
 snooze or archive them.
 
-You have one Home. It runs on whichever environment you choose: the desktop
-app, or a T3 Code server you keep running elsewhere, such as a home server.
+Each environment can run its own Home: the desktop app, or a T3 Code server you
+keep running elsewhere, such as a home server. Turn Home on wherever you want
+one.
 
 ## Start Home
 
-Open **Settings → Home** in the desktop app, the web app or the mobile app.
-Choose the environment Home runs on, pick a model and turn it on. Home then sits
-at the top of the sidebar, labeled with its environment when that is not this
-device. Open it from there, from the command palette, or with its keyboard
-shortcut.
+Open **Settings → Home** in the desktop app, the web app or the mobile app. When
+the app is connected to several environments, each has its own block. Pick a
+model there and turn Home on. Each Home then sits at the top of the sidebar,
+labeled with its environment when that is not this device. Open it from there,
+from the command palette, or with its keyboard shortcut, which steps through
+your Homes when you have more than one.
 
 Home always runs in full access. It can approve requests in your other threads,
 so choose a model you trust with that.
@@ -48,18 +50,12 @@ answer questions. Only you can approve requests there. Threads Home starts
 there wake it the same way as threads on its own environment, checked about
 every 30 seconds.
 
-## Moving Home
+## Several Homes
 
-**Settings → Home → Runs on** moves Home to another connected environment, on
-desktop and web. The current Home stops and its thread is archived, and Home's
-notes and instructions are copied over. If Home ran on the new environment
-before, it resumes that thread, with its history and the threads it watched, on
-the model you pick. Otherwise a new Home thread starts there. Large or binary
-files stay behind, and the move tells you which.
-
-Home can only move while its current environment is reachable. If a move fails
-halfway, Home is off; turn it on again. If Home ever ends up on in two places,
-Settings → Home lets you keep one.
+Each Home is separate: its own thread, model, instructions and notes, on its own
+environment. A thread one Home starts shows under that Home. To swap where Home
+runs, turn it on in the new place and off in the old one. Ask the old Home to
+hand over any notes it should keep first.
 
 ## Instructions and fresh starts
 
