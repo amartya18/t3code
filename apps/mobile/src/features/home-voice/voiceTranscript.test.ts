@@ -99,7 +99,7 @@ describe("voiceTranscript", () => {
     ).toEqual([
       { id: "u", kind: "user", text: "Ask Home about PR 43." },
       { id: "g", kind: "agent", text: "I've asked Home.", unheard: "" },
-      { id: "h", kind: "peerReply", name: "Home" },
+      { id: "h", kind: "peerReply", name: "Home", text: "PR 43 merged." },
       { id: "f", kind: "peerNote", name: "Home", text: '"Fix relay" failed.' },
       { id: "s", kind: "agent", text: "Home says PR 43 merged.", unheard: "" },
     ]);
@@ -116,7 +116,7 @@ describe("voiceTranscript", () => {
     );
     expect(lines).toEqual([
       { id: "u", kind: "user", text: "Did it work?" },
-      { id: "h", kind: "peerReply", name: "Fix relay" },
+      { id: "h", kind: "peerReply", name: "Fix relay", text: "Rolled back." },
     ]);
   });
 
@@ -148,7 +148,7 @@ describe("voiceTranscript", () => {
       '[Voice note] Amar heard your reply only up to "…Home is idle."; the rest didn\'t play.';
     const news = "[Home update] Home replied: PR 43 merged.";
     expect(voiceTranscript([user("h", `${note}\n\n${news}`)], [], null)).toEqual([
-      { id: "h", kind: "peerReply", name: "Home" },
+      { id: "h", kind: "peerReply", name: "Home", text: "PR 43 merged." },
     ]);
   });
 
@@ -268,7 +268,7 @@ describe("callTranscript", () => {
     expect(kinds(lines)).toEqual(["user:u", "agent:a", "home:merged", "agent:bye", "home:late"]);
   });
 
-  it("shows Home's answer once, not again as the call's relayed copy", () => {
+  it("shows Home's answer once, and the call's copy of one Home's thread doesn't hold", () => {
     const lines = callTranscript(
       {
         threadId: CALL,
@@ -276,6 +276,7 @@ describe("callTranscript", () => {
           user("u", "Is PR 43 merged?", AT + 100),
           user("copy", "[Home update] Home replied: PR 43 merged.", AT + 400),
           user("note", '[Home update] "Fix relay" failed.', AT + 500),
+          user("unmatched", "[Home update] Home replied: The worker finished.", AT + 600),
         ],
         tools: [],
       },
@@ -285,6 +286,7 @@ describe("callTranscript", () => {
       { id: "u", kind: "user", text: "Is PR 43 merged?" },
       { id: "merged", kind: "home", text: "PR 43 merged." },
       { id: "note", kind: "peerNote", name: "Home", text: '"Fix relay" failed.' },
+      { id: "unmatched", kind: "home", text: "The worker finished." },
     ]);
   });
 

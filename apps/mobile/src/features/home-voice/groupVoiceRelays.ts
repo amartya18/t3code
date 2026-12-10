@@ -1,6 +1,9 @@
 import type { RunId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import * as DateTime from "effect/DateTime";
 
 import type {
+  ThreadFeedActivity,
   ThreadFeedEntry,
   ThreadFeedMessage,
 } from "@t3tools/client-runtime/work-log/thread-feed";
@@ -10,8 +13,10 @@ export const VOICE_THREAD_TAG = "voice";
 export interface VoiceCallCard {
   readonly voiceThreadId: ThreadId;
   readonly requests: number;
-  readonly minutes: number;
-  readonly lastRequest: string;
+  readonly relayTimes: ReadonlyArray<number>;
+  /** When the call's newest line landed: the card sits there in Home's feed. */
+  readonly at: string;
+  readonly preview: { readonly home: boolean; readonly text: string };
 }
 
 // The card rides on its first relay's message: Home's feed presentation only passes feed entries through.
@@ -32,78 +37,120 @@ export function relaySender(message: {
   return fromAgent ? message.senderThreadId : undefined;
 }
 
-export function callMinutes(times: ReadonlyArray<number>): number {
-  return Math.max(1, Math.ceil((Math.max(...times) - Math.min(...times)) / 60_000));
+/** The voice thread's own span, so the card and the call's page agree; relays or messages stand in without it. */
+export function callSpan(shell: EnvironmentThreadShell | null, fallbackMs: ReadonlyArray<number>) {
+  const latest = shell?.source.latestVisibleMessage;
+  const times =
+    shell === null
+      ? fallbackMs
+      : [
+          Date.parse(shell.createdAt),
+          ...(latest ? [DateTime.toEpochMillis(latest.updatedAt)] : []),
+        ];
+  const startMs = Math.min(...times);
+  return { startMs, minutes: Math.max(1, Math.ceil((Math.max(...times) - startMs) / 60_000)) };
 }
 
 const VOICE_PREFIX = /^[^:\n]{1,40} \(voice\):\s*/;
 
 type MessageEntry = Extract<ThreadFeedEntry, { type: "message" }>;
 
-interface Relay {
-  readonly entry: MessageEntry;
-  readonly sender: ThreadId;
-}
-
 const entryRunId = (entry: ThreadFeedEntry): RunId | null =>
   entry.type === "message" ? entry.message.runId : entry.runId;
 
-function inputOf(entry: ThreadFeedEntry, isVoiceThread: (id: ThreadId) => boolean) {
-  if (entry.type === "activity-group") {
-    const report = entry.activities.some((a) => a.projectedItem.item.type === "notification");
-    return report ? "other" : null;
-  }
-  if (entry.type !== "message" || entry.message.role !== "user") return null;
-  const sender = relaySender(entry.message);
-  return sender !== undefined && isVoiceThread(sender) ? "relay" : "other";
+const isOrdinaryWork = ({ toolLike, prominent, projectedItem: { item } }: ThreadFeedActivity) =>
+  toolLike && !prominent && item.type !== "approval_request" && item.type !== "user_input_request";
+
+/** What a relay-only run may hide: Home's replies and plain tool work. Anything else stays in Home's feed. */
+function hideable(entry: ThreadFeedEntry): boolean {
+  if (entry.type === "message") return entry.message.role === "assistant";
+  return entry.type === "activity-group" && entry.activities.every(isOrdinaryWork);
 }
 
-/** Runs whose every input is a voice relay: Home's answers there live on the call's page. */
+function isOtherInput(entry: ThreadFeedEntry): boolean {
+  if (entry.type === "message") return entry.message.role === "user";
+  return (
+    entry.type === "activity-group" &&
+    entry.activities.some((a) => a.projectedItem.item.type === "notification")
+  );
+}
+
+/**
+ * Runs that a voice relay starts in the loaded feed and only relays feed, keyed to their call.
+ * A run whose start is outside the loaded feed stays visible.
+ */
 function relayRuns(
   feed: ReadonlyArray<ThreadFeedEntry>,
-  isVoiceThread: (id: ThreadId) => boolean,
-): ReadonlySet<RunId | null> {
-  const onlyRelays = new Map<RunId, boolean>();
+  voiceSender: (entry: ThreadFeedEntry) => ThreadId | undefined,
+): ReadonlyMap<RunId, ThreadId> {
+  const runs = new Map<RunId, ThreadId | null>();
   for (const entry of feed) {
-    const input = inputOf(entry, isVoiceThread);
     const runId = entryRunId(entry);
-    if (input === null || runId === null) continue;
-    onlyRelays.set(runId, (onlyRelays.get(runId) ?? true) && input === "relay");
+    if (runId === null) continue;
+    const sender = voiceSender(entry);
+    if (!runs.has(runId)) runs.set(runId, sender ?? null);
+    else if (sender === undefined && isOtherInput(entry)) runs.set(runId, null);
   }
-  return new Set([...onlyRelays].flatMap(([runId, only]) => (only ? [runId] : [])));
+  return new Map([...runs].flatMap(([runId, call]) => (call === null ? [] : [[runId, call]])));
+}
+
+interface Call {
+  readonly relays: MessageEntry[];
+  newestIndex: number;
+  preview: VoiceCallCard["preview"] | null;
 }
 
 export function groupVoiceRelays(
   feed: ReadonlyArray<ThreadFeedEntry>,
   isVoiceThread: (id: ThreadId) => boolean,
 ): ReadonlyArray<ThreadFeedEntry> {
-  const relays = feed.flatMap((entry): Relay | [] => {
-    if (entry.type !== "message") return [];
-    const sender = relaySender(entry.message);
-    return sender !== undefined && isVoiceThread(sender) ? { entry, sender } : [];
+  const voiceSender = (entry: ThreadFeedEntry) => {
+    const sender = entry.type === "message" ? relaySender(entry.message) : undefined;
+    return sender !== undefined && isVoiceThread(sender) ? sender : undefined;
+  };
+  const runs = relayRuns(feed, voiceSender);
+  const calls = new Map<ThreadId, Call>();
+  const removed = new Set<number>();
+  feed.forEach((entry, index) => {
+    const sender = voiceSender(entry);
+    const runId = entryRunId(entry);
+    const runCall = runId === null || !hideable(entry) ? undefined : runs.get(runId);
+    const callId = sender ?? runCall;
+    if (callId === undefined) return;
+    removed.add(index);
+    const call = calls.get(callId) ?? { relays: [], newestIndex: index, preview: null };
+    calls.set(callId, call);
+    call.newestIndex = index;
+    if (entry.type !== "message") return;
+    const text = entry.message.text.trim();
+    if (sender !== undefined) {
+      call.relays.push(entry);
+      call.preview = { home: false, text: text.replace(VOICE_PREFIX, "") };
+    } else if (text !== "") {
+      call.preview = { home: true, text: text.split("\n", 1)[0]!.trim() };
+    }
   });
-  if (relays.length === 0) return feed;
-  const hidden = relayRuns(feed, isVoiceThread);
-  const senders = new Map(relays.map((relay) => [relay.entry.id, relay.sender]));
-  const folded = new Set<ThreadId>();
-  return feed.flatMap((entry) => {
-    const sender = senders.get(entry.id);
-    if (sender === undefined) return hidden.has(entryRunId(entry)) ? [] : entry;
-    if (folded.has(sender)) return [];
-    folded.add(sender);
-    return callCard(
-      sender,
-      relays.flatMap((relay) => (relay.sender === sender ? relay.entry : [])),
-    );
-  });
+  if (calls.size === 0) return feed;
+  const cardAt = new Map(
+    [...calls].map(([voiceThreadId, call]) => [
+      call.newestIndex,
+      callCard(voiceThreadId, call, feed[call.newestIndex]!.createdAt),
+    ]),
+  );
+  return feed.flatMap((entry, index) => cardAt.get(index) ?? (removed.has(index) ? [] : entry));
 }
 
-function callCard(voiceThreadId: ThreadId, call: ReadonlyArray<MessageEntry>) {
-  const minutes = callMinutes(call.map(({ message }) => Date.parse(message.createdAt)));
-  const lastRequest = call.at(-1)?.message.text.replace(VOICE_PREFIX, "").trim() ?? "";
-  return call.slice(0, 1).map((first) => {
-    const message = { ...first.message, runId: null };
-    cards.set(message, { voiceThreadId, requests: call.length, minutes, lastRequest });
-    return { ...first, message };
+function callCard(voiceThreadId: ThreadId, call: Call, at: string): ThreadFeedEntry[] {
+  const [first] = call.relays;
+  if (first === undefined || call.preview === null) return [];
+  // A runless prompt: with its run's id, the run's earlier visible rows would fold under the prompt above.
+  const message = { ...first.message, runId: null };
+  cards.set(message, {
+    voiceThreadId,
+    requests: call.relays.length,
+    relayTimes: call.relays.map((relay) => Date.parse(relay.message.createdAt)),
+    at,
+    preview: call.preview,
   });
+  return [{ ...first, message }];
 }

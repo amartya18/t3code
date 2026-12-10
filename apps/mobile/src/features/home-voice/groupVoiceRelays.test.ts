@@ -45,94 +45,140 @@ function entry(
   };
 }
 
-function work(id: string, minute: number, run: string, itemType: string): ThreadFeedEntry {
+function work(
+  id: string,
+  minute: number,
+  run: string,
+  itemType: string,
+  toolLike = itemType !== "notification",
+): ThreadFeedEntry {
   return {
     type: "activity-group",
     id,
     createdAt: at(minute),
     runId: RunId.make(run),
-    activities: [{ projectedItem: { item: { type: itemType } } }],
+    activities: [{ toolLike, prominent: false, projectedItem: { item: { type: itemType } } }],
   } as unknown as ThreadFeedEntry;
 }
+
+function render(id: string, minute: number, run: string): ThreadFeedEntry {
+  return { type: "html-render", id, createdAt: at(minute), runId: RunId.make(run) } as never;
+}
+
+const relay = (id: string, minute: number, run: string, text: string, sender = VOICE_A) =>
+  entry(id, minute, { role: "user", text: `Amar (voice): ${text}`, sender, run });
+const reply = (id: string, minute: number, run: string, text: string) =>
+  entry(id, minute, { role: "assistant", text, run });
 
 const isVoiceThread = (id: ThreadId) => id === VOICE_A || id === VOICE_B;
 
 const summary = (feed: ReadonlyArray<ThreadFeedEntry>) =>
   feed.map((item) => {
     const card = item.type === "message" ? voiceCallCard(item.message) : undefined;
-    return card === undefined ? item.id : { id: item.id, card };
+    if (card === undefined) return item.id;
+    const { voiceThreadId, requests, at, preview } = card;
+    return { id: item.id, voiceThreadId, requests, at, preview };
   });
 
 describe("groupVoiceRelays", () => {
-  it("gives each call one card and takes Home's answers to it out of the feed", () => {
+  it("gives each call one card at its newest line and takes Home's answers to it out of the feed", () => {
     const feed = [
-      entry("a1", 0, {
-        role: "user",
-        text: "Amar (voice): Is PR 43 merged?",
-        sender: VOICE_A,
-        run: "r1",
-      }),
-      entry("b1", 1, {
-        role: "user",
-        text: "Amar (voice): Status of the build?",
-        sender: VOICE_B,
-        run: "r2",
-      }),
+      relay("a1", 0, "r1", "Is PR 43 merged?"),
+      relay("b1", 1, "r2", "Status of the build?", VOICE_B),
       work("w1", 1, "r1", "dynamic_tool"),
-      entry("x1", 2, { role: "assistant", text: "PR 43 is merged.", run: "r1" }),
-      entry("x2", 3, { role: "assistant", text: "The build is green.", run: "r2" }),
-      entry("a2", 6, {
-        role: "user",
-        text: "Amar (voice): Approve the push.",
-        sender: VOICE_A,
-        run: "r3",
-      }),
-      entry("x3", 7, { role: "assistant", text: "Approved.", run: "r3" }),
+      reply("x1", 2, "r1", "PR 43 is merged."),
+      reply("x2", 3, "r2", "The build is green."),
+      entry("u1", 4, { role: "user", text: "Thanks", run: "r4" }),
+      relay("a2", 6, "r3", "Approve the push."),
     ];
 
     expect(summary(groupVoiceRelays(feed, isVoiceThread))).toEqual([
       {
-        id: "a1",
-        card: { voiceThreadId: VOICE_A, requests: 2, minutes: 6, lastRequest: "Approve the push." },
-      },
-      {
         id: "b1",
-        card: {
-          voiceThreadId: VOICE_B,
-          requests: 1,
-          minutes: 1,
-          lastRequest: "Status of the build?",
-        },
+        voiceThreadId: VOICE_B,
+        requests: 1,
+        at: at(3),
+        preview: { home: true, text: "The build is green." },
+      },
+      "u1",
+      {
+        id: "a1",
+        voiceThreadId: VOICE_A,
+        requests: 2,
+        at: at(6),
+        preview: { home: false, text: "Approve the push." },
       },
     ]);
   });
 
-  it("keeps a run that Amar or a watch report also wrote to", () => {
+  it("moves the card to an answer Home gives after hang-up, previewing its first line", () => {
+    const call = [
+      relay("a1", 0, "r1", "Is PR 43 merged?"),
+      reply("x1", 1, "r1", "Let me check."),
+      entry("u1", 5, { role: "user", text: "Deploy it", run: "r2" }),
+      reply("x2", 6, "r2", "Deployed."),
+    ];
+    const late = [...call, reply("x3", 9, "r1", "PR 43 is merged.\n\nCI is green too.")];
+
+    expect(summary(groupVoiceRelays(call, isVoiceThread))).toEqual([
+      expect.objectContaining({
+        id: "a1",
+        at: at(1),
+        preview: { home: true, text: "Let me check." },
+      }),
+      "u1",
+      "x2",
+    ]);
+    expect(summary(groupVoiceRelays(late, isVoiceThread))).toEqual([
+      "u1",
+      "x2",
+      expect.objectContaining({
+        id: "a1",
+        at: at(9),
+        preview: { home: true, text: "PR 43 is merged." },
+      }),
+    ]);
+  });
+
+  it("keeps what a relayed run shows besides replies and tool work", () => {
     const feed = [
-      entry("u1", 0, { role: "user", text: "Deploy it", run: "r1" }),
-      entry("a1", 1, {
-        role: "user",
-        text: "Amar (voice): Also tag it.",
-        sender: VOICE_A,
-        run: "r1",
-      }),
-      entry("x1", 2, { role: "assistant", text: "Deployed and tagged.", run: "r1" }),
-      entry("a2", 3, {
-        role: "user",
-        text: "Amar (voice): Anything else?",
-        sender: VOICE_A,
-        run: "r2",
-      }),
-      work("n1", 4, "r2", "notification"),
-      entry("x2", 5, { role: "assistant", text: "The worker finished.", run: "r2" }),
+      relay("a1", 0, "r1", "Show me the chart."),
+      work("w1", 1, "r1", "dynamic_tool"),
+      render("chart", 2, "r1"),
+      work("ask", 3, "r1", "user_input_request"),
+      work("oops", 4, "r1", "error", false),
+      reply("x1", 5, "r1", "Here it is."),
     ];
 
     expect(summary(groupVoiceRelays(feed, isVoiceThread))).toEqual([
-      "u1",
-      expect.objectContaining({ id: "a1" }),
+      "chart",
+      "ask",
+      "oops",
+      expect.objectContaining({ id: "a1", at: at(5) }),
+    ]);
+  });
+
+  it("keeps a run that starts before the loaded feed, or that Amar or a watch report also wrote to", () => {
+    const feed = [
+      reply("x0", 0, "r0", "Looking into it."),
+      relay("a0", 1, "r0", "Also check the logs."),
+      reply("x1", 2, "r0", "Logs are clean."),
+      entry("u1", 3, { role: "user", text: "Deploy it", run: "r1" }),
+      relay("a1", 4, "r1", "Also tag it."),
+      reply("x2", 5, "r1", "Deployed and tagged."),
+      relay("a2", 6, "r2", "Anything else?"),
+      work("n1", 7, "r2", "notification"),
+      reply("x3", 8, "r2", "The worker finished."),
+    ];
+
+    expect(summary(groupVoiceRelays(feed, isVoiceThread))).toEqual([
+      "x0",
       "x1",
-      "n1",
+      "u1",
       "x2",
+      expect.objectContaining({ id: "a0", at: at(6) }),
+      "n1",
+      "x3",
     ]);
   });
 
