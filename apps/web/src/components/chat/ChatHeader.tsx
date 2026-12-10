@@ -34,6 +34,7 @@ import { toastManager } from "../ui/toast";
 import { useThreadActionMenu } from "~/hooks/useThreadActionMenu";
 import { readLocalApi } from "~/localApi";
 import { useProjects } from "../../state/entities";
+import { useHomeCrumb } from "../home/useHomeCrumb.fork";
 import { threadEnvironment } from "../../state/threads";
 import { canShareWithGuestAtom } from "./guestShareAvailability";
 import { shortcutLabelForCommand } from "../../keybindings";
@@ -103,6 +104,7 @@ export const ChatHeader = memo(function ChatHeader({
       ? gt`No project`
       : resolveProjectDisplayTitle(activeProject, projects, projectGroupingSettings)
     : undefined;
+  const homeCrumb = useHomeCrumb(activeThreadId, activeThreadEnvironmentId, activeProjectName);
   const activeProjectCwd = activeProject?.workspaceRoot ?? null;
   const interfaceFont = useClientSettings((settings) => settings.fontFamilySans);
   const breadcrumbContainerRef = useRef<HTMLDivElement>(null);
@@ -280,7 +282,7 @@ export const ChatHeader = memo(function ChatHeader({
       <ProjectFavicon project={activeProject} className="size-3.5" />
       <MiddleTruncate
         data-slot="workspace-breadcrumb-text"
-        value={activeProjectName ?? ""}
+        value={homeCrumb ?? ""}
         showTitle={false}
         variant="cap-aligned"
       />
