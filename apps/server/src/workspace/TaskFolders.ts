@@ -57,6 +57,7 @@ import * as LayoutCommandApprovals from "./LayoutCommandApprovals.ts";
 import * as TaskFolderStore from "./TaskFolderStore.ts";
 import { projectFolders, parseGitmodulesPaths } from "./WorkspaceFolders.ts";
 import { withWorkspaceLease } from "./workspaceLease.ts";
+import { makeOtherProjectRepositories } from "./otherProjectRepositories.fork.ts";
 
 // Each worktree is a checkout: enough at once to finish four repositories together, few enough
 // to leave Git's server-wide process slots to running threads.
@@ -624,10 +625,15 @@ const make = Effect.gen(function* () {
     return row.value;
   });
 
+  const otherProjects = yield* makeOtherProjectRepositories(
+    isRepository,
+    isSubmodule,
+    worktreeLayout,
+  );
   const plan: TaskFolders["Service"]["plan"] = Effect.fn("TaskFolders.plan")(function* (input) {
     const project = yield* readProject("plan", input.projectId);
     const projectRoot = path.resolve(project.workspaceRoot);
-    const classified = yield* Effect.forEach(
+    const ownFolders = yield* Effect.forEach(
       yield* trackedFolders(project),
       (folder) => {
         const folderPath = path.resolve(folder.path);
@@ -641,6 +647,11 @@ const make = Effect.gen(function* () {
         );
       },
       { concurrency: 8 },
+    );
+    const { classified, requests } = yield* otherProjects(
+      projectRoot,
+      input.repositories,
+      ownFolders,
     );
     const tracked = classified.filter(
       (folder) => folder.git && !folder.submodule && folder.path !== projectRoot,
@@ -674,7 +685,7 @@ const make = Effect.gen(function* () {
       repositories = eligible.length <= TASK_FOLDER_DEFAULT_REPOSITORIES_MAX ? eligible : [];
     } else {
       const selected = new Map<string, ProjectTrackedFolder>();
-      for (const requested of input.repositories) {
+      for (const requested of requests) {
         const requestedPath = path.resolve(requested.path);
         const folder = classified.find((candidate) => candidate.path === requestedPath);
         // A submodule comes with its repository's worktree; clients cannot tell one apart.

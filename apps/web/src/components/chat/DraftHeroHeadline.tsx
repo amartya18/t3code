@@ -51,6 +51,8 @@ import { InlineButton } from "../ui/button";
 import { DraftProjectName } from "./DraftProjectName";
 import { DraftHeroProjectHeading } from "./DraftHeroProjectHeading";
 import { TriageDraftHero } from "./TriageDraftHero";
+import { useDraftOtherProjects, useTitleWithOtherProjects } from "~/otherProjectRepositories.fork";
+import { OtherProjectToggle } from "../OtherProjectRepositories.fork";
 
 const ADD_PROJECT_VALUE = "add-project";
 
@@ -139,6 +141,8 @@ export function DraftHeroHeadline({
   const resolvedProjectTitle = activeProject
     ? resolveProjectDisplayTitle(activeProject, projects, projectGroupingSettings)
     : activeProjectTitle;
+  const otherProjects = useDraftOtherProjects(activeProject, draftId);
+  const titleWithOthers = useTitleWithOtherProjects(resolvedProjectTitle, otherProjects);
   const scratchTargetEnvironmentId = scratchEnvironmentId(activeProjectRef?.environmentId ?? null);
   const scratchWorkspaceRoot = scratchWorkspaceRootFor(scratchTargetEnvironmentId);
   const isScratchDraft =
@@ -242,7 +246,7 @@ export function DraftHeroHeadline({
           }
         >
           <DraftProjectName
-            value={isScratchDraft ? gt`No project` : (resolvedProjectTitle ?? gt`Choose a project`)}
+            value={isScratchDraft ? gt`No project` : (titleWithOthers ?? gt`Choose a project`)}
             singleLine
           />
         </TooltipTrigger>
@@ -309,6 +313,7 @@ export function DraftHeroHeadline({
                     machineByEnvironmentId={environmentMachineById}
                   />
                 ) : null}
+                <OtherProjectToggle others={otherProjects} project={entry?.targetProject} />
               </ComboboxItem>
             );
           }}

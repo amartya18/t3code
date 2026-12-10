@@ -40,6 +40,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { ProjectFavicon } from "../ProjectFavicon";
+import { OtherProjectFavicons } from "../OtherProjectRepositories.fork";
+import { useThreadOtherProjects } from "~/otherProjectRepositories.fork";
 import {
   WorkspaceBreadcrumb,
   WorkspaceBreadcrumbItem,
@@ -105,6 +107,7 @@ export const ChatHeader = memo(function ChatHeader({
   const breadcrumbContainerRef = useRef<HTMLDivElement>(null);
   const [collapseParentTitle, setCollapseParentTitle] = useState(false);
   const activeThreadRef = scopeThreadRef(activeThreadEnvironmentId, activeThreadId);
+  const otherProjects = useThreadOtherProjects(activeThreadRef, activeProjectName ?? null);
   const canOperateThread = useEnvironmentScope(
     activeThreadEnvironmentId,
     AuthOrchestrationOperateScope,
@@ -167,7 +170,7 @@ export const ChatHeader = memo(function ChatHeader({
     };
   }, [
     // Title, font and rename changes resize the breadcrumb text without resizing the list, so it re-measures.
-    activeProjectName,
+    otherProjects.title,
     activeThreadTitle,
     parentThreadLink,
     interfaceFont,
@@ -316,9 +319,10 @@ export const ChatHeader = memo(function ChatHeader({
                   }
                 >
                   <ProjectFavicon project={activeProject} className="size-3.5" />
+                  <OtherProjectFavicons projects={otherProjects.projects} className="size-3.5" />
                   <MiddleTruncate
                     data-slot="workspace-breadcrumb-text"
-                    value={activeProjectName ?? ""}
+                    value={otherProjects.title ?? ""}
                     showTitle={false}
                     variant="cap-aligned"
                   />

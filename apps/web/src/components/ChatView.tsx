@@ -269,6 +269,7 @@ import { usePanelAnimationSettings, usePanelPresence } from "../panelAnimations"
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useWorktreeRepositoryChoices } from "../hooks/useWorktreeRepositoryChoices";
 import { useRememberedWorktreeRepositories } from "../worktreeRepositoryChoiceStore";
+import { useWorktreeRepositoriesWithOtherProjects } from "../otherProjectRepositories.fork";
 import { useOpenPanelPullRequestUrl } from "../hooks/useOpenPanelPullRequestUrl";
 import { isPreviewFocused } from "../lib/previewFocus";
 import { getTerminalFocusOwner } from "../lib/terminalFocus";
@@ -2590,12 +2591,18 @@ export default function ChatView(props: ChatViewProps) {
     tracksGitRepositories: worktreeRepositoryChoices.tracksGitRepositories,
   });
   // Only a new thread's draft holds a choice; anything else leaves it to the server's default.
-  const worktreeRepositories = resolveWorktreeRepositorySelection({
+  const worktreeRepositorySelection = resolveWorktreeRepositorySelection({
     choices: worktreeRepositoryChoices.choices,
     chosen: isLocalDraftThread
       ? (draftThread?.worktreeRepositories ?? rememberedWorktreeRepositories)
       : undefined,
-  }).strategyRepositories;
+  });
+  const worktreeRepositories = useWorktreeRepositoriesWithOtherProjects({
+    project: activeProject ?? null,
+    newDraftId: isLocalDraftThread ? draftId : null,
+    choices: worktreeRepositoryChoices.choices,
+    selection: worktreeRepositorySelection,
+  });
   const localCheckoutBranchMismatch = isServerThread
     ? resolveLocalCheckoutBranchMismatch({
         effectiveEnvMode: envMode,
