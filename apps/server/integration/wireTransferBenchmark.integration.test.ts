@@ -108,6 +108,11 @@ import * as DeviceService from "../src/device/DeviceService.ts";
 import * as ProcessDiagnostics from "../src/diagnostics/ProcessDiagnostics.ts";
 import * as ProcessResourceMonitor from "../src/diagnostics/ProcessResourceMonitor.ts";
 import * as TraceDiagnostics from "../src/diagnostics/TraceDiagnostics.ts";
+import * as ClientDiagnostics from "../src/diagnostics/ClientDiagnostics.ts";
+import * as AgentCalls from "../src/agentCall/AgentCalls.ts";
+import { notHomeLayer } from "../src/home/HomeTestkit.ts";
+import * as DirectAgentActivity from "../src/relay/DirectAgentActivity.ts";
+import * as DirectApnsDevices from "../src/relay/DirectApnsDevices.ts";
 import * as DirectEndpoints from "../src/environment/DirectEndpoints.ts";
 import * as RemoteOpenTargets from "../src/environment/RemoteOpenTargets.ts";
 import * as ServerEnvironment from "../src/environment/ServerEnvironment.ts";
@@ -1313,6 +1318,11 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         Layer.mock(SecretCheck.SecretCheck)({}),
         Layer.mock(WorkspacePaths.WorkspacePaths)({}),
         Layer.mock(TraceDiagnostics.TraceDiagnostics)({}),
+        notHomeLayer,
+        Layer.mock(ClientDiagnostics.ClientDiagnostics)({}),
+        Layer.mock(DirectAgentActivity.DirectAgentActivity)({}),
+        Layer.mock(DirectApnsDevices.DirectApnsDevices)({}),
+        Layer.mock(AgentCalls.AgentCalls)({}),
         Layer.mock(TriageService.TriageService)({}),
         Layer.mock(TextGenerators.TextGenerators)({}),
         Layer.mock(ProjectFaviconResolver.ProjectFaviconResolver)({}),
@@ -1446,6 +1456,7 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
           scratchRoot: Effect.succeedNone,
           namedProjectsRoot: terminalCwd,
+          homeRoot: Effect.succeed(terminalCwd),
         }),
         Layer.mock(ProviderRegistry.ProviderRegistry)({
           getProviders: Effect.succeed(initialProviders),
