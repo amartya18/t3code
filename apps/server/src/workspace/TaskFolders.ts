@@ -57,6 +57,7 @@ import * as LayoutCommandApprovals from "./LayoutCommandApprovals.ts";
 import * as TaskFolderStore from "./TaskFolderStore.ts";
 import { projectFolders, parseGitmodulesPaths } from "./WorkspaceFolders.ts";
 import { withWorkspaceLease } from "./workspaceLease.ts";
+import { makeOtherProjectRepositories } from "./otherProjectRepositories.fork.ts";
 
 // Each worktree is a checkout: enough at once to finish four repositories together, few enough
 // to leave Git's server-wide process slots to running threads.
@@ -624,6 +625,7 @@ const make = Effect.gen(function* () {
     return row.value;
   });
 
+  const otherProjects = yield* makeOtherProjectRepositories(isRepository, isSubmodule);
   const plan: TaskFolders["Service"]["plan"] = Effect.fn("TaskFolders.plan")(function* (input) {
     const project = yield* readProject("plan", input.projectId);
     const projectRoot = path.resolve(project.workspaceRoot);
@@ -646,6 +648,7 @@ const make = Effect.gen(function* () {
       (folder) => folder.git && !folder.submodule && folder.path !== projectRoot,
     );
     const layout = yield* worktreeLayout(projectRoot);
+    const other = yield* otherProjects(input.repositories, classified, projectRoot, layout);
     // A project that lays its own thread folder out gets one even with nothing else to check out.
     // An explicit choice still goes through the checks below, so it is refused, not dropped.
     if (tracked.length === 0 && (input.repositories ?? []).length === 0 && layout === null)
@@ -654,7 +657,7 @@ const make = Effect.gen(function* () {
     const { anchor, unreachable } = layoutAnchor(
       path,
       projectRoot,
-      tracked.map((folder) => folder.path),
+      [...tracked, ...other.extras].map((folder) => folder.path),
     );
     const reachable = tracked.filter((folder) => !unreachable.includes(folder.path));
     // A repository with no commit yet has nothing to branch from, so it is left out.
@@ -674,9 +677,9 @@ const make = Effect.gen(function* () {
       repositories = eligible.length <= TASK_FOLDER_DEFAULT_REPOSITORIES_MAX ? eligible : [];
     } else {
       const selected = new Map<string, ProjectTrackedFolder>();
-      for (const requested of input.repositories) {
+      for (const requested of other.canonicalRequests) {
         const requestedPath = path.resolve(requested.path);
-        const folder = classified.find((candidate) => candidate.path === requestedPath);
+        const folder = other.folders.find((candidate) => candidate.path === requestedPath);
         // A submodule comes with its repository's worktree; clients cannot tell one apart.
         if (folder?.submodule === true) continue;
         if (folder === undefined || !folder.git || folder.path === projectRoot) {
@@ -704,7 +707,7 @@ const make = Effect.gen(function* () {
       projectIsRepository: yield* isRepository(projectRoot),
       anchor,
       repositories: repositories.map(({ name, path: folderPath }) => ({ name, path: folderPath })),
-      trackedRepositories: reachable.map((folder) => folder.path),
+      trackedRepositories: [...reachable, ...other.extras].map((folder) => folder.path),
       laysOutFolder: layout?.create !== undefined,
     };
   });

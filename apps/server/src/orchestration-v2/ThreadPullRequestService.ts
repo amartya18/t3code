@@ -163,14 +163,17 @@ export const make = Effect.gen(function* () {
     refresh: boolean,
   ) {
     const tracked = project.trackedFolders ?? [];
-    if (tracked.length === 0 || thread.archivedAt !== null) return;
+    const worktree = thread.worktreePath !== null;
+    if ((tracked.length === 0 && !worktree) || thread.archivedAt !== null) return;
     const { checkpointScopes } = yield* orchestrator.getThreadRecords(thread.id, [
       "checkpointScopes",
     ]);
     const cwds = new Set(
       checkpointScopes.flatMap((scope) =>
         typeof scope.repositoryPath === "string" &&
-        tracked.some((folder) => folder.path === scope.repositoryPath)
+        (worktree
+          ? scope.repositoryPath !== project.workspaceRoot
+          : tracked.some((folder) => folder.path === scope.repositoryPath))
           ? [scope.cwd]
           : [],
       ),

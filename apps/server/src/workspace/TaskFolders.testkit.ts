@@ -30,6 +30,7 @@ export interface TaskFoldersTestState {
   workspaceRoot: string;
   trackedFolders: ReadonlyArray<ProjectTrackedFolder>;
   thread: { worktreePath: string | null; branch: string | null } | null;
+  otherProjectRoots?: ReadonlyArray<string>;
   /** Runs after each read of an approval, in the fiber that asked. */
   onApprovalRead?: Effect.Effect<void>;
   /** Runs after each listing of a repository's branches, in the fiber that asked. */
@@ -131,7 +132,11 @@ export const layerTaskFoldersWithGit = (
           get: () => Effect.succeedSome(project()),
           findActiveByWorkspaceRoot: (workspaceRoot) =>
             Effect.succeed(
-              workspaceRoot === state.workspaceRoot ? Option.some(project()) : Option.none(),
+              workspaceRoot === state.workspaceRoot
+                ? Option.some(project())
+                : state.otherProjectRoots?.includes(workspaceRoot)
+                  ? Option.some({ ...project(), title: `Other ${workspaceRoot}`, workspaceRoot })
+                  : Option.none(),
             ),
         }),
         Layer.mock(ProjectionStore.ProjectionStoreV2)({
