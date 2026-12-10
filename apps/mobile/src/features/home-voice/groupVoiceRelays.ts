@@ -52,6 +52,16 @@ export function callSpan(shell: EnvironmentThreadShell | null, fallbackMs: Reado
 }
 
 const VOICE_PREFIX = /^[^:\n]{1,40} \(voice\):\s*/;
+const MARKDOWN_LINK = /\[([^\]]*)\]\([^)]*\)/g;
+const LINE_MARK = /^(?:#{1,6}\s+|[-*+>]\s+)/;
+const INLINE_MARKS = /\*\*|__|[`~]/g;
+
+const plainLine = (text: string) =>
+  (text.split("\n", 1)[0] ?? "")
+    .replace(MARKDOWN_LINK, "$1")
+    .trim()
+    .replace(LINE_MARK, "")
+    .replace(INLINE_MARKS, "");
 
 type MessageEntry = Extract<ThreadFeedEntry, { type: "message" }>;
 
@@ -127,7 +137,7 @@ export function groupVoiceRelays(
       call.relays.push(entry);
       call.preview = { home: false, text: text.replace(VOICE_PREFIX, "") };
     } else if (text !== "") {
-      call.preview = { home: true, text: text.split("\n", 1)[0]!.trim() };
+      call.preview = { home: true, text: plainLine(text) };
     }
   });
   if (calls.size === 0) return feed;
