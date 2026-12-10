@@ -2480,7 +2480,7 @@ function renderFeedEntry(
           card={voiceCall}
           environmentId={props.environmentId}
           homeThreadId={props.threadId}
-          time={props.formatMessageTime(message.createdAt)}
+          time={props.formatMessageTime(voiceCall.at)}
           bubbleColor={userBubbleColor}
           maxWidth={props.duoColumns ? "85%" : props.userBubbleMaxWidth}
         />

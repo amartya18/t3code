@@ -11546,7 +11546,8 @@
     " min"
   ],
   "8ad0cf5c2c5841ed": "Röstsamtal",
-  "f275147ac240dc6d": ["Röstsamtal, ", ["summary"], ". Senaste begäran: ", ["request"]],
+  "8dafbf3088972fde": ["Home: ", ["text"]],
+  "770b30fb7cf12961": ["Röstsamtal, ", ["summary"], ". ", ["preview"]],
   "367df7b04ec1d5f0": "Öppnar hela samtalet.",
   "fa081cfca6657e83": "Slå på ljud",
   "fdacfa462e6fa207": "Stäng av ljud",
@@ -11564,6 +11565,7 @@
   "6808bd46f027ba71": "Mikrofonåtkomst är av",
   "8a3dac2c46142432": "Pausad medan en annan app använder ljud",
   "4ffa5229db57fdf1": [["time"], " · ", ["minutes"], " min"],
+  "9fa62876d366cb6b": "Det gick inte att läsa in samtalet.",
   "9b1faa0866a0ef8b": "Inget sades i det här samtalet.",
   "d668bdb80a1cd0d3": [["name"], " svarade"],
   "cd7cadbc32dfe625": "Röst är av på iOS 26.4 och senare, där den kraschar för tillfället",

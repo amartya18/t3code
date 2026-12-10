@@ -71,7 +71,11 @@ describe("diffHomeUpdates", () => {
 it("names the thread the call is with, and the transcript reads the name back", () => {
   const reply = renderPeerUpdate("Login fix", { kind: "reply", text: "Merged PR 50." });
   expect(reply).toBe("[Login fix update] Login fix replied: Merged PR 50.");
-  expect(readPeerUpdate(reply)).toEqual({ kind: "peerReply", name: "Login fix" });
+  expect(readPeerUpdate(reply)).toEqual({
+    kind: "peerReply",
+    name: "Login fix",
+    text: "Merged PR 50.",
+  });
   expect(readPeerUpdate('[Home update] "Fix sync" failed.')).toEqual({
     kind: "peerNote",
     name: "Home",

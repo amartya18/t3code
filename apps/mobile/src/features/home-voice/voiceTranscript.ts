@@ -23,10 +23,9 @@ export interface TranscriptMessage {
 export type TranscriptLine =
   | { readonly id: string; readonly kind: "agent"; readonly text: string; readonly unheard: string }
   | { readonly id: string; readonly kind: "user"; readonly text: string }
-  | { readonly id: string; readonly kind: "peerReply"; readonly name: string }
   | {
       readonly id: string;
-      readonly kind: "peerNote";
+      readonly kind: "peerReply" | "peerNote";
       readonly name: string;
       readonly text: string;
     }
@@ -76,13 +75,14 @@ export function voiceToolCalls(
 
 type Timed<Line> = { readonly atMs: number; readonly line: Line };
 
-const byTime = (left: Timed<CallLine>, right: Timed<CallLine>) => left.atMs - right.atMs;
+const inTimeOrder = <Line>(lines: Array<Timed<Line>>) =>
+  lines.sort((left, right) => left.atMs - right.atMs).map(({ line }) => line);
 
 function happened(
   messages: ReadonlyArray<TranscriptMessage>,
   tools: ReadonlyArray<ThreadFeedActivity>,
   speech: TranscriptSpeech | null,
-): ReadonlyArray<Timed<TranscriptLine>> {
+): Array<Timed<TranscriptLine>> {
   const own = speech?.own ?? null;
   return [
     ...messages.flatMap((message) => {
@@ -93,7 +93,7 @@ function happened(
       atMs: Date.parse(activity.createdAt),
       line: { id: activity.id, kind: "tool" as const, activity },
     })),
-  ].sort(byTime);
+  ];
 }
 
 export function voiceTranscript(
@@ -103,14 +103,14 @@ export function voiceTranscript(
 ): ReadonlyArray<TranscriptLine> {
   const own = speech?.own ?? null;
   return [
-    ...happened(messages, tools, speech).map(({ line }) => line),
+    ...inTimeOrder(happened(messages, tools, speech)),
     ...(own === null ? [] : [{ id: own.messageId, kind: "user" as const, text: own.text }]),
   ];
 }
 
-export type CallLine =
-  | TranscriptLine
-  | { readonly id: string; readonly kind: "home"; readonly text: string };
+type HomeLine = { readonly id: string; readonly kind: "home"; readonly text: string };
+
+export type CallLine = TranscriptLine | HomeLine;
 
 export interface HomeMessage extends TranscriptMessage {
   readonly runId: RunId | null;
@@ -138,7 +138,7 @@ export function callTranscript(
     );
   }
   const answers = home.flatMap(
-    ({ id, role, text, runId, createdAtMs, notification }): Timed<CallLine> | [] => {
+    ({ id, role, text, runId, createdAtMs, notification }): Timed<HomeLine> | [] => {
       const askedAt = runId === null ? undefined : relayAt.get(runId);
       const answer = text.trim();
       return role === "assistant" &&
@@ -150,8 +150,14 @@ export function callTranscript(
         : [];
     },
   );
-  return [...happened(call.messages, call.tools, null), ...answers]
-    .filter(({ line }) => line.kind !== "peerReply")
-    .sort(byTime)
-    .map(({ line }) => line);
+  const answered = new Set(answers.map(({ line }) => line.text));
+  const said = happened(call.messages, call.tools, null).flatMap(
+    ({ atMs, line }): Timed<CallLine> | [] => {
+      if (line.kind !== "peerReply") return { atMs, line };
+      return answered.has(line.text)
+        ? []
+        : { atMs, line: { id: line.id, kind: "home", text: line.text } };
+    },
+  );
+  return inTimeOrder([...said, ...answers]);
 }

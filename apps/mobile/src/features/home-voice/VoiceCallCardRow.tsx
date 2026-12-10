@@ -1,4 +1,5 @@
 import { useNavigation } from "@react-navigation/native";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
 import { msg, part, plural, useGT, useMessages } from "gt-react-native";
@@ -6,7 +7,8 @@ import { Pressable, View, type ColorValue } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import type { VoiceCallCard } from "./groupVoiceRelays";
+import { useThreadShell } from "../../state/entities";
+import { callSpan, type VoiceCallCard } from "./groupVoiceRelays";
 import { VoiceCallSymbol } from "./VoiceCallSymbol";
 
 export function VoiceCallCardRow(props: {
@@ -21,15 +23,20 @@ export function VoiceCallCardRow(props: {
   const m = useMessages();
   const navigation = useNavigation();
   const { card } = props;
+  const { minutes } = callSpan(
+    useThreadShell(scopeThreadRef(props.environmentId, card.voiceThreadId)),
+    card.relayTimes,
+  );
   const title = gt`Voice call`;
   const summary = m(
-    msg`${plural({ requests: card.requests }, { one: part`${{ requests: card.requests }} request`, other: part`${{ requests: card.requests }} requests` })} · ${{ minutes: card.minutes }} min`,
+    msg`${plural({ requests: card.requests }, { one: part`${{ requests: card.requests }} request`, other: part`${{ requests: card.requests }} requests` })} · ${{ minutes }} min`,
   );
+  const preview = card.preview.home ? gt`Home: ${{ text: card.preview.text }}` : card.preview.text;
   return (
     <View className="mb-2 items-end">
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={gt`Voice call, ${{ summary }}. Last request: ${{ request: card.lastRequest }}`}
+        accessibilityLabel={gt`Voice call, ${{ summary }}. ${{ preview }}`}
         accessibilityHint={gt`Opens the whole call.`}
         className="min-w-0 flex-row items-center gap-2.5 rounded-[20px] px-3.5 py-2.5"
         style={{ backgroundColor: props.bubbleColor, maxWidth: props.maxWidth }}
@@ -55,7 +62,7 @@ export function VoiceCallCardRow(props: {
             </Text>
           </View>
           <Text numberOfLines={1} className="text-sm text-user-bubble-foreground">
-            {card.lastRequest}
+            {preview}
           </Text>
         </View>
         <SymbolView
