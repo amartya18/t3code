@@ -9,20 +9,15 @@ import type {
   WorktreeRepositoryChoice,
   WorktreeRepositorySelection,
 } from "@t3tools/client-runtime/state/thread-repositories";
+import { useGT } from "gt-react";
 import { create } from "zustand";
 
-import type { DraftId } from "./composerDraftStore";
+import { type DraftId, useComposerDraftStore } from "./composerDraftStore";
+import { useWorktreeRepositoryChoices } from "./hooks/useWorktreeRepositoryChoices";
 import { useProjects } from "./state/entities";
 import { serverEnvironment } from "./state/server";
 
 const useChosenByDraft = create<Readonly<Record<DraftId, ReadonlyArray<string>>>>()(() => ({}));
-
-export function chooseOtherProjectRepositories(
-  draftId: DraftId,
-  roots: ReadonlyArray<string>,
-): void {
-  useChosenByDraft.setState({ [draftId]: roots });
-}
 
 export function otherProjectCandidates(input: {
   readonly project: EnvironmentProject;
@@ -71,7 +66,7 @@ export function withOtherProjectRepositories(input: {
   return [...own, ...extraRoots.map((path) => ({ path }))];
 }
 
-export function useOtherProjectRepositories(
+function useOtherProjectRepositories(
   project: EnvironmentProject | null,
   draftId: DraftId | null,
 ): {
@@ -100,6 +95,48 @@ export function useOtherProjectRepositories(
       wanted.has(candidate.workspaceRoot) ? [candidate.workspaceRoot] : [],
     ),
   };
+}
+
+export interface DraftOtherProjects {
+  readonly candidates: ReadonlyArray<EnvironmentProject>;
+  readonly chosen: ReadonlyArray<string>;
+  readonly toggle: (root: string) => void;
+}
+
+export function useDraftOtherProjects(
+  project: EnvironmentProject | null,
+  draftId: DraftId | null,
+): DraftOtherProjects | null {
+  const startsNewWorktree = useComposerDraftStore((store) => {
+    const session = draftId === null ? null : store.getDraftSession(draftId);
+    return session?.envMode === "worktree" && session.worktreePath === null;
+  });
+  const other = useOtherProjectRepositories(project, draftId);
+  // Until the project's own folders are known, a send cannot add to its default.
+  const { choices } = useWorktreeRepositoryChoices(project);
+  if (!startsNewWorktree || other === null || choices === null || draftId === null) return null;
+  const { candidates, chosen } = other;
+  return {
+    candidates,
+    chosen,
+    toggle: (root) =>
+      useChosenByDraft.setState({
+        [draftId]: chosen.includes(root)
+          ? chosen.filter((path) => path !== root)
+          : [...chosen, root],
+      }),
+  };
+}
+
+export function useTitleWithOtherProjects(
+  title: string | null,
+  others: DraftOtherProjects | null,
+): string | null {
+  const gt = useGT();
+  if (title === null || others === null || others.chosen.length === 0) return title;
+  if (others.chosen.length > 1) return gt`${{ title }} and ${{ count: others.chosen.length }} more`;
+  const other = others.candidates.find((candidate) => candidate.workspaceRoot === others.chosen[0]);
+  return other ? gt`${{ title }} and ${{ other: other.title }}` : title;
 }
 
 export function useWorktreeRepositoriesWithOtherProjects(input: {

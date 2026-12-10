@@ -6087,6 +6087,8 @@
   "db8f903a7fe7f4bc": "Ce paquet d’extension ne correspond pas à la licence annoncée.",
   "1e04834c2ea257b5": "Un ou plusieurs thèmes de couleurs de cette extension n’ont pas pu être importés en toute sécurité.",
   "c6b2ce032370ce8d": "Cette extension n’a aucun thème de couleurs compatible.",
+  "9565d01730426e7e": [["title"], " and ", ["count"], " more"],
+  "74df364bf1f727de": [["title"], " and ", ["other"]],
   "e6923dd37872e51a": "Gris",
   "f49d6ba6c406a5f7": "Rouge",
   "0785d19a6f4077ec": "Orange",
@@ -7472,21 +7474,8 @@
   "c5b11890aa7f406f": "Sur quoi travaille-t-on ?",
   "01059eb93804de5a": "Ajouter un projet",
   "dd2ac2de2ccbf08b": "Démarrer sans projet",
-  "89e97f6ce9412b22": "Other projects",
-  "377a87d516689c41": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " other project"],
-        "other": [["count"], " other projects"]
-      }
-    ]
-  ],
-  "bd7d1bd748873dd7": ["Other projects in the new worktree: ", ["selection"]],
-  "216e31aa2e6a06b0": "Filter projects",
-  "a5dcc6c4f75fdef0": "Other projects, each with a worktree on the thread's branch",
-  "495851e0e7025eb1": "No projects match",
+  "5e9895c58d6176bf": ["Remove worktree for ", ["name"]],
+  "b93df16626a35f36": ["Add worktree for ", ["name"]],
   "b811b5f23bd8c714": ["Les autorisations de ", ["label"], " ont changé"],
   "84e3d9146dd3e79f": "Cette connexion utilise encore les anciennes autorisations ; certaines actions peuvent donc ne plus être disponibles. Appairez-la à nouveau avec un nouveau lien qui a les autorisations nécessaires.",
   "0456cc6a5159b7f9": "Ouvrir Partage et accès",

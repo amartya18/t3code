@@ -29,7 +29,7 @@ export const makeOtherProjectRepositories = Effect.fnUntraced(function* (
         (cause) =>
           new TaskFolderError({
             operation: "plan",
-            detail: "Could not read the projects",
+            detail: "Couldn't load projects",
             cause,
           }),
       ),
@@ -81,7 +81,7 @@ export const makeOtherProjectRepositories = Effect.fnUntraced(function* (
     if (checkedOut.length > 0 && (yield* worktreeLayout(projectRoot))?.create !== undefined) {
       return yield* new TaskFolderError({
         operation: "plan",
-        detail: `This project lays out its worktrees with its own command, which cannot check out repositories of other projects (${checkedOut.map((extra) => extra.name).join(", ")}).`,
+        detail: `Can't include ${checkedOut.map((extra) => extra.name).join(", ")}: this project uses a custom worktree command.`,
       });
     }
     return { classified: [...ownFolders, ...extras], requests };

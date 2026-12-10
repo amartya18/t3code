@@ -5473,6 +5473,8 @@
   "db8f903a7fe7f4bc": "该扩展包与其声明的许可证不匹配。",
   "1e04834c2ea257b5": "该扩展中有一个或多个配色主题无法安全导入。",
   "c6b2ce032370ce8d": "该扩展没有可用的配色主题。",
+  "9565d01730426e7e": [["title"], " and ", ["count"], " more"],
+  "74df364bf1f727de": [["title"], " and ", ["other"]],
   "e6923dd37872e51a": "灰色",
   "f49d6ba6c406a5f7": "红色",
   "0785d19a6f4077ec": "橙色",
@@ -6779,21 +6781,8 @@
   "c5b11890aa7f406f": "我们来做些什么？",
   "01059eb93804de5a": "添加项目",
   "dd2ac2de2ccbf08b": "不关联项目开始",
-  "89e97f6ce9412b22": "Other projects",
-  "377a87d516689c41": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " other project"],
-        "other": [["count"], " other projects"]
-      }
-    ]
-  ],
-  "bd7d1bd748873dd7": ["Other projects in the new worktree: ", ["selection"]],
-  "216e31aa2e6a06b0": "Filter projects",
-  "a5dcc6c4f75fdef0": "Other projects, each with a worktree on the thread's branch",
-  "495851e0e7025eb1": "No projects match",
+  "5e9895c58d6176bf": ["Remove worktree for ", ["name"]],
+  "b93df16626a35f36": ["Add worktree for ", ["name"]],
   "b811b5f23bd8c714": [["label"], " 的权限已变更"],
   "84e3d9146dd3e79f": "此连接仍在使用旧权限，部分操作可能已不可用。请使用包含所需权限的新链接重新配对。",
   "0456cc6a5159b7f9": "打开共享与访问",

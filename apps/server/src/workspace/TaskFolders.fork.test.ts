@@ -180,7 +180,7 @@ it.live("refuses another project's repository where the project lays out its own
       );
       state.workspaceRoot = main;
       state.otherProjectRoots = [vault];
-      assert.include(yield* refusal([{ path: vault }]), "cannot check out repositories");
+      assert.include(yield* refusal([{ path: vault }]), "custom worktree command");
     }),
   ),
 );

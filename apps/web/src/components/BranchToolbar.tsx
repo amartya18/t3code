@@ -62,7 +62,6 @@ import { type AddProjectTarget, useAddProjectTargets } from "../hooks/useAddProj
 import { BranchToolbarEnvModeSelector } from "./BranchToolbarEnvModeSelector";
 import { PreviousWorktreeItemContent } from "./PreviousWorktreeItemContent";
 import { WorktreeRepositoriesControl } from "./WorktreeRepositoriesControl";
-import { OtherProjectRepositories } from "./OtherProjectRepositories.fork";
 import { useWorktreeBaseBranch } from "../worktreeRepositoryChoiceStore";
 import { ThreadDetailsControl } from "./chat/ThreadDetailsControl";
 import {
@@ -921,9 +920,6 @@ export const BranchToolbar = memo(function BranchToolbar({
           draftTarget={draftId ?? threadRef}
           offersBaseBranch={!showBranchControls}
         />
-      ) : null}
-      {draftId && startsNewWorktree && !isServerThread && !envModeLocked ? (
-        <OtherProjectRepositories project={activeProject} draftId={draftId} />
       ) : null}
       {!showGitControls ? null : !showBranchControls ? (
         startsNewWorktree ? (
