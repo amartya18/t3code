@@ -2,23 +2,7 @@ import { endsCall, hasWords, withoutEndCall } from "./endCall";
 import { isTurnOpen } from "./endOfTurn";
 import { nextSpeechChunks, speechChunks } from "./speakable";
 import { voiceNote } from "./voiceNote";
-import type { AgentReply, Call, VoiceRun } from "./voiceSpeech";
-
-export interface SpeechItem {
-  readonly id: string;
-  readonly text: string;
-}
-
-export type ReplyPlayback =
-  | {
-      readonly kind: "playing";
-      readonly queued: number;
-      readonly started: number;
-      readonly played: number;
-      readonly complete: boolean;
-    }
-  | { readonly kind: "whole" }
-  | { readonly kind: "cut"; readonly heard: number; readonly reported: boolean };
+import type { AgentReply, Call, ReplyPlayback, SpeechItem, VoiceRun } from "./voiceSpeechTypes";
 
 type Playing = Extract<ReplyPlayback, { kind: "playing" }>;
 

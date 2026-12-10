@@ -25,6 +25,7 @@ import * as ProviderAdapterRegistry from "../../../orchestration-v2/ProviderAdap
 import * as ThreadLaunchService from "../../../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import { VoiceThreads } from "../../../orchestration-v2/VoiceThreads.ts";
+import * as HandoffTestkit from "../../../peer/handoff/ThreadHandoff.testkit.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
@@ -178,6 +179,7 @@ const setup = (options: {
     Layer.provide(Layer.mock(RemoteDelegation.RemoteDelegation)({})),
     Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
     Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
+    Layer.provide(HandoffTestkit.layerUnused),
     Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
   );
   return { layer, sent, fleet };

@@ -1,10 +1,13 @@
 import { turnItemIsWorkspacePreparation } from "@t3tools/client-runtime/state/turn-item-presentation";
 
-import type { ThreadFeedActivity, ThreadFeedEntry } from "../../lib/threadActivity";
+import type {
+  ThreadFeedActivity,
+  ThreadFeedEntry,
+} from "@t3tools/client-runtime/work-log/thread-feed";
 import { withoutEndCall } from "./endCall";
 import { readPeerUpdate } from "./homeUpdates";
 import { heardSplit, withoutVoiceNotes } from "./voiceNote";
-import type { VoiceSpeechState } from "./voiceSpeech";
+import type { VoiceSpeechState } from "./voiceSpeechTypes";
 
 export type TranscriptSpeech = Pick<VoiceSpeechState, "own" | "playback">;
 

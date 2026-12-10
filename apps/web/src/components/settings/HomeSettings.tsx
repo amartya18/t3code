@@ -132,7 +132,7 @@ function useHomeModel(environmentId: EnvironmentId) {
           : null;
   const picker =
     selection === null ? (
-      <span className="text-sm text-muted-foreground">{gt("No providers available.")}</span>
+      <span className="text-sm text-muted-foreground">{gt`No providers available.`}</span>
     ) : (
       <ProviderModelPicker
         environmentId={environmentId}
@@ -171,8 +171,8 @@ function EnvironmentSelect(props: {
       }}
       disabled={props.disabled === true || props.candidates.length === 0}
     >
-      <SelectTrigger size="compact" className="w-48" aria-label={gt("Environment")}>
-        <SelectValue>{current?.label ?? gt("Choose an environment")}</SelectValue>
+      <SelectTrigger size="compact" className="w-48" aria-label={gt`Environment`}>
+        <SelectValue>{current?.label ?? gt`Choose an environment`}</SelectValue>
       </SelectTrigger>
       <SelectPopup align="end" alignItemWithTrigger={false}>
         {props.candidates.map((candidate) => (
@@ -206,7 +206,7 @@ function HomeOffRows() {
         control={
           candidates.length === 0 ? (
             <span className="text-sm text-muted-foreground">
-              {gt("No environment can run Home.")}
+              {gt`No environment can run Home.`}
             </span>
           ) : null
         }
@@ -214,10 +214,8 @@ function HomeOffRows() {
       {environmentId === null ? null : (
         <>
           <SettingsRow
-            title={gt("Runs on")}
-            description={gt(
-              "The environment that hosts Home. Keep it running so Home stays reachable.",
-            )}
+            title={gt`Runs on`}
+            description={gt`The environment that hosts Home. Keep it running so Home stays reachable.`}
             control={
               <EnvironmentSelect
                 candidates={candidates}
@@ -256,8 +254,8 @@ function HomeTurnOnRow({ environmentId }: { environmentId: EnvironmentId }) {
 
   return (
     <SettingsRow
-      title={gt("Model")}
-      description={gt("Home always runs in full access. Choose a model you trust with that.")}
+      title={gt`Model`}
+      description={gt`Home always runs in full access. Choose a model you trust with that.`}
       control={
         <div className="flex flex-wrap items-center justify-end gap-1.5">
           {picker}
@@ -369,18 +367,11 @@ function HomeOnRows({ host }: { host: HomeHost }) {
         }
       />
       <SettingsRow
-        title={gt("Runs on")}
+        title={gt`Runs on`}
         description={
           hostConnected
-            ? gt(
-                "{environment}. Moving copies its notes and instructions, and Home resumes its own thread on an environment it ran on before.",
-                {
-                  environment: hostEnvironment?.label ?? gt("This environment"),
-                },
-              )
-            : gt("{environment} is offline. Home can move once it is back.", {
-                environment: hostEnvironment?.label ?? gt("Its environment"),
-              })
+            ? gt`${{ environment: hostEnvironment?.label ?? gt`This environment` }}. Moving copies its notes and instructions, and Home resumes its own thread on an environment it ran on before.`
+            : gt`${{ environment: hostEnvironment?.label ?? gt`Its environment` }} is offline. Home can move once it is back.`
         }
         control={
           moveCandidates.length === 0 ? (
@@ -409,13 +400,13 @@ function HomeOnRows({ host }: { host: HomeHost }) {
       />
       {modelLabel === null ? null : (
         <SettingsRow
-          title={gt("Model")}
+          title={gt`Model`}
           control={<span className="text-sm text-muted-foreground">{modelLabel}</span>}
         />
       )}
       <SettingsRow
-        title={gt("Start fresh")}
-        description={gt("Clears Home's memory of this chat. The history stays visible.")}
+        title={gt`Start fresh`}
+        description={gt`Clears Home's memory of this chat. The history stays visible.`}
         control={
           <Button
             size="sm"
@@ -429,14 +420,11 @@ function HomeOnRows({ host }: { host: HomeHost }) {
       />
       {instructionsPath === null ? null : (
         <SettingsRow
-          title={gt("Instructions")}
+          title={gt`Instructions`}
           description={
             environmentId === primaryEnvironmentId
-              ? gt("AGENTS.md in the Home folder.")
-              : gt("AGENTS.md in the Home folder on {environment}: {path}", {
-                  environment: hostEnvironment?.label ?? gt("its environment"),
-                  path: instructionsPath,
-                })
+              ? gt`AGENTS.md in the Home folder.`
+              : gt`AGENTS.md in the Home folder on ${{ environment: hostEnvironment?.label ?? gt`its environment` }}: ${{ path: instructionsPath }}`
           }
           control={
             environmentId === primaryEnvironmentId ? (
@@ -448,10 +436,8 @@ function HomeOnRows({ host }: { host: HomeHost }) {
         />
       )}
       <SettingsRow
-        title={gt("Turn off")}
-        description={gt(
-          "Home stops and its thread is archived. Turning Home on again brings it back.",
-        )}
+        title={gt`Turn off`}
+        description={gt`Home stops and its thread is archived. Turning Home on again brings it back.`}
         control={
           <Button
             size="sm"
@@ -535,7 +521,7 @@ function MoveHomeDialogPopup(props: {
     if (on._tag === "Failure") {
       setBusy(false);
       reportHomeFailure(
-        m(msg("Home is off. It could not start on {environment}"), { environment: to.label }),
+        m(msg`Home is off. It could not start on ${{ environment: to.label }}`),
         squashAtomCommandFailure(on),
       );
       return;
@@ -617,9 +603,7 @@ function HomeConflictRows({ hosts }: { hosts: ReadonlyArray<HomeHost> }) {
       const result = await disable({ environmentId: host.environmentId, input: {} });
       if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         reportHomeFailure(
-          m(msg("Could not turn off Home on {environment}"), {
-            environment: labelOf(host.environmentId),
-          }),
+          m(msg`Could not turn off Home on ${{ environment: labelOf(host.environmentId) }}`),
           squashAtomCommandFailure(result),
         );
       }
@@ -631,9 +615,7 @@ function HomeConflictRows({ hosts }: { hosts: ReadonlyArray<HomeHost> }) {
     <>
       <SettingsRow
         {...searchableSetting("home")}
-        description={gt(
-          "Home is on in more than one place. Keep one; the others turn off and their threads are archived.",
-        )}
+        description={gt`Home is on in more than one place. Keep one; the others turn off and their threads are archived.`}
       />
       {hosts.map((host) => (
         <SettingsRow

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 import type { VoiceEngine, VoiceEngineEvents } from "../../../modules/t3-voice-mode";
-import type { VoiceSpeechState } from "./voiceSpeech";
 import { createVoiceSpeechDriver, type VoiceSpeechPorts } from "./voiceSpeechDriver";
+import type { VoiceSpeechState } from "./voiceSpeechTypes";
 
 vi.mock("react-native", () => ({ Platform: { OS: "ios", Version: "26.0" } }));
 vi.mock("../../../modules/t3-voice-mode", () => ({ voiceEngine: null }));

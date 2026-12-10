@@ -1,13 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
 import { isHomeThreadId, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { msg, type useMessages } from "gt-react-native";
+import { msg, type useMessages, plural, part } from "gt-react-native";
 
-import type { ThreadFeedEntry, ThreadFeedMessage } from "../../lib/threadActivity";
+import type {
+  ThreadFeedEntry,
+  ThreadFeedMessage,
+} from "@t3tools/client-runtime/work-log/thread-feed";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { environmentThreadShells } from "../../state/threads";
-import { groupVoiceRelays, voiceRelayCard } from "./groupVoiceRelays";
-import { VOICE_THREAD_TAG } from "./voiceSession";
+import { groupVoiceRelays, VOICE_THREAD_TAG, voiceRelayCard } from "./groupVoiceRelays";
 
 const voiceThreadKeysAtom = Atom.make((get) =>
   get(environmentThreadShells.threadShellsAtom)
@@ -17,13 +19,15 @@ const voiceThreadKeysAtom = Atom.make((get) =>
     .join("\n"),
 ).pipe(Atom.withLabel("home-voice:voice-thread-keys"));
 
+const noVoiceThreadKeysAtom = Atom.make("");
+
 export function useVoiceRelayFeed(
   feed: ReadonlyArray<ThreadFeedEntry>,
   environmentId: EnvironmentId,
   threadId: ThreadId,
 ): ReadonlyArray<ThreadFeedEntry> {
-  const keys = useAtomValue(voiceThreadKeysAtom);
-  if (!isHomeThreadId(threadId) || keys === "") return feed;
+  const keys = useAtomValue(isHomeThreadId(threadId) ? voiceThreadKeysAtom : noVoiceThreadKeysAtom);
+  if (keys === "") return feed;
   const voiceKeys = new Set(keys.split("\n"));
   return groupVoiceRelays(feed, (id) => voiceKeys.has(scopedThreadKey(environmentId, id)));
 }
@@ -37,10 +41,7 @@ export function voiceRelayFoldLabels(
   return {
     label: m(msg("Voice session")),
     summary: m(
-      msg(
-        "{requests, plural, one {{requests} request} other {{requests} requests}} · {minutes} min",
-        { requests: card.requests, minutes: card.minutes },
-      ),
+      msg`${plural({ requests: card.requests }, { one: part`${{ requests: card.requests }} request`, other: part`${{ requests: card.requests }} requests` })} · ${{ minutes: card.minutes }} min`,
     ),
   };
 }

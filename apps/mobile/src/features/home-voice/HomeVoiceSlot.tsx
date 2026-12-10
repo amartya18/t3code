@@ -40,7 +40,7 @@ function HomeVoiceButton(props: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={ready ? gt("Start voice mode") : gt("Voice mode, no Voice project found")}
+      accessibilityLabel={ready ? gt`Start voice mode` : gt`Voice mode, no Voice project found`}
       className={cn(
         "h-11 shrink-0 items-center justify-center active:opacity-70",
         large ? "w-[62px]" : "w-11",

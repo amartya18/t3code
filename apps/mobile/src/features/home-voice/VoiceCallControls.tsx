@@ -77,7 +77,7 @@ export function SessionSettingsButton(props: {
     <CallButton
       {...props}
       icon="gearshape"
-      label={gt("Session settings")}
+      label={gt`Session settings`}
       onPress={() => navigation.navigate("VoiceSessionSettings")}
     />
   );
@@ -88,7 +88,7 @@ export function MuteButton(props: { readonly muted: boolean; readonly size: numb
   return (
     <CallButton
       icon={props.muted ? "mic.slash.fill" : "mic"}
-      label={props.muted ? gt("Unmute") : gt("Mute")}
+      label={props.muted ? gt`Unmute` : gt`Mute`}
       size={props.size}
       tone={props.muted ? "muted" : "plain"}
       selected={props.muted}
@@ -102,7 +102,7 @@ export function SpeakerButton(props: { readonly on: boolean; readonly size: numb
   return (
     <CallButton
       icon="speaker.wave.2"
-      label={gt("Speaker")}
+      label={gt`Speaker`}
       size={props.size}
       tone={props.on ? "on" : "plain"}
       selected={props.on}
@@ -116,7 +116,7 @@ export function HangUpButton(props: { readonly size: number }) {
   return (
     <CallButton
       icon="phone.down.fill"
-      label={gt("End voice session")}
+      label={gt`End voice session`}
       size={props.size}
       tone="danger"
       onPress={endVoiceSession}
@@ -150,11 +150,11 @@ export function VoiceClockTitle(props: {
     >
       {liveAtMs !== null
         ? isHomeThreadId(peer.threadId)
-          ? gt("Voice · {clock}", { clock: clock(now - liveAtMs) })
+          ? gt`Voice · ${{ clock: clock(now - liveAtMs) }}`
           : `${peer.name} · ${clock(now - liveAtMs)}`
         : call === null
-          ? gt("Voice · Getting ready")
-          : gt("Connecting…")}
+          ? gt`Voice · Getting ready`
+          : gt`Connecting…`}
     </AppText>
   );
 }

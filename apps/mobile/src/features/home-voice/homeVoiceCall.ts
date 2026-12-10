@@ -246,8 +246,8 @@ function alertUnreachable(environmentId: EnvironmentId) {
   const entry = appAtomRegistry.get(environmentCatalog.catalogValueAtom).entries.get(environmentId);
   const machine = entry?.target.label ?? environmentId;
   Dialog.alert(
-    m(msg("{machine} isn't connected", { machine })),
-    m(msg("The voice call needs {machine}. Try again once it's online.", { machine })),
+    m(msg`${{ machine }} isn't connected`),
+    m(msg`The voice call needs ${{ machine }}. Try again once it's online.`),
   );
 }
 

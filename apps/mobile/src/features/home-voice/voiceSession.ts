@@ -32,12 +32,11 @@ import {
   startHomeUpdateCursor,
   type HomeUpdateCursor,
 } from "./homeUpdates";
+import { VOICE_THREAD_TAG } from "./groupVoiceRelays";
 import type { HomeView } from "./homeView";
 import { voiceTurnSelection } from "./voiceInstances";
 import { calledBackBrief, calledBrief } from "./voiceNote";
 import type { VoiceModeSettings } from "./voiceSettings";
-
-export const VOICE_THREAD_TAG = "voice";
 
 export interface AgentCallBrief {
   readonly callId: AgentCallId;

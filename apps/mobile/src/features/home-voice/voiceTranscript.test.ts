@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { RunId, ThreadId, TurnItemId, type OrchestrationV2TurnItem } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
-import { buildThreadFeed } from "../../lib/threadActivity";
+import { buildThreadFeed } from "@t3tools/client-runtime/work-log/thread-feed";
 import { speechChunks } from "./speakable";
 import { calledBackBrief } from "./voiceNote";
 import { voiceToolCalls, voiceTranscript, type TranscriptMessage } from "./voiceTranscript";

@@ -42,8 +42,8 @@ function homeStatus(
     label: resolve(
       presentation.label ??
         (status === "waiting"
-          ? msg("Waiting", { $context: "thread status" })
-          : msg("Working", { $context: "thread status" })),
+          ? msg({ context: "thread status" })`Waiting`
+          : msg({ context: "thread status" })`Working`),
     ),
   };
 }
@@ -68,13 +68,13 @@ export function HomeAgentRow(props: {
   );
   const conflict = userHome.kind === "conflict";
   const place = conflict
-    ? gt("On in {count} places", { count: userHome.hosts.length })
-    : (environment?.label ?? gt("another environment"));
+    ? gt`On in ${{ count: userHome.hosts.length }} places`
+    : (environment?.label ?? gt`another environment`);
   const offline =
     !conflict && environment !== undefined && UNREACHABLE_PHASES.has(environment.connectionState);
   const status = offline
     ? {
-        label: gt("Offline", { $context: "connection status" }),
+        label: gt({ context: "connection status" })`Offline`,
         icon: "wifi.slash" as const,
         className: "text-thread-selected-foreground-muted",
         iconTintClassName: "accent-thread-selected-foreground-muted",

@@ -1,10 +1,10 @@
 import { Platform } from "react-native";
 
 import { voiceEngine, type VoiceEngineConfig } from "../../../modules/t3-voice-mode";
-import type { TurnConfig } from "./endOfTurn";
 import { voiceLog } from "./voiceDiagnostics";
 import type { ParadeeVoiceId } from "./voiceSettings";
 import { voiceSupport } from "./voiceSupport";
+import type { TurnConfig } from "./voiceSpeechTypes";
 
 export const VOICE_SUPPORT = voiceSupport(voiceEngine !== null, Platform.OS, Platform.Version);
 

@@ -2,20 +2,8 @@ import type { OrchestrationV2RunStatus } from "@t3tools/contracts";
 
 import { hasWords } from "./endCall";
 import { isTurnOpen, takeLine } from "./endOfTurn";
-import type { Call, VoiceRun } from "./voiceSpeech";
 import { cutReplies, stopSpeaking, takeVoiceNote } from "./voiceSpeechReplies";
-
-export interface Line {
-  readonly text: string;
-  readonly messageId: string;
-}
-
-export type Pending = Line & { readonly kind: "sent" | "recalled" };
-
-export interface Stop {
-  readonly messageId: string;
-  readonly askedIn: OrchestrationV2RunStatus | null;
-}
+import type { Call, Line, Pending, VoiceRun } from "./voiceSpeechTypes";
 
 const NO_LINE: Line = { text: "", messageId: "" };
 

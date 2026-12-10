@@ -589,7 +589,7 @@ function armAgentAwarenessLiveActivityForLocalWorkNow(input: {
             threadTitle: input.threadTitle,
             modelTitle: "",
             phase: "starting",
-            status: m(msg("Connecting", { $context: "agent status" })),
+            status: m(msg({ context: "agent status" })`Connecting`),
             updatedAt: nowIso,
             deepLink: "/",
           },

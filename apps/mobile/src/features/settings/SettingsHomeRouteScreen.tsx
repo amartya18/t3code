@@ -78,13 +78,11 @@ function HomeOff() {
   return (
     <>
       <SettingsSection
-        title={gt("Runs on")}
+        title={gt`Runs on`}
         footer={
           candidates.length === 0
-            ? gt("No connected environment can run Home.")
-            : gt(
-                "One agent that acts across your projects on the environment it runs on and the environments it links to. Home always runs in full access.",
-              )
+            ? gt`No connected environment can run Home.`
+            : gt`One agent that acts across your projects on the environment it runs on and the environments it links to. Home always runs in full access.`
         }
       >
         {candidates.map((candidate, index) => (
@@ -132,15 +130,13 @@ function HomeTurnOn({ environmentId }: { environmentId: EnvironmentId }) {
     <SettingsSection
       footer={
         model === null
-          ? gt(
-              "This environment has no default model. Set one there, or turn Home on from desktop or web to pick a model.",
-            )
-          : gt("Starts with {model}, the environment's default model.", { model: model.model })
+          ? gt`This environment has no default model. Set one there, or turn Home on from desktop or web to pick a model.`
+          : gt`Starts with ${{ model: model.model }}, the environment's default model.`
       }
     >
       <SettingsRow
         icon="house"
-        label={gt("Turn on Home")}
+        label={gt`Turn on Home`}
         disabled={pending || model === null}
         onPress={() => void turnOn()}
       />
@@ -197,13 +193,11 @@ function HomeOn({ host }: { host: HomeHost }) {
   return (
     <>
       <SettingsSection
-        footer={gt(
-          "To move Home to another environment, use Settings → Home on desktop or web. It copies Home's notes along.",
-        )}
+        footer={gt`To move Home to another environment, use Settings → Home on desktop or web. It copies Home's notes along.`}
       >
         <SettingsRow
           icon="house"
-          label={gt("Open Home")}
+          label={gt`Open Home`}
           value={label}
           onPress={() => openHome(host.environmentId, host.threadId)}
         />
@@ -211,11 +205,11 @@ function HomeOn({ host }: { host: HomeHost }) {
       <SettingsSection>
         <SettingsRow
           icon="arrow.clockwise"
-          label={gt("Start fresh")}
+          label={gt`Start fresh`}
           disabled={pending}
           onPress={() => void runStartFresh()}
         />
-        <SettingsRow icon="xmark" label={gt("Turn off")} disabled={pending} onPress={turnOff} />
+        <SettingsRow icon="xmark" label={gt`Turn off`} disabled={pending} onPress={turnOff} />
       </SettingsSection>
     </>
   );
@@ -237,9 +231,7 @@ function HomeConflict({ hosts }: { hosts: ReadonlyArray<HomeHost> }) {
       const result = await disable({ environmentId: host.environmentId, input: {} });
       if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         reportFailure(
-          m(msg("Could not turn off Home on {environment}"), {
-            environment: labelOf(host.environmentId),
-          }),
+          m(msg`Could not turn off Home on ${{ environment: labelOf(host.environmentId) }}`),
           squashAtomCommandFailure(result),
         );
       }
@@ -249,16 +241,14 @@ function HomeConflict({ hosts }: { hosts: ReadonlyArray<HomeHost> }) {
 
   return (
     <SettingsSection
-      title={gt("Keep one Home")}
-      footer={gt(
-        "Home is on in more than one place. The others turn off and their threads are archived.",
-      )}
+      title={gt`Keep one Home`}
+      footer={gt`Home is on in more than one place. The others turn off and their threads are archived.`}
     >
       {hosts.map((host) => (
         <SettingsRow
           key={host.environmentId}
           icon="checkmark.circle"
-          label={gt("Keep {environment}", { environment: labelOf(host.environmentId) })}
+          label={gt`Keep ${{ environment: labelOf(host.environmentId) }}`}
           disabled={pending}
           onPress={() => void keep(host)}
         />

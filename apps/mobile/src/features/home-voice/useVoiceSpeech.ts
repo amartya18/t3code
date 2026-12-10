@@ -25,7 +25,6 @@ import {
   type VoiceSession,
 } from "./voiceSession";
 import { voiceIdAtom, voiceModeSettingsAtom } from "./voiceSettings";
-import type { VoiceSpeechState } from "./voiceSpeech";
 import {
   createVoiceSpeechDriver,
   type VoiceSpeechDriver,
@@ -33,6 +32,7 @@ import {
 } from "./voiceSpeechDriver";
 import { threadEvent } from "./voiceThreadEvent";
 import { VOICE_VOCABULARY } from "./voiceVocabulary";
+import type { VoiceSpeechState } from "./voiceSpeechTypes";
 
 export type VoiceSpeechView = Pick<VoiceSpeechState, "engine" | "own" | "playback">;
 

@@ -100,7 +100,7 @@ export function HomeChildrenPills(props: {
           tone="warning"
           icon="questionmark.bubble"
           iconTintClassName="accent-warning-foreground"
-          label={gt("Needs you")}
+          label={gt`Needs you`}
           count={needs}
           onPress={() => open("threads")}
         />
@@ -108,7 +108,7 @@ export function HomeChildrenPills(props: {
       <Pill
         icon={running > 0 ? "circle.dashed" : undefined}
         iconTintClassName="accent-adaptive-sky-600-400"
-        label={running > 0 ? gt("Working", { $context: "thread status" }) : gt("Threads")}
+        label={running > 0 ? gt({ context: "thread status" })`Working` : gt`Threads`}
         count={running > 0 ? running : undefined}
         onPress={() => open("threads")}
       />
@@ -116,7 +116,7 @@ export function HomeChildrenPills(props: {
         <Pill
           icon={PullRequestGlyph.pullRequest}
           iconTintClassName="accent-adaptive-emerald-700-300"
-          label={gt("PRs", { $context: "pull requests" })}
+          label={gt({ context: "pull requests" })`PRs`}
           count={prs}
           onPress={() => open("prs")}
         />
@@ -139,7 +139,7 @@ export function HomeChildrenSheet({
   const [tab, setTab] = useState<Tab>(route.params.tab);
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
-      <SheetHeader title={gt("Home's threads")} onClose={() => navigation.goBack()} />
+      <SheetHeader title={gt`Home's threads`} onClose={() => navigation.goBack()} />
       <ScreenContent>
         <ScrollView
           className="flex-1"
@@ -162,9 +162,9 @@ function TabSwitch(props: {
   const gt = useGT();
   const prs = props.home.openPullRequests.length;
   const tabs: ReadonlyArray<readonly [Tab, string, number]> = [
-    ["threads", gt("Threads"), props.home.total],
+    ["threads", gt`Threads`, props.home.total],
     ...(prs > 0 || props.tab === "prs"
-      ? [["prs", gt("PRs", { $context: "pull requests" }), prs] as const]
+      ? [["prs", gt({ context: "pull requests" })`PRs`, prs] as const]
       : []),
   ];
   return (
@@ -270,8 +270,8 @@ function ChildRow(props: {
   const needsYou = child.state === "needs-you";
   const trailing = needsYou
     ? child.need === "approval"
-      ? gt("Approval", { $context: "thread status" })
-      : gt("Question", { $context: "thread status, waiting for an answer" })
+      ? gt({ context: "thread status" })`Approval`
+      : gt({ context: "thread status, waiting for an answer" })`Question`
     : relativeTime(child.since, props.nowMs, messages);
   const machine = child.remote ? machineByEnvironmentId.get(child.ref.environmentId) : undefined;
   return (
