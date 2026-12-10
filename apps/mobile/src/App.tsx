@@ -83,6 +83,7 @@ import { useMobileNavigationTheme } from "./lib/useMobileNavigationTheme";
 import { installUiRuntimeMemoryWarningGc } from "./lib/useUiRuntimeMemoryWarningGc";
 import { SubscriptionUsageCoordinator } from "./widgets/SubscriptionUsageCoordinator";
 import { ConnectDeviceApprovalCoordinator } from "./features/connection/ConnectDeviceApprovalCoordinator";
+import { installVoiceCallActivity } from "./features/home-voice/voiceCallActivity";
 import { VoiceSessionRunner } from "./features/home-voice/VoiceSessionRunner";
 import { installSubscriptionUsageRefresh } from "./widgets/useSubscriptionUsage";
 import { GlobalVoiceInputControl } from "./features/voice-input/GlobalVoiceInputControl";
@@ -256,6 +257,7 @@ const appServiceDisposers = [
   installAppUpdateChecks(),
   installDiagnosticUpload(),
   installAgentCalls(),
+  installVoiceCallActivity(),
   installShowcaseCapture(rootPathnameFromState),
 ];
 disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () => {
