@@ -135,7 +135,6 @@ const callsLayer = (
     Layer.provide(NodeServices.layer),
   );
 
-/** Runs `use` against a server started on `baseDir`; the server stops when it returns. */
 const onServer = <A, E>(
   baseDir: string,
   use: (calls: AgentCalls.AgentCalls["Service"]) => Effect.Effect<A, E>,
@@ -159,7 +158,6 @@ const withServer = <A, E>(
     return yield* onServer(baseDir, use, phones, threads);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 
-/** Every change saves under one lock, so a report for no call returns once earlier saves land. */
 const afterPendingSaves = (calls: AgentCalls.AgentCalls["Service"]) =>
   calls.report({
     callId: AgentCallId.make("00000000-0000-4000-8000-000000000000"),

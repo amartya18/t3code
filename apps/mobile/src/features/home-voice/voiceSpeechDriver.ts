@@ -93,7 +93,6 @@ export function createVoiceSpeechDriver(options: {
     }
   };
 
-  /** The native engine can't start and stop at once. */
   const engineStep = (step: (stale: () => boolean) => Promise<void>) => {
     const number = ++engineSteps;
     const stale = () => disposed || number !== engineSteps;

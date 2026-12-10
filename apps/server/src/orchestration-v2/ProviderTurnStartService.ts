@@ -1205,7 +1205,6 @@ export const layer: Layer.Layer<
         providerThread.nativeThreadRef !== null &&
         !(yield* providerSessions.isLive(providerSessionId));
       // Before opening: the session lists its MCP tools once, and t3_voice_relay needs the tag.
-      // The run's thread can predate the tag landing, so this only ever adds.
       if (projection.thread.tags?.includes(VOICE_THREAD_TAG)) {
         (yield* VoiceThreads).add(projection.thread.id);
       }

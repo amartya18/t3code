@@ -1,7 +1,6 @@
 /**
- * Agent calls: an agent rings the user's phone, the first device to answer takes the call, and
- * the outcome goes back to the calling thread. The calls live in a JSON file in the state
- * directory, because a fork-only SQLite migration would collide with upstream's numbering.
+ * Agent calls live in a JSON file in the state directory, because a fork-only SQLite migration
+ * would collide with upstream's numbering.
  */
 import {
   AgentCall,
@@ -57,7 +56,6 @@ import {
 } from "./agentCallMachine.ts";
 
 const CALLS_FILE = "agent-calls.json";
-/** Ended calls stay this long, so a late report or a retried request still finds its call. */
 const ENDED_RETENTION_MS = 7 * 24 * 60 * 60 * 1_000;
 
 const BUSY_MESSAGE =
@@ -126,7 +124,6 @@ const encodePush = Schema.encodeSync(AgentCallPush);
 const StoredCall = Schema.Struct({
   ...AgentCall.fields,
   outcomeDelivered: Schema.optional(Schema.Boolean),
-  /** Whether a missed-call alert reached a phone, saved so a retry neither resends nor guesses. */
   missedCallAlerted: Schema.optional(Schema.Boolean),
 });
 type StoredCall = typeof StoredCall.Type;
@@ -181,7 +178,6 @@ const make = Effect.gen(function* () {
   const environmentId = yield* (yield* ServerEnvironment.ServerEnvironment).getEnvironmentId;
   const layerScope = yield* Effect.scope;
   const filePath = path.join(config.stateDir, CALLS_FILE);
-  // Every change reads and writes `calls` under this lock, so the first answer wins.
   const lock = yield* Semaphore.make(1);
   const changes = yield* PubSub.unbounded<StoredCall>();
   const voiceSessions = yield* Ref.make(0);
@@ -243,7 +239,6 @@ const make = Effect.gen(function* () {
   const msUntil = (iso: string, plusMs: number) =>
     Clock.currentTimeMillis.pipe(Effect.map((nowMs) => Date.parse(iso) + plusMs - nowMs));
 
-  // Connected calls end when no voice session is open: the phone may have died without a report.
   const endAbandonedCalls: Effect.Effect<void, AgentCallStoreError> = Effect.gen(function* () {
     if ((yield* Ref.get(voiceSessions)) > 0) return;
     for (const call of calls.values()) {
@@ -335,7 +330,6 @@ const make = Effect.gen(function* () {
         isMissed(call.endReason) && call.missedCallAlerted === undefined
           ? { missedCallAlerted: yield* alertMissedCall(call) }
           : undefined;
-      // Saved before posting, so a restart retries only the post, never the alert.
       if (alerted !== undefined) yield* update(callId, alerted);
       yield* postOutcomeToCaller({ ...call, ...alerted }, call.endReason);
       yield* update(callId, { outcomeDelivered: true });
@@ -427,7 +421,6 @@ const make = Effect.gen(function* () {
   });
 
   for (const call of calls.values()) {
-    // Until its phone reopens the gate, a restart keeps a connected call's session for the grace.
     if (call.state === "connected" && call.voiceThreadId !== undefined) {
       yield* Effect.scoped(
         (yield* VoiceSessions).hold(call.voiceThreadId, call.callerThreadId),
@@ -546,7 +539,6 @@ const make = Effect.gen(function* () {
             Stream.make(current),
             Stream.fromSubscription(subscription).pipe(Stream.filter((call) => call.id === callId)),
           ).pipe(
-            // A change between subscribing and reading the call arrives twice.
             Stream.changes,
             Stream.map(statusOf),
             Stream.takeUntil((status) => status.state === "ended"),

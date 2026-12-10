@@ -13454,7 +13454,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: "A guest's message cannot be edited. Cancel it instead.",
       });
     }
-    // The server stamps a voice relay as the user's own words, so its text must stay theirs.
     if (queuedMessage.voiceRelay !== undefined) {
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,

@@ -323,11 +323,9 @@ export const readThread = Effect.fn("mcp.readThread")(function* <
   return { ...context, projection };
 });
 
-/** A voice agent relays its thread's messages as the user's own words, so only the phone posts there. */
 export const refuseVoiceThread = Effect.fn("mcp.refuseVoiceThread")(function* (threadId: ThreadId) {
   const threads = yield* ThreadManagement.ThreadManagementService;
   const thread = yield* threads.getThreadShell(threadId).pipe(Effect.mapError(unavailable));
-  // A new voice thread has its session before its tag.
   const voice =
     thread?.tags?.includes(VOICE_THREAD_TAG) === true ||
     (yield* VoiceSessions).peerOf(threadId) !== undefined;

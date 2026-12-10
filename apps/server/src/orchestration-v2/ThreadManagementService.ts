@@ -105,7 +105,6 @@ export function withCreationProvenance(
       return { ...rest, ...provenance };
     }
     case "message.dispatch": {
-      // Only the server says a message came from elsewhere than the user.
       const {
         senderThreadId: _senderThreadId,
         linkedSender: _linkedSender,

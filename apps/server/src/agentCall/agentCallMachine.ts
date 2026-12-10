@@ -7,7 +7,6 @@ import type {
 } from "@t3tools/contracts";
 
 export const RING_WINDOW_MS = 30_000;
-/** The phone reports a missed call itself; the server ends one only when it never does. */
 export const RING_BACKSTOP_GRACE_MS = 15_000;
 export const CONNECTING_TIMEOUT_MS = 45_000;
 

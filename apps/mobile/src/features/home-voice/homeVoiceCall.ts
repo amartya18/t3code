@@ -45,7 +45,6 @@ import {
 
 export const VOICE_CALL_LINK_WAIT_MS = 20_000;
 
-/** Phone's Recents keep only the thread id, so a call back has no environment. */
 interface PeerTarget {
   readonly environmentId?: EnvironmentId;
   readonly threadId: ThreadId;

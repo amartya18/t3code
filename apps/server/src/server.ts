@@ -1029,7 +1029,6 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(CloudSpeech.layer.pipe(Layer.provide(SecretResolver.layer))),
   Layer.provide(layerServerSettings),
   Layer.provide(PreviewAutomationBroker.layer),
-  // One AgentCalls for the phone's RPCs and the agents' call_user, so both see the same calls.
   Layer.provide(Layer.merge(HomeLayer, AgentCalls.layer)),
   Layer.provide(ServerSelfUpdate.layer.pipe(Layer.provide(layerDesktopAppUpdate))),
   Layer.provide(ProviderMaintenanceRunner.layer),

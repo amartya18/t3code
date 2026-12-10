@@ -75,8 +75,6 @@ const HomeSendTool = Tool.make("t3_home_send", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.OpenWorld, true);
 
-// Providers list tools once per session: the tag survives a server restart, and the gate's
-// peer arrives before the tag lands on a new voice thread.
 const shownOnVoiceCalls = (): boolean => {
   const fiber = Fiber.getCurrent();
   if (fiber === undefined) return false;

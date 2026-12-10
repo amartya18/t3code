@@ -104,7 +104,6 @@ function followVoipToken(native: VoipCalls) {
   };
 }
 
-/** Started once at boot: a VoIP push can launch the app with no screen showing. */
 export function installAgentCalls(): () => void {
   const native = voipCalls;
   if (native === null) return () => {};

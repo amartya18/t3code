@@ -3,8 +3,6 @@ import ExpoModulesCore
 /// Expo delivers an event to every module that declares its name, so the name is unique to this module.
 let voipCallEventName = "T3VoipCallEvent"
 
-/// Holds events while no JS listener is attached, as on a cold launch from a push before JS loads,
-/// then hands them over in order. Main queue only.
 final class VoipEvents {
   private static let limit = 64
   private weak var listener: T3VoipCallModule?

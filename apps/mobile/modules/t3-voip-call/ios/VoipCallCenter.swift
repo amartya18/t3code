@@ -2,9 +2,7 @@ import AVFoundation
 import CallKit
 import PushKit
 
-/// Owns the app's one CXProvider and the VoIP push registry. Main queue only: PushKit, CallKit and
-/// the call controller deliver there (CallKit runs `reportNewIncomingCall`'s completion on the
-/// delegate queue), and the module's functions run there.
+/// Main queue only: CallKit runs `reportNewIncomingCall`'s completion on the delegate queue.
 final class VoipCallCenter: NSObject {
   static let shared = VoipCallCenter()
   private static let seenLimit = 64
@@ -35,7 +33,6 @@ final class VoipCallCenter: NSObject {
     registry?.pushToken(for: .voIP).map(hex)
   }
 
-  /// Reports before anything else on every path.
   func receive(_ payload: [AnyHashable: Any], completion: @escaping (Error?) -> Void) {
     // Before iOS 27, provider(_:didActivate:) sometimes never fires unless the configuration is
     // set again before each report (Apple forum thread 835520).
@@ -131,7 +128,6 @@ final class VoipCallCenter: NSObject {
     calls[id] = live
   }
 
-  /// JS may never load on a cold launch from a push to a locked phone, so the ring ends here.
   /// Once answered, CallKit sometimes never activates the audio session (Apple forum thread 835520).
   private func timeout(for live: LiveCall) -> TimeInterval? {
     switch live.phase {
@@ -220,7 +216,6 @@ extension VoipCallCenter: CXProviderDelegate {
     for id in Array(calls.keys) { finish(id, reporting: nil, emitting: .failed) }
   }
 
-  /// Sets the category for VoiceEngine's call path but leaves activation to CallKit.
   func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
     guard let live = calls[action.callUUID], case .ringing = live.phase else { return action.fail() }
     do {

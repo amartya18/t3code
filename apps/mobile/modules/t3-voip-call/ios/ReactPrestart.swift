@@ -1,7 +1,5 @@
 import UIKit
 
-/// Adopted by the app's `@objc(SceneDelegate)` class (withVoipReactPrestart.cjs), which starts React Native
-/// the way its scene would.
 public protocol ReactNativePrestarting: AnyObject {
   static func startReactNative(in window: UIWindow) -> Bool
 }
@@ -21,7 +19,6 @@ public enum ReactPrestart {
     if sceneDelegate.startReactNative(in: window) { self.window = window }
   }
 
-  /// A window for `windowScene` holding the React tree started before it connected, or nil.
   public static func adopt(into windowScene: UIWindowScene) -> UIWindow? {
     guard let prestarted = window else { return nil }
     window = nil

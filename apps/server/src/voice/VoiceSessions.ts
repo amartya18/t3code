@@ -3,10 +3,8 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 
-/** A voice session outlives its phone's gate this long, so a reconnect or a restart keeps it. */
 export const VOICE_SESSION_GRACE_MS = 60_000;
 
-/** Home's thread can change during a call, so it is found at each relay. */
 export type VoicePeer = "home" | ThreadId;
 
 export class VoiceSessions extends Context.Reference<{

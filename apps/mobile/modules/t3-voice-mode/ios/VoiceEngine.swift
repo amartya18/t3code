@@ -202,7 +202,6 @@ actor VoiceEngine {
     input.isVoiceProcessingInputMuted = controls.muted
   }
 
-  /// On an agent call, t3-voip-call sets the category on answer and CallKit activates the session.
   private func activateSession() throws {
     guard !callKitOwnsAudioSession else { return }
     let session = AVAudioSession.sharedInstance()

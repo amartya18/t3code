@@ -65,7 +65,6 @@ export async function saveVoiceSettings(patch: StoredVoiceSettings) {
 
 export type VoiceModeSettings = NonNullable<Atom.Type<typeof voiceModeSettingsAtom>>;
 
-/** The voice agent relays on its own server, so its project is on the machine of whom it talks to. */
 export const voiceSettingsOnAtom = Atom.family((environmentId: EnvironmentId | undefined) =>
   Atom.make((get) => {
     const stored = get(storedAtom);
