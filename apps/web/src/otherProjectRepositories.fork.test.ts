@@ -38,6 +38,8 @@ describe("other projects a new worktree thread can take", () => {
         project("vault", "/work/vault"),
         project("api", "/work/api"),
         project("shared", "/work/shared"),
+        project("work", "/work"),
+        project("mainline", "/work/mainline"),
         project("old", "/work/old", { archivedAt: "2026-12-01T00:00:00.000Z" }),
         project("scratch", "/scratch/one", { isScratch: true }),
         project("home", "/home-root"),
@@ -48,7 +50,7 @@ describe("other projects a new worktree thread can take", () => {
       scratchWorkspaceRoot: "/scratch",
       homeWorkspaceRoot: "/home-root",
     });
-    expect(candidates.map((candidate) => candidate.title)).toEqual(["api", "vault"]);
+    expect(candidates.map((candidate) => candidate.title)).toEqual(["api", "mainline", "vault"]);
   });
 });
 

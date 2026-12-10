@@ -625,7 +625,11 @@ const make = Effect.gen(function* () {
     return row.value;
   });
 
-  const otherProjects = yield* makeOtherProjectRepositories(isRepository, isSubmodule);
+  const otherProjects = yield* makeOtherProjectRepositories(
+    isRepository,
+    isSubmodule,
+    worktreeLayout,
+  );
   const plan: TaskFolders["Service"]["plan"] = Effect.fn("TaskFolders.plan")(function* (input) {
     const project = yield* readProject("plan", input.projectId);
     const projectRoot = path.resolve(project.workspaceRoot);

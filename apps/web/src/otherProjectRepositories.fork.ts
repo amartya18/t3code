@@ -35,16 +35,23 @@ export function otherProjectCandidates(input: {
       normalizeProjectPathForComparison,
     ),
   );
+  const ownRoot = normalizeProjectPathForComparison(input.project.workspaceRoot);
+  // A folder holding the project would be the worktree folder itself, so it gets no checkout.
+  const holdsProject = (root: string) =>
+    ownRoot.startsWith(root.replace(/[\\/]$/, "") + (root.includes("\\") ? "\\" : "/"));
   return input.projects
-    .filter(
-      (candidate) =>
+    .filter((candidate) => {
+      const root = normalizeProjectPathForComparison(candidate.workspaceRoot);
+      return (
         candidate.environmentId === input.project.environmentId &&
         candidate.id !== input.project.id &&
         candidate.archivedAt == null &&
         !isScratchProject(candidate, input.scratchWorkspaceRoot) &&
         !isHomeProject(candidate, input.homeWorkspaceRoot) &&
-        !reached.has(normalizeProjectPathForComparison(candidate.workspaceRoot)),
-    )
+        !reached.has(root) &&
+        !holdsProject(root)
+      );
+    })
     .toSorted((left, right) => left.title.localeCompare(right.title));
 }
 

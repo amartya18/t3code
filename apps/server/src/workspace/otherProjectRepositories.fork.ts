@@ -1,5 +1,4 @@
-import { T3_PROJECT_FILE_NAME, TaskFolderError } from "@t3tools/contracts";
-import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
+import { TaskFolderError } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -17,6 +16,7 @@ interface ClassifiedFolder {
 export const makeOtherProjectRepositories = Effect.fnUntraced(function* (
   isRepository: (folder: string) => Effect.Effect<boolean>,
   isSubmodule: (folder: string) => Effect.Effect<boolean>,
+  worktreeLayout: (projectRoot: string) => Effect.Effect<{ readonly create?: string } | null>,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -33,11 +33,6 @@ export const makeOtherProjectRepositories = Effect.fnUntraced(function* (
             cause,
           }),
       ),
-    );
-  const laysOutOwnFolder = (projectRoot: string) =>
-    fileSystem.readFileString(path.join(projectRoot, T3_PROJECT_FILE_NAME)).pipe(
-      Effect.map((text) => parseT3ProjectFile(text)?.worktreeLayout?.create !== undefined),
-      Effect.orElseSucceed(() => false),
     );
 
   return Effect.fn("TaskFolders.otherProjectRepositories")(function* (
@@ -83,7 +78,7 @@ export const makeOtherProjectRepositories = Effect.fnUntraced(function* (
       requests.push({ path: root });
     }
     const checkedOut = extras.filter((extra) => extra.git && !extra.submodule);
-    if (checkedOut.length > 0 && (yield* laysOutOwnFolder(projectRoot))) {
+    if (checkedOut.length > 0 && (yield* worktreeLayout(projectRoot))?.create !== undefined) {
       return yield* new TaskFolderError({
         operation: "plan",
         detail: `This project lays out its worktrees with its own command, which cannot check out repositories of other projects (${checkedOut.map((extra) => extra.name).join(", ")}).`,
