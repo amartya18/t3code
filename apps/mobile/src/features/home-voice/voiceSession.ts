@@ -37,7 +37,7 @@ import {
 } from "./homeUpdates";
 import { VOICE_THREAD_TAG } from "./groupVoiceRelays";
 import type { HomeView } from "./homeView";
-import { voiceTurnSelection } from "./voiceInstances";
+import { voiceCallInstances } from "./voiceInstances";
 import { calledBackBrief, calledBrief } from "./voiceNote";
 
 // Lives here, not in voiceSettings, which reads voiceSessionAtom: Metro breaks on import cycles.
@@ -114,6 +114,7 @@ function withBrief({ peer, call }: VoiceSession, text: string): string {
 
 export async function sendVoiceMessage(
   settings: VoiceModeSettings,
+  homeSelection: ModelSelection | null,
   thread: ScopedThreadRef,
   text: string,
   messageId: string,
@@ -131,7 +132,7 @@ export async function sendVoiceMessage(
       commandId: CommandId.make(commandId),
       text: creates ? withBrief(session, text) : text,
       attachments: [],
-      modelSelection: voiceTurnSelection(modelSelection, config, projectId),
+      modelSelection: voiceCallInstances(modelSelection, homeSelection, config, projectId).turn,
       // Home's MCP access check refuses senders in a narrower mode; the project's deny list keeps tools narrow.
       runtimeMode: "full-access",
       interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
