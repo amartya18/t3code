@@ -3144,6 +3144,28 @@ function claudeWritesUpdatesAsThinking(model: string): boolean {
   return major > 5 || (major === 5 && Number(match[2] ?? 0) >= 1);
 }
 
+/**
+ * Whether thinking text right before a tool call in the same message is an update meant
+ * for the user. A voice line can come as the message's only thinking block, so on a call
+ * any non-empty one counts; elsewhere only a second block, since the first may be reasoning.
+ */
+function thinkingIsUpdate(
+  thinking: {
+    readonly messageId: string;
+    readonly text: string;
+    readonly followsThinking: boolean;
+  },
+  message: { readonly id: string; readonly model: string },
+  voice: boolean,
+): boolean {
+  return (
+    thinking.text.trim() !== "" &&
+    thinking.messageId === message.id &&
+    (thinking.followsThinking || voice) &&
+    claudeWritesUpdatesAsThinking(message.model)
+  );
+}
+
 // In SDK mode, /goal appears only in transcripts: command output names it and Stop hooks report unmet checks.
 const CLAUDE_GOAL_SET_PREFIX = "Goal set: ";
 const CLAUDE_GOAL_ACTIVE = /^Goal active: ([\s\S]+?) \((?:not yet evaluated|(\d+) turns?)\)/u;
@@ -12603,12 +12625,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 const update = context.reasoning.lastThinking;
                 context.reasoning.lastThinking = null;
                 if (
-                  block.type === "tool_use" &&
                   update !== null &&
-                  update.text.trim() !== "" &&
-                  update.messageId === message.message.id &&
-                  update.followsThinking &&
-                  claudeWritesUpdatesAsThinking(message.message.model)
+                  block.type === "tool_use" &&
+                  thinkingIsUpdate(
+                    update,
+                    message.message,
+                    voiceThreads.has(context.input.threadId),
+                  )
                 ) {
                   yield* emitAssistantTextArtifacts({
                     context,

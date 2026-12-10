@@ -8,6 +8,7 @@ import {
   RunId,
   ScheduledTaskId,
   ThreadId,
+  TurnItemId,
   type OrchestrationV2DomainEvent,
   type ThreadLinkedPullRequest,
 } from "@t3tools/contracts";
@@ -597,6 +598,115 @@ it.layer(layerTest)("ThreadSearch across scripts and without the index", (it) =>
         assert.deepEqual(yield* threadIds("検索"), [threadId]);
         assert.deepEqual(yield* threadIds("fts"), [threadId]);
       }),
+  );
+});
+
+it.layer(layerTest)("ThreadSearch.messagesHolding", (it) => {
+  it.effect("reads its threads' messages holding the most terms in text or title", () =>
+    Effect.gen(function* () {
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const search = yield* ThreadSearch.ThreadSearch;
+      const project = ProjectId.make("project:held");
+      const home = ThreadId.make("home:held");
+      const child = ThreadId.make("home-launched:held");
+      const other = ThreadId.make("thread:held-other");
+      yield* createProject(project);
+      yield* Effect.forEach(
+        [
+          thread(home, project, { title: "Home" }),
+          thread(child, project, { title: "Kestrel" }),
+          thread(other, project),
+          message(child, "both", "assistant", "Kestrel moved to port 3104.", { minute: 1 }),
+          message(home, "one", "assistant", "The port is free.", { minute: 2 }),
+          message(home, "writing", "assistant", "Kestrel port", { minute: 3, streaming: true }),
+          message(other, "outside", "assistant", "Kestrel port 3105.", { minute: 4 }),
+          message(home, "pr", "user", "Amar (voice): Did PR 43 merge?", {
+            minute: 5,
+            createdBy: "agent",
+          }),
+          message(child, "titled", "assistant", "Moved it back.", { minute: 6 }),
+          message(home, "inside", "assistant", "Support says it is important.", { minute: 8 }),
+          ...[
+            { toolName: "edit" },
+            { messageId: "both" },
+            { toolName: "push" },
+            { messageId: "titled" },
+          ].map(
+            (item, ordinal) =>
+              ({
+                id: EventId.make(`item:held:${ordinal}`),
+                type: "turn-item.updated",
+                threadId: child,
+                occurredAt: at(7),
+                payload: {
+                  id: TurnItemId.make(`item:held:${ordinal}`),
+                  threadId: child,
+                  runId: null,
+                  nodeId: null,
+                  providerThreadId: null,
+                  providerTurnId: null,
+                  nativeItemRef: null,
+                  parentItemId: null,
+                  ordinal,
+                  status: "completed",
+                  title: null,
+                  startedAt: at(7),
+                  completedAt: at(7),
+                  updatedAt: at(7),
+                  ...("messageId" in item
+                    ? {
+                        type: "assistant_message",
+                        messageId: item.messageId,
+                        text: "",
+                        streaming: false,
+                      }
+                    : { type: "dynamic_tool", toolName: item.toolName, input: {}, output: null }),
+                },
+              }) as OrchestrationV2DomainEvent,
+          ),
+        ],
+        projections.apply,
+        { discard: true },
+      );
+      const position = ({ threadId, itemId }: ThreadSearch.HeldMessage) =>
+        Effect.gen(function* () {
+          if (itemId === null) return null;
+          const { items } = yield* projections.getTimelinePage(threadId, {
+            itemId,
+            view: "messages",
+            limit: 1,
+          });
+          return items[0]?.position;
+        });
+      const held = (terms: ReadonlyArray<string>) =>
+        search
+          .messagesHolding({ threadIds: [home, child], terms, limit: 5 })
+          .pipe(
+            Effect.flatMap((rows) =>
+              Effect.forEach(rows, (row) =>
+                position(row).pipe(
+                  Effect.map((shownAt) => [row.title, row.role, row.text, shownAt]),
+                ),
+              ),
+            ),
+          );
+      assert.deepEqual(yield* held(["kestrel", "port"]), [
+        ["Kestrel", "assistant", "Kestrel moved to port 3104.", 1],
+        ["Kestrel", "assistant", "Moved it back.", 3],
+        ["Home", "assistant", "The port is free.", null],
+      ]);
+      assert.deepEqual(yield* held(["pr", "43"]), [
+        ["Home", "user", "Amar (voice): Did PR 43 merge?", null],
+      ]);
+      const page = yield* projections.getTimelinePage(child, { view: "messages", limit: 20 });
+      assert.deepEqual(
+        page.items.map((item) => [item.sourceItemId, item.position]),
+        [
+          ["item:held:1", 1],
+          ["item:held:3", 3],
+        ],
+      );
+    }),
   );
 });
 

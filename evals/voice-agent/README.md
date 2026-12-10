@@ -13,4 +13,18 @@ pnpm voice-agent --out runs/voice-agent --claude <claude executable> --baseline 
 
 `--ref` reads the instructions from a git ref instead of the working tree. Instructions that name `t3_voice_relay` get that tool, and older ones get `t3_home_send`. `--claude` should be the wrapper voice threads use to turn thinking off. Defaults are `--model opus --effort low --samples 3`. Use `--case relay --samples 1` for a smoke run.
 
-`summary.json` gives pass counts per case, where the words before a tool call landed (`text`, or `thinking`, which the phone never speaks), and median milliseconds from sending the line to the first spoken character and to the first tool call. `results.json` keeps every block. A full run is 69 graded turns, about four minutes. Cases with `before` run those turns first in the same session and grade only the last.
+`summary.json` gives pass counts per case, where the words before a tool call landed (`text`, or `thinking`; on a call the server speaks a non-empty thinking block that comes right before a tool call in the same message, and no other thinking), and median milliseconds from sending the line to the first spoken character and to the first tool call. `results.json` keeps every block. A full run is 69 graded turns, about four minutes. Cases with `before` run those turns first in the same session and grade only the last.
+
+## History
+
+`history/` checks how the voice agent answers from Home's history: it reads Home's newest 10 messages, then searches with `t3_home_search` and reads a thread with `t3_home_thread_read`, three looks at most, and relays what it can't find. It runs the shipped instructions unchanged against Home's real tools: their descriptions and schemas, the server's search ranker, and stubs that mirror `HomeService.readThread` and `HomeService.search` over a made-up Home of 164 messages and its threads. The 18 cases put facts near, 21 to 60, or over 100 messages back, and add controls that must relay.
+
+It grades what Amar hears. The server's rule for a thinking line right before a tool call and the phone's `threadEvent` decide which replies are spoken, so a line between two looks is dropped and a line before the relay is kept. The report shows `selfTalk` (words between looks) and `silentRelay` (a relay after a look with no line before it) both raw and heard.
+
+Run from `evals/`:
+
+```sh
+pnpm voice-agent:history --out runs/voice-history/<name> --claude <claude executable>
+```
+
+Defaults are `--arm ship --world r4 --samples 9 --model opus --effort low`, 162 samples. Use `--case older-settled,older-home-far,not-there --samples 1` for a smoke run. `report.md` sets each measure beside round 4's `v3r4` from `runs/voice-history/r4/summary.json` (`--vs` names another summary). Correct a misgraded sample in `<out>/overrides.json` (`arm`, `id`, `sample`, `from`, `to`, `reason`), then rerun with the same flags and `--resume`. That regrades the saved samples and runs only the missing ones. A run that hits a usage limit stops with the error instead of grading it.

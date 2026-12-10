@@ -51,3 +51,48 @@ it("names each run's finished calls to Home, and apart from them its sends still
     },
   ]);
 });
+
+it("says a reply after a look only before a relay or once its run completes, and never one between looks", () => {
+  const reply = (id: string, runId: string, ordinal: number) => [
+    { id, role: "assistant", text: id, streaming: false, runId },
+    { type: "assistant_message", runId, ordinal, messageId: id },
+  ];
+  const look = (runId: string, ordinal: number, name: string) => ({
+    ...tool(runId, `mcp__t3-code__${name}`, {}, "running"),
+    ordinal,
+  });
+  const steps = [
+    reply("Let me check.", "run-1", 1),
+    [look("run-1", 2, "t3_home_read")],
+    reply("Port 3105 is Linden's. Searching.", "run-1", 3),
+    [look("run-1", 4, "t3_home_search")],
+    reply("Kestrel is on 3104.", "run-1", 5),
+    reply("Let me check again.", "run-2", 6),
+    [look("run-2", 7, "t3_home_read")],
+    reply("Asking Home about the audit.", "run-2", 8),
+    [look("run-2", 9, "t3_voice_relay")],
+  ].flat();
+  const said = (status: string) =>
+    threadEvent({
+      messages: steps.filter((step) => "role" in step),
+      runs: [
+        { id: "run-1", userMessageId: "m1", status },
+        { id: "run-2", userMessageId: "m2", status: "running" },
+      ],
+      turnItems: steps.filter((step) => "type" in step),
+    } as unknown as Thread).replies.map((spoken) => spoken.id);
+
+  for (const status of ["running", "interrupted"]) {
+    expect(said(status)).toEqual([
+      "Let me check.",
+      "Let me check again.",
+      "Asking Home about the audit.",
+    ]);
+  }
+  expect(said("completed")).toEqual([
+    "Let me check.",
+    "Kestrel is on 3104.",
+    "Let me check again.",
+    "Asking Home about the audit.",
+  ]);
+});

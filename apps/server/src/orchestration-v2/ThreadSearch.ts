@@ -13,6 +13,7 @@ import {
   type OrchestrationV2ThreadShellSnapshot,
   ProjectId,
   ThreadId,
+  TurnItemId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Context from "effect/Context";
@@ -476,6 +477,76 @@ export const messageHitsQuery = (
     LIMIT ${hitLimit}
   `;
 
+const HeldMessagesRequest = Schema.Struct({
+  threadIds: TokenList,
+  terms: TokenList,
+  limit: Schema.Number,
+});
+const HeldMessageRow = Schema.Struct({
+  threadId: ThreadId,
+  title: Schema.String,
+  role: Schema.Literals(["user", "assistant"]),
+  at: IsoDateTime,
+  text: Schema.String,
+  /** The timeline item that shows the message; null when none does. */
+  itemId: Schema.NullOr(TurnItemId),
+});
+export type HeldMessage = typeof HeldMessageRow.Type;
+
+// A scan, not the index: the index leaves out messages agents send, such as relayed voice
+// requests and launch prompts, and never holds thread titles. The GLOB counts a term only at
+// a word start and the cut orders by time, as `rankHomeSearch` does, so the cut keeps its best.
+const heldMessagesQuery = (
+  sql: SqlClient.SqlClient,
+  { threadIds, terms, limit }: typeof HeldMessagesRequest.Encoded,
+) => sql`
+    SELECT hit."threadId", hit.title, hit.role, hit.at, hit.text, (
+      SELECT items.turn_item_id FROM orchestration_v2_projection_turn_items AS items
+      -- + drops the column's affinity, which would stop the message index's seek.
+      WHERE items.thread_id = hit."threadId"
+        AND items.type IN ('user_message', 'assistant_message')
+        AND json_valid(items.payload_json)
+        AND json_extract(items.payload_json, '$.messageId') = +hit."messageId"
+      ORDER BY items.ordinal
+      LIMIT 1
+    ) AS "itemId"
+    FROM (
+      SELECT *
+      FROM (
+        SELECT
+          *,
+          (
+            SELECT count(*) FROM json_each(${terms}) AS term
+            WHERE instr(haystack, term.value) > 0
+              AND haystack GLOB '*[^a-z0-9]' || term.value || '*'
+          ) AS held
+        FROM (
+          SELECT
+            ' ' || lower(threads.title || ' ' || ${messageSearchText(sql)}) AS haystack,
+            messages.message_id AS "messageId",
+            messages.thread_id AS "threadId",
+            threads.title AS title,
+            messages.role AS role,
+            messages.updated_at AS at,
+            ${messageSearchText(sql)} AS text
+          FROM orchestration_v2_projection_messages AS messages
+          INNER JOIN orchestration_v2_projection_threads AS threads
+            ON threads.thread_id = messages.thread_id
+          WHERE messages.thread_id IN (SELECT value FROM json_each(${threadIds}))
+            AND messages.streaming = 0
+            AND messages.role IN ('user', 'assistant')
+            AND json_valid(messages.payload_json)
+            AND json_extract(messages.payload_json, '$.notification') IS NULL
+            AND ${nonPlaceholderMessageCondition(sql)}
+        )
+      )
+      WHERE held > 0
+      ORDER BY held DESC, at DESC
+      LIMIT ${limit}
+    ) AS hit
+    ORDER BY hit.held DESC, hit.at DESC
+  `;
+
 const TitleCandidateRow = Schema.Struct({
   thread: Schema.fromJsonString(OrchestrationV2AppThreadJson),
   projectTitle: Schema.String,
@@ -524,6 +595,15 @@ export class ThreadSearch extends Context.Service<
       readonly environmentLabel?: string | undefined;
       readonly messageThreadIds: ReadonlyArray<ThreadId>;
     }) => Effect.Effect<ReadonlyArray<ThreadId>, ThreadSearchError>;
+    /**
+     * The `limit` messages in `threadIds` whose text or thread title holds the most of
+     * `terms`, newest first among equals. Terms are lowercase.
+     */
+    readonly messagesHolding: (input: {
+      readonly threadIds: ReadonlyArray<ThreadId>;
+      readonly terms: ReadonlyArray<string>;
+      readonly limit: number;
+    }) => Effect.Effect<ReadonlyArray<HeldMessage>, ThreadSearchError>;
   }
 >()("t3/orchestration-v2/ThreadSearch") {}
 
@@ -964,7 +1044,21 @@ export const make = Effect.gen(function* () {
     return [...titleIds, ...messageCandidates.filter((id) => older.has(id))];
   });
 
-  return ThreadSearch.of({ search, searchThreads, searchOlderSettled });
+  const heldMessages = SqlSchema.findAll({
+    Request: HeldMessagesRequest,
+    Result: HeldMessageRow,
+    execute: (request) => heldMessagesQuery(sql, request),
+  });
+
+  const messagesHolding: ThreadSearch["Service"]["messagesHolding"] = Effect.fn(
+    "ThreadSearch.messagesHolding",
+  )(function* ({ threadIds, terms, limit }) {
+    if (threadIds.length === 0 || terms.length === 0) return [];
+    const rows = yield* read(heldMessages({ threadIds, terms, limit }));
+    return rows.map((row) => ({ ...row, text: withoutWebhookUrlToken(row.text) }));
+  });
+
+  return ThreadSearch.of({ search, searchThreads, searchOlderSettled, messagesHolding });
 });
 
 export const layer = Layer.effect(ThreadSearch, make);

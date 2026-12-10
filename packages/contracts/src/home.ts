@@ -386,9 +386,12 @@ export const HomeReadInput = Schema.Struct({
 });
 export type HomeReadInput = typeof HomeReadInput.Type;
 
+/** `thread`: the agent of a thread Home started. */
+const HomeMessageFrom = Schema.Literals(["user", "home", "thread"]);
+
 export const HomeMessage = Schema.Struct({
   position: NonNegativeInt,
-  from: Schema.Literals(["user", "home"]),
+  from: HomeMessageFrom,
   at: IsoDateTime,
   text: Schema.String,
   /** Home is still writing it, so its text is partial. */
@@ -417,6 +420,49 @@ export const HomeReadResult = Schema.Struct({
   note: Schema.optional(Schema.String),
 });
 export type HomeReadResult = typeof HomeReadResult.Type;
+
+export const HomeThreadReadInput = Schema.Struct({
+  threadId: ThreadId.annotate({ description: "Home's thread, or a thread Home started." }),
+  beforePosition: Schema.optional(NonNegativeInt),
+  afterPosition: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(-1))).annotate({
+    description: "Read forward: the messages after this position, oldest first.",
+  }),
+  limit: Schema.optional(clampedPositiveInt(20)).annotate({ description: "Default 10, max 20." }),
+});
+export type HomeThreadReadInput = typeof HomeThreadReadInput.Type;
+
+export const HomeThreadReadResult = Schema.Struct({
+  threadId: ThreadId,
+  title: Schema.String,
+  status: OrchestrationV2ShellThreadStatus,
+  /** The newest page, oldest to newest, each whole up to 20,000 characters. */
+  messages: Schema.Array(HomeMessage),
+  /** Pass as `beforePosition` for older messages; null when there are none. */
+  earlierPosition: Schema.NullOr(NonNegativeInt),
+});
+export type HomeThreadReadResult = typeof HomeThreadReadResult.Type;
+
+export const HomeSearchInput = Schema.Struct({
+  query: TrimmedNonEmptyString.annotate({ description: "Keywords." }),
+  limit: Schema.optional(clampedPositiveInt(10)).annotate({ description: "Default 5, max 10." }),
+});
+export type HomeSearchInput = typeof HomeSearchInput.Type;
+
+export const HomeSearchMatch = Schema.Struct({
+  threadId: ThreadId,
+  title: Schema.String,
+  /** The message's position in its thread, as `t3_home_thread_read` gives it. */
+  position: NonNegativeInt,
+  from: HomeMessageFrom,
+  at: IsoDateTime,
+  text: Schema.String,
+  /** The message is longer than `text`. */
+  truncated: Schema.optional(Schema.Literal(true)),
+});
+export type HomeSearchMatch = typeof HomeSearchMatch.Type;
+
+export const HomeSearchResult = Schema.Struct({ matches: Schema.Array(HomeSearchMatch) });
+export type HomeSearchResult = typeof HomeSearchResult.Type;
 
 export const HomeSendInput = Schema.Struct({
   message: OrchestratorMcpThreadSendInput.fields.message,

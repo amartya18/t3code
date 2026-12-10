@@ -20,6 +20,7 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as HomeService from "./HomeService.ts";
@@ -73,6 +74,7 @@ const makeHome = () => {
     Layer.provideMerge(
       Layer.mergeAll(
         NodeCrypto.layer,
+        Layer.mock(ThreadSearch.ThreadSearch)({}),
         // A headless server hosts Home as well as the desktop app's own.
         Layer.succeed(ServerConfig.ServerConfig, {
           mode: "web",
@@ -564,6 +566,35 @@ it.effect("read marks the reply Home is still writing", () => {
       { text: "Research scooter plans.", streaming: undefined },
       { text: "Riders lose about", streaming: true },
     ]);
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("readThread reads Home's own thread and the threads it started, and no other", () => {
+  const { layer, timeline } = makeHome();
+  return Effect.gen(function* () {
+    const home = yield* HomeService.HomeService;
+    const { threadId } = yield* home.enable({ modelSelection });
+    const child = ThreadId.make("home-launched:port");
+    timeline.set(threadId, [
+      { type: "user_message", text: "Which port is Kestrel on?" },
+      { type: "assistant_message", text: "Kestrel listens on 3104." },
+    ]);
+    timeline.set(child, [
+      { type: "user_message", text: "Move Kestrel off 3105." },
+      { type: "assistant_message", text: "Moved it to 3104." },
+    ]);
+    const own = yield* home.readThread({ threadId, limit: 1 });
+    expect(own).toMatchObject({ threadId, earlierPosition: 1 });
+    expect(own.messages.map(({ from, text }) => ({ from, text }))).toEqual([
+      { from: "home", text: "Kestrel listens on 3104." },
+    ]);
+    const launched = yield* home.readThread({ threadId: child });
+    expect(launched.messages.map(({ from, text }) => ({ from, text }))).toEqual([
+      { from: "user", text: "Move Kestrel off 3105." },
+      { from: "thread", text: "Moved it to 3104." },
+    ]);
+    const other = yield* Effect.flip(home.readThread({ threadId: ThreadId.make("users-own") }));
+    expect(other.message).toBe(`Thread "users-own" is not one of Home's threads.`);
   }).pipe(Effect.provide(layer));
 });
 

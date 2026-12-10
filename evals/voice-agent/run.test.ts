@@ -46,6 +46,12 @@ it.each([
   ["home-still-writing", ["Let me check.", TOOL, "Home is still answering."], READ, []],
   [
     "home-still-writing",
+    [block("thinking", "Let me check."), TOOL, "Home is still answering."],
+    READ,
+    [],
+  ],
+  [
+    "home-still-writing",
     ["Let me check.", TOOL, "Home finished: riders lose about 150,000 rupiah a day."],
     READ,
     ["answer", "avoids"],
