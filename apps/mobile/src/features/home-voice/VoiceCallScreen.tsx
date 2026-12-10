@@ -168,7 +168,7 @@ function useFollowNewest() {
 }
 
 function VoiceTranscript(props: { readonly session: VoiceSession }) {
-  const { thread } = props.session;
+  const { thread, call } = props.session;
   const data = useVoiceThread(props.session);
   const speech = useAtomValue(voiceSpeechAtom);
   const follow = useFollowNewest();
@@ -193,11 +193,11 @@ function VoiceTranscript(props: { readonly session: VoiceSession }) {
             locale,
           }),
         );
-  const lines = voiceTranscript(
-    messages,
-    tools,
-    speech?.engine.kind === "listening" ? speech : null,
-  );
+  const opener = { id: "opener", kind: "agent" as const, text: call?.opener ?? "", unheard: "" };
+  const lines = [
+    ...(call === null ? [] : [opener]),
+    ...voiceTranscript(messages, tools, speech?.engine.kind === "listening" ? speech : null),
+  ];
 
   return (
     <>
@@ -302,6 +302,7 @@ function EngineNote(props: { readonly engine: VoiceSpeechView["engine"] }) {
         </Note>
       );
     case "interrupted":
+    case "suspended":
       return <Note>{gt`Paused while another app uses audio`}</Note>;
     case "listening":
       return null;
@@ -354,18 +355,18 @@ function TranscriptRow(props: {
   const gt = useGT();
   const { line, newest } = props;
   switch (line.kind) {
-    case "homeReply":
-    case "homeNote":
+    case "peerReply":
+    case "peerNote":
       return (
         <View className="flex-row items-center gap-1.5">
           <SymbolView
-            name="house"
+            name={line.name === "Home" ? "house" : "bubble.left"}
             size={12}
             tintColorClassName="accent-icon-muted"
             type="monochrome"
           />
           <Text numberOfLines={2} className="shrink text-xs text-foreground-muted">
-            {line.kind === "homeReply" ? gt`Home replied` : line.text}
+            {line.kind === "peerReply" ? gt`${{ name: line.name }} replied` : line.text}
           </Text>
         </View>
       );

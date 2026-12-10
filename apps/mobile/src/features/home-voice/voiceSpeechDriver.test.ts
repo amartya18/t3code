@@ -17,7 +17,11 @@ afterEach(() => {
 
 type Listeners = { [K in keyof VoiceEngineEvents]?: (event: VoiceEngineEvents[K]) => void };
 
-function open(ports: Partial<VoiceSpeechPorts> = {}, overrides: Partial<VoiceEngine> = {}) {
+function open(
+  ports: Partial<VoiceSpeechPorts> = {},
+  overrides: Partial<VoiceEngine> = {},
+  agentCall: { readonly opener: string } | null = null,
+) {
   const calls: string[] = [];
   const listeners: Listeners = {};
   const did =
@@ -58,6 +62,7 @@ function open(ports: Partial<VoiceSpeechPorts> = {}, overrides: Partial<VoiceEng
     engine,
     audio: { voiceId: "af_heart", speaker: false },
     heard: [],
+    agentCall,
     vocabulary: [],
     ports: {
       send: did("send"),
@@ -70,6 +75,7 @@ function open(ports: Partial<VoiceSpeechPorts> = {}, overrides: Partial<VoiceEng
       newMessageId: () => "m1",
       log: () => {},
       onReady: () => calls.push("ready"),
+      onSpeaker: (on) => calls.push(`onSpeaker ${on}`),
       onHangUp: () => calls.push("hangUp"),
       onChange: (next) => (state = next),
       ...ports,
@@ -111,6 +117,70 @@ it("records, starts and chimes before the call goes live, and chimes before it s
   call.calls.length = 0;
   await call.driver.dispose();
   expect(call.calls).toEqual(["stopSpeech 0", "chime end", "stop"]);
+});
+
+it("leaves the audio session to CallKit on an agent's call, and stops without a chime", async () => {
+  const configure = vi.fn<VoiceEngine["configure"]>(async () => {});
+  const call = open({}, { configure }, { opener: "Can I deploy?" });
+  await settle();
+  call.driver.setAudio({ voiceId: "am_puck", speaker: false });
+  expect(configure.mock.calls.map(([config]) => config.callKitOwnsAudioSession)).toEqual([
+    true,
+    true,
+  ]);
+  expect(call.calls).toContain("speak Can I deploy?");
+  call.calls.length = 0;
+  await call.driver.dispose();
+  expect(call.calls).toEqual(["stopSpeech 0", "stop"]);
+});
+
+it("lets iOS pick an agent call's output, and follows it unless Amar taps the app's speaker", async () => {
+  const call = open({}, {}, { opener: "Can I deploy?" });
+  const speaker = () => call.calls.splice(0).filter((line) => /speaker|^start$/i.test(line));
+  call.driver.setAudio({ voiceId: "af_heart", speaker: true });
+  await settle();
+  expect(speaker()).toEqual(["speaker true", "speaker true", "start"]);
+
+  for (const output of ["Speaker", "BluetoothHFP", "Receiver", "Speaker"]) {
+    call.hear("route", { output });
+  }
+  expect(speaker()).toEqual(["onSpeaker false", "onSpeaker true"]);
+  call.driver.setAudio({ voiceId: "af_heart", speaker: false });
+  expect(speaker()).toEqual(["speaker false"]);
+
+  const own = open();
+  await settle();
+  own.hear("route", { output: "Speaker" });
+  expect(own.calls.filter((line) => line.startsWith("onSpeaker"))).toEqual([]);
+});
+
+it("starts over once CallKit gives the audio back, after the start it broke has settled", async () => {
+  const starts: Array<PromiseWithResolvers<void>> = [];
+  const start = () => {
+    starts.push(Promise.withResolvers<void>());
+    return starts.at(-1)!.promise;
+  };
+  const call = open({}, { start }, { opener: "Can I deploy?" });
+  await settle();
+  call.driver.dispatch({ type: "callAudio", active: false });
+  call.driver.dispatch({ type: "callAudio", active: true });
+  await settle();
+  expect(starts).toHaveLength(1);
+
+  starts[0]!.reject(new Error("the session is inactive"));
+  await settle();
+  expect(call.state().engine.kind).toBe("starting");
+  starts[1]!.resolve();
+  await settle();
+  expect(call.calls.filter((line) => line === "ready" || line.startsWith("speak "))).toEqual([
+    "ready",
+    "speak Can I deploy?",
+  ]);
+
+  call.calls.length = 0;
+  call.driver.dispatch({ type: "callAudio", active: false });
+  await settle();
+  expect(call.calls).toEqual(["stopSpeech 0", "stop"]);
 });
 
 it("starts the next call only once the last one's engine has stopped", async () => {

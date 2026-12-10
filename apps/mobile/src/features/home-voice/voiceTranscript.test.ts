@@ -5,6 +5,7 @@ import * as DateTime from "effect/DateTime";
 
 import { buildThreadFeed } from "@t3tools/client-runtime/work-log/thread-feed";
 import { speechChunks } from "./speakable";
+import { calledBackBrief } from "./voiceNote";
 import { voiceToolCalls, voiceTranscript, type TranscriptMessage } from "./voiceTranscript";
 
 const AT = Date.parse("2026-11-30T15:12:00.000Z");
@@ -92,9 +93,24 @@ describe("voiceTranscript", () => {
     ).toEqual([
       { id: "u", kind: "user", text: "Ask Home about PR 43." },
       { id: "g", kind: "agent", text: "I've asked Home.", unheard: "" },
-      { id: "h", kind: "homeReply" },
-      { id: "f", kind: "homeNote", text: '"Fix relay" failed.' },
+      { id: "h", kind: "peerReply", name: "Home" },
+      { id: "f", kind: "peerNote", name: "Home", text: '"Fix relay" failed.' },
       { id: "s", kind: "agent", text: "Home says PR 43 merged.", unheard: "" },
+    ]);
+  });
+
+  it("shows a calling thread's reply under its name, and hides the call's brief and notes", () => {
+    const lines = voiceTranscript(
+      [
+        user("u", `${calledBackBrief("Fix relay")}\n\n[Voice note] Amar cut in.\n\nDid it work?`),
+        user("h", "[Fix relay update] Fix relay replied: Rolled back."),
+      ],
+      [],
+      null,
+    );
+    expect(lines).toEqual([
+      { id: "u", kind: "user", text: "Did it work?" },
+      { id: "h", kind: "peerReply", name: "Fix relay" },
     ]);
   });
 
@@ -126,7 +142,7 @@ describe("voiceTranscript", () => {
       '[Voice note] Amar heard your reply only up to "…Home is idle."; the rest didn\'t play.';
     const news = "[Home update] Home replied: PR 43 merged.";
     expect(voiceTranscript([user("h", `${note}\n\n${news}`)], [], null)).toEqual([
-      { id: "h", kind: "homeReply" },
+      { id: "h", kind: "peerReply", name: "Home" },
     ]);
   });
 
@@ -149,7 +165,7 @@ describe("voiceTranscript", () => {
     expect(lines.map((line) => `${line.kind}:${line.id}`)).toEqual([
       "user:u",
       "tool:local:voice-1:send",
-      "homeReply:h",
+      "peerReply:h",
       "tool:local:voice-1:read",
       "agent:a",
     ]);

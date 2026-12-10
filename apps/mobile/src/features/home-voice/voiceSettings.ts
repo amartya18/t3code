@@ -8,6 +8,7 @@ import { writeFileAtomically } from "../../lib/atomic-file";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentProjects } from "../../state/projects";
 import { userHomeAtom } from "../../state/home";
+import { voiceSessionAtom } from "./voiceSession";
 
 export const PARADEE_VOICES = [
   { id: "af_heart", name: "Heart" },
@@ -24,6 +25,7 @@ const StoredVoiceSettings = Schema.Struct({
   voiceId: Schema.optional(Schema.String),
   diagnostics: Schema.optional(Schema.Boolean),
   diagnosticsAudio: Schema.optional(Schema.Boolean),
+  agentCalls: Schema.optional(Schema.Boolean),
 });
 type StoredVoiceSettings = typeof StoredVoiceSettings.Type;
 const StoredVoiceSettingsJson = Schema.fromJsonString(StoredVoiceSettings);
@@ -63,24 +65,28 @@ export async function saveVoiceSettings(patch: StoredVoiceSettings) {
 
 export type VoiceModeSettings = NonNullable<Atom.Type<typeof voiceModeSettingsAtom>>;
 
-export const voiceModeSettingsAtom = Atom.make((get) => {
-  const stored = get(storedAtom);
-  const projects = get(environmentProjects.projectsAtom);
-  const home = userHomeThreadRef(get(userHomeAtom));
-  const project =
-    projects.find(
-      ({ environmentId, id }) => environmentId === stored.environmentId && id === stored.projectId,
-    ) ??
-    projects.find(
-      ({ environmentId, title }) =>
-        environmentId === home?.environmentId && title.trim().toLowerCase() === "voice",
+export const voiceSettingsOnAtom = Atom.family((environmentId: EnvironmentId | undefined) =>
+  Atom.make((get) => {
+    const stored = get(storedAtom);
+    const here = get(environmentProjects.projectsAtom).filter(
+      (project) => project.environmentId === environmentId,
     );
-  if (project === undefined) return null;
-  return {
-    environmentId: project.environmentId,
-    projectId: project.id,
-    modelSelection: stored.modelSelection ?? DEFAULT_VOICE_MODEL,
-  };
+    const project =
+      here.find(({ id }) => stored.environmentId === environmentId && id === stored.projectId) ??
+      here.find(({ title }) => title.trim().toLowerCase() === "voice");
+    if (project === undefined) return null;
+    return {
+      environmentId: project.environmentId,
+      projectId: project.id,
+      modelSelection: stored.modelSelection ?? DEFAULT_VOICE_MODEL,
+    };
+  }).pipe(Atom.withLabel("home-voice:settings-on")),
+);
+
+export const voiceModeSettingsAtom = Atom.make((get) => {
+  const { environmentId } =
+    get(voiceSessionAtom)?.thread ?? userHomeThreadRef(get(userHomeAtom)) ?? {};
+  return get(voiceSettingsOnAtom(environmentId));
 }).pipe(Atom.withLabel("home-voice:mode-settings"));
 
 export const voiceIdAtom = Atom.make((get): ParadeeVoiceId => {
@@ -92,6 +98,10 @@ export const voiceDiagnosticsSettingsAtom = Atom.make((get) => {
   const { diagnostics = false, diagnosticsAudio = false } = get(storedAtom);
   return { diagnostics, audio: diagnostics && diagnosticsAudio };
 }).pipe(Atom.withLabel("home-voice:diagnostics-settings"));
+
+export const agentCallsSettingAtom = Atom.make((get) => get(storedAtom).agentCalls).pipe(
+  Atom.withLabel("home-voice:agent-calls"),
+);
 
 export function useVoiceModeSettings(): VoiceModeSettings | null {
   return useAtomValue(voiceModeSettingsAtom);

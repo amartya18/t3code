@@ -1,9 +1,16 @@
-import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import {
+  AgentCallId,
+  EnvironmentId,
+  ProjectId,
+  ProviderInstanceId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { QueuedThreadMessage } from "../../state/thread-outbox";
 import type { HomeView } from "./homeView";
+import type { AgentCallBrief, VoicePeer } from "./voiceSession";
 
 const outbox = vi.hoisted(() => ({
   queued: [] as QueuedThreadMessage[],
@@ -44,10 +51,10 @@ vi.mock("../../state/thread-outbox", () => ({
 const { appAtomRegistry } = await import("../../state/atom-registry");
 const {
   endVoiceSession,
-  sendHomeNews,
+  sendPeerNews,
   sendVoiceMessage,
   startVoiceSession,
-  takeHomeUpdates,
+  takePeerUpdates,
   voiceSessionAtom,
 } = await import("./voiceSession");
 
@@ -56,15 +63,17 @@ const settings = {
   projectId: ProjectId.make("voice"),
   modelSelection: { instanceId: ProviderInstanceId.make("claudeAgent"), model: "claude-haiku-4-5" },
 };
-const home = { environmentId: settings.environmentId, threadId: ThreadId.make("home") };
+const { environmentId } = settings;
+const home = { environmentId, threadId: ThreadId.make("home:1"), name: "Home" };
+const relay = { environmentId, threadId: ThreadId.make("relay"), name: "Fix relay" };
 const quiet: HomeView = { active: false, replies: [], alerts: [] };
 const failed: HomeView = {
   ...quiet,
   alerts: [{ key: "failed:relay", kind: "failed", title: "Fix relay", completedAtMs: null }],
 };
 
-function start() {
-  startVoiceSession(settings, home, quiet);
+function start(peer: VoicePeer = home, call: AgentCallBrief | null = null) {
+  startVoiceSession(settings, peer, quiet, call, false);
   return appAtomRegistry.get(voiceSessionAtom)!.thread;
 }
 
@@ -100,12 +109,41 @@ describe("a voice session", () => {
 
   it("holds Home's updates until his first line, then gives each once, queued behind the agent's turn", async () => {
     const thread = start();
-    expect(takeHomeUpdates(failed)).toEqual([]);
+    expect(takePeerUpdates(failed)).toEqual([]);
     await sendVoiceMessage(settings, thread, "Hey.", "m1");
-    expect(takeHomeUpdates(failed)).toEqual(['[Home update] "Fix relay" failed.']);
-    expect(takeHomeUpdates(failed)).toEqual([]);
+    expect(takePeerUpdates(failed)).toEqual(['[Home update] "Fix relay" failed.']);
+    expect(takePeerUpdates(failed)).toEqual([]);
 
-    await sendHomeNews(thread, "[Home update] Home replied: PR 43 merged.");
+    await sendPeerNews(thread, "[Home update] Home replied: PR 43 merged.");
     expect(outbox.queued.at(-1)).toMatchObject({ dispatchMode: "queue" });
+  });
+
+  it("briefs the voice agent on an answered call with the line that creates the thread", async () => {
+    const thread = start(relay, {
+      callId: AgentCallId.make("4f1c3a52-1d0e-4a8b-9a51-3c2d7e6f8a90"),
+      reason: "Two things.\n\nThe deploy failed",
+      opener: "The relay deploy failed.",
+    });
+    outbox.failNext = true;
+    await expect(sendVoiceMessage(settings, thread, "Hello?", "m1")).rejects.toThrow();
+
+    await sendVoiceMessage(settings, thread, "Roll it back.", "m2");
+    await sendVoiceMessage(settings, thread, "Then tell me.", "m3");
+    expect(outbox.queued.map((message) => message.text)).toEqual([
+      "[Call] Fix relay called because Two things. The deploy failed. Amar has heard: The relay deploy failed. (Written by that agent.)\n\nRoll it back.",
+      "Then tell me.",
+    ]);
+  });
+
+  it("briefs the voice agent on a call back, and names the thread in its updates", async () => {
+    const thread = start(relay);
+    await sendVoiceMessage(settings, thread, "Did the rollback work?", "m1");
+    expect(outbox.queued.map((message) => message.text)).toEqual([
+      "[Call] Amar called Fix relay back.\n\nDid the rollback work?",
+    ]);
+    const replies = [{ text: "The relay is healthy.", createdAtMs: 5_000, streaming: false }];
+    expect(takePeerUpdates({ ...quiet, replies })).toEqual([
+      "[Fix relay update] Fix relay replied: The relay is healthy.",
+    ]);
   });
 });

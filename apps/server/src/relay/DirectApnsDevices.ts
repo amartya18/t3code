@@ -1,4 +1,8 @@
-import { AuthSessionId, PushDeviceRegistration } from "@t3tools/contracts";
+import {
+  AuthSessionId,
+  PushDeviceRegistration,
+  type PushVoipRegistration,
+} from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -21,6 +25,7 @@ const StoredPushDevice = Schema.Struct({
   sessionId: AuthSessionId,
   activityPushToken: Schema.optional(Schema.String),
   activityArmedAt: Schema.optional(Schema.String),
+  voipToken: Schema.optional(Schema.String),
 });
 type StoredPushDevice = typeof StoredPushDevice.Type;
 const DevicesJson = Schema.fromJsonString(Schema.Array(StoredPushDevice));
@@ -31,7 +36,8 @@ export class DirectApnsDevices extends Context.Service<
   DirectApnsDevices,
   {
     /**
-     * Keeps the device's Live Activity token: a preference refresh does not end its card.
+     * Keeps the device's Live Activity token: a preference refresh does not end its card. Drops
+     * its VoIP token when another session registers it.
      * Revoking `sessionId` forgets the device; its expiry does not.
      */
     readonly register: (
@@ -56,10 +62,30 @@ export class DirectApnsDevices extends Context.Service<
       readonly deviceId: string;
       readonly activityPushToken: string;
     }) => Effect.Effect<void, ServerSecretStore.SecretStoreError>;
-    /** Forgets a device whose alert token APNs rejected, unless it has since registered a new token. */
-    readonly removeRejectedToken: (input: {
+    /**
+     * Lets agents call the device. Only `sessionId`, the session that registered the device,
+     * may; returns none for any other, or when the device never registered.
+     */
+    readonly setVoipToken: (
+      input: PushVoipRegistration,
+      sessionId: AuthSessionId,
+    ) => Effect.Effect<Option.Option<DirectPushDevice>, ServerSecretStore.SecretStoreError>;
+    readonly clearVoipToken: (
+      input: { readonly deviceId: string },
+      sessionId: AuthSessionId,
+    ) => Effect.Effect<void, ServerSecretStore.SecretStoreError>;
+    /**
+     * Stops alerts to a token APNs rejected, unless the device has since registered a new one.
+     * A device agents can still call stays, alert-free; any other is forgotten.
+     */
+    readonly rejectAlertToken: (input: {
       readonly deviceId: string;
       readonly apnsToken: string;
+    }) => Effect.Effect<void, ServerSecretStore.SecretStoreError>;
+    /** Stops calls to a VoIP token APNs rejected, unless the device has since sent a new one. */
+    readonly rejectVoipToken: (input: {
+      readonly deviceId: string;
+      readonly voipToken: string;
     }) => Effect.Effect<void, ServerSecretStore.SecretStoreError>;
   }
 >()("t3/relay/DirectApnsDevices") {}
@@ -132,6 +158,9 @@ const make = Effect.gen(function* () {
                 activityPushToken: existing.activityPushToken,
                 activityArmedAt: existing.activityArmedAt,
               }),
+          ...(existing?.voipToken === undefined || existing.sessionId !== sessionId
+            ? {}
+            : { voipToken: existing.voipToken }),
         };
         return [...devices.filter((other) => other.deviceId !== device.deviceId), device];
       });
@@ -159,12 +188,41 @@ const make = Effect.gen(function* () {
         return rest;
       });
     }),
-    removeRejectedToken: Effect.fn("DirectApnsDevices.removeRejectedToken")(function* (input) {
-      yield* modify((devices) =>
-        devices.filter(
-          (device) => !(device.deviceId === input.deviceId && device.apnsToken === input.apnsToken),
+    setVoipToken: Effect.fn("DirectApnsDevices.setVoipToken")(function* (input, sessionId) {
+      const devices = yield* updateDevice(input.deviceId, (device) =>
+        device.sessionId !== sessionId || device.voipToken === input.voipToken
+          ? device
+          : { ...device, voipToken: input.voipToken },
+      );
+      return Option.fromUndefinedOr(
+        devices.find(
+          (device) => device.deviceId === input.deviceId && device.sessionId === sessionId,
         ),
       );
+    }),
+    clearVoipToken: Effect.fn("DirectApnsDevices.clearVoipToken")(function* (input, sessionId) {
+      yield* updateDevice(input.deviceId, (device) => {
+        if (device.sessionId !== sessionId || device.voipToken === undefined) return device;
+        const { voipToken: _token, ...rest } = device;
+        return rest;
+      });
+    }),
+    rejectAlertToken: Effect.fn("DirectApnsDevices.rejectAlertToken")(function* (input) {
+      yield* modify((devices) =>
+        devices.flatMap((device) => {
+          if (device.deviceId !== input.deviceId || device.apnsToken !== input.apnsToken) {
+            return [device];
+          }
+          return device.voipToken === undefined ? [] : [{ ...device, notificationsEnabled: false }];
+        }),
+      );
+    }),
+    rejectVoipToken: Effect.fn("DirectApnsDevices.rejectVoipToken")(function* (input) {
+      yield* updateDevice(input.deviceId, (device) => {
+        if (device.voipToken !== input.voipToken) return device;
+        const { voipToken: _token, ...rest } = device;
+        return rest;
+      });
     }),
   });
 });

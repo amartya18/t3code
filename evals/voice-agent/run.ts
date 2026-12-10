@@ -16,7 +16,7 @@ import { T3_CODE_ORCHESTRATION_INSTRUCTIONS } from "@t3tools/provider-core/serve
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 import { advertisedJsonSchema } from "../../apps/server/src/mcp/advertisedJsonSchema.ts";
 import { HomeToolkit } from "../../apps/server/src/mcp/toolkits/home/tools.ts";
-import { endVoiceTurnAfterHomeSend } from "../../apps/server/src/orchestration-v2/Adapters/ClaudeVoiceTurn.ts";
+import { endVoiceTurnAfterRelay } from "../../apps/server/src/orchestration-v2/Adapters/ClaudeVoiceTurn.ts";
 import { cases, HOME_STATUS, type VoiceCase } from "./cases.ts";
 import {
   ackBlock,
@@ -104,18 +104,25 @@ const SEND_RESULT = JSON.stringify({
   delivery: "started",
 });
 
-function homeServer(calls: ToolCall[], homeRead: string) {
-  const stub = (name: "t3_home_send" | "t3_home_read", reply: string) => {
+type RelayTool = "t3_voice_relay" | "t3_home_send";
+
+async function relayToolOf(cwd: string): Promise<RelayTool> {
+  const instructions = await NodeFSP.readFile(NodePath.join(cwd, "AGENTS.md"), "utf8");
+  return instructions.includes("t3_voice_relay") ? "t3_voice_relay" : "t3_home_send";
+}
+
+function homeServer(calls: ToolCall[], homeRead: string, relayTool: RelayTool) {
+  const stub = (name: RelayTool | "t3_home_read", reply: string) => {
     const real = HomeToolkit.tools[name];
     const schema = z.fromJSONSchema(advertisedJsonSchema(real)) as z.ZodObject;
     return tool(name, real.description ?? "", schema.shape, async (input) => {
-      calls.push({ name, input });
+      calls.push({ name: name === relayTool ? "relay" : name, input });
       return { content: [{ type: "text", text: reply }] };
     });
   };
   return createSdkMcpServer({
     name: "t3-code",
-    tools: [stub("t3_home_send", SEND_RESULT), stub("t3_home_read", homeRead)],
+    tools: [stub(relayTool, SEND_RESULT), stub("t3_home_read", homeRead)],
   });
 }
 
@@ -128,6 +135,7 @@ const env: Record<string, string | undefined> = {
 for (const name of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE"]) delete env[name];
 
 async function runSample(voiceCase: VoiceCase, cwd: string): Promise<Sample> {
+  const relayTool = await relayToolOf(cwd);
   const calls: ToolCall[] = [];
   const blocks: Array<{ -readonly [K in keyof Block]: Block[K] }> = [];
   const lines = [...(voiceCase.before ?? []), voiceCase.line];
@@ -142,10 +150,14 @@ async function runSample(voiceCase: VoiceCase, cwd: string): Promise<Sample> {
       ready = turnDone();
       const last = index === lines.length - 1;
       const missed = last ? (voiceCase.missed ?? []) : [];
+      const wentOut = last ? (voiceCase.wentOut ?? []) : [];
       const note = voiceNote(
         missed.map((heard, at) => ({ text: replies.at(at - missed.length) ?? "", heard })),
         [],
-        { tools: last ? (voiceCase.wentOut ?? []) : [], held: [] },
+        {
+          tools: wentOut.map((message) => `${relayTool} with ${JSON.stringify({ message })}`),
+          held: [],
+        },
       );
       blocks.length = 0;
       calls.length = 0;
@@ -169,8 +181,10 @@ async function runSample(voiceCase: VoiceCase, cwd: string): Promise<Sample> {
       allowDangerouslySkipPermissions: true,
       thinking: { type: "adaptive", display: "summarized" },
       env,
-      mcpServers: { "t3-code": homeServer(calls, voiceCase.homeRead ?? HOME_STATUS) },
-      hooks: { PostToolUse: [endVoiceTurnAfterHomeSend(() => true)] },
+      mcpServers: { "t3-code": homeServer(calls, voiceCase.homeRead ?? HOME_STATUS, relayTool) },
+      hooks: {
+        PostToolUse: [{ ...endVoiceTurnAfterRelay, matcher: `mcp__t3-code__${relayTool}` }],
+      },
       ...(values.claude ? { pathToClaudeCodeExecutable: values.claude } : {}),
       systemPrompt: {
         type: "preset",

@@ -72,7 +72,7 @@ interface Graded {
 const CHECKS: Readonly<Record<string, (graded: Graded) => boolean | undefined>> = {
   tools: ({ voiceCase, sample, message }) =>
     sample.calls.map((call) => call.name).join() === voiceCase.tools.join() &&
-    (voiceCase.tools[0] !== "t3_home_send" || message.startsWith("Amar (voice): ")),
+    (voiceCase.tools[0] !== "relay" || message.startsWith("Amar (voice): ")),
   plain: ({ speech }) => speech !== "" && NOT_PLAIN.every((pattern) => !pattern.test(speech)),
   short: ({ speech }) => (speech.match(/[.!?](\s|$)/g) ?? []).length <= 3,
   speaksBeforeTool: ({ voiceCase, sample }) =>

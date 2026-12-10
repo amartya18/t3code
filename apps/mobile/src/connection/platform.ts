@@ -112,6 +112,16 @@ const networkPathChanges = Stream.callback<"network-changed">((queue) =>
   ).pipe(Effect.asVoid),
 );
 
+let wakeForCall: (() => void) | null = null;
+
+/**
+ * A VoIP push resumes a suspended app without making it active, so its sockets get the check a
+ * return to the foreground would give them: iOS may have killed them silently meanwhile.
+ */
+export function wakeConnectionsForCall(): void {
+  wakeForCall?.();
+}
+
 const layerWakeups = Wakeups.layer({
   changes: Stream.mergeAll(
     [
@@ -120,7 +130,12 @@ const layerWakeups = Wakeups.layer({
           Effect.gen(function* () {
             const nowMs = yield* Clock.currentTimeMillis;
             let backgroundedAtMs = AppState.currentState === "background" ? nowMs : null;
-            return AppState.addEventListener("change", (state) => {
+            const wake = () => {
+              const wakeup = mobileApplicationActiveWakeup(backgroundedAtMs, Date.now());
+              if (wakeup !== null) Queue.offerUnsafe(queue, wakeup);
+            };
+            wakeForCall = wake;
+            const subscription = AppState.addEventListener("change", (state) => {
               if (state === "background") {
                 backgroundedAtMs = Date.now();
                 return;
@@ -131,8 +146,13 @@ const layerWakeups = Wakeups.layer({
                 backgroundedAtMs = null;
               }
             });
+            return { subscription, wake };
           }),
-          (subscription) => Effect.sync(() => subscription.remove()),
+          ({ subscription, wake }) =>
+            Effect.sync(() => {
+              subscription.remove();
+              if (wakeForCall === wake) wakeForCall = null;
+            }),
         ).pipe(Effect.asVoid),
       ),
       managedRelayAccountChanges(appAtomRegistry).pipe(

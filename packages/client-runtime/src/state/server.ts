@@ -2259,6 +2259,14 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:register-push-live-activity",
       tag: WS_METHODS.notificationsRegisterLiveActivity,
     }),
+    registerPushVoipToken: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:register-push-voip-token",
+      tag: WS_METHODS.notificationsRegisterVoipToken,
+    }),
+    clearPushVoipToken: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:clear-push-voip-token",
+      tag: WS_METHODS.notificationsClearVoipToken,
+    }),
     submitClientDiagnostic: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:client-diagnostics:submit",
       tag: WS_METHODS.clientDiagnosticsSubmit,

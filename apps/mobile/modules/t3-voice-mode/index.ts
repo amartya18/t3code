@@ -12,6 +12,8 @@ export interface VoiceEngineConfig {
   };
   readonly aec: { readonly enabled: boolean };
   readonly logStages: boolean;
+  /** Taken at `start()`, which must then wait for the agent call's `audioActivated`. */
+  readonly callKitOwnsAudioSession: boolean;
 }
 
 export interface VoiceModelStatus {
@@ -65,7 +67,10 @@ export interface VoiceEngine {
   start(): Promise<void>;
   stop(): Promise<void>;
   setMuted(muted: boolean): void;
-  /** The built-in speaker instead of the earpiece; `start()` goes back to the earpiece. */
+  /**
+   * The built-in speaker instead of the earpiece; `start()` goes back to the earpiece. On an agent
+   * call `start()` keeps the choice, and from then on iOS may move the sound: follow `route`.
+   */
   setSpeaker(on: boolean): void;
   /** Plays a local sound file through the running call's output; resolves once it has played. */
   playChime(fileUri: string): Promise<void>;

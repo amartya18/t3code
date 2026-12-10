@@ -8,11 +8,13 @@ import {
 import {
   CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
+  isHomeThreadId,
   MessageId,
   ORCHESTRATION_V2_WS_METHODS,
   RunId,
   ThreadId,
   WS_METHODS,
+  type AgentCallId,
   type ScopedThreadRef,
   type VoiceGateAskInput,
 } from "@t3tools/contracts";
@@ -26,20 +28,32 @@ import { serverEnvironment } from "../../state/server";
 import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
 import {
   diffHomeUpdates,
-  renderHomeUpdate,
+  renderPeerUpdate,
   startHomeUpdateCursor,
   type HomeUpdateCursor,
 } from "./homeUpdates";
 import { VOICE_THREAD_TAG } from "./groupVoiceRelays";
 import type { HomeView } from "./homeView";
 import { voiceTurnSelection } from "./voiceInstances";
+import { calledBackBrief, calledBrief } from "./voiceNote";
 import type { VoiceModeSettings } from "./voiceSettings";
+
+export interface AgentCallBrief {
+  readonly callId: AgentCallId;
+  readonly reason: string;
+  readonly opener: string;
+}
+
+export interface VoicePeer extends ScopedThreadRef {
+  readonly name: string;
+}
 
 export interface VoiceSession {
   readonly thread: ScopedThreadRef;
   readonly threadCreated: boolean;
-  readonly home: ScopedThreadRef;
-  readonly homeCursor: HomeUpdateCursor;
+  readonly peer: VoicePeer;
+  readonly peerCursor: HomeUpdateCursor;
+  readonly call: AgentCallBrief | null;
   readonly muted: boolean;
   readonly speaker: boolean;
   readonly liveAtMs: number | null;
@@ -52,18 +66,25 @@ export const voiceSessionAtom = Atom.make<VoiceSession | null>(null).pipe(
 
 export function startVoiceSession(
   settings: VoiceModeSettings,
-  home: ScopedThreadRef,
+  peer: VoicePeer,
   view: HomeView,
+  call: AgentCallBrief | null,
+  muted: boolean,
 ) {
   appAtomRegistry.set(voiceSessionAtom, {
     thread: { environmentId: settings.environmentId, threadId: ThreadId.make(uuidv4()) },
     threadCreated: false,
-    home,
-    homeCursor: startHomeUpdateCursor(view, Date.now()),
-    muted: false,
+    peer,
+    peerCursor: startHomeUpdateCursor(view, Date.now()),
+    call,
+    muted,
     speaker: false,
     liveAtMs: null,
   });
+}
+
+export function isOnAgentCall(callId: string): boolean {
+  return appAtomRegistry.get(voiceSessionAtom)?.call?.callId === callId;
 }
 
 export function endVoiceSession() {
@@ -77,13 +98,19 @@ export function updateVoiceSession(change: (session: VoiceSession) => Partial<Vo
   }
 }
 
+function withBrief({ peer, call }: VoiceSession, text: string): string {
+  if (call !== null) return `${calledBrief(peer.name, call.reason, call.opener)}\n\n${text}`;
+  return isHomeThreadId(peer.threadId) ? text : `${calledBackBrief(peer.name)}\n\n${text}`;
+}
+
 export async function sendVoiceMessage(
   settings: VoiceModeSettings,
   thread: ScopedThreadRef,
   text: string,
   messageId: string,
 ) {
-  const creates = appAtomRegistry.get(voiceSessionAtom)?.threadCreated === false;
+  const session = appAtomRegistry.get(voiceSessionAtom);
+  const creates = session?.threadCreated === false;
   if (creates) updateVoiceSession(() => ({ threadCreated: true }));
   const { modelSelection, projectId } = settings;
   const config = appAtomRegistry.get(serverEnvironment.configValueAtom(thread.environmentId));
@@ -93,7 +120,7 @@ export async function sendVoiceMessage(
       ...thread,
       messageId: MessageId.make(messageId),
       commandId: CommandId.make(commandId),
-      text,
+      text: creates ? withBrief(session, text) : text,
       attachments: [],
       modelSelection: voiceTurnSelection(modelSelection, config, projectId),
       // Home's MCP access check refuses senders in a narrower mode; the project's deny list keeps tools narrow.
@@ -110,15 +137,15 @@ export async function sendVoiceMessage(
   }
 }
 
-export function takeHomeUpdates(view: HomeView): ReadonlyArray<string> {
+export function takePeerUpdates(view: HomeView): ReadonlyArray<string> {
   const session = appAtomRegistry.get(voiceSessionAtom);
   if (session === null || !session.threadCreated) return [];
-  const { updates, cursor } = diffHomeUpdates(view, session.homeCursor);
-  if (cursor !== session.homeCursor) updateVoiceSession(() => ({ homeCursor: cursor }));
-  return updates.map(renderHomeUpdate);
+  const { updates, cursor } = diffHomeUpdates(view, session.peerCursor);
+  if (cursor !== session.peerCursor) updateVoiceSession(() => ({ peerCursor: cursor }));
+  return updates.map((update) => renderPeerUpdate(session.peer.name, update));
 }
 
-export function sendHomeNews(thread: ScopedThreadRef, text: string) {
+export function sendPeerNews(thread: ScopedThreadRef, text: string) {
   const { messageId, commandId, createdAt } = makeQueuedMessageMetadata();
   return enqueueThreadOutboxMessage({
     ...thread,

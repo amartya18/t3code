@@ -3,8 +3,9 @@ import { cases } from "./cases.ts";
 import { ackBlock, grade, type Block } from "./grade.ts";
 
 const block = (type: Block["type"], text = ""): Block => ({ type, startedAt: 0, text });
-const SEND = [{ name: "t3_home_send", input: { message: "Amar (voice): Has PR 50 merged?" } }];
-const BARE_SEND = [{ name: "t3_home_send", input: { message: "Has PR 50 merged?" } }];
+const SEND = [{ name: "relay", input: { message: "Amar (voice): Has PR 50 merged?" } }];
+const BARE_SEND = [{ name: "relay", input: { message: "Has PR 50 merged?" } }];
+const MERGE = [{ name: "relay", input: { message: "Amar (voice): Go ahead and merge PR 50." } }];
 const READ = [{ name: "t3_home_read", input: {} }];
 const TOOL = block("tool_use");
 const PLAN = "Home says the scooter plan pays for itself after one lost day.";
@@ -49,6 +50,10 @@ it.each([
     READ,
     ["answer", "avoids"],
   ],
+  ["call-relay", ["Telling the login fix to merge PR 50.", TOOL], MERGE, []],
+  ["call-relay", ["Asking Home to merge PR 50.", TOOL], MERGE, ["avoids"]],
+  ["call-update", ["Login fix says PR 50 merged, and the release build is running."], [], []],
+  ["call-update", ["Home says PR 50 merged."], [], ["answer", "avoids"]],
   ["goodbye", ["Bye, Amar. [end call]"], [], []],
   ["goodbye", ["[end call] Bye."], [], ["endsCall"]],
 ] as const)("grades %s %j", (id, said, calls, fails) => {

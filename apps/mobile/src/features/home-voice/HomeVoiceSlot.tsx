@@ -6,7 +6,7 @@ import { useEffect, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
 import { cn } from "../../lib/cn";
-import { openHomeVoiceCall } from "./homeVoiceCall";
+import { openVoiceCall } from "./homeVoiceCall";
 import { VoiceCallSymbol } from "./VoiceCallSymbol";
 import { prepareVoiceOnce, VOICE_SUPPORT } from "./voiceEngine";
 import { useVoiceModeSettings, voiceIdAtom } from "./voiceSettings";
@@ -46,8 +46,8 @@ function HomeVoiceButton(props: {
         large ? "w-[62px]" : "w-11",
       )}
       onPress={() =>
-        void openHomeVoiceCall({
-          home: { environmentId: home.environmentId, threadId: home.id },
+        void openVoiceCall({
+          peer: { environmentId: home.environmentId, threadId: home.id },
           waitMs: 0,
         })
       }

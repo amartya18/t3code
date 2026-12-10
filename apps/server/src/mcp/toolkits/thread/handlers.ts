@@ -21,6 +21,7 @@ import {
   newCommandId,
   readCaller,
   readThread,
+  refuseVoiceThread,
   unavailable,
 } from "../../threadAccess.ts";
 import { callerIsHome, routeHome } from "../../homeRouting.ts";
@@ -209,6 +210,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
           if (input.action === "merge_back") {
             const targetThreadId = yield* required(input.targetThreadId, "targetThreadId");
             yield* readThread(targetThreadId);
+            yield* refuseVoiceThread(targetThreadId);
             const result = yield* threads
               .dispatch({
                 type: "thread.merge_back",
@@ -425,6 +427,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
           case "edit": {
             const text = yield* required(input.text, "text");
             const { threads, projection } = yield* readThread(input.threadId);
+            yield* refuseVoiceThread(projection.thread.id);
             // An agent must not turn a person's queued message into a provider sign-out.
             const command = yield* ThreadMessageIntake.withQueuedAttachmentsOnSignOutText({
               type: "queued-run.edit",

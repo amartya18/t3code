@@ -321,7 +321,9 @@ const config: ExpoConfig = {
       NSPhotoLibraryAddUsageDescription:
         "Allow T3 Code to save images and videos to your photo library.",
       // System picture in picture needs background audio to start and survive outside the app.
-      UIBackgroundModes: ["audio"],
+      // Agent calls ring through VoIP pushes. Phone's Recents calls them back with INStartAudioCallIntent.
+      UIBackgroundModes: ["audio", "voip"],
+      NSUserActivityTypes: ["INStartCallIntent", "INStartAudioCallIntent"],
       ITSAppUsesNonExemptEncryption: false,
       T3GitCommit: gitCommit.slice(0, 10),
       // Capture builds disable multitasking because iPadOS otherwise ignores orientation requests.
@@ -499,6 +501,7 @@ const config: ExpoConfig = {
       },
     ],
     "./plugins/withIosCocoaPodsUuidCache.cjs",
+    "./plugins/withVoipReactPrestart.cjs",
     // Compile out the unused pedometer to avoid an iOS motion purpose string.
     ["expo-sensors", { motionPermission: false }],
     // Mods run in reverse order; expo-widgets must create and wipe the target before assets are added.

@@ -24,6 +24,7 @@ actor VoiceEngine {
   private var restart: Task<Void, Never>?
   private var settling: Task<Void, Never>?
   private var speakerOverride = false
+  private var callKitOwnsAudioSession = false
 
   init() {
     let events = EventSink()
@@ -89,7 +90,8 @@ actor VoiceEngine {
     guard !running else { return }
     let config = try requireConfig()
     running = true
-    controls.speaker = false
+    callKitOwnsAudioSession = config.callKitOwnsAudioSession
+    if !callKitOwnsAudioSession { controls.speaker = false }
     do {
       guard await AVAudioApplication.requestRecordPermission() else { throw VoiceModeError.permissionDenied }
       guard ModelStore.isReady(config) else { throw VoiceModeError.modelsMissing }
@@ -99,6 +101,7 @@ actor VoiceEngine {
       listener.input.yield(.reset)
       try activateSession()
       try await buildAudio()
+      await applyRoute(chosen: controls.speaker)
       observeSession()
       settling = Task { try? await Task.sleep(nanoseconds: 1_000_000_000) }
     } catch {
@@ -129,15 +132,20 @@ actor VoiceEngine {
     }
     running = false
     settling?.cancel()
+    restart?.cancel()
     for observer in sessionObservers { NotificationCenter.default.removeObserver(observer) }
     sessionObservers.removeAll()
+    let releasesSession = !callKitOwnsAudioSession
     let task = Task {
+      await self.restart?.value
       await self.teardownAudio()
       self.recorder.stop()
       await self.speaker.stopAll()
       self.listener.input.yield(.reset)
       await self.leaveRoute()
-      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      if releasesSession {
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      }
     }
     stopping = task
     await task.value
@@ -168,7 +176,7 @@ actor VoiceEngine {
 
   nonisolated func setSpeaker(_ on: Bool) {
     controls.speaker = on
-    Task { await self.applyRoute() }
+    Task { await self.applyRoute(chosen: true) }
   }
 
   /// Voice processing stops the engine just after start and iOS restarts it about 0.4 s later, so
@@ -195,6 +203,7 @@ actor VoiceEngine {
   }
 
   private func activateSession() throws {
+    guard !callKitOwnsAudioSession else { return }
     let session = AVAudioSession.sharedInstance()
     try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP])
     try session.setActive(true)
@@ -211,7 +220,6 @@ actor VoiceEngine {
     ) { [weak self] _ in
       Task { await self?.engineConfigurationChanged(engine) }
     }
-    await applyRoute()
   }
 
   /// Right after a route change or voice processing reconfigures the session, the input can read
@@ -265,8 +273,9 @@ actor VoiceEngine {
     do {
       try activateSession()
       try await buildAudio()
+      await applyRoute()
     } catch {
-      events.error("engine_restart_failed", error)
+      if running { events.error("engine_restart_failed", error) }
     }
   }
 
@@ -326,12 +335,13 @@ actor VoiceEngine {
     await engineConfigurationChanged(engine)
   }
 
-  /// iOS drops the speaker override whenever the route changes.
-  private func applyRoute() async {
-    guard running, audio != nil else { return }
+  private func applyRoute(chosen: Bool = false) async {
+    guard running, let audio else { return }
+    // Once CallKit or Siri takes the audio, the session can report another app's route.
+    if callKitOwnsAudioSession, !chosen, !audio.isRunning { return }
     let output: AVAudioSession.Port?
     do {
-      output = try routeSpeaker(controls.speaker)
+      output = try routeSpeaker(controls.speaker, chosen: chosen)
     } catch {
       events.error("speaker_failed", error)
       output = AVAudioSession.sharedInstance().currentRoute.outputs.first?.portType
@@ -342,21 +352,19 @@ actor VoiceEngine {
 
   /// Overrides only when the route has drifted from the choice: each override posts a route change
   /// that calls back here, and a device with no earpiece stays on the speaker either way.
-  private func routeSpeaker(_ on: Bool) throws -> AVAudioSession.Port? {
+  private func routeSpeaker(_ on: Bool, chosen: Bool) throws -> AVAudioSession.Port? {
     let session = AVAudioSession.sharedInstance()
     let output = { session.currentRoute.outputs.first?.portType }
-    if on, !speakerOverride || output() != .builtInSpeaker {
-      try session.overrideOutputAudioPort(.speaker)
-      speakerOverride = true
-    } else if !on, speakerOverride {
-      try session.overrideOutputAudioPort(.none)
-      speakerOverride = false
+    let owner: RouteOwner = callKitOwnsAudioSession ? .callKit(chosen: chosen) : .app(overridden: speakerOverride)
+    if let toSpeaker = owner.speakerOverride(wanted: on, onSpeaker: output() == .builtInSpeaker) {
+      try session.overrideOutputAudioPort(toSpeaker ? .speaker : .none)
+      if case .app = owner { speakerOverride = toSpeaker }
     }
     return output()
   }
 
   private func leaveRoute() async {
-    _ = try? routeSpeaker(false)
+    _ = try? routeSpeaker(false, chosen: true)
     await setProximityMonitoring(false)
   }
 

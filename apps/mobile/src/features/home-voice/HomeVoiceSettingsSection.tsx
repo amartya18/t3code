@@ -7,6 +7,7 @@ import { useEffect, useState, type ComponentProps } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
 import { voiceEngine } from "../../../modules/t3-voice-mode";
+import { voipCalls } from "../../../modules/t3-voip-call";
 import * as Dialog from "../../components/ui/Dialog";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { ListToggleRow } from "../../components/ui/ListToggleRow";
@@ -22,6 +23,7 @@ import { setVoiceDiagnostics } from "./voiceDiagnostics";
 import { useVoiceModelOptions, voiceReasoning, withLowEffort } from "./voiceModels";
 import { voiceSessionAtom } from "./voiceSession";
 import {
+  agentCallsSettingAtom,
   PARADEE_VOICES,
   saveVoiceSettings,
   useVoiceModeSettings,
@@ -172,8 +174,22 @@ export function HomeVoiceSettingsSection() {
         onSelect={(projectId) => void saveVoiceSettings({ environmentId, projectId })}
       />
       <VoiceRows />
+      {voipCalls === null || VOICE_SUPPORT !== "available" ? null : <AgentCallsRow />}
       <VoiceDownloadRow />
     </SettingsSection>
+  );
+}
+
+function AgentCallsRow() {
+  const gt = useGT();
+  return (
+    <ListToggleRow
+      icon={{ ios: "phone", android: "smartphone" }}
+      label={gt`Let agents call me`}
+      description={gt`Agents can ring this phone when they need you; answering starts a voice call.`}
+      value={useAtomValue(agentCallsSettingAtom) === true}
+      onValueChange={(on) => void saveVoiceSettings({ agentCalls: on })}
+    />
   );
 }
 

@@ -33,6 +33,12 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.notificationsRegisterDevice]: AuthOrchestrationReadScope,
   [WS_METHODS.notificationsUnregisterDevice]: AuthOrchestrationReadScope,
   [WS_METHODS.notificationsRegisterLiveActivity]: AuthOrchestrationReadScope,
+  // A call reaches the person who runs these threads: taking one, or ending one, acts for them.
+  [WS_METHODS.notificationsRegisterVoipToken]: AuthOrchestrationOperateScope,
+  [WS_METHODS.notificationsClearVoipToken]: AuthOrchestrationOperateScope,
+  [WS_METHODS.agentCallAnswer]: AuthOrchestrationOperateScope,
+  [WS_METHODS.agentCallReport]: AuthOrchestrationOperateScope,
+  [WS_METHODS.agentCallWatch]: AuthOrchestrationReadScope,
   // Saves files on the server's disk, so a guest that can only read threads may not.
   [WS_METHODS.clientDiagnosticsSubmit]: AuthOrchestrationOperateScope,
   [WS_METHODS.serverRunStorageCleanup]: AuthSettingsWriteScope,

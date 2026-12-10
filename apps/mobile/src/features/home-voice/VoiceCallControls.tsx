@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
+import { isHomeThreadId } from "@t3tools/contracts";
 import type { SFSymbol } from "expo-symbols";
 import * as Haptics from "expo-haptics";
 import { useGT } from "gt-react-native";
@@ -134,7 +135,7 @@ export function VoiceClockTitle(props: {
   readonly className: string;
 }) {
   const gt = useGT();
-  const { liveAtMs } = props.session;
+  const { liveAtMs, call, peer } = props.session;
   const [now, setNow] = useState(Date.now);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a wall clock is an external system
   useEffect(() => {
@@ -147,9 +148,13 @@ export function VoiceClockTitle(props: {
       numberOfLines={1}
       className={cn("tabular-nums text-foreground", props.className)}
     >
-      {liveAtMs === null
-        ? gt`Voice · Getting ready`
-        : gt`Voice · ${{ clock: clock(now - liveAtMs) }}`}
+      {liveAtMs !== null
+        ? isHomeThreadId(peer.threadId)
+          ? gt`Voice · ${{ clock: clock(now - liveAtMs) }}`
+          : `${peer.name} · ${clock(now - liveAtMs)}`
+        : call === null
+          ? gt`Voice · Getting ready`
+          : gt`Connecting…`}
     </AppText>
   );
 }

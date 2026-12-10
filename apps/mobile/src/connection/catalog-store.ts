@@ -13,10 +13,11 @@ import * as Semaphore from "effect/Semaphore";
 
 import { m } from "../i18n/messages";
 import * as MobileSecureStorage from "../persistence/mobile-secure-storage";
+import { SECRET_KEYS } from "../persistence/secret-access";
 import { migrateLegacyConnectionCatalog } from "./migration";
 
-export const CONNECTION_CATALOG_KEY = "t3code.connection-catalog.v1";
-export const LEGACY_CONNECTIONS_KEY = "t3code.connections";
+export const CONNECTION_CATALOG_KEY = SECRET_KEYS.connectionCatalog;
+export const LEGACY_CONNECTIONS_KEY = SECRET_KEYS.legacyConnections;
 
 const CATALOG_ERROR_MESSAGES = {
   decode: ({ cause }: { cause: string }) =>

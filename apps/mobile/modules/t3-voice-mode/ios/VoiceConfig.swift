@@ -21,12 +21,14 @@ struct VocabularyTermRecord: Record {
 struct VoiceEngineConfigRecord: Record {
   @Field(.required) var vad = VadConfigRecord()
   @Field(.required) var tts = TtsConfigRecord()
+  @Field var callKitOwnsAudioSession = false
 }
 
 struct VoiceConfig: Equatable {
   let vad: SpeechGate.Settings
   let voiceId: String
   let speed: Float
+  let callKitOwnsAudioSession: Bool
 }
 
 extension VoiceConfig {
@@ -46,7 +48,7 @@ extension VoiceConfig {
       vad: SpeechGate.Settings(
         threshold: Float(record.vad.threshold), minSpeechMs: Double(record.vad.minSpeechMs),
         minSilenceMs: Double(record.vad.minSilenceMs)),
-      voiceId: voice, speed: Float(record.tts.speed))
+      voiceId: voice, speed: Float(record.tts.speed), callKitOwnsAudioSession: record.callKitOwnsAudioSession)
   }
 }
 

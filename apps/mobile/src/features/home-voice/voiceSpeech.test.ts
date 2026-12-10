@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { createNoiseFloor } from "./noiseFloor";
 import { speechChunks } from "./speakable";
-import { withoutVoiceNote } from "./voiceNote";
+import { withoutVoiceNotes } from "./voiceNote";
 import { needsTicks, openVoiceSpeech, stepVoiceSpeech } from "./voiceSpeech";
 import type {
   AgentReply,
@@ -43,6 +43,8 @@ function call(
     readonly startError?: string;
     readonly config?: TurnConfig;
     readonly gate?: boolean;
+    readonly opener?: string;
+    readonly slowStart?: boolean;
   } = {},
 ) {
   let now = 1_000;
@@ -63,6 +65,7 @@ function call(
   const answers: Array<() => void> = [];
   const lateTranscripts: Array<() => void> = [];
   const lateScores: Array<() => void> = [];
+  const lateStarts: Array<() => void> = [];
   let talking: { readonly fromMs: number; readonly text: string; readonly peak?: number } | null =
     null;
   const room = createNoiseFloor();
@@ -106,13 +109,15 @@ function call(
         engine.downloading = true;
         return;
       case "start":
-        answers.push(() =>
+        (options.slowStart === true ? lateStarts : answers).push(() =>
           send(
             options.startError === undefined
               ? { type: "started" }
               : { type: "startFailed", code: options.startError },
           ),
         );
+        return;
+      case "stop":
         return;
       case "setMuted":
         engine.muted = effect.muted;
@@ -267,7 +272,7 @@ function call(
     return toMs;
   };
 
-  apply(openVoiceSpeech(null));
+  apply(openVoiceSpeech(null, options.opener));
   settle();
   if (options.gate === true) send({ type: "gate", ready: true });
 
@@ -281,7 +286,7 @@ function call(
     },
     sent,
     news,
-    said: () => sent.map(withoutVoiceNote),
+    said: () => sent.map(withoutVoiceNotes),
     played,
     state: () => state,
     send(input: Input) {
@@ -296,6 +301,10 @@ function call(
       const fromMs = startTalking(text, peak);
       wait(ms - minSpeechMs);
       return { fromMs, toMs: stopTalking() };
+    },
+    engineStarts() {
+      for (const answer of lateStarts.splice(0)) answer();
+      settle();
     },
     scoresArrive() {
       for (const answer of lateScores.splice(0)) answer();
@@ -563,6 +572,58 @@ describe("voice speech", () => {
     voice.reply("r2", "Back.");
     voice.playAll();
     expect(voice.played).toEqual(["Back."]);
+  });
+});
+
+describe("an agent's call", () => {
+  const opener = "Hi Amar, the relay deploy failed. Can I roll it back?";
+
+  it("opens with the caller's words, once, and sends the agent nothing", () => {
+    const voice = call({ opener });
+    voice.playAll();
+    voice.send({ type: "retry" });
+    voice.reply("r1", ONE);
+    voice.playAll();
+    expect(voice.played).toEqual([...speechChunks(opener), ONE]);
+    expect(voice.sent).toEqual([]);
+  });
+
+  it("waits for Amar to finish a line said while it connects, then says the opener before the answer", () => {
+    const voice = call({ opener, slowStart: true });
+    voice.startTalking("Hey, can this wait?");
+    voice.engineStarts();
+    expect(voice.engine.synthesizing).toEqual([]);
+
+    voice.stopTalking();
+    expect(voice.sent).toEqual(["Hey, can this wait?"]);
+    voice.reply("r1", ONE);
+    voice.playAll();
+    expect(voice.played).toEqual([...speechChunks(opener), ONE]);
+  });
+
+  it("holds its words from when CallKit takes the audio until CallKit gives it back", () => {
+    const voice = call({ opener });
+    voice.playAll();
+    voice.send({ type: "interruption", phase: "began" });
+    voice.send({ type: "callAudio", active: false });
+    voice.send({ type: "interruption", phase: "ended" });
+    voice.reply("r1", ONE);
+    expect(voice.state().engine.kind).toBe("suspended");
+    expect(voice.engine.synthesizing).toEqual([]);
+
+    voice.send({ type: "callAudio", active: true });
+    expect(voice.state().engine.kind).toBe("listening");
+    voice.send({ type: "callAudio", active: true });
+    voice.playAll();
+    expect(voice.played).toEqual([...speechChunks(opener), ONE]);
+  });
+
+  it("stops the opener when Amar talks over it", () => {
+    const voice = call({ opener });
+    voice.startNext();
+    voice.talk("Yes, roll it back.");
+    expect(voice.sent).toEqual(["Yes, roll it back."]);
+    expect(voice.state().queue).toMatchObject({ sent: [], waiting: [] });
   });
 });
 
@@ -1342,7 +1403,7 @@ describe("Amar goes on before the reply plays or its run ends", () => {
     expect(voice.said().at(-1)).toBe("What is Home doing? on the fork, not on main");
   });
 
-  it("tells the agent a send its stopped run had held never reached Home", () => {
+  it("tells the agent a send its stopped run had held never went out", () => {
     const voice = call({ gate: true });
     voice.talk("Ask Home whether PR 43 merged");
     voice.run("running");
@@ -1354,7 +1415,7 @@ describe("Amar goes on before the reply plays or its run ends", () => {
     voice.stopTalking();
 
     expect(voice.sent.at(-1)).toBe(
-      `[Voice note] Amar kept talking before your reply to his line finished, so it was stopped. Its ${SENT} was held while he spoke and never reached Home.\n\nAsk Home whether PR 43 merged No, don't ask Home.`,
+      `[Voice note] Amar kept talking before your reply to his line finished, so it was stopped. Its ${SENT} was held while he spoke and never went out.\n\nAsk Home whether PR 43 merged No, don't ask Home.`,
     );
   });
 

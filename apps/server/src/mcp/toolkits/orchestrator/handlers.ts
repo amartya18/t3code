@@ -10,7 +10,7 @@ import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
 import * as ThreadHandoff from "../../../peer/handoff/ThreadHandoff.ts";
-import { readCaller } from "../../threadAccess.ts";
+import { readCaller, refuseVoiceThread } from "../../threadAccess.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestratorMcpService from "../../OrchestratorMcpService.ts";
@@ -224,6 +224,7 @@ const handlers = {
       (input) =>
         Effect.gen(function* () {
           yield* refuseHomeThread(input.threadId, "send");
+          yield* refuseVoiceThread(input.threadId);
           const routed = yield* routeHome("threads.send", input);
           if (Option.isSome(routed)) return routed.value;
           const scope = yield* McpInvocationContext.McpInvocationContext;

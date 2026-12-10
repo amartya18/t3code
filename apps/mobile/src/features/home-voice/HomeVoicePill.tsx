@@ -26,8 +26,8 @@ export function HomeVoicePill(props: {
 }) {
   const session = useAtomValue(voiceSessionAtom);
   if (
-    session?.home.environmentId !== props.environmentId ||
-    session.home.threadId !== props.threadId
+    session?.peer.environmentId !== props.environmentId ||
+    session.peer.threadId !== props.threadId
   ) {
     return null;
   }

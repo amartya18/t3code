@@ -120,6 +120,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.notificationsRegisterDevice]: "server",
   [WS_METHODS.notificationsUnregisterDevice]: "server",
   [WS_METHODS.notificationsRegisterLiveActivity]: "server",
+  [WS_METHODS.notificationsRegisterVoipToken]: "server",
+  [WS_METHODS.notificationsClearVoipToken]: "server",
   [WS_METHODS.clientDiagnosticsSubmit]: "server",
   [WS_METHODS.workflowsSubscribe]: "workflows",
   [WS_METHODS.workflowsCounts]: "workflows",
@@ -296,6 +298,9 @@ const RPC_AGGREGATES = {
   [WS_METHODS.voiceGateOpen]: "voice",
   [WS_METHODS.voiceGateAsk]: "voice",
   [WS_METHODS.voiceGateHold]: "voice",
+  [WS_METHODS.agentCallAnswer]: "voice",
+  [WS_METHODS.agentCallReport]: "voice",
+  [WS_METHODS.agentCallWatch]: "voice",
 } as const satisfies Readonly<Record<WsRpcMethod, string>>;
 
 const RPC_SPAN_PREFIX = "ws.rpc";

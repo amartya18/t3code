@@ -90,6 +90,17 @@ const decodeErrorBody = Schema.decodeUnknownOption(
 );
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
+const topicFor = (bundleId: string, pushType: DirectApnsRequest["pushType"]) => {
+  switch (pushType) {
+    case "alert":
+      return bundleId;
+    case "liveactivity":
+      return `${bundleId}.push-type.liveactivity`;
+    case "voip":
+      return `${bundleId}.voip`;
+  }
+};
+
 const reasonFromBody = (body: string): string | undefined =>
   Option.getOrUndefined(decodeErrorBody(body))?.reason;
 
@@ -217,6 +228,15 @@ const readCredentials = Effect.gen(function* () {
 /** Whether direct APNs pushes would be sent; the same read the client's `isConfigured` uses. */
 export const readDirectApnsConfigured = readCredentials.pipe(Effect.map(Option.isSome));
 
+const pushHeaders = (device: DirectPushDevice, request: DirectApnsRequest) => ({
+  "apns-push-type": request.pushType,
+  "apns-topic": topicFor(device.bundleId, request.pushType),
+  "apns-priority": request.priority,
+  "content-type": "application/json",
+  // A call rings now or never: APNs must not hold it, and a resent push would ring twice.
+  ...(request.pushType === "voip" ? { "apns-expiration": "0", "apns-id": request.apnsId } : {}),
+});
+
 const make = Effect.gen(function* () {
   const transport = yield* DirectApnsTransport;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -254,26 +274,22 @@ const make = Effect.gen(function* () {
       // store build can both be registered with one server.
       origin: device.apsEnvironment === "production" ? APNS_PRODUCTION_ORIGIN : APNS_SANDBOX_ORIGIN,
       path: `/3/device/${request.token}`,
-      headers: {
-        authorization: `bearer ${jwt.value}`,
-        "apns-push-type": request.pushType,
-        "apns-topic":
-          request.pushType === "liveactivity"
-            ? `${device.bundleId}.push-type.liveactivity`
-            : device.bundleId,
-        "apns-priority": request.priority,
-        "content-type": "application/json",
-      },
+      headers: { authorization: `bearer ${jwt.value}`, ...pushHeaders(device, request) },
       body: encodeJson(request.payload),
     });
     const response = yield* post.pipe(
       Effect.catchTags({
         DirectApnsTransportError: (error) =>
-          Effect.logWarning("direct APNs push failed in transport; retrying on a new connection", {
-            deviceId: device.deviceId,
-            pushType: request.pushType,
-            cause: describeTransportCause(error.cause),
-          }).pipe(Effect.andThen(post)),
+          request.pushType === "voip"
+            ? Effect.fail(error)
+            : Effect.logWarning(
+                "direct APNs push failed in transport; retrying on a new connection",
+                {
+                  deviceId: device.deviceId,
+                  pushType: request.pushType,
+                  cause: describeTransportCause(error.cause),
+                },
+              ).pipe(Effect.andThen(post)),
       }),
       Effect.tapError((error) =>
         Effect.logWarning("direct APNs push failed in transport", {

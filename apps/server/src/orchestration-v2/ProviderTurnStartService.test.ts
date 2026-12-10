@@ -67,6 +67,7 @@ import * as EffectWorker from "./EffectWorker.ts";
 import * as CheckpointRollbackService from "./CheckpointRollbackService.ts";
 import * as ProviderTurnControlService from "./ProviderTurnControlService.ts";
 import * as RunFinalizationService from "./RunFinalizationService.ts";
+import { voiceThreadTests } from "./ProviderTurnStartService.fork.testkit.ts";
 import * as RuntimeRequestService from "./RuntimeRequestService.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ThreadTitleRegenerationService from "./ThreadTitleRegenerationService.ts";
@@ -2914,3 +2915,5 @@ effectIt.effect.each([
     );
   }),
 );
+
+voiceThreadTests(() => makeLocalCommandHarness({ text: "Continue", interruptOpen: true }));

@@ -26,6 +26,8 @@ import * as Effect from "effect/Effect";
 
 import type { OrchestratorV2Error } from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import { VOICE_THREAD_TAG } from "../orchestration-v2/VoiceThreads.ts";
+import { VoiceSessions } from "../voice/VoiceSessions.ts";
 import { resolveInteractionMode, resolveRuntimeMode } from "./delegatedTaskModes.ts";
 import { fencingLinkOrigin } from "./linkOrigin.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
@@ -319,6 +321,19 @@ export const readThread = Effect.fn("mcp.readThread")(function* <
       ),
     );
   return { ...context, projection };
+});
+
+export const refuseVoiceThread = Effect.fn("mcp.refuseVoiceThread")(function* (threadId: ThreadId) {
+  const threads = yield* ThreadManagement.ThreadManagementService;
+  const thread = yield* threads.getThreadShell(threadId).pipe(Effect.mapError(unavailable));
+  const voice =
+    thread?.tags?.includes(VOICE_THREAD_TAG) === true ||
+    (yield* VoiceSessions).peerOf(threadId) !== undefined;
+  if (!voice) return;
+  return yield* new OrchestratorMcpFailure({
+    code: "capability_denied",
+    message: "Agents cannot post into a voice call's thread. Only the user's phone does.",
+  });
 });
 
 export const newCommandId = Effect.fn("mcp.newCommandId")(function* () {

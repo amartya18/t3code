@@ -11,6 +11,11 @@ const mocks = vi.hoisted(() => ({
   readStorage: vi.fn<() => Promise<void>>(),
 }));
 
+vi.mock("expo-secure-store", () => ({
+  AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 4,
+  getItemAsync: async () => null,
+  setItemAsync: async () => {},
+}));
 vi.mock("expo", () => ({
   requireOptionalNativeModule: () => ({
     ...(mocks.nativeCheckSupported && {

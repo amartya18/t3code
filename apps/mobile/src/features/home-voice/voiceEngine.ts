@@ -12,13 +12,17 @@ const VAD = { minSpeechMs: 100, minSilenceMs: 200 };
 
 export const TURN_CONFIG: TurnConfig = { vad: VAD, unfinishedWaitMs: 1_000, sendScore: 0.85 };
 
-export function engineConfig(voiceId: ParadeeVoiceId): VoiceEngineConfig {
+export function engineConfig(
+  voiceId: ParadeeVoiceId,
+  callKitOwnsAudioSession = false,
+): VoiceEngineConfig {
   return {
     vad: { threshold: 0.5, ...VAD },
     tts: { voiceId, speed: 1 },
     // Builds from before December 2026 still require `aec`.
     aec: { enabled: true },
     logStages: false,
+    callKitOwnsAudioSession,
   };
 }
 

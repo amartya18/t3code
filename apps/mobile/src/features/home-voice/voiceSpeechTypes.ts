@@ -97,6 +97,7 @@ export type VoiceEngineStatus =
         | "starting"
         | "listening"
         | "interrupted"
+        | "suspended"
         | "micDenied"
         | "failed";
     };
@@ -134,6 +135,7 @@ export interface VoiceSpeechState {
   readonly runs: ReadonlyArray<VoiceRun>;
   readonly replies: ReadonlyArray<AgentReply>;
   readonly playback: ReadonlyMap<string, ReplyPlayback>;
+  readonly opener: string | null;
   readonly queue: {
     readonly sent: ReadonlyArray<SpeechItem>;
     readonly waiting: ReadonlyArray<SpeechItem>;
@@ -156,6 +158,7 @@ export type VoiceSpeechEvent =
   | { readonly type: "startFailed"; readonly code: string }
   | { readonly type: "retry" }
   | { readonly type: "interruption"; readonly phase: "began" | "ended" }
+  | { readonly type: "callAudio"; readonly active: boolean }
   | { readonly type: "error"; readonly code: string; readonly message: string }
   | { readonly type: "connection"; readonly online: boolean; readonly atMs: number }
   | { readonly type: "gate"; readonly ready: boolean }
@@ -203,7 +206,7 @@ export type VoiceSpeechEvent =
     };
 
 export type VoiceSpeechEffect =
-  | { readonly type: "checkModels" | "download" | "start" | "ready" | "hangUp" }
+  | { readonly type: "checkModels" | "download" | "start" | "stop" | "ready" | "hangUp" }
   | { readonly type: "setMuted"; readonly muted: boolean }
   | { readonly type: "scoreTurn" | "transcribe"; readonly fromMs: number; readonly toMs: number }
   | {
