@@ -17,7 +17,7 @@ import { type DraftId, useComposerDraftStore } from "./composerDraftStore";
 import { useWorktreeRepositoryChoices } from "./hooks/useWorktreeRepositoryChoices";
 import { useProjects } from "./state/entities";
 import { filesystemEnvironment } from "./state/filesystem";
-import { useEnvironmentQuery } from "./state/query";
+import { useEnvironmentQueryData } from "./state/query";
 import { serverEnvironment } from "./state/server";
 import { environmentThreadShells } from "./state/threads";
 
@@ -181,14 +181,16 @@ export function useThreadOtherProjects(
     environmentThreadShells.quietThreadShellAtom(threadRef),
     (shell) => shell?.worktreePath ?? null,
   );
-  const taskFolder = useEnvironmentQuery(
-    live && worktreePath !== null
+  const hasOtherProjects =
+    projects.filter((project) => project.environmentId === threadRef.environmentId).length > 1;
+  const taskFolder = useEnvironmentQueryData(
+    live && hasOtherProjects && worktreePath !== null
       ? filesystemEnvironment.taskFolder({
           environmentId: threadRef.environmentId,
           input: { worktreePath },
         })
       : null,
-  ).data?.taskFolder;
+  )?.taskFolder;
   const others = otherProjectsInTaskFolder(taskFolder, projects, threadRef.environmentId);
   return { projects: others, title: useTitleWithProjects(title, others) };
 }

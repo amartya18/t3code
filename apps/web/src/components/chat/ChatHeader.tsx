@@ -170,7 +170,7 @@ export const ChatHeader = memo(function ChatHeader({
     };
   }, [
     // Title, font and rename changes resize the breadcrumb text without resizing the list, so it re-measures.
-    activeProjectName,
+    otherProjects.title,
     activeThreadTitle,
     parentThreadLink,
     interfaceFont,
