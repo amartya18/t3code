@@ -4,6 +4,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 import { expect } from "vite-plus/test";
 
 import * as ServerConfig from "../config.ts";
@@ -15,7 +16,7 @@ it.live("replaces a call's file and deletes only calls older than 30 days", () =
     const diagnostics = yield* VoiceDiagnostics.VoiceDiagnostics;
     const directory = `${(yield* ServerConfig.ServerConfig).stateDir}/voice-diagnostics`;
     const log = (threadId: string, text: string) =>
-      diagnostics.write(threadId, "log.txt", new TextEncoder().encode(text));
+      diagnostics.write(threadId, "log.txt", Stream.make(new TextEncoder().encode(text)));
     const age = Effect.fnUntraced(function* (name: string, days: number) {
       const at = DateTime.toDateUtc(DateTime.subtract(yield* DateTime.now, { days }));
       yield* fileSystem.utimes(`${directory}/${name}`, at, at);

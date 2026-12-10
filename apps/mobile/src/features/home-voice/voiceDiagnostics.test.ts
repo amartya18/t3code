@@ -13,6 +13,8 @@ const phone = vi.hoisted(() => ({
   ageMs: 0,
   answers: [{ status: 204 }] as Array<{ status: number; body?: string; held?: true } | "offline">,
   connected: true,
+  appState: "active",
+  onAppState: (_state: string) => {},
   deleteFails: false,
   release: () => {},
   signals: [] as Array<AbortSignal>,
@@ -56,7 +58,11 @@ vi.mock("expo-file-system", () => {
       return {
         uploadAsync: async () => {
           if (answer === "offline") throw new Error("no network");
-          if (answer.held) await new Promise<void>((resolve) => (phone.release = resolve));
+          if (answer.held)
+            await new Promise<void>((resolve, reject) => {
+              phone.release = resolve;
+              signal.addEventListener("abort", () => reject(new Error("AbortError")));
+            });
           return { status: answer.status, body: answer.body ?? "" };
         },
       };
@@ -78,7 +84,15 @@ vi.mock("expo", () => ({
 vi.mock("expo-application", () => ({ nativeApplicationVersion: "1", nativeBuildVersion: "7" }));
 vi.mock("react-native", () => ({
   Platform: { OS: "ios", Version: "26.0" },
-  AppState: { addEventListener: () => ({ remove: () => {} }) },
+  AppState: {
+    get currentState() {
+      return phone.appState;
+    },
+    addEventListener: (_: string, listener: (state: string) => void) => {
+      phone.onAppState = listener;
+      return { remove: () => {} };
+    },
+  },
 }));
 vi.mock("@t3tools/client-runtime/voice-input", () => ({
   authorizeVoiceCallUpload: (_prepared: unknown, threadId: string, file: string) =>
@@ -151,7 +165,15 @@ beforeEach(async () => {
   stopWatching = watchVoiceOutbox();
   await vi.advanceTimersByTimeAsync(0);
   const answers = [{ status: 204 }];
-  Object.assign(phone, { ageMs: 0, answers, connected: true, uploads: [], signals: [] });
+  const reset = {
+    ageMs: 0,
+    answers,
+    connected: true,
+    appState: "active",
+    uploads: [],
+    signals: [],
+  };
+  Object.assign(phone, reset);
 });
 afterEach(() => {
   stopWatching();
@@ -191,6 +213,23 @@ it("signs again when iOS held an upload until its signature expired", async () =
   await releaseAfter(20 * MINUTE);
   await releaseAfter(20 * MINUTE);
   expect(sent()).toHaveLength(3);
+  expect(phone.files.size).toBe(0);
+});
+
+it("starts again, freshly signed, a transfer iOS held since a hang-up in the background", async () => {
+  phone.appState = "background";
+  phone.answers = [{ status: 204, held: true as const }, { status: 204 }];
+  await openCallLog(thread)();
+  await vi.advanceTimersByTimeAsync(20 * MINUTE);
+  connect(true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent()).toHaveLength(1);
+
+  phone.appState = "active";
+  phone.onAppState("active");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(phone.signals[0]!.aborted).toBe(true);
+  expect(sent()).toHaveLength(2);
   expect(phone.files.size).toBe(0);
 });
 
@@ -256,13 +295,13 @@ it("rests after two slow refusals too, and a file it couldn't delete is tried ag
   expect(phone.files.size).toBe(0);
 });
 
-it("drops a refused file only when the server says it is too large", async () => {
-  phone.answers = [{ status: 400, body: "Bad Request" }];
+it("keeps a file even an older server refused as too large", async () => {
+  phone.answers = [{ status: 400, body: '{"reason":"diagnostics_too_large"}' }];
   await openCallLog(thread)();
   await vi.advanceTimersByTimeAsync(0);
   expect(phone.files.size).toBe(1);
 
-  phone.answers = [{ status: 400, body: '{"reason":"diagnostics_too_large"}' }];
+  phone.answers = [{ status: 204 }];
   await vi.advanceTimersByTimeAsync(11 * MINUTE);
   connect(true);
   await vi.advanceTimersByTimeAsync(0);
@@ -289,14 +328,15 @@ it("leaves the live call's files alone when the app comes back mid-call", async 
 });
 
 it("stops an upload under way when turned off, and deletes its file", async () => {
-  await openCallLog(thread)();
-  phone.files.set("env~call-2~log.txt", "words");
+  phone.answers = [{ status: 204, held: true as const }];
+  phone.files.set("env~call-2~audio.flac", "flac");
   await setVoiceDiagnostics({});
-  await vi.waitFor(() => expect(sent()).toContain("call-2/log.txt"));
-  phone.files.set("env~call-3~audio.flac", "flac");
+  await vi.waitFor(() => expect(sent()).toEqual(["call-2/audio.flac"]));
+  phone.files.set("env~call-3~log.txt", "words");
   phone.files.set("left-by-an-old-build.flac", "flac");
+  await setVoiceDiagnostics({ diagnosticsAudio: false });
+  expect(phone.signals[0]!.aborted).toBe(true);
   await setVoiceDiagnostics({ diagnostics: false });
-  expect(phone.signals.every((signal) => signal.aborted)).toBe(true);
   expect(phone.files.size).toBe(0);
 });
 

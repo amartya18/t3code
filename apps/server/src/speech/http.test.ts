@@ -582,13 +582,18 @@ effectIt.live("stores a voice call's files, but not from a session that cannot o
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-voice-diag-http-" });
-    const upload = Effect.fnUntraced(function* (scope: AuthEnvironmentScope, path: string) {
+    const upload = Effect.fnUntraced(function* (
+      scope: AuthEnvironmentScope,
+      path: string,
+      body: Uint8Array | ReadableStream<Uint8Array> = new TextEncoder().encode(path),
+    ) {
       const { handler, dispose } = voiceDiagnosticsHandler(baseDir, scope);
       yield* Effect.addFinalizer(() => Effect.promise(dispose));
       const request = new Request(`http://localhost/api/voice/calls/${path}`, {
         method: "POST",
         headers: { "content-type": "application/octet-stream" },
-        body: new TextEncoder().encode(path),
+        body,
+        duplex: "half",
       });
       return (yield* Effect.promise(() => handler(request))).status;
     });
@@ -596,15 +601,29 @@ effectIt.live("stores a voice call's files, but not from a session that cannot o
     expect(yield* upload(AuthSettingsWriteScope, "0b6f-call/log.txt")).toBe(403);
     expect(yield* upload(AuthOrchestrationOperateScope, "bad.id/log.txt")).toBe(400);
     expect(yield* upload(AuthOrchestrationOperateScope, "0b6f-call/other.txt")).toBe(400);
-    expect(yield* upload(AuthOrchestrationOperateScope, "0b6f-call/audio.flac")).toBe(204);
+    expect(yield* upload(AuthOrchestrationOperateScope, "0b6f-call/log.txt")).toBe(204);
+
+    const mebibyte = new Uint8Array(1024 * 1024);
+    let sentMebibytes = 0;
+    const threeHoursOfFlac = new ReadableStream<Uint8Array>({
+      pull: (controller) =>
+        sentMebibytes++ < 300 ? controller.enqueue(mebibyte) : controller.close(),
+    });
+    expect(
+      yield* upload(AuthOrchestrationOperateScope, "0b6f-call/audio.flac", threeHoursOfFlac),
+    ).toBe(204);
 
     const directory = `${baseDir}/userdata/voice-diagnostics`;
-    expect(yield* fileSystem.readDirectory(directory, { recursive: true })).toEqual([
+    expect((yield* fileSystem.readDirectory(directory, { recursive: true })).toSorted()).toEqual([
       "0b6f-call",
       "0b6f-call/audio.flac",
+      "0b6f-call/log.txt",
     ]);
-    expect(yield* fileSystem.readFileString(`${directory}/0b6f-call/audio.flac`)).toBe(
-      "0b6f-call/audio.flac",
+    expect(yield* fileSystem.readFileString(`${directory}/0b6f-call/log.txt`)).toBe(
+      "0b6f-call/log.txt",
+    );
+    expect((yield* fileSystem.stat(`${directory}/0b6f-call/audio.flac`)).size).toBe(
+      BigInt(300 * 1024 * 1024),
     );
   }).pipe(Effect.provide(NodeServices.layer)),
 );

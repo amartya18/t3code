@@ -10,11 +10,9 @@ import {
   type EnvironmentSpeechModels,
   type SpeechSynthesisCatalog,
   EnvironmentVoiceBodyLimit,
-  EnvironmentVoiceDiagnosticsBodyLimit,
   requiredScopesForServerSettingsPatch,
   SPEECH_MAX_OPTIONS_BYTES,
   TextGenerationError,
-  VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES,
 } from "@t3tools/contracts";
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
@@ -55,20 +53,6 @@ const bodyLimit = Layer.succeed(EnvironmentVoiceBodyLimit, (effect) =>
       Effect.provideService(
         HttpServerRequest.MaxBodySize,
         ByteSize.bytes(MAX_TRANSCRIBE_BODY_BYTES),
-      ),
-    );
-  }),
-);
-
-const diagnosticsBodyLimit = Layer.succeed(EnvironmentVoiceDiagnosticsBodyLimit, (effect) =>
-  Effect.gen(function* () {
-    const request = yield* HttpServerRequest.HttpServerRequest;
-    if (Number(request.headers["content-length"]) > VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES)
-      return yield* failEnvironmentInvalidRequest("diagnostics_too_large");
-    return yield* effect.pipe(
-      Effect.provideService(
-        HttpServerRequest.MaxBodySize,
-        ByteSize.bytes(VOICE_DIAGNOSTICS_MAX_UPLOAD_BYTES),
       ),
     );
   }),
@@ -538,7 +522,6 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
   }),
 ).pipe(
   Layer.provide(bodyLimit),
-  Layer.provide(diagnosticsBodyLimit),
   Layer.provide(SpeechPostProcessing.layer),
   Layer.provide(VoiceDiagnostics.layer),
 );

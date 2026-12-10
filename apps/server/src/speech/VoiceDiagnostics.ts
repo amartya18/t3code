@@ -9,6 +9,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as Random from "effect/Random";
+import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
 
@@ -18,11 +19,11 @@ const KEPT_FOR = Duration.days(30);
 export class VoiceDiagnostics extends Context.Service<
   VoiceDiagnostics,
   {
-    readonly write: (
+    readonly write: <E>(
       threadId: string,
       file: VoiceCallFile,
-      data: Uint8Array,
-    ) => Effect.Effect<void, PlatformError.PlatformError>;
+      data: Stream.Stream<Uint8Array, E>,
+    ) => Effect.Effect<void, E | PlatformError.PlatformError>;
   }
 >()("t3/speech/VoiceDiagnostics") {}
 
@@ -51,7 +52,9 @@ const make = Effect.gen(function* () {
       const call = path.join(directory, threadId);
       yield* fileSystem.makeDirectory(call, { recursive: true });
       const partial = path.join(call, `${file}.${yield* Random.nextInt}`);
-      yield* fileSystem.writeFile(partial, data);
+      yield* Stream.run(data, fileSystem.sink(partial)).pipe(
+        Effect.onError(() => fileSystem.remove(partial, { force: true }).pipe(Effect.ignore)),
+      );
       yield* fileSystem.rename(partial, path.join(call, file));
       yield* deleteOldCalls;
     }),
