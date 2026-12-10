@@ -22,8 +22,11 @@ const ECHO_TAIL_MS = 500;
 const USUAL_PEAKS_KEPT = 10;
 const STOP_RETRY_MS = 500;
 const MAX_STOP_ASKS = 8;
+const CHIME_ECHO_MS = 300;
 
 let stopping: Promise<unknown> = Promise.resolve();
+
+type SpeakEffect = Extract<VoiceSpeechEffect, { type: "speak" }>;
 
 export interface VoiceSpeechPorts {
   readonly send: (text: string, messageId: string) => Promise<unknown>;
@@ -65,12 +68,43 @@ export function createVoiceSpeechDriver(options: {
   let segmentFromMs = 0;
   let engineSteps = 0;
   let engineBusy: Promise<void> = Promise.resolve();
-  const mic = followMic(() => state);
+  let segmentInChime = false;
+  let chimes: Promise<void> = Promise.resolve();
+  let chimesQueued = 0;
+  let chimeEchoWindow = { fromMs: Number.NEGATIVE_INFINITY, toMs: Number.NEGATIVE_INFINITY };
+  let heldSpeech: Array<SpeakEffect> = [];
+  const mic = followMic(
+    () => state,
+    () => chimesQueued > 0,
+  );
 
   const log = (what: string) => (error: unknown) => ports.log(`${what} failed: ${String(error)}`);
-  const chime = (sound: VoiceChime) => ports.chime(sound).catch(log(`${sound} chime`));
   const duck = duckInSteps((level) => engine.duck(level));
   const configure = () => engine.configure(engineConfig(audio.voiceId, agentCall !== null));
+
+  const speak = (item: SpeakEffect) =>
+    engine.speak(item).catch((error) => {
+      log("speak")(error);
+      dispatch({ type: "playback", id: item.id, state: "stopped" });
+    });
+
+  const chime = (sound: VoiceChime) => {
+    chimesQueued += 1;
+    chimes = chimes.then(async () => {
+      const fromMs = Date.now();
+      chimeEchoWindow = { fromMs, toMs: Number.POSITIVE_INFINITY };
+      await ports.chime(sound).catch(log(`${sound} chime`));
+      chimeEchoWindow = { fromMs, toMs: Date.now() + CHIME_ECHO_MS };
+      chimesQueued -= 1;
+      if (chimesQueued === 0) heldSpeech.splice(0).forEach(speak);
+    });
+    return chimes;
+  };
+
+  const inChimeEcho = (holdMs: number) => {
+    const speechMs = Date.now() - holdMs;
+    return speechMs >= chimeEchoWindow.fromMs && speechMs <= chimeEchoWindow.toMs;
+  };
 
   const dispatch = (event: VoiceSpeechEvent) => {
     if (disposed) return;
@@ -212,13 +246,15 @@ export function createVoiceSpeechDriver(options: {
         void stopRun(effect.runId, effect.queued);
         return;
       case "speak":
-        engine.speak(effect).catch((error) => {
-          log("speak")(error);
-          dispatch({ type: "playback", id: effect.id, state: "stopped" });
-        });
+        if (chimesQueued > 0) heldSpeech.push(effect);
+        else void speak(effect);
         return;
       case "stopSpeech":
+        heldSpeech = [];
         return engine.stopSpeech(effect.fadeMs);
+      case "chime":
+        void chime(effect.sound);
+        return;
       case "duck":
         return duck(effect.level);
       case "ready":
@@ -232,8 +268,14 @@ export function createVoiceSpeechDriver(options: {
   const subscriptions = [
     engine.addListener("micLevel", ({ level }) => mic.hear(level)),
     engine.addListener("vad", ({ speaking, atMs: speechMs }) => {
-      if (speaking) mic.startSegment();
-      else dispatch({ type: "segment", fromMs: segmentFromMs, ...mic.endSegment() });
+      const { minSpeechMs, minSilenceMs } = TURN_CONFIG.vad;
+      if (speaking) {
+        mic.startSegment();
+        segmentInChime = inChimeEcho(minSpeechMs);
+      } else {
+        const chimeEcho = segmentInChime && inChimeEcho(minSilenceMs);
+        dispatch({ type: "segment", fromMs: segmentFromMs, ...mic.endSegment(), chimeEcho });
+      }
       segmentFromMs = speechMs;
       dispatch({ type: "vad", speaking, speechMs, atMs: Date.now() });
     }),
@@ -267,6 +309,7 @@ export function createVoiceSpeechDriver(options: {
       clearInterval(ticker);
       for (const subscription of subscriptions) subscription.remove();
       engine.stopSpeech(0);
+      heldSpeech = [];
       // CallKit closes the audio session as a call ends, so no chime may keep the engine up past it.
       stopping = (wentLive && agentCall === null ? chime("end") : Promise.resolve())
         .then(() => engine.stop())
@@ -276,7 +319,7 @@ export function createVoiceSpeechDriver(options: {
   };
 }
 
-function followMic(state: () => VoiceSpeechState) {
+function followMic(state: () => VoiceSpeechState, chiming: () => boolean) {
   const room = createNoiseFloor();
   let segment: { peak: number; readonly overAgent: boolean } = { peak: 0, overAgent: false };
   let voiceOn = false;
@@ -286,7 +329,7 @@ function followMic(state: () => VoiceSpeechState) {
     resetRoom: room.reset,
     hear(level: number) {
       if (voiceOn) segment.peak = Math.max(segment.peak, level);
-      if (isSpeaking(state())) agentSoundAtMs = Date.now();
+      if (isSpeaking(state()) || chiming()) agentSoundAtMs = Date.now();
       const quiet = !voiceOn && state().interrupt === null && !isTurnOpen(state());
       const echo = Date.now() - agentSoundAtMs < ECHO_TAIL_MS;
       if (quiet && !echo && level > 0) room.hear(level);

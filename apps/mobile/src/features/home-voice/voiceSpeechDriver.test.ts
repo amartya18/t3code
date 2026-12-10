@@ -283,3 +283,60 @@ it("asks a refused stop again every 0.5 s until the server takes it", async () =
   await vi.advanceTimersByTimeAsync(2_000);
   expect(stopRun).toHaveBeenCalledTimes(2);
 });
+
+function chimeOnHold(held: string) {
+  const done: Array<() => void> = [];
+  const chime = vi.fn<VoiceSpeechPorts["chime"]>((sound) =>
+    sound === held ? new Promise((resolve) => done.push(resolve)) : Promise.resolve(),
+  );
+  return { chime, end: () => done.shift()!() };
+}
+
+it("never sends a voice heard only inside a chime, and sends speech that runs on past it", async () => {
+  const waiting = chimeOnHold("waiting");
+  const call = open({ chime: waiting.chime });
+  await settle();
+  const ask = 't3_voice_relay with {"message":"Amar (voice): Review this call."}';
+  const run = {
+    id: "run-0",
+    userMessageId: "m0",
+    status: "completed",
+    tools: [ask],
+    held: [],
+  } as const;
+  call.driver.dispatch({ type: "thread", replies: [], userMessageIds: new Set(), runs: [run] });
+  call.driver.dispatch({ type: "home", working: true });
+  await vi.advanceTimersByTimeAsync(5_100);
+  expect(waiting.chime).toHaveBeenLastCalledWith("waiting");
+
+  await vi.advanceTimersByTimeAsync(150);
+  await call.voice(0.3, 300);
+  waiting.end();
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(call.calls.filter((line) => line.startsWith("send"))).toEqual([]);
+
+  await vi.advanceTimersByTimeAsync(3_100);
+  expect(waiting.chime).toHaveBeenCalledTimes(3);
+  call.hear("vad", { speaking: true, atMs: 50_000 });
+  await vi.advanceTimersByTimeAsync(300);
+  waiting.end();
+  await vi.advanceTimersByTimeAsync(1_500);
+  call.hear("vad", { speaking: false, atMs: 51_800 });
+  await settle();
+  expect(call.calls).toContain("send Wait, stop. m1");
+});
+
+it("holds the agent's words until the chime before them has played", async () => {
+  const offline = chimeOnHold("offline");
+  vi.setSystemTime(0);
+  const call = open({ chime: offline.chime });
+  await settle();
+  call.driver.dispatch({ type: "connection", online: false, atMs: 0 });
+  await vi.advanceTimersByTimeAsync(3_100);
+  expect(offline.chime).toHaveBeenLastCalledWith("offline");
+  expect(call.calls.filter((line) => line.startsWith("speak "))).toEqual([]);
+
+  offline.end();
+  await settle();
+  expect(call.calls).toContain("speak I've lost the connection to the server.");
+});

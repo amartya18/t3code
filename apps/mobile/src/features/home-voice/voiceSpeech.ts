@@ -1,7 +1,7 @@
 import type { VoiceModelPart } from "../../../modules/t3-voice-mode";
 import { dropTurn, isTurnOpen, onScored, onTranscribed, onTurnTick } from "./endOfTurn";
 import {
-  dropNearSilence,
+  dropSegment,
   DUCK_LEVEL,
   onAgentDone,
   onGated,
@@ -48,6 +48,9 @@ const LINK_LOST_MS = 3_000;
 const LINK_LOST = "I've lost the connection to the server.";
 const LINK_BACK = "I'm back online.";
 
+const HOME_QUIET_MS = 5_000;
+const HOME_SEND = "t3_voice_relay ";
+
 export function openVoiceSpeech(
   heard: ReadonlyArray<string> | null,
   opener: string | null = null,
@@ -71,6 +74,8 @@ export function openVoiceSpeech(
       queue: EMPTY_QUEUE,
       asides: [],
       news: [],
+      homeWorking: false,
+      homeQuietSinceMs: null,
       ended: false,
     },
     effects: [{ type: "checkModels" }],
@@ -91,6 +96,7 @@ export function stepVoiceSpeech(
   settlePending(call);
   sayLinkBack(call);
   hangUpAfterGoodbye(call);
+  if (event.type === "tick") tapWhileHomeWorks(call, event.atMs);
   sendNews(call);
 
   const held = holdsSends(state);
@@ -107,7 +113,8 @@ export function needsTicks(state: VoiceSpeechState): boolean {
     state.mic.kind === "paused" ||
     state.link.kind === "lost" ||
     state.interrupt !== null ||
-    isSpeaking(state)
+    isSpeaking(state) ||
+    waitsOnHome(state)
   );
 }
 
@@ -133,6 +140,9 @@ function onEvent(call: Call, event: VoiceSpeechEvent) {
     case "news":
       state.news = [...state.news, event.text];
       return;
+    case "home":
+      state.homeWorking = event.working;
+      return;
     case "muted":
       state.interrupt = null;
       dropTurn(call);
@@ -149,8 +159,8 @@ function onEvent(call: Call, event: VoiceSpeechEvent) {
     case "vad":
       return onVoice(call, event);
     case "segment":
-      if (event.verdict.kind === "judged" && event.verdict.nearSilent) {
-        dropNearSilence(call, event.fromMs);
+      if (event.chimeEcho || (event.verdict.kind === "judged" && event.verdict.nearSilent)) {
+        dropSegment(call, event.fromMs);
       }
       return;
     case "scored":
@@ -274,8 +284,9 @@ function onConnection({ state }: Call, online: boolean, atMs: number) {
 function sayLinkLost(call: Call, atMs: number) {
   const { state } = call;
   const due = state.link.kind === "lost" && atMs - state.link.atMs >= LINK_LOST_MS;
-  if (!due || !canSayNotice(state)) return;
+  if (!due || !canSayNotice(state) || isSpeaking(state)) return;
   state.link = { kind: "saidLost" };
+  call.effects.push({ type: "chime", sound: "offline" });
   say(call, [{ id: `lost:${atMs}`, text: LINK_LOST }]);
 }
 
@@ -295,16 +306,40 @@ function hangUpAfterGoodbye({ state, effects }: Call) {
   effects.push({ type: "hangUp" });
 }
 
-function sendNews(call: Call) {
-  const { state, effects } = call;
-  const busy =
+function isBusy(state: Call["state"]): boolean {
+  return (
     state.ended ||
     state.own !== null ||
     state.interrupt !== null ||
     isTurnOpen(state) ||
     isSpeaking(state) ||
-    state.runs.some(isOpen);
-  if (busy || state.news.length === 0) return;
+    state.runs.some(isOpen)
+  );
+}
+
+function waitsOnHome(state: Call["state"]): boolean {
+  return (
+    state.homeWorking &&
+    state.link.kind === "online" &&
+    state.engine.kind === "listening" &&
+    state.runs.some((run) => run.tools.some((tool) => tool.startsWith(HOME_SEND)))
+  );
+}
+
+function tapWhileHomeWorks({ state, effects }: Call, atMs: number) {
+  if (!waitsOnHome(state) || isBusy(state) || state.news.length > 0) {
+    state.homeQuietSinceMs = null;
+    return;
+  }
+  state.homeQuietSinceMs ??= atMs;
+  if (atMs - state.homeQuietSinceMs < HOME_QUIET_MS) return;
+  state.homeQuietSinceMs = atMs;
+  effects.push({ type: "chime", sound: "waiting" });
+}
+
+function sendNews(call: Call) {
+  const { state, effects } = call;
+  if (isBusy(state) || state.news.length === 0) return;
   const text = [takeVoiceNote(call), ...state.news].filter((part) => part !== null).join("\n\n");
   state.news = [];
   effects.push({ type: "news", text });

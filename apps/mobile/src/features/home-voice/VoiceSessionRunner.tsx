@@ -27,7 +27,6 @@ export function VoiceSessionRunner() {
 
 function LiveVoiceSession(props: { readonly session: VoiceSession }) {
   const { thread, peer, threadCreated } = props.session;
-  useVoiceSpeech(props.session);
   const voiceShell = useThreadShell(thread);
   const peerState = useEnvironmentThread(peer.environmentId, peer.threadId);
   const shells = useThreadShells();
@@ -36,6 +35,7 @@ function LiveVoiceSession(props: { readonly session: VoiceSession }) {
     homeMessages: Option.getOrNull(peerState.data)?.messages ?? null,
     shells: isHomeThreadId(peer.threadId) ? shells : [],
   });
+  useVoiceSpeech(props.session, view.active);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the voice thread's tag lives on the server
   useEffect(() => {

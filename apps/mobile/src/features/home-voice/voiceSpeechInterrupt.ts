@@ -149,7 +149,7 @@ export function onAgentDone(call: Call) {
   else handOver(call, interrupt);
 }
 
-export function dropNearSilence({ state }: Call, fromMs: number) {
+export function dropSegment({ state }: Call, fromMs: number) {
   if (state.interrupt?.started.speechMs === fromMs) state.interrupt = null;
   else if (state.mic.kind === "speaking" && state.mic.startMs === fromMs) {
     state.mic = { kind: "idle" };
