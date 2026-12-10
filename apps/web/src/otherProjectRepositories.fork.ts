@@ -5,6 +5,7 @@ import {
   normalizeProjectPathForComparison,
 } from "@t3tools/client-runtime/state/projects";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentId, ScopedThreadRef, TaskFolder } from "@t3tools/contracts";
 import type {
   WorktreeRepositoryChoice,
   WorktreeRepositorySelection,
@@ -15,7 +16,10 @@ import { create } from "zustand";
 import { type DraftId, useComposerDraftStore } from "./composerDraftStore";
 import { useWorktreeRepositoryChoices } from "./hooks/useWorktreeRepositoryChoices";
 import { useProjects } from "./state/entities";
+import { filesystemEnvironment } from "./state/filesystem";
+import { useEnvironmentQuery } from "./state/query";
 import { serverEnvironment } from "./state/server";
+import { environmentThreadShells } from "./state/threads";
 
 const useChosenByDraft = create<Readonly<Record<DraftId, ReadonlyArray<string>>>>()(() => ({}));
 
@@ -128,15 +132,65 @@ export function useDraftOtherProjects(
   };
 }
 
+function useTitleWithProjects(
+  title: string | null,
+  others: ReadonlyArray<{ readonly title: string }>,
+): string | null {
+  const gt = useGT();
+  const [first] = others;
+  if (title === null || first === undefined) return title;
+  if (others.length > 1) return gt`${{ title }} and ${{ count: others.length }} more`;
+  return gt`${{ title }} and ${{ other: first.title }}`;
+}
+
 export function useTitleWithOtherProjects(
   title: string | null,
   others: DraftOtherProjects | null,
 ): string | null {
-  const gt = useGT();
-  if (title === null || others === null || others.chosen.length === 0) return title;
-  if (others.chosen.length > 1) return gt`${{ title }} and ${{ count: others.chosen.length }} more`;
-  const other = others.candidates.find((candidate) => candidate.workspaceRoot === others.chosen[0]);
-  return other ? gt`${{ title }} and ${{ other: other.title }}` : title;
+  const chosen = others?.chosen ?? [];
+  return useTitleWithProjects(
+    title,
+    others?.candidates.filter((candidate) => chosen.includes(candidate.workspaceRoot)) ?? [],
+  );
+}
+
+export function otherProjectsInTaskFolder(
+  taskFolder: Pick<TaskFolder, "repositories"> | null | undefined,
+  projects: ReadonlyArray<EnvironmentProject>,
+  environmentId: EnvironmentId,
+): ReadonlyArray<EnvironmentProject> {
+  const repositoryPaths = new Set(
+    (taskFolder?.repositories ?? []).map((repository) =>
+      normalizeProjectPathForComparison(repository.repositoryPath),
+    ),
+  );
+  return projects.filter(
+    (project) =>
+      project.environmentId === environmentId &&
+      repositoryPaths.has(normalizeProjectPathForComparison(project.workspaceRoot)),
+  );
+}
+
+export function useThreadOtherProjects(
+  threadRef: ScopedThreadRef,
+  title: string | null,
+  live = true,
+): { readonly projects: ReadonlyArray<EnvironmentProject>; readonly title: string | null } {
+  const projects = useProjects();
+  const worktreePath = useAtomValue(
+    environmentThreadShells.quietThreadShellAtom(threadRef),
+    (shell) => shell?.worktreePath ?? null,
+  );
+  const taskFolder = useEnvironmentQuery(
+    live && worktreePath !== null
+      ? filesystemEnvironment.taskFolder({
+          environmentId: threadRef.environmentId,
+          input: { worktreePath },
+        })
+      : null,
+  ).data?.taskFolder;
+  const others = otherProjectsInTaskFolder(taskFolder, projects, threadRef.environmentId);
+  return { projects: others, title: useTitleWithProjects(title, others) };
 }
 
 export function useWorktreeRepositoriesWithOtherProjects(input: {

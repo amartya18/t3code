@@ -5,6 +5,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   otherProjectCandidates,
+  otherProjectsInTaskFolder,
   withOtherProjectRepositories,
 } from "./otherProjectRepositories.fork";
 
@@ -84,5 +85,27 @@ describe("repositories a new worktree thread sends with other projects", () => {
     expect(
       withOtherProjectRepositories({ selection, choices: null, extraRoots: ["/work/vault"] }),
     ).toBeUndefined();
+  });
+});
+
+describe("other projects a started thread works in", () => {
+  it("names the projects whose repositories sit in the thread's task folder", () => {
+    const lib = project("lib", "/repos/lib");
+    const elsewhere = project("lib-remote", "/repos/lib", {
+      environmentId: EnvironmentId.make("environment-remote"),
+    });
+    const repository = (repositoryPath: string) => ({
+      repositoryPath,
+      worktreePath: `/task${repositoryPath}`,
+      name: repositoryPath,
+    });
+    expect(
+      otherProjectsInTaskFolder(
+        { repositories: [repository("/repos/lib/"), repository("/repos/app/packages")] },
+        [project("app", "/repos/app"), lib, elsewhere],
+        environmentId,
+      ),
+    ).toEqual([lib]);
+    expect(otherProjectsInTaskFolder(null, [lib], environmentId)).toEqual([]);
   });
 });
