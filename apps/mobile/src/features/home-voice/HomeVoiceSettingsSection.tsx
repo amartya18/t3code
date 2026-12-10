@@ -185,10 +185,8 @@ function AgentCallsRow() {
   return (
     <ListToggleRow
       icon={{ ios: "phone", android: "smartphone" }}
-      label={gt("Let agents call me")}
-      description={gt(
-        "Agents can ring this phone when they need you; answering starts a voice call.",
-      )}
+      label={gt`Let agents call me`}
+      description={gt`Agents can ring this phone when they need you; answering starts a voice call.`}
       value={useAtomValue(agentCallsSettingAtom) === true}
       onValueChange={(on) => void saveVoiceSettings({ agentCalls: on })}
     />

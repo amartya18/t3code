@@ -131,8 +131,8 @@ const layerWakeups = Wakeups.layer({
             const nowMs = yield* Clock.currentTimeMillis;
             let backgroundedAtMs = AppState.currentState === "background" ? nowMs : null;
             const wake = () => {
-              if (backgroundedAtMs === null) return;
-              Queue.offerUnsafe(queue, mobileApplicationActiveWakeup(backgroundedAtMs, Date.now()));
+              const wakeup = mobileApplicationActiveWakeup(backgroundedAtMs, Date.now());
+              if (wakeup !== null) Queue.offerUnsafe(queue, wakeup);
             };
             wakeForCall = wake;
             const subscription = AppState.addEventListener("change", (state) => {
