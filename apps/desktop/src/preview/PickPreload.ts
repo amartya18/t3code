@@ -261,7 +261,8 @@ const isolateOverlayEvent = (event: Event): void => {
   if (!activeSession || !(event.target instanceof Element) || !isAnnotationNode(event.target))
     return;
   event.stopImmediatePropagation();
-  if (event instanceof PointerEvent) activeSession.handleOverlayPointerDown(event);
+  if (event.type === "pointerdown" && event instanceof PointerEvent)
+    activeSession.handleOverlayPointerDown(event);
 };
 
 for (const type of ["pointerdown", "mousedown", "copy", "cut", "paste"] as const)
