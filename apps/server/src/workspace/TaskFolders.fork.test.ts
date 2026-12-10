@@ -120,13 +120,17 @@ it.live("checks another project's repository out beside the project on the threa
   ),
 );
 
-it.live("refuses a repository no project owns", () =>
+it.live("refuses a repository no project owns and a project that is not a repository", () =>
   withState((state) =>
     Effect.gen(function* () {
-      const { repository, refusal } = yield* fixture;
+      const { fileSystem, path, tmp, repository, refusal } = yield* fixture;
       state.workspaceRoot = yield* repository("devroot/t3code");
       const stray = yield* repository("devroot/stray");
+      const notes = path.join(tmp, "devroot/notes");
+      yield* fileSystem.makeDirectory(notes, { recursive: true });
+      state.otherProjectRoots = [notes];
       assert.include(yield* refusal([{ path: stray }]), "is not a tracked folder");
+      assert.include(yield* refusal([{ path: notes }]), "is not a Git repository");
     }),
   ),
 );
@@ -134,7 +138,7 @@ it.live("refuses a repository no project owns", () =>
 it.live("gives each repository one worktree however it is spelled", () =>
   withState((state) =>
     Effect.gen(function* () {
-      const { fileSystem, path, tmp, repository, plannedPaths } = yield* fixture;
+      const { fileSystem, path, tmp, repository, plannedPaths, refusal } = yield* fixture;
       const shop = path.join(tmp, "shop");
       const api = yield* repository("shop/api");
       const vault = yield* repository("vault");
@@ -156,10 +160,10 @@ it.live("gives each repository one worktree however it is spelled", () =>
           { path: vaultLink },
           { path: api },
           { path: apiLink },
-          { path: shopLink },
         ]),
         [vault, api],
       );
+      assert.equal(yield* refusal([{ path: shopLink }]), yield* refusal([{ path: shop }]));
     }),
   ),
 );

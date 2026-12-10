@@ -9,46 +9,19 @@ import type {
   WorktreeRepositoryChoice,
   WorktreeRepositorySelection,
 } from "@t3tools/client-runtime/state/thread-repositories";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
 
-import { resolveStorage } from "./lib/storage";
+import type { DraftId } from "./composerDraftStore";
 import { useProjects } from "./state/entities";
 import { serverEnvironment } from "./state/server";
 
-type ProjectRef = { readonly environmentId: EnvironmentId; readonly id: ProjectId };
-
-interface OtherProjectRepositoriesStore {
-  readonly chosenByProject: Readonly<Record<string, ReadonlyArray<string>>>;
-  readonly choose: (project: ProjectRef, roots: ReadonlyArray<string>) => void;
-}
-
-const projectKey = (project: ProjectRef) => `${project.environmentId}\u0000${project.id}`;
-
-const useOtherProjectRepositoriesStore = create<OtherProjectRepositoriesStore>()(
-  persist(
-    (set) => ({
-      chosenByProject: {},
-      choose: (project, roots) =>
-        set((state) => ({
-          chosenByProject: { ...state.chosenByProject, [projectKey(project)]: roots },
-        })),
-    }),
-    {
-      name: "t3code:other-project-repositories:v1",
-      storage: createJSONStorage(() =>
-        resolveStorage(typeof window !== "undefined" ? window.localStorage : undefined),
-      ),
-    },
-  ),
-);
+const useChosenByDraft = create<Readonly<Record<DraftId, ReadonlyArray<string>>>>()(() => ({}));
 
 export function chooseOtherProjectRepositories(
-  project: ProjectRef,
+  draftId: DraftId,
   roots: ReadonlyArray<string>,
 ): void {
-  useOtherProjectRepositoriesStore.getState().choose(project, roots);
+  useChosenByDraft.setState({ [draftId]: roots });
 }
 
 export function otherProjectCandidates(input: {
@@ -91,7 +64,10 @@ export function withOtherProjectRepositories(input: {
   return [...own, ...extraRoots.map((path) => ({ path }))];
 }
 
-export function useOtherProjectRepositories(project: EnvironmentProject | null): {
+export function useOtherProjectRepositories(
+  project: EnvironmentProject | null,
+  draftId: DraftId | null,
+): {
   readonly candidates: ReadonlyArray<EnvironmentProject>;
   readonly chosen: ReadonlyArray<string>;
 } | null {
@@ -99,10 +75,10 @@ export function useOtherProjectRepositories(project: EnvironmentProject | null):
   const serverConfig = useAtomValue(
     serverEnvironment.configValueAtom(project?.environmentId ?? null),
   );
-  const remembered = useOtherProjectRepositoriesStore((state) =>
-    project === null ? undefined : state.chosenByProject[projectKey(project)],
+  const chosenRoots = useChosenByDraft((byDraft) =>
+    draftId === null ? undefined : byDraft[draftId],
   );
-  if (project === null) return null;
+  if (project === null || draftId === null) return null;
   const candidates = otherProjectCandidates({
     project,
     projects,
@@ -110,7 +86,7 @@ export function useOtherProjectRepositories(project: EnvironmentProject | null):
     homeWorkspaceRoot: serverConfig?.homeWorkspaceRoot,
   });
   if (candidates.length === 0) return null;
-  const wanted = new Set(remembered ?? []);
+  const wanted = new Set(chosenRoots ?? []);
   return {
     candidates,
     chosen: candidates.flatMap((candidate) =>
@@ -120,11 +96,12 @@ export function useOtherProjectRepositories(project: EnvironmentProject | null):
 }
 
 export function useWorktreeRepositoriesWithOtherProjects(input: {
-  readonly newDraftProject: EnvironmentProject | null;
+  readonly project: EnvironmentProject | null;
+  readonly newDraftId: DraftId | null;
   readonly choices: ReadonlyArray<WorktreeRepositoryChoice> | null;
   readonly selection: WorktreeRepositorySelection;
 }): ReadonlyArray<{ readonly path: string }> | undefined {
-  const other = useOtherProjectRepositories(input.newDraftProject);
+  const other = useOtherProjectRepositories(input.project, input.newDraftId);
   return withOtherProjectRepositories({
     selection: input.selection,
     choices: input.choices,

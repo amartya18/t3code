@@ -629,7 +629,7 @@ const make = Effect.gen(function* () {
   const plan: TaskFolders["Service"]["plan"] = Effect.fn("TaskFolders.plan")(function* (input) {
     const project = yield* readProject("plan", input.projectId);
     const projectRoot = path.resolve(project.workspaceRoot);
-    const classified = yield* Effect.forEach(
+    const ownFolders = yield* Effect.forEach(
       yield* trackedFolders(project),
       (folder) => {
         const folderPath = path.resolve(folder.path);
@@ -644,11 +644,15 @@ const make = Effect.gen(function* () {
       },
       { concurrency: 8 },
     );
+    const { classified, requests } = yield* otherProjects(
+      projectRoot,
+      input.repositories,
+      ownFolders,
+    );
     const tracked = classified.filter(
       (folder) => folder.git && !folder.submodule && folder.path !== projectRoot,
     );
     const layout = yield* worktreeLayout(projectRoot);
-    const other = yield* otherProjects(input.repositories, classified, projectRoot, layout);
     // A project that lays its own thread folder out gets one even with nothing else to check out.
     // An explicit choice still goes through the checks below, so it is refused, not dropped.
     if (tracked.length === 0 && (input.repositories ?? []).length === 0 && layout === null)
@@ -657,7 +661,7 @@ const make = Effect.gen(function* () {
     const { anchor, unreachable } = layoutAnchor(
       path,
       projectRoot,
-      [...tracked, ...other.extras].map((folder) => folder.path),
+      tracked.map((folder) => folder.path),
     );
     const reachable = tracked.filter((folder) => !unreachable.includes(folder.path));
     // A repository with no commit yet has nothing to branch from, so it is left out.
@@ -677,9 +681,9 @@ const make = Effect.gen(function* () {
       repositories = eligible.length <= TASK_FOLDER_DEFAULT_REPOSITORIES_MAX ? eligible : [];
     } else {
       const selected = new Map<string, ProjectTrackedFolder>();
-      for (const requested of other.canonicalRequests) {
+      for (const requested of requests) {
         const requestedPath = path.resolve(requested.path);
-        const folder = other.folders.find((candidate) => candidate.path === requestedPath);
+        const folder = classified.find((candidate) => candidate.path === requestedPath);
         // A submodule comes with its repository's worktree; clients cannot tell one apart.
         if (folder?.submodule === true) continue;
         if (folder === undefined || !folder.git || folder.path === projectRoot) {
@@ -707,7 +711,7 @@ const make = Effect.gen(function* () {
       projectIsRepository: yield* isRepository(projectRoot),
       anchor,
       repositories: repositories.map(({ name, path: folderPath }) => ({ name, path: folderPath })),
-      trackedRepositories: [...reachable, ...other.extras].map((folder) => folder.path),
+      trackedRepositories: reachable.map((folder) => folder.path),
       laysOutFolder: layout?.create !== undefined,
     };
   });

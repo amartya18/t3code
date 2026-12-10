@@ -4,6 +4,7 @@ import { FolderPlusIcon } from "lucide-react";
 import { part, plural, T, useGT } from "gt-react";
 import { Fragment, memo, useState } from "react";
 
+import type { DraftId } from "../composerDraftStore";
 import { useWorktreeRepositoryChoices } from "../hooks/useWorktreeRepositoryChoices";
 import {
   chooseOtherProjectRepositories,
@@ -28,8 +29,9 @@ const FILTER_ABOVE_CHOICES = 8;
 
 export const OtherProjectRepositories = memo(function OtherProjectRepositories(props: {
   project: EnvironmentProject;
+  draftId: DraftId;
 }) {
-  const other = useOtherProjectRepositories(props.project);
+  const other = useOtherProjectRepositories(props.project, props.draftId);
   const { choices } = useWorktreeRepositoryChoices(props.project);
   const composerFloatingLayerProps = useComposerMenuProps();
   const [filter, setFilter] = useState("");
@@ -42,7 +44,7 @@ export const OtherProjectRepositories = memo(function OtherProjectRepositories(p
   const selected = new Set(chosen);
   const toggle = (root: string, next: boolean) =>
     chooseOtherProjectRepositories(
-      props.project,
+      props.draftId,
       candidates.flatMap((candidate) =>
         (candidate.workspaceRoot === root ? next : selected.has(candidate.workspaceRoot))
           ? [candidate.workspaceRoot]

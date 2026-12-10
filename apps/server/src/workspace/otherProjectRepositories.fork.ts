@@ -1,4 +1,5 @@
-import { TaskFolderError } from "@t3tools/contracts";
+import { T3_PROJECT_FILE_NAME, TaskFolderError } from "@t3tools/contracts";
+import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -33,41 +34,42 @@ export const makeOtherProjectRepositories = Effect.fnUntraced(function* (
           }),
       ),
     );
+  const laysOutOwnFolder = (projectRoot: string) =>
+    fileSystem.readFileString(path.join(projectRoot, T3_PROJECT_FILE_NAME)).pipe(
+      Effect.map((text) => parseT3ProjectFile(text)?.worktreeLayout?.create !== undefined),
+      Effect.orElseSucceed(() => false),
+    );
 
   return Effect.fn("TaskFolders.otherProjectRepositories")(function* (
-    repositories: ReadonlyArray<{ readonly path: string }> | undefined,
-    classified: ReadonlyArray<ClassifiedFolder>,
     projectRoot: string,
-    layout: { readonly create?: string | undefined } | null,
+    repositories: ReadonlyArray<{ readonly path: string }> | undefined,
+    ownFolders: ReadonlyArray<ClassifiedFolder>,
   ) {
+    if (repositories === undefined || repositories.length === 0)
+      return { classified: ownFolders, requests: repositories ?? [] };
     const firstSpelling = new Map<string, string>();
-    for (const folder of [projectRoot, ...classified.map((entry) => entry.path)]) {
+    for (const folder of [projectRoot, ...ownFolders.map((entry) => entry.path)]) {
       const key = yield* real(folder);
       if (!firstSpelling.has(key)) firstSpelling.set(key, folder);
     }
-    const canonicalRequests: Array<{ readonly path: string }> = [];
+    const requests: Array<{ readonly path: string }> = [];
     const extras: Array<ClassifiedFolder> = [];
-    for (const entry of repositories ?? []) {
+    for (const entry of repositories) {
       const requestedPath = path.resolve(entry.path);
-      if (classified.some((folder) => folder.path === requestedPath)) {
-        canonicalRequests.push(entry);
+      if (ownFolders.some((folder) => folder.path === requestedPath)) {
+        requests.push(entry);
         continue;
       }
       const realPath = yield* real(requestedPath);
       const first = firstSpelling.get(realPath);
-      if (first === projectRoot) continue;
       if (first !== undefined) {
-        canonicalRequests.push({ path: first });
+        requests.push({ path: first });
         continue;
       }
       const asSpelled = yield* activeProject(requestedPath);
       const project = Option.isSome(asSpelled) ? asSpelled : yield* activeProject(realPath);
-      if (
-        Option.isNone(project) ||
-        !(yield* isRepository(realPath)) ||
-        (yield* isSubmodule(realPath))
-      ) {
-        canonicalRequests.push(entry);
+      if (Option.isNone(project)) {
+        requests.push(entry);
         continue;
       }
       const root = path.resolve(project.value.workspaceRoot);
@@ -75,17 +77,18 @@ export const makeOtherProjectRepositories = Effect.fnUntraced(function* (
       extras.push({
         name: project.value.title || path.basename(root),
         path: root,
-        git: true,
-        submodule: false,
+        git: yield* isRepository(realPath),
+        submodule: yield* isSubmodule(realPath),
       });
-      canonicalRequests.push({ path: root });
+      requests.push({ path: root });
     }
-    if (extras.length > 0 && layout?.create !== undefined) {
+    const checkedOut = extras.filter((extra) => extra.git && !extra.submodule);
+    if (checkedOut.length > 0 && (yield* laysOutOwnFolder(projectRoot))) {
       return yield* new TaskFolderError({
         operation: "plan",
-        detail: `This project lays out its worktrees with its own command, which cannot check out repositories of other projects (${extras.map((extra) => extra.name).join(", ")}).`,
+        detail: `This project lays out its worktrees with its own command, which cannot check out repositories of other projects (${checkedOut.map((extra) => extra.name).join(", ")}).`,
       });
     }
-    return { canonicalRequests, extras, folders: [...classified, ...extras] };
+    return { classified: [...ownFolders, ...extras], requests };
   });
 });

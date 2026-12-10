@@ -922,8 +922,8 @@ export const BranchToolbar = memo(function BranchToolbar({
           offersBaseBranch={!showBranchControls}
         />
       ) : null}
-      {startsNewWorktree && !isServerThread && !envModeLocked ? (
-        <OtherProjectRepositories project={activeProject} />
+      {draftId && startsNewWorktree && !isServerThread && !envModeLocked ? (
+        <OtherProjectRepositories project={activeProject} draftId={draftId} />
       ) : null}
       {!showGitControls ? null : !showBranchControls ? (
         startsNewWorktree ? (

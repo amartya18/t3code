@@ -2598,7 +2598,8 @@ export default function ChatView(props: ChatViewProps) {
       : undefined,
   });
   const worktreeRepositories = useWorktreeRepositoriesWithOtherProjects({
-    newDraftProject: isLocalDraftThread ? (activeProject ?? null) : null,
+    project: activeProject ?? null,
+    newDraftId: isLocalDraftThread ? draftId : null,
     choices: worktreeRepositoryChoices.choices,
     selection: worktreeRepositorySelection,
   });
