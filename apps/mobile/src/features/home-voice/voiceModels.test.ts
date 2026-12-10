@@ -27,6 +27,7 @@ const EFFORT: ModelCapabilities = {
 function model(slug: string, input: Partial<ModelOption> = {}): ModelOption {
   return {
     key: `claudeAgent:${slug}`,
+    slug,
     label: slug,
     subtitle: "",
     providerKey: "claudeAgent",

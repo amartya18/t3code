@@ -337,8 +337,8 @@ const VoiceToolRow = memo(function VoiceToolRow(props: {
       environmentId={props.environmentId}
       iconSubtleColor={iconSubtleColor}
       themeAppearance={themeAppearance}
-      onCopyRow={(_rowId, value) =>
-        copyTextWithHaptic(value, { target: "voice-tool-row", feedback: "selection" })
+      onCopyRow={({ row }) =>
+        copyTextWithHaptic(row.getCopyText(), { target: "voice-tool-row", feedback: "selection" })
       }
       onToggleRow={() => setExpanded((open) => !open)}
       renderImage={() => null}

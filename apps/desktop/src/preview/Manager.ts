@@ -1767,9 +1767,14 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       if (isPrimaryModifierShortcut(input, hostPlatform, "r")) {
         event.preventDefault();
         runFork(
-          attempt({ operation: "shortcut.refresh", tabId, webContentsId: wc.id }, () =>
-            wc.reload(),
-          ).pipe(Effect.ignore),
+          leaveBusyPage(wc).pipe(
+            Effect.andThen(
+              attempt({ operation: "shortcut.refresh", tabId, webContentsId: wc.id }, () =>
+                wc.reload(),
+              ),
+            ),
+            Effect.ignore,
+          ),
         );
         return;
       }
