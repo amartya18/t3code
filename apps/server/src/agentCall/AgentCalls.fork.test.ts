@@ -396,8 +396,7 @@ it.effect(
 
         const voiceThreadId = ThreadId.make("thread:voice-call");
         yield* startThread(voiceThreadId, "Voice call");
-        yield* (yield* VoiceSessions).hold(voiceThreadId, childThreadId);
-        yield* calls.voiceSession;
+        yield* calls.voiceSession({ voiceThreadId, peer: childThreadId });
         yield* calls.report({ callId, deviceId: "iphone", event: "connected", voiceThreadId });
         expect(Option.getOrThrow(yield* Stream.runHead(calls.watch(callId)))).toEqual({
           state: "connected",

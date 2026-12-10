@@ -18,6 +18,7 @@ import {
   type EnvironmentId,
   MessageId,
   type ThreadId,
+  type VoiceGateError,
 } from "@t3tools/contracts";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
@@ -162,8 +163,11 @@ export class AgentCalls extends Context.Service<
       readonly voiceThreadId: ThreadId;
       readonly callerThreadId: ThreadId;
     }) => Effect.Effect<AgentCallId | undefined>;
-    /** Held while a voice session is open on this server; calls are busy meanwhile. */
-    readonly voiceSession: Effect.Effect<void, never, Scope.Scope>;
+    /** Held while the phone's voice gate is open on `voiceThreadId`; calls are busy meanwhile. */
+    readonly voiceSession: (input: {
+      readonly voiceThreadId: string;
+      readonly peer: ThreadId | undefined;
+    }) => Effect.Effect<void, VoiceGateError, Scope.Scope>;
   }
 >()("t3/agentCall/AgentCalls") {}
 
@@ -181,6 +185,7 @@ const make = Effect.gen(function* () {
   const lock = yield* Semaphore.make(1);
   const changes = yield* PubSub.unbounded<StoredCall>();
   const voiceSessions = yield* Ref.make(0);
+  const voicePeers = yield* VoiceSessions;
 
   const loaded = yield* fileSystem.readFileString(filePath).pipe(
     Effect.flatMap(decodeCalls),
@@ -422,9 +427,9 @@ const make = Effect.gen(function* () {
 
   for (const call of calls.values()) {
     if (call.state === "connected" && call.voiceThreadId !== undefined) {
-      yield* Effect.scoped(
-        (yield* VoiceSessions).hold(call.voiceThreadId, call.callerThreadId),
-      ).pipe(Effect.ignore);
+      yield* Effect.scoped(voicePeers.hold(call.voiceThreadId, call.callerThreadId)).pipe(
+        Effect.ignore,
+      );
     }
     yield* armTimers(call);
   }
@@ -554,15 +559,18 @@ const make = Effect.gen(function* () {
           )?.id,
       ),
     ),
-    voiceSession: Effect.acquireRelease(
-      Ref.update(voiceSessions, (count) => count + 1),
-      () =>
-        Ref.updateAndGet(voiceSessions, (count) => count - 1).pipe(
-          Effect.flatMap((count) =>
-            count === 0 ? after(VOICE_SESSION_GRACE_MS, endAbandonedCalls) : Effect.void,
+    voiceSession: Effect.fn("AgentCalls.voiceSession")(function* ({ voiceThreadId, peer }) {
+      yield* voicePeers.hold(voiceThreadId, peer);
+      yield* Effect.acquireRelease(
+        Ref.update(voiceSessions, (count) => count + 1),
+        () =>
+          Ref.updateAndGet(voiceSessions, (count) => count - 1).pipe(
+            Effect.flatMap((count) =>
+              count === 0 ? after(VOICE_SESSION_GRACE_MS, endAbandonedCalls) : Effect.void,
+            ),
           ),
-        ),
-    ).pipe(Effect.asVoid),
+      );
+    }),
   });
 });
 

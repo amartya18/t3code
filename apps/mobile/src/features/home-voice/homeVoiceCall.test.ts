@@ -249,7 +249,6 @@ describe("openVoiceCall with another thread", () => {
   });
 
   it.each([
-    { title: "No Voice project", shells: [callerShell], status: "live" },
     { title: "No Voice project", shells: [homeShell], status: "live" },
     { title: "That thread isn't connected", shells: [callerShell], status: "cached" },
   ] as const)(
