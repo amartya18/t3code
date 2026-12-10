@@ -11532,6 +11532,22 @@
   "4ce3dd040c2c5a93": "Det gick inte att radera röstnedladdningen",
   "3071bc6959f83193": "Start voice mode",
   "27dd800a39875572": "Voice mode, no Voice project found",
+  "46f23a116143b7d8": [
+    [
+      "requests",
+      "plural",
+      {
+        "one": [["requests"], " begäran"],
+        "other": [["requests"], " begäranden"]
+      }
+    ],
+    " · ",
+    ["minutes"],
+    " min"
+  ],
+  "8ad0cf5c2c5841ed": "Röstsamtal",
+  "f275147ac240dc6d": ["Röstsamtal, ", ["summary"], ". Senaste begäran: ", ["request"]],
+  "367df7b04ec1d5f0": "Öppnar hela samtalet.",
   "fa081cfca6657e83": "Slå på ljud",
   "fdacfa462e6fa207": "Stäng av ljud",
   "c1b6407c43948b9d": "Högtalare",
@@ -11547,6 +11563,8 @@
   "d13581aef2078121": "Rösten slutade fungera",
   "6808bd46f027ba71": "Mikrofonåtkomst är av",
   "8a3dac2c46142432": "Pausad medan en annan app använder ljud",
+  "4ffa5229db57fdf1": [["time"], " · ", ["minutes"], " min"],
+  "9b1faa0866a0ef8b": "Inget sades i det här samtalet.",
   "d668bdb80a1cd0d3": [["name"], " svarade"],
   "cd7cadbc32dfe625": "Röst är av på iOS 26.4 och senare, där den kraschar för tillfället",
   "82c4c0a06e4c3242": "Inget Voice-projekt",
@@ -11557,19 +11575,6 @@
   "e33ec89c627796ea": "Röstsamtalet behöver den trådens dator. Försök igen när den är online.",
   "c85e6d0198d3852d": [["machine"], " är inte ansluten"],
   "adba1f1a99fd7ac4": ["Röstsamtalet behöver ", ["machine"], ". Försök igen när den är online."],
-  "46f23a116143b7d8": [
-    [
-      "requests",
-      "plural",
-      {
-        "one": [["requests"], " begäran"],
-        "other": [["requests"], " begäranden"]
-      }
-    ],
-    " · ",
-    ["minutes"],
-    " min"
-  ],
   "6a66deb361123960": "Publicerar kommentar",
   "75a44bdd14d5f8f2": "Kommentera",
   "77a81425efc4d055": "Kommentarens synlighet",
