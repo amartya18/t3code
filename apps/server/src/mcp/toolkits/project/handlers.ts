@@ -3,6 +3,7 @@ import {
   CommandId,
   HOME_LAUNCHED_THREAD_ID_PREFIX,
   isHomeThreadId,
+  linkOriginIsFenced,
   MessageId,
   type ModelSelection,
   ThreadId,
@@ -684,8 +685,10 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
           bundle === undefined
             ? undefined
             : handoffs.applyBundle({
+                projectId: input.projectId,
                 repoRoot: project.workspaceRoot,
                 handoffId: input.source.handoffId,
+                fenced: linkOrigin !== undefined && linkOriginIsFenced(linkOrigin),
                 bundle,
                 uploadOwner: McpInvocationContext.pendingUploadOwner(scope),
               });
