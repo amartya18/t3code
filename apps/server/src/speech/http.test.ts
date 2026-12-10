@@ -564,6 +564,10 @@ const voiceDiagnosticsHandler = (baseDir: string, ...scopes: AuthEnvironmentScop
   HttpRouter.toWebHandler(
     HttpApiBuilder.layer(HttpApi.make("environment").add(EnvironmentVoiceHttpApi)).pipe(
       Layer.provide(speechHttpApiLayer),
+      Layer.provide(Layer.mock(OpenRouterSignIn.OpenRouterSignIn)({})),
+      Layer.provide(Layer.mock(MathSpeech.MathSpeech)({})),
+      Layer.provide(Layer.mock(ServerEnvironment.ServerEnvironment)({})),
+      Layer.provide(Layer.mock(LocalSpeechSynthesis.LocalSpeechSynthesis)({})),
       Layer.provide(principal(...scopes)),
       Layer.provide(Layer.mock(SpeechService.SpeechService)({})),
       Layer.provide(ServerConfig.layerTest(process.cwd(), baseDir)),
