@@ -1,6 +1,6 @@
 /**
- * One Home thread per user, hosted by whichever environment has it on. It acts
- * here directly and reaches the host's linked environments like any thread.
+ * One Home thread per environment, while that environment has Home on. It acts
+ * there directly and reaches that environment's linked environments like any thread.
  */
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

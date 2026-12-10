@@ -18,7 +18,6 @@ import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-searc
 import type { ThreadSelectionState } from "@t3tools/client-runtime/state/thread-selection";
 import { type EnvironmentId, type SidebarProjectGroupingMode } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { userHomeThreadRef } from "@t3tools/client-runtime/state/home";
 import {
   use,
   useEffect,
@@ -74,7 +73,7 @@ import { useSearchScrollRestoration } from "../layout/workspace/useSearchScrollR
 import { useThreadJumpShortcuts } from "../keyboard/threadKeyboardShortcuts";
 import { usePendingThreadOrder } from "../../state/thread-order";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
-import { userHomeAtom } from "../../state/home";
+import { homesAtom } from "../../state/home";
 import { threadRowPermissionsAtom } from "../../state/thread-row-permissions-atom";
 import { DEFAULT_THREAD_ROW_PERMISSIONS } from "../../state/thread-row-permissions";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
@@ -463,27 +462,17 @@ export function HomeScreen(props: HomeScreenProps) {
     toggleWorkingShelf,
     toggleProjectFolder,
   } = useThreadListV2ShelfPreferences();
-  const homeThreadRef = userHomeThreadRef(useAtomValue(userHomeAtom));
-  const homeThreadKey =
-    homeThreadRef === null
-      ? null
-      : scopedThreadKey(homeThreadRef.environmentId, homeThreadRef.threadId);
-  // The Home card stands in for its thread, so the list leaves it out.
-  const listThreads = useMemo(
-    () =>
-      homeThreadKey === null
-        ? props.threads
-        : props.threads.filter(
-            (thread) => scopedThreadKey(thread.environmentId, thread.id) !== homeThreadKey,
-          ),
-    [props.threads, homeThreadKey],
-  );
-  const homeThread =
-    homeThreadKey === null
-      ? undefined
-      : props.threads.find(
-          (thread) => scopedThreadKey(thread.environmentId, thread.id) === homeThreadKey,
-        );
+  const homes = useAtomValue(homesAtom);
+  // Each Home card stands in for its thread, so the list leaves them out.
+  const listThreads = useMemo(() => {
+    if (homes.length === 0) return props.threads;
+    const homeKeys = new Set(
+      homes.map((home) => scopedThreadKey(home.environmentId, home.threadId)),
+    );
+    return props.threads.filter(
+      (thread) => !homeKeys.has(scopedThreadKey(thread.environmentId, thread.id)),
+    );
+  }, [props.threads, homes]);
   const {
     projectFolders,
     scopeByKey: folderScopeByKey,
@@ -964,11 +953,17 @@ export function HomeScreen(props: HomeScreenProps) {
           />
         </View>
       ) : null}
-      <HomeAgentRow
-        thread={homeThread}
-        environments={props.environments}
-        onOpen={props.onOpenHome}
-      />
+      {homes.map((home) => (
+        <HomeAgentRow
+          key={`${home.environmentId}:${home.threadId}`}
+          home={home}
+          thread={props.threads.find(
+            (thread) => thread.environmentId === home.environmentId && thread.id === home.threadId,
+          )}
+          environments={props.environments}
+          onOpen={props.onOpenHome}
+        />
+      ))}
     </>
   );
 

@@ -867,12 +867,14 @@ export function withoutHomeThread<
   T extends { readonly environmentId: string; readonly id: string },
 >(
   threads: readonly T[],
-  homeThread: { readonly environmentId: string; readonly threadId: string } | null,
+  homes: ReadonlyArray<{ readonly environmentId: string; readonly threadId: string }>,
 ): readonly T[] {
-  if (homeThread === null) return threads;
+  if (homes.length === 0) return threads;
   return threads.filter(
     (thread) =>
-      thread.id !== homeThread.threadId || thread.environmentId !== homeThread.environmentId,
+      !homes.some(
+        (home) => thread.id === home.threadId && thread.environmentId === home.environmentId,
+      ),
   );
 }
 

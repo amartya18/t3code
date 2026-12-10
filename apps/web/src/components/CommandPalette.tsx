@@ -131,8 +131,8 @@ import { filesystemEnvironment, useFilesystemReadAccess } from "../state/filesys
 import { projectEnvironment } from "../state/projects";
 import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
-import { homeWorkspaceRootsAtom, isProjectInHomeFolder, userHomeAtom } from "../state/home";
-import { userHomeThreadRef } from "@t3tools/client-runtime/state/home";
+import { homesAtom, homeWorkspaceRootsAtom, isProjectInHomeFolder } from "../state/home";
+import { homeKey } from "@t3tools/client-runtime/state/home";
 import { threadEnvironment } from "../state/threads";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { sourceControlEnvironment } from "../state/sourceControl";
@@ -551,7 +551,7 @@ function OpenCommandPaletteDialog(props: {
   });
   const desktopLocalBootstraps = useDesktopLocalBootstraps();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const userHome = useAtomValue(userHomeAtom);
+  const homes = useAtomValue(homesAtom);
   const homeWorkspaceRoots = useAtomValue(homeWorkspaceRootsAtom);
   const settingsSearchItems = useCommandPaletteSettingsItems(deferredQuery.trim().length > 0);
   const { activeDraftThread, activeThread, defaultProjectRef, handleNewThread } =
@@ -1973,19 +1973,21 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
-  const homeRef = userHomeThreadRef(userHome);
-  if (homeRef !== null) {
+  for (const [index, home] of homes.entries()) {
+    const label =
+      environments.find((environment) => environment.environmentId === home.environmentId)?.label ??
+      home.environmentId;
     actionItems.push({
       kind: "action",
-      value: "action:home",
-      searchTerms: ["home", "fleet", "all projects"],
-      title: gt`Open Home`,
+      value: `action:home:${homeKey(home)}`,
+      searchTerms: ["home", "fleet", "all projects", label],
+      title: homes.length === 1 ? gt`Open Home` : gt`Open Home on ${{ environment: label }}`,
       icon: <HouseIcon className={ITEM_ICON_CLASS} />,
-      shortcutCommand: "home.open",
+      ...(index === 0 ? { shortcutCommand: "home.open" as const } : {}),
       run: async () => {
         await navigate({
           to: "/$environmentId/$threadId",
-          params: buildThreadRouteParams(homeRef),
+          params: buildThreadRouteParams(scopeThreadRef(home.environmentId, home.threadId)),
         });
       },
     });
