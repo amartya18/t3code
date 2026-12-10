@@ -1,6 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { homeKey } from "@t3tools/client-runtime/state/home";
 import type { HomeChild, HomeChildren } from "@t3tools/client-runtime/state/home-children";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
 import { T, useGT, useMessages } from "gt-react-native";
@@ -69,13 +71,19 @@ function Pill(props: {
   );
 }
 
+const shownHomeKey = (shown: { readonly environmentId: string; readonly threadId: string }) =>
+  homeKey({
+    environmentId: EnvironmentId.make(shown.environmentId),
+    threadId: ThreadId.make(shown.threadId),
+  });
+
 export function HomeChildrenPills(props: {
   readonly environmentId: string;
   readonly threadId: string;
 }) {
   const gt = useGT();
   const navigation = useNavigation();
-  const home = useAtomValue(homeChildrenAtom);
+  const home = useAtomValue(homeChildrenAtom(shownHomeKey(props)));
   const needs = home.needsYou.length;
   const running = home.running.length;
   const prs = home.openPullRequests.length;
@@ -135,7 +143,7 @@ export function HomeChildrenSheet({
   const gt = useGT();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const home = useAtomValue(homeChildrenAtom);
+  const home = useAtomValue(homeChildrenAtom(shownHomeKey(route.params)));
   const [tab, setTab] = useState<Tab>(route.params.tab);
   return (
     <View collapsable={false} className="flex-1 bg-sheet">

@@ -16,8 +16,9 @@ import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "..
 import { type CommandHandler, type CommandScopeOptions, registerCommands } from "./dispatcher";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { userHomeAtom } from "../state/home";
-import { userHomeThreadRef } from "@t3tools/client-runtime/state/home";
+import { homesAtom } from "../state/home";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { homeKey } from "@t3tools/client-runtime/state/home";
 import { buildThreadRouteParams, resolveThreadRouteTarget } from "../threadRoutes";
 
 function consume(event: KeyboardEvent): void {
@@ -119,8 +120,15 @@ export function installCommandPaletteCommands(
         void router.navigate({ to: "/usage" });
       },
       "home.open": (event) => {
-        const homeRef = userHomeThreadRef(appAtomRegistry.get(userHomeAtom));
-        if (homeRef === null) return false;
+        const homes = appAtomRegistry.get(homesAtom);
+        const routeRef = readRouteThreadRef();
+        const current =
+          routeRef === null
+            ? -1
+            : homes.findIndex((home) => homeKey(home) === scopedThreadKey(routeRef));
+        const home = homes[(current + 1) % homes.length];
+        if (home === undefined) return false;
+        const homeRef = scopeThreadRef(home.environmentId, home.threadId);
         consume(event);
         dispatchCommandPalette({ _tag: "SetOpen", open: false });
         void router.navigate({

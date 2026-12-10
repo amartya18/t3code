@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { userHomeThreadRef } from "@t3tools/client-runtime/state/home";
 import { EnvironmentId, ModelSelection, ProjectId, ProviderInstanceId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
@@ -7,7 +6,7 @@ import { Atom } from "effect/reactivity";
 import { writeFileAtomically } from "../../lib/atomic-file";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentProjects } from "../../state/projects";
-import { userHomeAtom } from "../../state/home";
+import { homesAtom } from "../../state/home";
 import { voiceSessionAtom, type VoiceModeSettings } from "./voiceSession";
 
 export type { VoiceModeSettings };
@@ -84,8 +83,7 @@ export const voiceSettingsOnAtom = Atom.family((environmentId: EnvironmentId | u
 );
 
 export const voiceModeSettingsAtom = Atom.make((get) => {
-  const { environmentId } =
-    get(voiceSessionAtom)?.thread ?? userHomeThreadRef(get(userHomeAtom)) ?? {};
+  const { environmentId } = get(voiceSessionAtom)?.thread ?? get(homesAtom)[0] ?? {};
   return get(voiceSettingsOnAtom(environmentId));
 }).pipe(Atom.withLabel("home-voice:mode-settings"));
 

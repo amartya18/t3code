@@ -15,7 +15,7 @@ import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspace
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { m } from "../../i18n/messages";
 import { type EnvironmentPresentation, useEnvironments } from "../../state/environments";
-import { homeEnvironment, userHomeAtom } from "../../state/home";
+import { homeEnvironment, homesAtom } from "../../state/home";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsRow } from "./components/SettingsRow";
@@ -26,19 +26,29 @@ function reportFailure(title: string, error: unknown) {
   Alert.alert(title, error instanceof Error ? error.message : m(msg("An error occurred.")));
 }
 
-/** Connected environments that can host Home. Older servers do not report a Home folder. */
-function homeCandidates(environments: ReadonlyArray<EnvironmentPresentation>) {
+/** Connected environments that can run Home, and those whose Home is on. Older servers do not report a Home folder. */
+function homeEnvironments(
+  environments: ReadonlyArray<EnvironmentPresentation>,
+  homes: ReadonlyArray<HomeHost>,
+) {
   return environments.filter(
     (environment) =>
-      environment.connection.phase === "connected" &&
-      environment.serverConfig?.homeWorkspaceRoot !== undefined,
+      homes.some((home) => home.environmentId === environment.environmentId) ||
+      (environment.connection.phase === "connected" &&
+        environment.serverConfig?.homeWorkspaceRoot !== undefined),
   );
 }
 
-/** Home on any environment: turn it on or off, start fresh, and open it. Moving lives on desktop and web. */
+/** Each environment's own Home: turn it on or off, start fresh, and open it. */
 export function SettingsHomeRouteScreen() {
+  const gt = useGT();
   const insets = useSafeAreaInsets();
-  const userHome = useAtomValue(userHomeAtom);
+  const homes = useAtomValue(homesAtom);
+  const { environments } = useEnvironments();
+  const blocks = homeEnvironments(environments, homes);
+  const homeOn = (environmentId: EnvironmentId) =>
+    homes.find((home) => home.environmentId === environmentId) ?? null;
+  const [only] = blocks;
   return (
     <SettingsScreen title="Home">
       <ScrollView
@@ -48,12 +58,30 @@ export function SettingsHomeRouteScreen() {
         contentContainerClassName="gap-3 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
-        {userHome.kind === "off" ? (
-          <HomeOff />
-        ) : userHome.kind === "on" ? (
-          <HomeOn host={userHome} />
+        {only === undefined ? (
+          <SettingsSection title={gt`Runs on`} footer={gt`No connected environment can run Home.`}>
+            {[]}
+          </SettingsSection>
+        ) : blocks.length === 1 ? (
+          <HomeAlone environment={only} home={homeOn(only.environmentId)} />
         ) : (
-          <HomeConflict hosts={userHome.hosts} />
+          blocks.map((environment) => {
+            const home = homeOn(environment.environmentId);
+            return home === null ? (
+              <HomeTurnOn
+                key={environment.environmentId}
+                environmentId={environment.environmentId}
+                title={environment.label}
+              />
+            ) : (
+              <HomeOn
+                key={environment.environmentId}
+                home={home}
+                label={environment.label}
+                title={environment.label}
+              />
+            );
+          })
         )}
       </ScrollView>
     </SettingsScreen>
@@ -66,43 +94,24 @@ function useOpenHome() {
     selectDetail({ name: "Thread", params: { environmentId: String(environmentId), threadId } });
 }
 
-function HomeOff() {
+function HomeAlone(props: { environment: EnvironmentPresentation; home: HomeHost | null }) {
   const gt = useGT();
-  const { environments } = useEnvironments();
-  const candidates = homeCandidates(environments);
-  const [chosen, setChosen] = useState<EnvironmentId | null>(null);
-  const environmentId =
-    candidates.find((candidate) => candidate.environmentId === chosen)?.environmentId ??
-    candidates[0]?.environmentId ??
-    null;
+  const { environment, home } = props;
+  if (home !== null) return <HomeOn home={home} label={environment.label} />;
   return (
     <>
       <SettingsSection
         title={gt`Runs on`}
-        footer={
-          candidates.length === 0
-            ? gt`No connected environment can run Home.`
-            : gt`One agent that acts across your projects on the environment it runs on and the environments it links to. Home always runs in full access.`
-        }
+        footer={gt`One agent that acts across your projects on the environment it runs on and the environments it links to. Home always runs in full access.`}
       >
-        {candidates.map((candidate, index) => (
-          <ListChoiceRow
-            key={candidate.environmentId}
-            label={candidate.label}
-            selected={candidate.environmentId === environmentId}
-            separated={index > 0}
-            onPress={() => setChosen(candidate.environmentId)}
-          />
-        ))}
+        <ListChoiceRow label={environment.label} selected onPress={() => {}} />
       </SettingsSection>
-      {environmentId === null ? null : (
-        <HomeTurnOn key={environmentId} environmentId={environmentId} />
-      )}
+      <HomeTurnOn environmentId={environment.environmentId} />
     </>
   );
 }
 
-function HomeTurnOn({ environmentId }: { environmentId: EnvironmentId }) {
+function HomeTurnOn({ environmentId, title }: { environmentId: EnvironmentId; title?: string }) {
   const gt = useGT();
   const model = useAtomValue(
     serverEnvironment.settingsValueAtom(environmentId),
@@ -128,6 +137,7 @@ function HomeTurnOn({ environmentId }: { environmentId: EnvironmentId }) {
 
   return (
     <SettingsSection
+      title={title}
       footer={
         model === null
           ? gt`This environment has no default model. Set one there, or turn Home on from desktop or web to pick a model.`
@@ -144,12 +154,8 @@ function HomeTurnOn({ environmentId }: { environmentId: EnvironmentId }) {
   );
 }
 
-function HomeOn({ host }: { host: HomeHost }) {
+function HomeOn({ home: host, label, title }: { home: HomeHost; label: string; title?: string }) {
   const gt = useGT();
-  const { environments } = useEnvironments();
-  const label =
-    environments.find((environment) => environment.environmentId === host.environmentId)?.label ??
-    host.environmentId;
   const startFresh = useAtomCommand(homeEnvironment.startFresh, { reportFailure: false });
   const disable = useAtomCommand(homeEnvironment.disable, { reportFailure: false });
   const openHome = useOpenHome();
@@ -192,9 +198,7 @@ function HomeOn({ host }: { host: HomeHost }) {
 
   return (
     <>
-      <SettingsSection
-        footer={gt`To move Home to another environment, use Settings → Home on desktop or web. It copies Home's notes along.`}
-      >
+      <SettingsSection title={title}>
         <SettingsRow
           icon="house"
           label={gt`Open Home`}
@@ -212,47 +216,5 @@ function HomeOn({ host }: { host: HomeHost }) {
         <SettingsRow icon="xmark" label={gt`Turn off`} disabled={pending} onPress={turnOff} />
       </SettingsSection>
     </>
-  );
-}
-
-function HomeConflict({ hosts }: { hosts: ReadonlyArray<HomeHost> }) {
-  const gt = useGT();
-  const { environments } = useEnvironments();
-  const disable = useAtomCommand(homeEnvironment.disable, { reportFailure: false });
-  const [pending, setPending] = useState(false);
-  const labelOf = (environmentId: EnvironmentId) =>
-    environments.find((environment) => environment.environmentId === environmentId)?.label ??
-    environmentId;
-
-  const keep = async (kept: HomeHost) => {
-    setPending(true);
-    for (const host of hosts) {
-      if (host.environmentId === kept.environmentId) continue;
-      const result = await disable({ environmentId: host.environmentId, input: {} });
-      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-        reportFailure(
-          m(msg`Could not turn off Home on ${{ environment: labelOf(host.environmentId) }}`),
-          squashAtomCommandFailure(result),
-        );
-      }
-    }
-    setPending(false);
-  };
-
-  return (
-    <SettingsSection
-      title={gt`Keep one Home`}
-      footer={gt`Home is on in more than one place. The others turn off and their threads are archived.`}
-    >
-      {hosts.map((host) => (
-        <SettingsRow
-          key={host.environmentId}
-          icon="checkmark.circle"
-          label={gt`Keep ${{ environment: labelOf(host.environmentId) }}`}
-          disabled={pending}
-          onPress={() => void keep(host)}
-        />
-      ))}
-    </SettingsSection>
   );
 }

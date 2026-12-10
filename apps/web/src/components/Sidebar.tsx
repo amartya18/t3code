@@ -103,7 +103,6 @@ import {
   PlusIcon,
   SettingsIcon,
   ShieldQuestionIcon,
-  TriangleAlertIcon,
   UnplugIcon,
   UserRoundIcon,
 } from "lucide-react";
@@ -185,11 +184,11 @@ import {
 } from "../state/environments";
 import {
   homeChildAttentionAtom,
+  homesAtom,
   homeWorkspaceRootsAtom,
   isProjectInHomeFolder,
-  userHomeAtom,
 } from "../state/home";
-import { userHomeThreadRef } from "@t3tools/client-runtime/state/home";
+import { type HomeHost, homeKey } from "@t3tools/client-runtime/state/home";
 import {
   readThreadShell,
   useAllEnvironmentProjectSnapshotsReady,
@@ -428,8 +427,8 @@ interface SidebarThreadPartitionInput {
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   /** Tasks linked environments run for a listed thread; they show under it. */
   readonly delegatedUnderParent: ReadonlySet<string>;
-  /** The current Home thread, which has its own fixed row. */
-  readonly homeThreadRef: ScopedThreadRef | null;
+  /** Each environment's Home thread, which has its own fixed row. */
+  readonly homes: ReadonlyArray<HomeHost>;
   readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
   readonly optimisticDrop: SidebarOptimisticDrop | null;
@@ -482,7 +481,7 @@ function useSidebarThreads(input: {
   readonly optimisticDrop: SidebarOptimisticDrop | null;
   readonly threads: readonly EnvironmentThreadShell[];
   readonly delegatedUnderParent: ReadonlySet<string>;
-  readonly homeThreadRef: ScopedThreadRef | null;
+  readonly homes: ReadonlyArray<HomeHost>;
   readonly routeRowThreadKey: string | null;
   readonly departingThreadKey: string | null;
   // Set in boring mode: the project groups to fold active threads into, in order.
@@ -498,7 +497,7 @@ function useSidebarThreads(input: {
     optimisticDrop,
     threads,
     delegatedUnderParent,
-    homeThreadRef,
+    homes,
     routeRowThreadKey,
     departingThreadKey,
     folderGroups,
@@ -555,7 +554,7 @@ function useSidebarThreads(input: {
     threads,
     scopedProjectKeys,
     delegatedUnderParent,
-    homeThreadRef,
+    homes,
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
@@ -731,7 +730,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     threads,
     scopedProjectKeys,
     delegatedUnderParent,
-    homeThreadRef,
+    homes,
     serverConfigs,
     optimisticDrop,
     workingShelfEnabled,
@@ -741,7 +740,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
   const inboxObservation = inboxReturns.observe(workingShelfEnabled ? threads : null);
   // Availability gates dragging only; sorting stays consistent across clients.
   const partition = partitionThreadList({
-    threads: withoutHomeThread(threads, homeThreadRef),
+    threads: withoutHomeThread(threads, homes),
     now: preciseNow,
     scopedProjectKeys,
     delegatedUnderParent,
@@ -1014,7 +1013,7 @@ const HOME_ROW_STATUS: Record<
   },
 };
 
-/** Where the user's one Home runs, as seen from this client. */
+/** Where a Home runs, as seen from this client. */
 type HomePlace =
   | { readonly kind: "here" }
   | {
@@ -1022,19 +1021,17 @@ type HomePlace =
       readonly label: string;
       readonly machine: EnvironmentMachineKind;
       readonly reachable: boolean;
-    }
-  | { readonly kind: "conflict"; readonly labels: ReadonlyArray<string> };
+    };
 
 const UNREACHABLE_PHASES = new Set(["offline", "reconnecting", "error", "unsupported"]);
 
 /**
- * The fixed row for the current Home thread, above every other row. Home has
+ * The fixed row for an environment's Home thread, above every other row. Home has
  * no project, settle, or pin affordances, so it only shows its status.
  */
 function SidebarHomeRow(props: {
   threadRef: ScopedThreadRef;
   onAnotherEnvironment: boolean;
-  conflictLabels: ReadonlyArray<string> | null;
   isActive: boolean;
   onActivate: (threadRef: ScopedThreadRef) => void;
 }) {
@@ -1042,21 +1039,18 @@ function SidebarHomeRow(props: {
   const gt = useGT();
   const thread = useThreadShell(threadRef);
   const environment = useEnvironment(threadRef.environmentId);
-  const place: HomePlace =
-    props.conflictLabels !== null
-      ? { kind: "conflict", labels: props.conflictLabels }
-      : props.onAnotherEnvironment
-        ? {
-            kind: "elsewhere",
-            label: environment?.label ?? gt`another environment`,
-            machine: resolveEnvironmentMachineKind(environment?.serverConfig ?? null),
-            reachable: !UNREACHABLE_PHASES.has(environment?.connection.phase ?? "connected"),
-          }
-        : { kind: "here" };
+  const place: HomePlace = props.onAnotherEnvironment
+    ? {
+        kind: "elsewhere",
+        label: environment?.label ?? gt`another environment`,
+        machine: resolveEnvironmentMachineKind(environment?.serverConfig ?? null),
+        reachable: !UNREACHABLE_PHASES.has(environment?.connection.phase ?? "connected"),
+      }
+    : { kind: "here" };
   const localLastVisitedAt = useUiStateStore(
     (state) => state.threadLastVisitedAtById[scopedThreadKey(threadRef)],
   );
-  const childAttention = useAtomValue(homeChildAttentionAtom);
+  const childAttention = useAtomValue(homeChildAttentionAtom(scopedThreadKey(threadRef)));
   const status = resolveHomeRowStatus(
     thread === null ? "ready" : resolveThreadListStatus(thread),
     childAttention,
@@ -1110,35 +1104,22 @@ function HomeRowStatus(props: {
 }
 
 function homePlaceLabel(place: HomePlace, resolve: MessageResolver = m) {
-  return place.kind === "here"
-    ? resolve(msg("This device"))
-    : place.kind === "conflict"
-      ? resolve(msg`On in ${{ count: place.labels.length }} places`)
-      : place.label;
+  return place.kind === "here" ? resolve(msg("This device")) : place.label;
 }
 
 function homePlaceDescription(place: HomePlace, resolve: MessageResolver = m) {
   return place.kind === "here"
     ? resolve(msg("Runs on this device"))
-    : place.kind === "conflict"
-      ? resolve(
-          msg`Home is on in ${{ count: place.labels.length }} places: ${{ places: place.labels.join(", ") }}`,
-        )
-      : place.reachable
-        ? resolve(msg`Runs on ${{ environment: place.label }}`)
-        : resolve(msg`${{ environment: place.label }} is offline`);
+    : place.reachable
+      ? resolve(msg`Runs on ${{ environment: place.label }}`)
+      : resolve(msg`${{ environment: place.label }} is offline`);
 }
 
 function HomePlaceLine(props: { place: HomePlace }) {
   const { place } = props;
   const messages = useMessages();
   return (
-    <div
-      className={cn(
-        "mt-1 flex h-5 min-w-0 items-center gap-1.5 text-xs font-normal",
-        place.kind === "conflict" ? "text-warning-foreground" : "text-secondary-label",
-      )}
-    >
+    <div className="mt-1 flex h-5 min-w-0 items-center gap-1.5 text-xs font-normal text-secondary-label">
       <span className="min-w-0 flex-1 truncate">{homePlaceLabel(place, messages)}</span>
       {place.kind === "here" ? null : (
         <Tooltip>
@@ -1147,18 +1128,11 @@ function HomePlaceLine(props: { place: HomePlace }) {
               <span
                 role="img"
                 aria-label={homePlaceDescription(place, messages)}
-                className={cn(
-                  "inline-flex shrink-0 items-center",
-                  place.kind === "elsewhere" && "text-sidebar-muted-foreground/70",
-                )}
+                className="inline-flex shrink-0 items-center text-sidebar-muted-foreground/70"
               />
             }
           >
-            {place.kind === "conflict" ? (
-              <TriangleAlertIcon aria-hidden className="size-3.5" />
-            ) : (
-              <EnvironmentMachineIcon aria-hidden kind={place.machine} className="size-3.5" />
-            )}
+            <EnvironmentMachineIcon aria-hidden kind={place.machine} className="size-3.5" />
           </TooltipTrigger>
           <TooltipPopup side="top">{homePlaceDescription(place, messages)}</TooltipPopup>
         </Tooltip>
@@ -1361,8 +1335,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Row callbacks capture only the handler; the rest of the context changes with the route.
   const { handleNewThread } = newThreadContext;
   const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const userHome = useAtomValue(userHomeAtom);
-  const homeThreadRef = userHomeThreadRef(userHome);
+  const homes = useAtomValue(homesAtom);
   const clearSelection = useThreadSelectionStore((s) => s.clearSelection);
   const toggleThreadSelection = useThreadSelectionStore((s) => s.toggleThread);
   const rangeSelectTo = useThreadSelectionStore((s) => s.rangeSelectTo);
@@ -1512,15 +1485,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // An unsent draft or a utility page such as Pull Requests lists no row but is
   // still a route, so returning to the previous thread counts as a new route;
   // null is left for Settings' gap.
-  const routeRevealKey =
-    homeThreadRef !== null && routeRowThreadKey === scopedThreadKey(homeThreadRef)
-      ? "page:home"
-      : (routeRowThreadKey ??
-        (routeTarget?.kind === "draft"
-          ? `draft:${routeTarget.draftId}`
-          : routeUtilityPathname === null
-            ? null
-            : `page:${routeUtilityPathname}`));
+  const routeRevealKey = homes.some((home) => routeRowThreadKey === homeKey(home))
+    ? "page:home"
+    : (routeRowThreadKey ??
+      (routeTarget?.kind === "draft"
+        ? `draft:${routeTarget.draftId}`
+        : routeUtilityPathname === null
+          ? null
+          : `page:${routeUtilityPathname}`));
 
   // History, the palette and links can open a thread the scope hides or the list
   // scrolled away; a remount starts at the top, so each mount scrolls to the open
@@ -1749,7 +1721,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     optimisticDrop,
     threads: listedThreads,
     delegatedUnderParent,
-    homeThreadRef,
+    homes,
     routeRowThreadKey,
     departingThreadKey,
     folderGroups: boringSidebarEnabled
@@ -4139,25 +4111,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     };
                     const from = isContextDrag ? null : (dragState?.activeSection ?? null);
                     const items: ReactNode[] = [
-                      homeThreadRef === null ? null : (
+                      ...homes.map((home) => (
                         <SidebarHomeRow
-                          key="home"
-                          threadRef={homeThreadRef}
-                          onAnotherEnvironment={
-                            homeThreadRef.environmentId !== primaryEnvironmentId
-                          }
-                          conflictLabels={
-                            userHome.kind === "conflict"
-                              ? userHome.hosts.map(
-                                  (host) =>
-                                    environmentLabelById.get(host.environmentId) ?? "Unknown",
-                                )
-                              : null
-                          }
-                          isActive={routeThreadKey === scopedThreadKey(homeThreadRef)}
+                          key={`home:${homeKey(home)}`}
+                          threadRef={scopeThreadRef(home.environmentId, home.threadId)}
+                          onAnotherEnvironment={home.environmentId !== primaryEnvironmentId}
+                          isActive={routeThreadKey === homeKey(home)}
                           onActivate={navigateToThread}
                         />
-                      ),
+                      )),
                       showEmptyState ? (
                         <div
                           key="empty-state"

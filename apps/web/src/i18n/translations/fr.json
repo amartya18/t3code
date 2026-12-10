@@ -6746,6 +6746,7 @@
   "43bf8f748f083289": "Activer la zone de travail suivante",
   "b67bb846c01caafa": "Activer la zone de travail précédente",
   "e5568d33b1c3986c": "Open Home",
+  "46beee36352e606a": ["Open Home on ", ["environment"]],
   "534ca1f3a56c84db": "Ouvrir les paramètres",
   "61baf378ec5ec79b": "Désépingler le projet",
   "518bcedca1107e81": "Épingler le projet",
@@ -7918,9 +7919,7 @@
   "b84aec628386fb22": "Limited",
   "f2c2d92538d121a6": "Échec",
   "3289313a9cc92802": "Terminé",
-  "a23ba2b147788f9e": ["On in ", ["count"], " places"],
   "5916070cf859eb06": "Runs on this device",
-  "cacd8da2f86baded": ["Home is on in ", ["count"], " places: ", ["places"]],
   "6222c0ef4db245a1": ["Runs on ", ["environment"]],
   "03f60bfa49fac05f": [["environment"], " est hors ligne"],
   "9fc9c45ad6a9bd17": "Action sur le fil indisponible",
@@ -17405,68 +17404,24 @@
   "7d5b626fff81c91c": "Could not start a fresh Home",
   "f961dbea004d092f": "Could not turn off Home",
   "a63a0194eb393028": "Could not open instructions",
-  "da0995ff1bceffb0": "Could not read Home's notes",
-  "275546457118089e": ["Home is off. It could not start on ", ["environment"]],
-  "8f95a39ebfabc71e": "Home moved without its notes",
-  "28162ce689ba8cf8": "Home moved. Some files stayed behind",
-  "703e28665bab0da3": ["Could not turn off Home on ", ["environment"]],
-  "7244f96c2b818e8a": "No providers available.",
-  "5f373b95acbc4eff": "Choose an environment",
   "ff5870cbf9bc1c63": "No environment can run Home.",
   "54a91ff60df73f67": "S’exécute sur",
   "5e9c49e283685fa2": "The environment that hosts Home. Keep it running so Home stays reachable.",
+  "9b89e202caf914d7": [["environment"], " is offline."],
+  "7244f96c2b818e8a": "No providers available.",
   "c64ab020a8d1c210": "Modèle",
   "3bbc04e8191c1a1e": "Home always runs in full access. Choose a model you trust with that.",
-  "596853776d3aea2a": [
-    ["environment"],
-    ". Moving copies its notes and instructions, and Home resumes its own thread on an environment it ran on before."
-  ],
-  "51193c00b6c7443c": "This environment",
-  "adaad6b2d11329f1": [["environment"], " is offline. Home can move once it is back."],
-  "7ed440d79d6fed87": "Its environment",
   "f414a262d92484df": "Start fresh",
   "a59356faa1b41ee6": "Clears Home's memory of this chat. The history stays visible.",
   "0e41d5b23fff4d46": "Instructions",
   "3177706047eb3a6a": "AGENTS.md in the Home folder.",
   "be36e096e4accd0f": ["AGENTS.md in the Home folder on ", ["environment"], ": ", ["path"]],
-  "08e65de6455cab41": "its environment",
   "688280f8a1e75025": "Turn off",
   "c39185397046ab68": "Home stops and its thread is archived. Turning Home on again brings it back.",
-  "e1d4f0556ba46378": "Home is on in more than one place. Keep one; the others turn off and their threads are archived.",
-  "799c7a33ce52f015": "Turn on Home",
   "3a317b8be2aa8adb": "Open Home",
+  "799c7a33ce52f015": "Turn on Home",
   "5fc35138b0ff1aea": "Start fresh",
   "a780192787ba0339": "Turn off",
-  "c8e4645890064bd6": [
-    "Move Home to ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "?"
-  ],
-  "cb234fb74b056d33": [
-    "Home on ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " stops and its thread is archived until Home returns there. On ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    ", Home resumes its earlier thread if it ran there before, or starts a new one. Its notes and instructions are copied over."
-  ],
-  "da4abed249d5b0e8": [
-    "Model on ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "8fdff720ab94237c": "Move Home",
-  "d74163cecf4ffe9e": "Keep this one",
   "552e844450a93349": "Aucune donnée de profil de navigateur à effacer.",
   "80015361e96c9fa9": "Système",
   "a5e20701f9d2dcdd": "Clair",
