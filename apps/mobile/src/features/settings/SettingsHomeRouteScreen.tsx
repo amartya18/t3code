@@ -202,7 +202,7 @@ function HomeOn({ home: host, label, title }: { home: HomeHost; label: string; t
         <SettingsRow
           icon="house"
           label={gt`Open Home`}
-          value={label}
+          value={title === undefined ? label : undefined}
           onPress={() => openHome(host.environmentId, host.threadId)}
         />
       </SettingsSection>
