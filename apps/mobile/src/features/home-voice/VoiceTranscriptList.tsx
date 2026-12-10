@@ -86,6 +86,7 @@ function useFollowNewest() {
 export function VoiceTranscriptList(props: {
   readonly lines: ReadonlyArray<CallLine>;
   readonly environmentId: EnvironmentId;
+  readonly underAppBar?: boolean;
 }) {
   const { lines, environmentId } = props;
   const follow = useFollowNewest();
@@ -93,7 +94,7 @@ export function VoiceTranscriptList(props: {
     <ScrollView
       {...follow}
       className="flex-1"
-      contentInsetAdjustmentBehavior="automatic"
+      contentInsetAdjustmentBehavior={props.underAppBar ? "automatic" : "never"}
       contentContainerClassName="grow justify-end gap-3 px-6 pb-3 pt-4"
       accessibilityLiveRegion="polite"
     >
@@ -103,7 +104,7 @@ export function VoiceTranscriptList(props: {
             {line.kind === "tool" ? (
               <VoiceToolRow activity={line.activity} environmentId={environmentId} />
             ) : line.kind === "home" ? (
-              <HomeAnswerRow text={line.text} environmentId={environmentId} />
+              <HomeAnswerRow name={line.name} text={line.text} environmentId={environmentId} />
             ) : (
               <TranscriptRow line={line} newest={index === lines.length - 1} />
             )}
@@ -141,7 +142,11 @@ const VoiceToolRow = memo(function VoiceToolRow(props: {
   );
 });
 
-function HomeAnswerRow(props: { readonly text: string; readonly environmentId: EnvironmentId }) {
+function HomeAnswerRow(props: {
+  readonly name: string;
+  readonly text: string;
+  readonly environmentId: EnvironmentId;
+}) {
   const gt = useGT();
   const styles = useMarkdownPreviewStyles();
   const markdown = useLiveThreadLinkLabels(props.text, props.environmentId);
@@ -162,12 +167,14 @@ function HomeAnswerRow(props: { readonly text: string; readonly environmentId: E
     <View className="gap-1.5 rounded-2xl bg-subtle px-3.5 py-2.5">
       <View className="flex-row items-center gap-1.5">
         <SymbolView
-          name="house"
+          name={props.name === "Home" ? "house" : "bubble.left"}
           size={12}
           tintColorClassName="accent-icon-muted"
           type="monochrome"
         />
-        <Text className="font-t3-medium text-xs text-foreground-muted">{gt`Home`}</Text>
+        <Text className="font-t3-medium text-xs text-foreground-muted">
+          {props.name === "Home" ? gt`Home` : props.name}
+        </Text>
       </View>
       <SelectableMarkdownText
         markdown={markdown}

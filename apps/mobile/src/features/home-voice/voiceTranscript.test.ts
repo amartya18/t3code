@@ -284,10 +284,32 @@ describe("callTranscript", () => {
     );
     expect(lines).toEqual([
       { id: "u", kind: "user", text: "Is PR 43 merged?" },
-      { id: "merged", kind: "home", text: "PR 43 merged." },
+      { id: "merged", kind: "home", name: "Home", text: "PR 43 merged." },
       { id: "note", kind: "peerNote", name: "Home", text: '"Fix relay" failed.' },
-      { id: "unmatched", kind: "home", text: "The worker finished." },
+      { id: "unmatched", kind: "home", name: "Home", text: "The worker finished." },
     ]);
+  });
+
+  it("reads updates the phone sent together as separate replies", () => {
+    const lines = callTranscript(
+      {
+        threadId: CALL,
+        messages: [
+          user(
+            "joined",
+            '[Home update] Home replied: Let me check.\n\n[Home update] Home replied: PR 43 merged.\n\n[Home update] "Fix relay" failed.',
+            AT + 400,
+          ),
+        ],
+        tools: [],
+      },
+      [
+        relay("ask", "r1", AT + 100),
+        answer("check", "r1", AT + 200, "Let me check."),
+        answer("merged", "r1", AT + 300, "PR 43 merged."),
+      ],
+    );
+    expect(kinds(lines)).toEqual(["home:check", "home:merged", "peerNote:joined:2"]);
   });
 
   it("leaves out Home's other work: another call's answers, Amar's own runs, and notices", () => {

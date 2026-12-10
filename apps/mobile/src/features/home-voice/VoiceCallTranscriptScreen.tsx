@@ -69,7 +69,7 @@ export function VoiceCallTranscriptScreen({ route }: StaticScreenProps<VoiceCall
         ]}
       />
       {lines.length > 0 ? (
-        <VoiceTranscriptList lines={lines} environmentId={environmentId} />
+        <VoiceTranscriptList lines={lines} environmentId={environmentId} underAppBar />
       ) : (
         <View className="flex-1 items-center justify-center px-6">
           {loading ? (

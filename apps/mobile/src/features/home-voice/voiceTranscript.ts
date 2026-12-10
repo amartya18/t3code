@@ -48,16 +48,21 @@ function agentLine(id: string, text: string, speech: TranscriptSpeech | null): T
   }
 }
 
-function messageLine(
+const JOINED_UPDATE = /\n\n(?=\[[^\]\n]+ update\] )/;
+
+function messageLines(
   message: TranscriptMessage,
   speech: TranscriptSpeech | null,
-): TranscriptLine | [] {
+): ReadonlyArray<TranscriptLine> {
   const { id, role } = message;
   const text = (role === "assistant" ? withoutEndCall : withoutVoiceNotes)(message.text).trim();
   if (text === "" || role === "system") return [];
-  if (role === "assistant") return agentLine(id, text, speech);
-  const update = readPeerUpdate(text);
-  return update === null ? { id, kind: "user", text } : { id, ...update };
+  if (role === "assistant") return [agentLine(id, text, speech)].flat();
+  if (readPeerUpdate(text) === null) return [{ id, kind: "user", text }];
+  return text.split(JOINED_UPDATE).flatMap((part, index) => {
+    const update = readPeerUpdate(part);
+    return update === null ? [] : { id: index === 0 ? id : `${id}:${index}`, ...update };
+  });
 }
 
 export function voiceToolCalls(
@@ -85,10 +90,11 @@ function happened(
 ): Array<Timed<TranscriptLine>> {
   const own = speech?.own ?? null;
   return [
-    ...messages.flatMap((message) => {
-      const line = message.id === own?.messageId ? [] : messageLine(message, speech);
-      return Array.isArray(line) ? [] : { atMs: message.createdAtMs, line };
-    }),
+    ...messages.flatMap((message) =>
+      message.id === own?.messageId
+        ? []
+        : messageLines(message, speech).map((line) => ({ atMs: message.createdAtMs, line })),
+    ),
     ...tools.map((activity) => ({
       atMs: Date.parse(activity.createdAt),
       line: { id: activity.id, kind: "tool" as const, activity },
@@ -108,7 +114,12 @@ export function voiceTranscript(
   ];
 }
 
-type HomeLine = { readonly id: string; readonly kind: "home"; readonly text: string };
+type HomeLine = {
+  readonly id: string;
+  readonly kind: "home";
+  readonly name: string;
+  readonly text: string;
+};
 
 export type CallLine = TranscriptLine | HomeLine;
 
@@ -146,7 +157,7 @@ export function callTranscript(
         answer !== "" &&
         askedAt !== undefined &&
         createdAtMs >= askedAt
-        ? { atMs: createdAtMs, line: { id, kind: "home", text: answer } }
+        ? { atMs: createdAtMs, line: { id, kind: "home", name: "Home", text: answer } }
         : [];
     },
   );
@@ -156,7 +167,7 @@ export function callTranscript(
       if (line.kind !== "peerReply") return { atMs, line };
       return answered.has(line.text)
         ? []
-        : { atMs, line: { id: line.id, kind: "home", text: line.text } };
+        : { atMs, line: { id: line.id, kind: "home", name: line.name, text: line.text } };
     },
   );
   return inTimeOrder([...said, ...answers]);

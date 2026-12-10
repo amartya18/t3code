@@ -111,14 +111,22 @@ describe("groupVoiceRelays", () => {
     ]);
   });
 
-  it("moves the card to an answer Home gives after hang-up, previewing its first line", () => {
+  it("moves the card to an answer Home gives after hang-up, previewing its first line as plain text", () => {
     const call = [
       relay("a1", 0, "r1", "Is PR 43 merged?"),
       reply("x1", 1, "r1", "Let me check."),
       entry("u1", 5, { role: "user", text: "Deploy it", run: "r2" }),
       reply("x2", 6, "r2", "Deployed."),
     ];
-    const late = [...call, reply("x3", 9, "r1", "PR 43 is merged.\n\nCI is green too.")];
+    const late = [
+      ...call,
+      reply(
+        "x3",
+        9,
+        "r1",
+        "**PR 43** is [merged](https://github.com/x/pull/43).\n\nCI is green too.",
+      ),
+    ];
 
     expect(summary(groupVoiceRelays(call, isVoiceThread))).toEqual([
       expect.objectContaining({
