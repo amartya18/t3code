@@ -1,7 +1,8 @@
 import { createNativeStackScreen } from "@react-navigation/native-stack";
 
-import { modalRoute, sheetRoute } from "../layout/route-options";
+import { modalRoute, pageRoute, sheetRoute } from "../layout/route-options";
 import { VoiceCallScreen } from "./VoiceCallScreen";
+import { VoiceCallTranscriptScreen } from "./VoiceCallTranscriptScreen";
 import { VoiceSessionSheet } from "./HomeVoiceSettingsSection";
 
 export const HOME_VOICE_SCREENS = {
@@ -9,6 +10,10 @@ export const HOME_VOICE_SCREENS = {
     screen: VoiceCallScreen,
     linking: "voice",
     options: { ...modalRoute(), gestureEnabled: false },
+  }),
+  VoiceCallTranscript: createNativeStackScreen({
+    screen: VoiceCallTranscriptScreen,
+    options: pageRoute(),
   }),
   VoiceSessionSettings: createNativeStackScreen({
     screen: VoiceSessionSheet,

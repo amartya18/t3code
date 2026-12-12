@@ -11820,6 +11820,23 @@
   "4ce3dd040c2c5a93": "No se pudo eliminar la descarga de voz",
   "3071bc6959f83193": "Start voice mode",
   "27dd800a39875572": "Voice mode, no Voice project found",
+  "46f23a116143b7d8": [
+    [
+      "requests",
+      "plural",
+      {
+        "one": [["requests"], " solicitud"],
+        "other": [["requests"], " solicitudes"]
+      }
+    ],
+    " · ",
+    ["minutes"],
+    " min"
+  ],
+  "8ad0cf5c2c5841ed": "Llamada de voz",
+  "8dafbf3088972fde": ["Home: ", ["text"]],
+  "770b30fb7cf12961": ["Llamada de voz, ", ["summary"], ". ", ["preview"]],
+  "367df7b04ec1d5f0": "Abre la llamada completa.",
   "fa081cfca6657e83": "Activar sonido",
   "fdacfa462e6fa207": "Silenciar",
   "c1b6407c43948b9d": "Altavoz",
@@ -11835,6 +11852,9 @@
   "d13581aef2078121": "La voz dejó de funcionar",
   "6808bd46f027ba71": "El acceso al micrófono está desactivado",
   "8a3dac2c46142432": "En pausa mientras otra app usa el audio",
+  "4ffa5229db57fdf1": [["time"], " · ", ["minutes"], " min"],
+  "9fa62876d366cb6b": "No se pudo cargar esta llamada.",
+  "9b1faa0866a0ef8b": "No se dijo nada en esta llamada.",
   "d668bdb80a1cd0d3": [["name"], " respondió"],
   "cd7cadbc32dfe625": "La voz está desactivada en iOS 26.4 y posteriores, donde por ahora se bloquea",
   "82c4c0a06e4c3242": "No hay proyecto Voice",
@@ -11848,19 +11868,6 @@
     "La llamada de voz necesita ",
     ["machine"],
     ". Vuelve a intentarlo cuando esté en línea."
-  ],
-  "46f23a116143b7d8": [
-    [
-      "requests",
-      "plural",
-      {
-        "one": [["requests"], " solicitud"],
-        "other": [["requests"], " solicitudes"]
-      }
-    ],
-    " · ",
-    ["minutes"],
-    " min"
   ],
   "6a66deb361123960": "Publicando comentario",
   "75a44bdd14d5f8f2": "Comentar",
