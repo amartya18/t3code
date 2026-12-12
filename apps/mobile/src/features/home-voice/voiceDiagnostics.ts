@@ -20,8 +20,7 @@ import {
 } from "./voiceSettings";
 
 const FLUSH_MS = 2_000;
-const SIGNED_FOR_MS = 5 * 60 * 1_000;
-const REST_MS = 10 * 60 * 1_000;
+const REST_MS = [5_000, 30_000, 2 * 60 * 1_000, 10 * 60 * 1_000];
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1_000;
 
 type CallFile = "log.txt" | "audio.flac";
@@ -29,7 +28,7 @@ type CallFile = "log.txt" | "audio.flac";
 // iOS runs a transfer started while the app is not active at its own discretion, even once it is.
 type Upload =
   | { readonly state: "sending"; readonly transfer: AbortController; readonly active: boolean }
-  | { readonly state: "resting"; readonly untilMs: number };
+  | { readonly state: "resting"; readonly wake: () => void };
 
 interface LiveCall {
   readonly log: File;
@@ -137,35 +136,45 @@ async function sendOutbox() {
     const current = uploads.get(file.name);
     if (!wanted || ageMs > MAX_AGE_MS || file.size === 0) {
       if (current?.state === "sending") current.transfer.abort();
+      else current?.wake();
       deleteFile(file);
     } else if (current?.state === "sending") {
       if (active && !current.active) current.transfer.abort();
-    } else if (current === undefined || Date.now() >= current.untilMs) void upload(file);
+    } else if (current?.state === "resting") current.wake();
+    else void upload(file);
   }
 }
 
 async function upload(file: File) {
-  let refusals = 0;
+  let rests = 0;
+  let unauthorized = 0;
   try {
-    while (file.exists && refusals < 2) {
+    while (file.exists) {
       const trigger = triggers;
-      const startedAtMs = Date.now();
       const outcome = await send(file);
-      if (outcome === "done") deleteFile(file);
-      else if (outcome === "unreachable") {
-        if (trigger === triggers) break;
-      } else {
-        // iOS can hold a transfer until its signature has expired, which says nothing about the next one.
-        const held = outcome === "unauthorized" && Date.now() - startedAtMs > SIGNED_FOR_MS;
-        refusals = held ? 0 : refusals + 1;
+      if (outcome === "done") {
+        deleteFile(file);
+        break;
       }
+      unauthorized = outcome === "unauthorized" ? unauthorized + 1 : 0;
+      if (unauthorized === 1 || trigger !== triggers) continue;
+      await rest(file, REST_MS[Math.min(rests++, REST_MS.length - 1)]!);
     }
   } catch (error) {
     voiceLog(`upload failed: ${String(error)}`);
   }
-  if (refusals === 2) uploads.set(file.name, { state: "resting", untilMs: Date.now() + REST_MS });
-  else uploads.delete(file.name);
+  uploads.delete(file.name);
 }
+
+const rest = (file: File, ms: number) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(wake, ms);
+    function wake() {
+      clearTimeout(timer);
+      resolve();
+    }
+    uploads.set(file.name, { state: "resting", wake });
+  });
 
 async function send(file: File): Promise<"done" | "unauthorized" | "refused" | "unreachable"> {
   const transfer = new AbortController();
