@@ -281,7 +281,7 @@ describe("thread links", () => {
       ...ref("env-1", "home-launched:mcp:1/2"),
       title: "Fix [the] build\nnow",
     });
-    expect(link).toBe("[Fix the build now](t3-thread://v2/env-1/home-launched:mcp:1/2)");
+    expect(link).toBe("[Fix \\[the\\] build now](t3-thread://v2/env-1/home-launched:mcp:1/2)");
     expect(parseThreadLinkHref("t3-thread://v2/env-1/home-launched:mcp:1/2")).toEqual(
       ref("env-1", "home-launched:mcp:1/2"),
     );
@@ -292,8 +292,8 @@ describe("thread links", () => {
     expect(link).toBe(`[${"a".repeat(119)}😀](t3-thread://v2/e/t1)`);
   });
 
-  it("uses Untitled thread when a Home title sanitizes away", () => {
-    expect(formatThreadLink({ ...ref("e", "t1"), title: " ] " })).toBe(
+  it("uses Untitled thread when a Home title is only whitespace", () => {
+    expect(formatThreadLink({ ...ref("e", "t1"), title: " \n " })).toBe(
       "[Untitled thread](t3-thread://v2/e/t1)",
     );
   });

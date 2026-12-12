@@ -577,7 +577,7 @@ const isPrimaryModifierShortcut = (
   input.type === "keyDown" &&
   input.key.toLowerCase() === key &&
   (platform === "darwin" ? input.meta && !input.control : input.control && !input.meta) &&
-  input.shift === shift &&
+  Boolean(input.shift) === shift &&
   !input.alt;
 
 const isPreviewEditingShortcut = (input: Electron.Input, platform: NodeJS.Platform): boolean => {

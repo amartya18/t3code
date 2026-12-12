@@ -833,11 +833,6 @@ export const make = Effect.gen(function* () {
         },
       };
     });
-    // A preview tab's own window shows a bar this document draws, which a new document cannot.
-    // Only a committed navigation replaces it: will-navigate cancels external links.
-    window.webContents.on("did-navigate", () => {
-      void runPromise(previewManager.closeAllWindows());
-    });
     // Chromium asks this before handing a navigation to an OS protocol handler, and grants it
     // when nothing answers. External links are opened through ElectronShell only.
     window.webContents.session.setPermissionRequestHandler((_contents, permission, callback) =>
@@ -939,8 +934,12 @@ export const make = Effect.gen(function* () {
     const closeThreadPopouts = () => {
       for (const popout of threadPopouts.values()) popout.destroy();
     };
-    // A committed load replaces the page. A link that `will-navigate` cancels does not.
-    window.webContents.on("did-navigate", closeThreadPopouts);
+    // A committed load replaces the page, and with it the bars it draws for pop-outs and preview
+    // tab windows. A link that `will-navigate` cancels does not.
+    window.webContents.on("did-navigate", () => {
+      void runPromise(previewManager.closeAllWindows());
+      closeThreadPopouts();
+    });
     const altMenuTap =
       environment.platform === "darwin"
         ? undefined
