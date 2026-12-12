@@ -16,7 +16,14 @@ export const HomeLayer = Layer.mergeAll(
     Layer.provideMerge(HomeService.layer),
     Layer.provide(PeerMcpClient.layer.pipe(Layer.provideMerge(PeerLinks.layer))),
   ),
-  FleetService.layer.pipe(Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry)),
   MemoryCapture.layer,
-  VoiceSendHold.layer,
+).pipe(
+  Layer.provideMerge(
+    Layer.mergeAll(
+      FleetService.layer.pipe(
+        Layer.provide(ProviderAdapterRegistry.layerFromProviderInstanceRegistry),
+      ),
+      VoiceSendHold.layer,
+    ),
+  ),
 );

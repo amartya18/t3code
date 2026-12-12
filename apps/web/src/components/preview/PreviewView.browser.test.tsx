@@ -211,7 +211,7 @@ import { useBrowserPointerStore } from "~/browser/browserPointerStore";
 import { previewRuntimeTabId } from "~/browser/previewRuntimeTabId";
 import { usePreviewMiniPlayerStore } from "~/previewMiniPlayerStore";
 import { PreviewView } from "./PreviewView";
-import { PortalContainer } from "~/components/ui/portal-container";
+import { PortalContainerContext } from "~/components/ui/portal-container";
 import { ToastProvider } from "~/components/ui/toast";
 import { ComposerHandleContext } from "~/composerHandleContext";
 import type { ChatComposerHandle } from "../chat/ChatComposer";
@@ -336,9 +336,9 @@ describe("PreviewView", () => {
     stack.defer(() => overlays.remove());
     const windowBar = () => (
       <ToastProvider timeout={0}>
-        <PortalContainer value={overlays}>
+        <PortalContainerContext value={overlays}>
           <PreviewView threadRef={TEST_THREAD_REF} tabId="tab-1" visible chromeOnly />
-        </PortalContainer>
+        </PortalContainerContext>
       </ToastProvider>
     );
     await using screen = await render(windowBar());

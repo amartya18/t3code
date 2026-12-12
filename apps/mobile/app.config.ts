@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Expo evaluates this config in plain Node, outside an Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- Expo evaluates this config in plain Node, outside an Effect runtime.
 import * as NodeChildProcess from "node:child_process";
 
 import type { ExpoConfig } from "expo/config";
