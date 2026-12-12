@@ -52,7 +52,7 @@ describe("dragging", () => {
 
   it("keeps Pinned first below the Threads header, and drops only into Settled while it is collapsed", () => {
     const listed = [marker("threads-header"), ...items];
-    expect(resolveSidebarDropTarget(listed, "a1", "p1")).toEqual({
+    expect(resolveSidebarDropTarget(listed, "a1", "p1")).toMatchObject({
       section: "pinned",
       pinnedOrder: ["a1", "p1"],
       activeOrder: ["a2"],

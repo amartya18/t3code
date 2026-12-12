@@ -2326,6 +2326,7 @@ it.effect("a scratch folder whose Git check recovers after the snapshot reaches 
         scratchRoot: Effect.succeedNone,
         settledScratchRoot: Deferred.await(gitAnswers).pipe(Effect.as(Option.some("/t3/scratch"))),
         namedProjectsRoot: process.cwd(),
+        homeRoot: Effect.succeed("/t3/home"),
       }),
       Layer.mock(ThreadWorkspaceService.ThreadWorkspaceService)({}),
       Layer.mock(ServerEnvironment.ServerEnvironment)({
