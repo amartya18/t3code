@@ -64,7 +64,7 @@ const CHROME_LAYER_Z_INDEX = 10;
 // Page dialogs (Radix, react-remove-scroll) dismiss, refocus or block scrolling on document events
 // that shadow retargeting attributes to the overlay host.
 const PAGE_ISOLATED_EVENTS = [
-  "pointerdown",
+  "click",
   "focusin",
   "focusout",
   "wheel",
@@ -165,6 +165,7 @@ interface AnnotationSession {
   applyTheme: (theme: DesktopPreviewAnnotationTheme) => void;
   setSendEnabled: (enabled: boolean) => void;
   handleOverlayKey: (event: KeyboardEvent) => void;
+  handleOverlayPointerDown: (event: PointerEvent) => void;
 }
 
 let activeSession: AnnotationSession | null = null;
@@ -255,6 +256,19 @@ const isolateOverlayKey = (event: KeyboardEvent): void => {
 
 for (const type of ["keydown", "keypress", "keyup"] as const)
   window.addEventListener(type, isolateOverlayKey, true);
+
+// The same retargeting misleads page capture listeners: a menu takes a toolbar press for a press
+// outside it and closes, and a page paste handler takes a paste into the comment as unfocused.
+const isolateOverlayEvent = (event: Event): void => {
+  if (!activeSession || !(event.target instanceof Element) || !isAnnotationNode(event.target))
+    return;
+  event.stopImmediatePropagation();
+  if (event.type === "pointerdown" && event instanceof PointerEvent)
+    activeSession.handleOverlayPointerDown(event);
+};
+
+for (const type of ["pointerdown", "mousedown", "copy", "cut", "paste"] as const)
+  window.addEventListener(type, isolateOverlayEvent, true);
 
 let replayedThumbPress: { readonly x: number; readonly y: number } | null = null;
 ipcRenderer.on(
@@ -1975,6 +1989,22 @@ function startAnnotation(
     event.preventDefault();
     submitAnnotation(submission);
   };
+  // The press never reaches the overlay's own listeners, so a copy that stays inside the shadow root does.
+  const handleOverlayPointerDown = (event: PointerEvent): void => {
+    const target = shadowRoot.elementFromPoint(event.clientX, event.clientY);
+    const copy = new PointerEvent(event.type, {
+      bubbles: true,
+      cancelable: true,
+      pointerId: event.pointerId,
+      pointerType: event.pointerType,
+      isPrimary: event.isPrimary,
+      button: event.button,
+      buttons: event.buttons,
+      clientX: event.clientX,
+      clientY: event.clientY,
+    });
+    if (target && !target.dispatchEvent(copy)) event.preventDefault();
+  };
 
   window.addEventListener("pointermove", onPointerMove, { capture: true, passive: false });
   window.addEventListener("pointerdown", onPointerDown, { capture: true, passive: false });
@@ -2013,6 +2043,7 @@ function startAnnotation(
       updateSendHint();
     },
     handleOverlayKey,
+    handleOverlayPointerDown,
   };
 }
 
