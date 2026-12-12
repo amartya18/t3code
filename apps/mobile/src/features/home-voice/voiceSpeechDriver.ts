@@ -23,6 +23,7 @@ const USUAL_PEAKS_KEPT = 10;
 const STOP_RETRY_MS = 500;
 const MAX_STOP_ASKS = 8;
 const CHIME_ECHO_MS = 300;
+const CHIME_MAX_MS = 2_000;
 
 let stopping: Promise<unknown> = Promise.resolve();
 
@@ -34,7 +35,7 @@ export interface VoiceSpeechPorts {
   readonly askGate: (question: Omit<VoiceGateAskInput, "callId">) => Promise<VoiceGateAnswer>;
   readonly holdSends: (held: boolean) => Promise<unknown>;
   readonly stopRun: (runId: string, queued: boolean) => Promise<unknown>;
-  readonly chime: (sound: VoiceChime) => Promise<void>;
+  readonly chime: (sound: VoiceChime, late: () => boolean) => Promise<void>;
   readonly record: () => Promise<void>;
   readonly newMessageId: () => string;
   readonly log: (line: string) => void;
@@ -92,8 +93,18 @@ export function createVoiceSpeechDriver(options: {
     chimesQueued += 1;
     chimes = chimes.then(async () => {
       const fromMs = Date.now();
-      chimeEchoWindow = { fromMs, toMs: Number.POSITIVE_INFINITY };
-      await ports.chime(sound).catch(log(`${sound} chime`));
+      chimeEchoWindow = { fromMs, toMs: fromMs + CHIME_MAX_MS + CHIME_ECHO_MS };
+      let late = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const tooLate = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          late = true;
+          reject(new Error(`no end after ${CHIME_MAX_MS} ms`));
+        }, CHIME_MAX_MS);
+      });
+      await Promise.race([ports.chime(sound, () => late), tooLate])
+        .catch(log(`${sound} chime`))
+        .finally(() => clearTimeout(timer));
       chimeEchoWindow = { fromMs, toMs: Date.now() + CHIME_ECHO_MS };
       chimesQueued -= 1;
       if (chimesQueued === 0) heldSpeech.splice(0).forEach(speak);

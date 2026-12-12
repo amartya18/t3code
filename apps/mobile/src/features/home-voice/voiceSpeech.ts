@@ -48,7 +48,9 @@ const LINK_LOST_MS = 3_000;
 const LINK_LOST = "I've lost the connection to the server.";
 const LINK_BACK = "I'm back online.";
 
-const HOME_QUIET_MS = 5_000;
+const HOME_FIRST_TAP_MS = 1_500;
+const HOME_LATER_TAP_MS = 3_000;
+const HOME_TAP_EVERY_MS = 5_000;
 const HOME_SEND = "t3_voice_relay ";
 
 export function openVoiceSpeech(
@@ -75,7 +77,8 @@ export function openVoiceSpeech(
       asides: [],
       news: [],
       homeWorking: false,
-      homeQuietSinceMs: null,
+      homeTapAtMs: null,
+      homeTappedAtMs: null,
       ended: false,
     },
     effects: [{ type: "checkModels" }],
@@ -327,13 +330,19 @@ function waitsOnHome(state: Call["state"]): boolean {
 }
 
 function tapWhileHomeWorks({ state, effects }: Call, atMs: number) {
+  if (!state.homeWorking) state.homeTappedAtMs = null;
   if (!waitsOnHome(state) || isBusy(state) || state.news.length > 0) {
-    state.homeQuietSinceMs = null;
+    state.homeTapAtMs = null;
     return;
   }
-  state.homeQuietSinceMs ??= atMs;
-  if (atMs - state.homeQuietSinceMs < HOME_QUIET_MS) return;
-  state.homeQuietSinceMs = atMs;
+  const lastTapMs = state.homeTappedAtMs;
+  state.homeTapAtMs ??=
+    lastTapMs === null
+      ? atMs + HOME_FIRST_TAP_MS
+      : Math.max(atMs + HOME_LATER_TAP_MS, lastTapMs + HOME_TAP_EVERY_MS);
+  if (atMs < state.homeTapAtMs) return;
+  state.homeTappedAtMs = atMs;
+  state.homeTapAtMs = atMs + HOME_TAP_EVERY_MS;
   effects.push({ type: "chime", sound: "waiting" });
 }
 

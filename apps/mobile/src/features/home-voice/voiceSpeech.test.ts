@@ -1225,13 +1225,15 @@ describe("waiting on Home", () => {
     return voice;
   }
 
-  it("taps after every 5 s of quiet while Home works on what the call asked, until Home is done", () => {
+  it("taps 1.5 s into the quiet, then every 5 s while Home works on what the call asked, until Home is done", () => {
     const voice = asked();
-    voice.wait(4_900);
+    voice.wait(1_400);
     expect(voice.chimes).toEqual([]);
     voice.wait(200);
     expect(voice.chimes).toEqual(["waiting"]);
-    voice.wait(5_000);
+    voice.wait(4_800);
+    expect(voice.chimes).toEqual(["waiting"]);
+    voice.wait(200);
     expect(voice.chimes).toEqual(["waiting", "waiting"]);
 
     voice.send({ type: "home", working: false });
@@ -1240,19 +1242,43 @@ describe("waiting on Home", () => {
     expect(voice.chimes).toHaveLength(2);
   });
 
-  it("stays quiet while either of them talks or the agent thinks, and counts 5 s again after", () => {
+  it("stays quiet while either of them talks or the agent thinks, and taps 1.5 s into the next quiet", () => {
     const voice = asked();
-    voice.wait(3_000);
+    voice.wait(1_000);
     voice.talk("Is it done yet?");
     voice.wait(4_000);
     voice.reply("r2", "Not yet, Home is still on it.");
     expect(voice.chimes).toEqual([]);
 
     voice.playAll();
-    voice.wait(4_900);
+    voice.wait(1_400);
     expect(voice.chimes).toEqual([]);
     voice.wait(200);
     expect(voice.chimes).toEqual(["waiting"]);
+  });
+
+  it("keeps 5 s between taps, and waits 3 s of quiet before a later one so it misses his answer", () => {
+    const voice = asked();
+    voice.wait(1_600);
+    expect(voice.chimes).toEqual(["waiting"]);
+    voice.talk("Okay.");
+    voice.reply("r2", "Still on it.");
+    voice.playAll();
+    voice.wait(1_600);
+    expect(voice.chimes).toEqual(["waiting"]);
+    voice.wait(2_300);
+    expect(voice.chimes).toEqual(["waiting"]);
+    voice.wait(200);
+    expect(voice.chimes).toEqual(["waiting", "waiting"]);
+
+    voice.wait(7_000);
+    voice.talk("Anything yet?");
+    voice.reply("r3", "Not yet.");
+    voice.playAll();
+    voice.wait(2_900);
+    expect(voice.chimes).toHaveLength(3);
+    voice.wait(200);
+    expect(voice.chimes).toHaveLength(4);
   });
 
   it("never taps for Home's work the call didn't ask for, nor after the goodbye", () => {
