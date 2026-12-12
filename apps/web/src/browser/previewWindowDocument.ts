@@ -1,6 +1,6 @@
 import { DESKTOP_PREVIEW_WINDOW_BAR_HEIGHT } from "@t3tools/contracts";
 
-import { subscribeToThemeCss } from "~/themeCss";
+import { subscribeThemeCss } from "~/themeCss";
 
 const STYLE_SELECTOR = 'style, link[rel~="stylesheet"]';
 
@@ -111,7 +111,7 @@ export function preparePreviewWindowDocument(
   rootObserver.observe(source.documentElement, { attributes: true });
   const overlayObserver = new MutationObserver(syncOverlay);
   overlayObserver.observe(overlays, { childList: true });
-  const unsubscribeTheme = subscribeToThemeCss(syncAdopted);
+  const unsubscribeTheme = subscribeThemeCss(syncAdopted);
 
   return {
     root,

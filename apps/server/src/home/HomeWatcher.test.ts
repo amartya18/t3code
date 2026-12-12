@@ -326,7 +326,6 @@ describe("makeLinkedWatcher", () => {
     const watcher = makeLinkedWatcher({
       peers,
       links: {
-        enabled: Effect.succeed(true),
         names: Effect.sync(() => links.names),
       },
       home: { report: ({ events }) => Effect.sync(() => void reports.push(events)) },

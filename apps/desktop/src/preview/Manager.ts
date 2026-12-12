@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- FileSystem.copyFile cannot request an exclusive copy.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- FileSystem.copyFile cannot request an exclusive copy.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeZlib from "node:zlib";
 import {
@@ -73,6 +73,7 @@ import * as DesktopAssets from "../app/DesktopAssets.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopPrimaryPaste from "../app/DesktopPrimaryPaste.ts";
 import { getInitialWindowBackgroundColor } from "../electron/ElectronTheme.ts";
+import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import { m } from "../i18n/messages.ts";
 import * as DesktopRendererHistory from "../telemetry/DesktopRendererHistory.ts";
 import {
@@ -106,6 +107,7 @@ import { isPreviewAnnotationPayload } from "./PickedElementPayload.ts";
 import { captureFavicon, safeHttpOrigin, selectFaviconCandidates } from "./FaviconCapture.ts";
 import { DEFAULT_RECORDING_INPUT_OPTIONS, type RecordingInputOptions } from "./RecordingInput.ts";
 import { hardenPreviewGuestPreferences } from "./WebviewPreferences.ts";
+import { holdBackgroundThrottlingOff } from "../window/backgroundThrottling.ts";
 
 export type PreviewNavStatus =
   | { kind: "Idle" }
@@ -153,8 +155,6 @@ const CAPTURE_PAGE_RETRY_ATTEMPTS = 3;
 const CAPTURE_PAGE_RETRY_DELAY_MS = 120;
 const CAPTURE_PAGE_ATTEMPT_TIMEOUT_MS = 1_000;
 const BUSY_PAGE_PROBE_MS = 1_000;
-const REATTACH_LIMIT = 3;
-const REATTACH_WINDOW_MS = 10_000;
 const PICTURE_IN_PICTURE_INITIAL_WIDTH = 480;
 const PICTURE_IN_PICTURE_INITIAL_HEIGHT = 320;
 const PICTURE_IN_PICTURE_MIN_WIDTH = 240;
@@ -636,6 +636,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   const parentScope = yield* Scope.Scope;
   const browserHost = yield* DesktopBrowserHost.DesktopBrowserHost;
   const browserSession = yield* BrowserSession.BrowserSession;
+  const electronDialog = yield* ElectronDialog.ElectronDialog;
   const passkeys = yield* PreviewPasskeys.PreviewPasskeys;
   const context = yield* Effect.context<never>();
   const runFork = Effect.runForkWith(context);
@@ -739,9 +740,6 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   const pendingNavigations = new Map<string, NavigationSnapshot>();
   // Chromium drops the debugger while a closing window unloads; reattaching restarts the close.
   const closingWindowContentsIds = new Set<number>();
-  // Electron reports every drop as "target closed", and a closing guest can still look alive after
-  // one, so only a cap tells a dying guest from one that lost its debugger once.
-  const reattachTimes = new WeakMap<Electron.WebContents, readonly number[]>();
   // Frame capture and each tab's window need the main renderer painting while it is hidden:
   // captured guests render through it, and Base UI unmounts a bar's closed menu on its next frame.
   let mainRendererHolds = 0;
@@ -751,6 +749,8 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   const displayMediaHandlerSessions = new WeakSet<Session>();
   let frameCaptureWindowOpen = true;
   let currentMainWindow: BrowserWindow | undefined;
+  /** Guests this window's toolbar, shortcut or mouse buttons are leaving, until the navigation starts or the page blocks it. */
+  const leavingGuests = new Set<number>();
   let mainWindowCleanupFiber: Fiber.Fiber<void, never> | undefined;
   const tabLifecycleLocks = new Map<
     string,
@@ -845,7 +845,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   ) {
     if (window.isDestroyed()) return;
     yield* attempt({ operation: "frameCapture.setBackgroundThrottling" }, () =>
-      window.webContents.setBackgroundThrottling(enabled),
+      holdBackgroundThrottlingOff(window.webContents, "frame-capture", !enabled),
     );
   });
   // Reads the count when it runs, so a hold and a release that interleave settle on the last count.
@@ -1277,17 +1277,12 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
             scope,
             onMessage,
           };
-          // Electron emits `detach` when Chromium closes the debugger session on its
-          // own. The cached session would then fail every command until the webview
-          // is replaced.
+          // Electron emits `detach` ("target closed") when Chromium closes the debugger target,
+          // before `destroyed` flips `wc.isDestroyed()`. Drop the dead session without reattaching.
           let dropped = false;
           const onDetach = () => {
             dropped = true;
-            // Chromium emits this from a loop that ends once the target has no session, so
-            // attaching inside the event never returns. Recovery waits for it to unwind.
-            runFork(
-              Effect.yieldNow.pipe(Effect.andThen(recoverDetachedControlSession(wc, control))),
-            );
+            runFork(dropDetachedControlSession(wc.id, control));
           };
           // The listener comes off before detach() so a detach this manager requested
           // never looks like a dropped one. A dropped session has nothing left to
@@ -1446,7 +1441,36 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     const navigationStarted = (
       event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>,
     ) => {
+      if (event.isMainFrame) leavingGuests.delete(wc.id);
       if (event.isMainFrame && !event.isSameDocument) cancelFaviconCapture();
+    };
+    // Electron drops a blocked unload unless this prevents the default before it returns, so the
+    // box is synchronous. Only for this window's own toolbar: a viewer or agent is asked by the server.
+    const unloadBlocked = (event: Electron.Event): void => {
+      if (!leavingGuests.delete(wc.id)) return;
+      const leave = Effect.runSyncWith(context)(
+        electronDialog
+          .showMessageBoxSync(
+            {
+              type: "question",
+              buttons: [
+                m(msg({ context: "button, leaves a page with unsaved changes" })`Leave`),
+                m(msg({ context: "button, stays on a page with unsaved changes" })`Stay`),
+              ],
+              defaultId: 0,
+              cancelId: 1,
+              message: m(msg("Leave this page?")),
+              detail: m(msg("Changes you made may not be saved.")),
+            },
+            // A box owned by the host window took no mouse input on Windows.
+            hostPlatform === "win32" ? undefined : currentMainWindow,
+          )
+          .pipe(
+            Effect.map((response) => response === 0),
+            Effect.orElseSucceed(() => false),
+          ),
+      );
+      if (leave) event.preventDefault();
     };
     const audioStateChanged = (
       event: Electron.Event<Electron.WebContentsAudioStateChangedEventParams>,
@@ -1709,11 +1733,11 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       if (phase !== "up") return;
       runFork(
         attempt({ operation: "mouseNavigate", tabId, webContentsId: wc.id }, () => {
-          if (button === "back") {
-            if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
-          } else if (wc.navigationHistory.canGoForward()) {
-            wc.navigationHistory.goForward();
-          }
+          const history = wc.navigationHistory;
+          if (!(button === "back" ? history.canGoBack() : history.canGoForward())) return;
+          leavingGuests.add(wc.id);
+          if (button === "back") history.goBack();
+          else history.goForward();
         }).pipe(Effect.ignore),
       );
     };
@@ -1755,7 +1779,8 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
           if (
             forwarded.command === "workspace.focusNext" ||
             forwarded.command === "workspace.focusPrevious" ||
-            forwarded.command === "preview.focusUrl"
+            forwarded.command === "preview.focusUrl" ||
+            forwarded.command === "thread.copyReference"
           ) {
             // DOM focus in the renderer cannot by itself release the guest's native keyboard focus.
             host.focus();
@@ -1769,9 +1794,10 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         runFork(
           leaveBusyPage(wc).pipe(
             Effect.andThen(
-              attempt({ operation: "shortcut.refresh", tabId, webContentsId: wc.id }, () =>
-                wc.reload(),
-              ),
+              attempt({ operation: "shortcut.refresh", tabId, webContentsId: wc.id }, () => {
+                leavingGuests.add(wc.id);
+                wc.reload();
+              }),
             ),
             Effect.ignore,
           ),
@@ -1792,7 +1818,9 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       scope,
       attempt({ operation: "detachListeners", tabId, webContentsId: wc.id }, () => {
         cancelFaviconCapture();
+        leavingGuests.delete(wc.id);
         wc.off("did-start-navigation", navigationStarted);
+        wc.off("will-prevent-unload", unloadBlocked);
         wc.off("did-navigate", syncNavigation);
         wc.off("did-navigate-in-page", syncInPageNavigation);
         wc.off("page-title-updated", sync);
@@ -1816,6 +1844,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       yield* attempt({ operation: "attachListeners", tabId, webContentsId: wc.id }, () => {
         if (inPanel) wc.setIgnoreMenuShortcuts(true);
         wc.on("did-start-navigation", navigationStarted);
+        wc.on("will-prevent-unload", unloadBlocked);
         wc.on("did-navigate", syncNavigation);
         wc.on("did-navigate-in-page", syncInPageNavigation);
         wc.on("page-title-updated", sync);
@@ -2790,29 +2819,21 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       return;
     }
     yield* leaveBusyPage(wc);
+    leavingGuests.add(wc.id);
     if (wc.getURL() === url) {
       yield* attempt({ operation: "navigate.reload", tabId, webContentsId: wc.id }, () =>
         wc.reload(),
       );
       return;
     }
-    let unloadPrevented = false;
-    const onPreventUnload = () => {
-      unloadPrevented = true;
-    };
-    yield* attemptPromise({ operation: "navigate.loadURL", tabId, webContentsId: wc.id }, () => {
-      wc.on("will-prevent-unload", onPreventUnload);
-      return wc.loadURL(url);
-    }).pipe(
-      // Blocked unloads and superseding navigations both reject with ERR_ABORTED.
+    yield* attemptPromise({ operation: "navigate.loadURL", tabId, webContentsId: wc.id }, () =>
+      wc.loadURL(url),
+    ).pipe(
+      // Choosing to stay and superseding navigations both reject with ERR_ABORTED.
       Effect.catchIf(
-        (error) =>
-          !unloadPrevented &&
-          Predicate.hasProperty(error.cause, "errno") &&
-          error.cause.errno === -3,
+        (error) => Predicate.hasProperty(error.cause, "errno") && error.cause.errno === -3,
         () => Effect.void,
       ),
-      Effect.ensuring(Effect.sync(() => wc.off("will-prevent-unload", onPreventUnload))),
     );
   });
 
@@ -2832,16 +2853,21 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
   ) {
     const wc = yield* requireWebContents(tabId);
     yield* leaveBusyPage(wc);
-    yield* attempt({ operation, tabId, webContentsId: wc.id }, () => use(wc));
+    yield* attempt({ operation, tabId, webContentsId: wc.id }, () => {
+      leavingGuests.add(wc.id);
+      use(wc);
+    });
   });
 
   const goBack = (tabId: string) =>
     leavePage("goBack", tabId, (wc) => {
       if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
+      else leavingGuests.delete(wc.id);
     });
   const goForward = (tabId: string) =>
     leavePage("goForward", tabId, (wc) => {
       if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
+      else leavingGuests.delete(wc.id);
     });
   const refresh = (tabId: string) => leavePage("refresh", tabId, (wc) => wc.reload());
   const stopLoading = (tabId: string) => withWebContents("stopLoading", tabId, (wc) => wc.stop());
@@ -3082,7 +3108,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         const onNavigated = (
           event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>,
         ) => {
-          if (event.isMainFrame) settle(null);
+          if (event.isMainFrame && !event.isSameDocument) settle(null);
         };
         const registerPickElement = Effect.fn("PreviewManager.registerPickElement")(function* () {
           // Atomically swap/cancel overlapping picks so another pick cannot claim a transient empty slot.
@@ -3222,41 +3248,24 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     (effect, _tabId, _wc) => effect.pipe(Effect.ignore),
   );
 
-  // Only the session that saw the detach is replaced: by the time the event is
+  // Only the session that saw the detach is removed: by the time the event is
   // handled the guest may already hold a newer one, which must stay.
-  const recoverDetachedControlSession = Effect.fn("PreviewManager.recoverDetachedControlSession")(
-    function* (wc: Electron.WebContents, detached: BrowserControlSession) {
+  const dropDetachedControlSession = Effect.fn("PreviewManager.dropDetachedControlSession")(
+    function* (webContentsId: number, detached: BrowserControlSession) {
       const removed = yield* SynchronizedRef.modify(controlSessionsRef, (sessions) =>
-        sessions.get(wc.id) === detached
+        sessions.get(webContentsId) === detached
           ? ([
               true,
               replaceMap(sessions, (copy) => {
-                copy.delete(wc.id);
+                copy.delete(webContentsId);
               }),
             ] as const)
           : ([false, sessions] as const),
       );
       if (!removed) return;
       yield* releaseControlSession(detached);
-      if (wc.isDestroyed()) return;
-      const tabId = yield* tabIdForWebContents(wc.id);
-      if (tabId === null) return;
-      const now = yield* Clock.currentTimeMillis;
-      const recent = (reattachTimes.get(wc) ?? []).filter((at) => now - at < REATTACH_WINDOW_MS);
-      if (recent.length >= REATTACH_LIMIT) {
-        yield* Effect.logWarning(
-          "Preview stopped reattaching a debugger Chromium keeps dropping.",
-          {
-            tabId,
-            webContentsId: wc.id,
-          },
-        );
-        return;
-      }
-      reattachTimes.set(wc, [...recent, now]);
-      yield* restoreControlSession(tabId, wc);
     },
-    (recover) => Effect.ignore(recover),
+    (drop) => Effect.ignore(drop),
   );
 
   const setColorScheme = Effect.fn("PreviewManager.setColorScheme")(function* (

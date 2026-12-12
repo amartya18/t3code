@@ -251,7 +251,7 @@ const READ_LIMITS: PeerMcpClient.PeerCallLimits = {
 
 export function makeLinkedWatcher(input: {
   readonly peers: PeerMcpClient.PeerMcpClient["Service"];
-  readonly links: Pick<PeerLinks.PeerLinks["Service"], "enabled" | "names">;
+  readonly links: Pick<PeerLinks.PeerLinks["Service"], "disabled" | "names">;
   readonly home: Pick<HomeService.HomeService["Service"], "report">;
   readonly homeOn: Effect.Effect<boolean>;
   readonly activity: Pick<
@@ -404,15 +404,15 @@ export function makeLinkedWatcher(input: {
   });
 
   const poll = Effect.gen(function* () {
-    const enabled = yield* links.enabled;
-    const names = enabled ? yield* links.names : [];
+    // A managed policy can still turn linked environments off.
+    const names = links.disabled === undefined ? yield* links.names : [];
     const linked = new Set(names.map((name) => name.environmentId));
     yield* Effect.forEach(
       [...onCard.keys()].filter((environmentId) => !linked.has(environmentId)),
       (environmentId) => showOnCard(environmentId, []),
       { discard: true },
     );
-    if (!enabled) return;
+    if (links.disabled !== undefined) return;
     if (armAll) {
       armAll = false;
       for (const name of names) armed.add(name.environmentId);
