@@ -374,7 +374,7 @@ it.effect("a connected call completes once no voice session has been open for a 
       yield* calls.answer({ callId, deviceId: "iphone" });
       yield* Effect.scoped(
         Effect.gen(function* () {
-          yield* calls.voiceSession;
+          yield* calls.voiceSession({ voiceThreadId: "voice:test", peer: undefined });
           yield* calls.report({ callId, deviceId: "iphone", event: "connected" });
           yield* TestClock.adjust("5 minutes");
           expect((yield* stateOf(calls, callId))?.state).toBe("connected");
@@ -457,7 +457,7 @@ it.effect("a call is busy while another call or a voice session is live", () =>
 
       yield* Effect.scoped(
         Effect.gen(function* () {
-          yield* calls.voiceSession;
+          yield* calls.voiceSession({ voiceThreadId: "voice:test", peer: undefined });
           expect((yield* calls.place({ callerThreadId: HOME, ...call })).status).toBe("busy");
         }),
       );
