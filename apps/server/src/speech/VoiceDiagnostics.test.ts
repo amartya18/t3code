@@ -10,32 +10,21 @@ import { expect } from "vite-plus/test";
 import * as ServerConfig from "../config.ts";
 import * as VoiceDiagnostics from "./VoiceDiagnostics.ts";
 
-it.live("replaces a call's file and deletes only calls older than 30 days", () =>
+it.live("replaces a call's file and keeps calls of any age", () =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const diagnostics = yield* VoiceDiagnostics.VoiceDiagnostics;
     const directory = `${(yield* ServerConfig.ServerConfig).stateDir}/voice-diagnostics`;
     const log = (threadId: string, text: string) =>
       diagnostics.write(threadId, "log.txt", Stream.make(new TextEncoder().encode(text)));
-    const age = Effect.fnUntraced(function* (name: string, days: number) {
-      const at = DateTime.toDateUtc(DateTime.subtract(yield* DateTime.now, { days }));
-      yield* fileSystem.utimes(`${directory}/${name}`, at, at);
-    });
     yield* log("old", "old");
-    yield* log("recent", "recent");
-    yield* fileSystem.writeFileString(`${directory}/notes.txt`, "a reviewer's note");
-    yield* age("notes.txt", 31);
-    yield* age("old", 31);
-    yield* age("recent", 29);
+    const longAgo = DateTime.toDateUtc(DateTime.subtract(yield* DateTime.now, { days: 400 }));
+    yield* fileSystem.utimes(`${directory}/old`, longAgo, longAgo);
 
     yield* log("call", "half");
     yield* log("call", "whole");
 
-    expect((yield* fileSystem.readDirectory(directory)).toSorted()).toEqual([
-      "call",
-      "notes.txt",
-      "recent",
-    ]);
+    expect((yield* fileSystem.readDirectory(directory)).toSorted()).toEqual(["call", "old"]);
     expect(yield* fileSystem.readDirectory(`${directory}/call`)).toEqual(["log.txt"]);
     expect(yield* fileSystem.readFileString(`${directory}/call/log.txt`)).toBe("whole");
   }).pipe(

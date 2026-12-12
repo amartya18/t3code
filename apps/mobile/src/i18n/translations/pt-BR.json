@@ -11783,7 +11783,7 @@
   "ecff7f0e12c370b8": "None found",
   "3a7cd28bb7fa0518": "Permitir que agentes me liguem",
   "2b8b2340c8b0e12f": "Os agentes podem ligar para este telefone quando precisarem de você; ao atender, começa uma chamada de voz.",
-  "c96a1090543495dd": "Depois de cada chamada de voz, envia ao seu servidor T3 o que o telefone ouviu e fez, para ajudar a corrigir problemas de voz. Isso inclui palavras que ele ouviu, mas não enviou. O servidor guarda isso por tempo limitado, e nada vai para outro lugar.",
+  "82ae298871bb3135": "Depois de cada chamada de voz, envia ao seu servidor T3 o que o telefone ouviu e fez, para ajudar a corrigir problemas de voz. Isso inclui palavras que ele ouviu, mas não enviou. O servidor guarda isso até você apagar, e nada vai para outro lugar.",
   "ee87199c7e1c5938": "Diagnóstico de voz",
   "1fac95be187dc72e": "Incluir áudio da chamada",
   "d22de4107d96935c": "Também envia uma gravação do seu lado da chamada.",

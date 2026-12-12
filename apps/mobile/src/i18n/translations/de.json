@@ -11830,7 +11830,7 @@
   "ecff7f0e12c370b8": "None found",
   "3a7cd28bb7fa0518": "Agenten dürfen mich anrufen",
   "2b8b2340c8b0e12f": "Agenten können dieses Telefon klingeln lassen, wenn sie dich brauchen; wenn du annimmst, beginnt ein Sprachanruf.",
-  "c96a1090543495dd": "Sendet nach jedem Sprachanruf, was das Telefon gehört und getan hat, an deinen T3-Server, damit Sprachprobleme behoben werden können. Dazu gehören auch Wörter, die es gehört, aber nicht gesendet hat. Der Server bewahrt sie eine begrenzte Zeit auf, und nichts geht anderswohin.",
+  "82ae298871bb3135": "Sendet nach jedem Sprachanruf, was das Telefon gehört und getan hat, an deinen T3-Server, damit Sprachprobleme behoben werden können. Dazu gehören auch Wörter, die es gehört, aber nicht gesendet hat. Der Server bewahrt sie auf, bis du sie löschst, und nichts geht anderswohin.",
   "ee87199c7e1c5938": "Sprachdiagnose",
   "1fac95be187dc72e": "Anrufaudio einschließen",
   "d22de4107d96935c": "Sendet außerdem eine Aufnahme deiner Seite des Anrufs.",

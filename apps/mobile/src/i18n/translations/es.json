@@ -11808,7 +11808,7 @@
   "ecff7f0e12c370b8": "None found",
   "3a7cd28bb7fa0518": "Permitir que los agentes me llamen",
   "2b8b2340c8b0e12f": "Los agentes pueden llamar a este teléfono cuando te necesiten; al contestar empieza una llamada de voz.",
-  "c96a1090543495dd": "Después de cada llamada de voz, envía a tu servidor T3 lo que el teléfono oyó e hizo, para ayudar a corregir problemas de voz. Incluye palabras que oyó pero no envió. El servidor lo guarda durante un tiempo limitado y nada va a ningún otro sitio.",
+  "82ae298871bb3135": "Después de cada llamada de voz, envía a tu servidor T3 lo que el teléfono oyó e hizo, para ayudar a corregir problemas de voz. Incluye palabras que oyó pero no envió. El servidor lo guarda hasta que lo borres y nada va a ningún otro sitio.",
   "ee87199c7e1c5938": "Diagnóstico de voz",
   "1fac95be187dc72e": "Incluir audio de la llamada",
   "d22de4107d96935c": "También envía una grabación de tu lado de la llamada.",

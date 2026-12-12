@@ -11599,7 +11599,7 @@
   "ecff7f0e12c370b8": "None found",
   "3a7cd28bb7fa0518": "Let agents call me",
   "2b8b2340c8b0e12f": "Agents can ring this phone when they need you; answering starts a voice call.",
-  "c96a1090543495dd": "After each voice call, sends what the phone heard and did to your T3 server, to help fix voice problems. This includes words it heard but didn't send. The server keeps it for a limited time, and nothing goes anywhere else.",
+  "82ae298871bb3135": "After each voice call, sends what the phone heard and did to your T3 server, to help fix voice problems. This includes words it heard but didn't send. The server keeps it until you delete it, and nothing goes anywhere else.",
   "ee87199c7e1c5938": "Voice diagnostics",
   "1fac95be187dc72e": "Include call audio",
   "d22de4107d96935c": "Also sends a recording of your side of the call.",
