@@ -165,6 +165,7 @@ export function runHomeThreadRead(world: HistoryWorld, input: Readonly<Record<st
 /** Mirrors `HomeService.search`: candidates the way `ThreadSearch.messagesHolding` picks them, then the real ranker. */
 export function runHomeSearch(world: HistoryWorld, input: Readonly<Record<string, unknown>>) {
   const query = String(input.query ?? "");
+  const oldest = input.oldest === true;
   const stems = homeSearchStems(query);
   const docs: ReadonlyArray<HomeSearchMatch> = homeThreads(world).flatMap((thread) =>
     thread.messages
@@ -185,11 +186,19 @@ export function runHomeSearch(world: HistoryWorld, input: Readonly<Record<string
   const candidates = docs
     .map((doc) => ({ doc, held: held(doc) }))
     .filter((entry) => entry.held > 0)
-    .toSorted((left, right) => right.held - left.held || right.doc.at.localeCompare(left.doc.at))
+    .toSorted(
+      (left, right) =>
+        right.held - left.held || (oldest ? 1 : -1) * left.doc.at.localeCompare(right.doc.at),
+    )
     .slice(0, HOME_SEARCH_CANDIDATES)
     .map((entry) => entry.doc);
   return {
-    matches: rankHomeSearch(candidates, query, clamp(input.limit, HOME_SEARCH_DEFAULT_LIMIT, 10)),
+    matches: rankHomeSearch(
+      candidates,
+      query,
+      clamp(input.limit, HOME_SEARCH_DEFAULT_LIMIT, 10),
+      oldest,
+    ),
   };
 }
 

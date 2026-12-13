@@ -27,6 +27,10 @@ describe("rankHomeSearch", () => {
     expect(rankHomeSearch(docs, "kestrel", 1).map((match) => match.text)).toEqual([
       "Merging the ports change.",
     ]);
+    expect(rankHomeSearch(docs, "port", 2, true).map((match) => match.text)).toEqual([
+      "Kestrel moved to port 3104.",
+      "Merging the ports change.",
+    ]);
   });
 
   it("returns a hit whole up to the cap, and only a longer one cut and marked truncated", () => {

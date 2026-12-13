@@ -38,6 +38,7 @@ import {
 } from "@t3tools/shared/paletteSearch";
 import { threadSearchPullRequests } from "@t3tools/shared/threadPullRequests";
 import {
+  messageSearchText,
   unaccentedMessageSearchText,
   indexedMessageCondition,
   nonPlaceholderMessageCondition,
@@ -485,6 +486,7 @@ const HeldMessagesRequest = Schema.Struct({
   threadIds: TokenList,
   terms: TokenList,
   limit: Schema.Number,
+  oldest: Schema.Boolean,
 });
 const HeldMessageRow = Schema.Struct({
   threadId: ThreadId,
@@ -502,7 +504,7 @@ export type HeldMessage = typeof HeldMessageRow.Type;
 // a word start and the cut orders by time, as `rankHomeSearch` does, so the cut keeps its best.
 const heldMessagesQuery = (
   sql: SqlClient.SqlClient,
-  { threadIds, terms, limit }: typeof HeldMessagesRequest.Encoded,
+  { threadIds, terms, limit, oldest }: typeof HeldMessagesRequest.Encoded,
 ) => sql`
     SELECT hit."threadId", hit.title, hit.role, hit.at, hit.text, (
       SELECT items.turn_item_id FROM orchestration_v2_projection_turn_items AS items
@@ -545,10 +547,10 @@ const heldMessagesQuery = (
         )
       )
       WHERE held > 0
-      ORDER BY held DESC, at DESC
+      ORDER BY held DESC, CASE WHEN ${oldest ? 1 : 0} = 1 THEN at END, at DESC
       LIMIT ${limit}
     ) AS hit
-    ORDER BY hit.held DESC, hit.at DESC
+    ORDER BY hit.held DESC, CASE WHEN ${oldest ? 1 : 0} = 1 THEN hit.at END, hit.at DESC
   `;
 
 const TitleCandidateRow = Schema.Struct({
@@ -601,12 +603,13 @@ export class ThreadSearch extends Context.Service<
     }) => Effect.Effect<ReadonlyArray<ThreadId>, ThreadSearchError>;
     /**
      * The `limit` messages in `threadIds` whose text or thread title holds the most of
-     * `terms`, newest first among equals. Terms are lowercase.
+     * `terms`, newest first among equals unless `oldest`. Terms are lowercase.
      */
     readonly messagesHolding: (input: {
       readonly threadIds: ReadonlyArray<ThreadId>;
       readonly terms: ReadonlyArray<string>;
       readonly limit: number;
+      readonly oldest?: boolean;
     }) => Effect.Effect<ReadonlyArray<HeldMessage>, ThreadSearchError>;
   }
 >()("t3/orchestration-v2/ThreadSearch") {}
@@ -1060,9 +1063,9 @@ export const make = Effect.gen(function* () {
 
   const messagesHolding: ThreadSearch["Service"]["messagesHolding"] = Effect.fn(
     "ThreadSearch.messagesHolding",
-  )(function* ({ threadIds, terms, limit }) {
+  )(function* ({ threadIds, terms, limit, oldest = false }) {
     if (threadIds.length === 0 || terms.length === 0) return [];
-    const rows = yield* read(heldMessages({ threadIds, terms, limit }));
+    const rows = yield* read(heldMessages({ threadIds, terms, limit, oldest }));
     return rows.map((row) => ({ ...row, text: withoutWebhookUrlToken(row.text) }));
   });
 

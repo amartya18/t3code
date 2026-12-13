@@ -778,9 +778,9 @@ it.layer(layerTest)("ThreadSearch.messagesHolding", (it) => {
           });
           return items[0]?.position;
         });
-      const held = (terms: ReadonlyArray<string>) =>
+      const held = (terms: ReadonlyArray<string>, { limit = 5, oldest = false } = {}) =>
         search
-          .messagesHolding({ threadIds: [home, child], terms, limit: 5 })
+          .messagesHolding({ threadIds: [home, child], terms, limit, oldest })
           .pipe(
             Effect.flatMap((rows) =>
               Effect.forEach(rows, (row) =>
@@ -793,6 +793,10 @@ it.layer(layerTest)("ThreadSearch.messagesHolding", (it) => {
       assert.deepEqual(yield* held(["kestrel", "port"]), [
         ["Kestrel", "assistant", "Kestrel moved to port 3104.", 1],
         ["Kestrel", "assistant", "Moved it back.", 3],
+        ["Home", "assistant", "The port is free.", null],
+      ]);
+      assert.deepEqual(yield* held(["kestrel", "port"], { limit: 2, oldest: true }), [
+        ["Kestrel", "assistant", "Kestrel moved to port 3104.", 1],
         ["Home", "assistant", "The port is free.", null],
       ]);
       assert.deepEqual(yield* held(["pr", "43"]), [

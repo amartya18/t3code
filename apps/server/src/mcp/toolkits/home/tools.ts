@@ -120,7 +120,7 @@ const HomeSearchTool = Tool.make("t3_home_search", {
     HomeService.HomeService,
   ],
   description:
-    "Search Home's thread and the threads it started by keyword. Returns matching messages ranked by matched query words, newest first among equals, each with its position in its thread and whole up to 4,000 characters. A longer one is cut and marked truncated: true, and is not an answer. To read on from a hit, such as the reply after it, call `t3_home_thread_read` with its threadId and `afterPosition` just below its position. Read-only; it never starts a turn.",
+    "Search Home's thread and the threads it started by keyword. Returns matching messages ranked by matched query words, newest first among equals, each with its position in its thread and whole up to 4,000 characters. A longer one is cut and marked truncated: true, and is not an answer. For when something first happened, pass `oldest: true` and `limit` 10, then compare dates. To read on from a hit, such as the reply after it, call `t3_home_thread_read` with its threadId and `afterPosition` just below its position. Read-only; it never starts a turn.",
   parameters: HomeSearchInput,
   success: HomeSearchResult,
 })

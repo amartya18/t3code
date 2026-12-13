@@ -445,6 +445,9 @@ export type HomeThreadReadResult = typeof HomeThreadReadResult.Type;
 export const HomeSearchInput = Schema.Struct({
   query: TrimmedNonEmptyString.annotate({ description: "Keywords." }),
   limit: Schema.optional(clampedPositiveInt(10)).annotate({ description: "Default 5, max 10." }),
+  oldest: Schema.optional(Schema.Boolean).annotate({
+    description: "Oldest first among equal matches, for when something first happened.",
+  }),
 });
 export type HomeSearchInput = typeof HomeSearchInput.Type;
 

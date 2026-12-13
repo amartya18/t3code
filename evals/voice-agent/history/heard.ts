@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - loads the phone's speech code into a plain script.
 import * as NodeModule from "node:module";
 import { thinkingIsReply, type Block, type Sample } from "../grade.ts";
 

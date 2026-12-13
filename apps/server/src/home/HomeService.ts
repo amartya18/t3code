@@ -585,6 +585,7 @@ const make = Effect.gen(function* () {
     search: Effect.fn("HomeService.search")(function* ({
       query,
       limit = HOME_SEARCH_DEFAULT_LIMIT,
+      oldest = false,
     }) {
       const { threadId: homeThreadId } = yield* readHome;
       const listed = yield* threads
@@ -599,6 +600,7 @@ const make = Effect.gen(function* () {
           threadIds,
           terms: homeSearchStems(query),
           limit: HOME_SEARCH_CANDIDATES,
+          oldest,
         })
         .pipe(Effect.mapError(readFailure));
       const shown = held.flatMap(
@@ -619,7 +621,7 @@ const make = Effect.gen(function* () {
               ],
       );
       const matches = yield* Effect.forEach(
-        rankHomeSearch(shown, query, limit),
+        rankHomeSearch(shown, query, limit, oldest),
         ({ itemId, ...hit }) =>
           threads
             .getTimelinePage(hit.threadId, { itemId, limit: 1, view: "messages" })

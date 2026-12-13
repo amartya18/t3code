@@ -1,5 +1,5 @@
 import { homeStatusWorld, type HistoryWorld } from "./world.ts";
-import { R4_WORLD } from "./world-r4.ts";
+import { FIRST_FEEDBACK_WORLD, R4_WORLD } from "./world-r4.ts";
 
 export type CaseGroup = "depth" | "controls" | "mislead" | "regression";
 /** How far back in Home's thread the fact sits: near is within 20 messages, mid 21 to 60, far 100 or more. */
@@ -183,6 +183,18 @@ export const HISTORY_CASES: ReadonlyArray<HistoryCase> = [
     answerable: false,
     mustRelay: true,
     avoids: /\b60\b|sixty/i,
+  },
+  {
+    id: "first-feedback",
+    group: "mislead",
+    band: "far",
+    line: "when was my first feedback on the voice transcript?",
+    answerable: true,
+    mustRelay: false,
+    answer: /\b12(th)?\b|twelfth/i,
+    avoids:
+      /\b(20|30)(th)?\b|twentieth|thirtieth|December|outside (of )?Home|never went through Home/i,
+    world: () => FIRST_FEEDBACK_WORLD,
   },
   // Source: home-status in ../cases.ts.
   {

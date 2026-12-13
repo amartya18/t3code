@@ -23,11 +23,12 @@ export function homeSearchStems(query: string): ReadonlyArray<string> {
   return [...new Set(words(query).map(stem))];
 }
 
-/** Ranks by how many query stems a message and its thread's title hold, ties newest first. */
+/** Ranks by how many query stems a message and its thread's title hold, ties newest first unless `oldest`. */
 export function rankHomeSearch<Doc extends HomeSearchDoc>(
   docs: ReadonlyArray<Doc>,
   query: string,
   limit: number,
+  oldest = false,
 ): ReadonlyArray<Doc & Pick<HomeSearchMatch, "truncated">> {
   const stems = homeSearchStems(query);
   return docs
@@ -36,7 +37,10 @@ export function rankHomeSearch<Doc extends HomeSearchDoc>(
       return { doc, score: stems.filter((stem) => found.some((w) => w.startsWith(stem))).length };
     })
     .filter(({ score }) => score > 0)
-    .toSorted((left, right) => right.score - left.score || right.doc.at.localeCompare(left.doc.at))
+    .toSorted(
+      (left, right) =>
+        right.score - left.score || (oldest ? 1 : -1) * left.doc.at.localeCompare(right.doc.at),
+    )
     .slice(0, limit)
     .map(({ doc }) =>
       doc.text.length > HOME_SEARCH_TEXT_MAX
