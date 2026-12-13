@@ -89,7 +89,11 @@ export function HomeSettings() {
               }
             />
           ) : (
-            <HomeAloneRows environment={only} home={homeOn(only.environmentId)} />
+            <HomeAloneRows
+              key={only.environmentId}
+              environment={only}
+              home={homeOn(only.environmentId)}
+            />
           )}
         </SettingsSection>
       </SettingsPageContainer>

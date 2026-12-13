@@ -53,8 +53,9 @@ every 30 seconds.
 ## Several Homes
 
 Each Home is separate: its own thread, model, instructions and notes, on its own
-environment. A thread one Home starts shows under that Home. To swap where Home
-runs, turn it on in the new place and off in the old one. Ask the old Home to
+environment. A thread one Home starts shows under that Home, unless it runs on
+another environment that has its own Home on. To swap where Home runs, turn it
+on in the new place and off in the old one. Ask the old Home to
 hand over any notes it should keep first.
 
 ## Instructions and fresh starts

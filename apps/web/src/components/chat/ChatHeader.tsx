@@ -310,7 +310,7 @@ export const ChatHeader = memo(function ChatHeader({
                   render={
                     <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-muted-foreground" />
                   }
-                  label={activeProjectName}
+                  label={homeCrumb}
                 >
                   {projectLabel}
                 </SharedTooltipTrigger>
