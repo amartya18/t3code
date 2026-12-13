@@ -230,3 +230,47 @@ it("keeps the hover outline on the element under the pointer when the page scrol
   for (const listener of ipcListeners.get(CANCEL_PICK_CHANNEL) ?? []) listener({});
   element.remove();
 });
+
+it("keeps presses on the annotation toolbar from closing the page's open menus", () => {
+  const shadowRoot = startAnnotation();
+  const draw = Array.from(shadowRoot.querySelectorAll("button")).find(
+    (button) => button.textContent === "Draw",
+  );
+  if (!draw) throw new Error("Draw button not found");
+  // jsdom has no hit testing.
+  shadowRoot.elementFromPoint = () => draw;
+  const pageSaw: string[] = [];
+  const record = (event: Event) => pageSaw.push(event.type);
+  window.addEventListener("pointerdown", record, true);
+  window.addEventListener("mousedown", record, true);
+  document.addEventListener("click", record);
+  const overlaySaw = vi.fn();
+  draw.addEventListener("pointerdown", overlaySaw);
+
+  const press = { bubbles: true, cancelable: true, composed: true, button: 0 };
+  draw.dispatchEvent(new PointerEvent("pointerdown", press));
+  draw.dispatchEvent(new MouseEvent("mousedown", press));
+  draw.dispatchEvent(new MouseEvent("click", press));
+  window.removeEventListener("pointerdown", record, true);
+  window.removeEventListener("mousedown", record, true);
+  document.removeEventListener("click", record);
+
+  expect(pageSaw).toEqual([]);
+  expect(overlaySaw).toHaveBeenCalledOnce();
+  expect(document.documentElement.getAttribute("data-t3code-annotation-tool")).toBe("draw");
+  for (const listener of ipcListeners.get(CANCEL_PICK_CHANNEL) ?? []) listener({});
+});
+
+it("keeps a paste into the annotation comment from reaching the page's paste handler", () => {
+  const shadowRoot = startAnnotation();
+  const comment = shadowRoot.querySelector("textarea");
+  if (!comment) throw new Error("comment textarea not found");
+  const pageSaw = vi.fn();
+  window.addEventListener("paste", pageSaw, true);
+
+  comment.dispatchEvent(new Event("paste", { bubbles: true, cancelable: true, composed: true }));
+  window.removeEventListener("paste", pageSaw, true);
+
+  expect(pageSaw).not.toHaveBeenCalled();
+  for (const listener of ipcListeners.get(CANCEL_PICK_CHANNEL) ?? []) listener({});
+});
