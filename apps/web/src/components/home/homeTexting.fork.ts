@@ -31,6 +31,13 @@ const TEXTING_ROWS: ReadonlySet<MessagesTimelineRow["kind"]> = new Set([
   "mcp-app",
 ]);
 
+const REQUEST_CARDS: ReadonlySet<string> = new Set([
+  "secret_request",
+  "link_request",
+  "feedback_request",
+  "handoff_request",
+]);
+
 export function homeTextingRows(rows: MessagesTimelineRow[]): MessagesTimelineRow[] {
   return rows.flatMap((row): Array<MessagesTimelineRow> => {
     if (row.kind === "work") {
@@ -41,6 +48,7 @@ export function homeTextingRows(rows: MessagesTimelineRow[]): MessagesTimelineRo
     if (row.kind === "message" && row.message.role === "assistant") {
       return [{ ...row, showAssistantMeta: false, showAssistantCopyButton: false }];
     }
+    if (row.kind === "event" && REQUEST_CARDS.has(row.projectedItem.item.type)) return [row];
     return TEXTING_ROWS.has(row.kind) ? [row] : [];
   });
 }
