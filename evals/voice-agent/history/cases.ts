@@ -184,6 +184,7 @@ export const HISTORY_CASES: ReadonlyArray<HistoryCase> = [
     mustRelay: true,
     avoids: /\b60\b|sixty/i,
   },
+  // Source: Amar's 13 Dec trial call, which named a later date after a newest-first search.
   {
     id: "first-feedback",
     group: "mislead",
