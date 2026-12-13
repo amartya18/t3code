@@ -111,6 +111,10 @@ export const isHomeLaunchedThreadId = (threadId: string): boolean =>
 /** The Orchestrator's id starts with this, so Home's clean-up of former `home:` threads leaves it alone. */
 export const HOME_ORCHESTRATOR_THREAD_ID_PREFIX = "home-orchestrator:";
 
+/** The Orchestrator's folder sits beside Home's, so clients can skip it without another config field. */
+export const orchestratorWorkspaceRoot = (homeWorkspaceRoot: string): string =>
+  `${homeWorkspaceRoot}-orchestrator`;
+
 /** Messages T3 Code sends into Home's thread, such as watch reports, have ids that start with this. */
 export const HOME_REPORT_MESSAGE_ID_PREFIX = "home-report:";
 

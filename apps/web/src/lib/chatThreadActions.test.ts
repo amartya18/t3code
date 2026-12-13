@@ -72,6 +72,8 @@ describe("chatThreadActions", () => {
       scopeProjectRef(ENVIRONMENT_ID, FALLBACK_PROJECT_ID),
     );
     expect(defaultNewThreadProjectRef([home], roots)).toBeNull();
+    const orchestrator = { ...home, workspaceRoot: "/data/home-orchestrator" };
+    expect(defaultNewThreadProjectRef([orchestrator], roots)).toBeNull();
     // Home can live on any environment, not only the primary one.
     const remoteHome = { ...home, environmentId: REMOTE_ENVIRONMENT_ID };
     expect(

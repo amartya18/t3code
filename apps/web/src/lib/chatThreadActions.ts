@@ -1,6 +1,6 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
+import { isHomeProject } from "@t3tools/client-runtime/state/projects";
 import {
   type EnvironmentId,
   type ModelSelection,
@@ -86,14 +86,9 @@ export function defaultNewThreadProjectRef(
   }>,
   homeWorkspaceRoots: ReadonlyMap<EnvironmentId, string>,
 ): ScopedProjectRef | null {
-  const project = projects.find((candidate) => {
-    const homeRoot = homeWorkspaceRoots.get(candidate.environmentId);
-    return (
-      homeRoot === undefined ||
-      normalizeProjectPathForComparison(candidate.workspaceRoot) !==
-        normalizeProjectPathForComparison(homeRoot)
-    );
-  });
+  const project = projects.find(
+    (candidate) => !isHomeProject(candidate, homeWorkspaceRoots.get(candidate.environmentId)),
+  );
   return project ? scopeProjectRef(project.environmentId, project.id) : null;
 }
 

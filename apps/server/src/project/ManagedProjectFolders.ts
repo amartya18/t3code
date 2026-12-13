@@ -6,6 +6,7 @@ import {
   CommandId,
   GitCommandError,
   type GitManagerServiceError,
+  orchestratorWorkspaceRoot,
   ProjectId,
   type ProjectScript,
   type ThreadId,
@@ -633,7 +634,7 @@ const make = Effect.gen(function* () {
   });
 
   const homeFolder = path.resolve(config.baseDir, "home");
-  const orchestratorFolder = path.resolve(config.baseDir, "home-orchestrator");
+  const orchestratorFolder = orchestratorWorkspaceRoot(homeFolder);
 
   const ensureAgentProject = Effect.fn("ManagedProjectFolders.ensureAgentProject")(function* (
     workspaceRoot: string,
