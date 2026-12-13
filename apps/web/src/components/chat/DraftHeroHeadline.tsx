@@ -60,6 +60,12 @@ import { InlineButton } from "../ui/button";
 import { DraftProjectName } from "./DraftProjectName";
 import { DraftHeroProjectHeading } from "./DraftHeroProjectHeading";
 import { TriageDraftHero } from "./TriageDraftHero";
+import {
+  type DraftOtherProjects,
+  useDraftOtherProjects,
+  useTitleWithOtherProjects,
+} from "~/otherProjectRepositories.fork";
+import { OtherProjectToggle } from "../OtherProjectRepositories.fork";
 
 const ADD_PROJECT_VALUE = "add-project";
 
@@ -142,6 +148,8 @@ export function DraftHeroHeadline({
   const resolvedProjectTitle = activeProject
     ? resolveProjectDisplayTitle(activeProject, projects, projectGroupingSettings)
     : activeProjectTitle;
+  const otherProjects = useDraftOtherProjects(activeProject, draftId);
+  const titleWithOthers = useTitleWithOtherProjects(resolvedProjectTitle, otherProjects);
   const scratchTargetEnvironmentId = scratchEnvironmentId(activeProjectRef?.environmentId ?? null);
   const scratchWorkspaceRoot = scratchWorkspaceRootFor(scratchTargetEnvironmentId);
   const isScratchDraft =
@@ -191,7 +199,8 @@ export function DraftHeroHeadline({
       pickableGroups={pickableGroups}
       activeProjectRef={activeProjectRef}
       activeProjectKey={activeProjectKey}
-      resolvedProjectTitle={resolvedProjectTitle}
+      resolvedProjectTitle={titleWithOthers}
+      otherProjects={otherProjects}
       isScratchDraft={isScratchDraft}
       showProjectEnvironments={showProjectEnvironments}
       primaryEnvironmentId={primaryEnvironmentId}
@@ -287,6 +296,7 @@ function DraftHeroProjectPicker({
   activeProjectRef,
   activeProjectKey,
   resolvedProjectTitle,
+  otherProjects,
   isScratchDraft,
   showProjectEnvironments,
   primaryEnvironmentId,
@@ -300,6 +310,7 @@ function DraftHeroProjectPicker({
   readonly activeProjectRef: ScopedProjectRef | null;
   readonly activeProjectKey: string;
   readonly resolvedProjectTitle: string | null;
+  readonly otherProjects: DraftOtherProjects | null;
   readonly isScratchDraft: boolean;
   readonly showProjectEnvironments: boolean;
   readonly primaryEnvironmentId: EnvironmentId | null;
@@ -394,6 +405,7 @@ function DraftHeroProjectPicker({
     environmentMachineById,
     pinShortcutLabel,
     pickableGroups,
+    otherProjects,
   };
 
   return (
@@ -513,6 +525,7 @@ function DraftHeroProjectPicker({
                     machineByEnvironmentId={environmentMachineById}
                   />
                 ) : null}
+                <OtherProjectToggle others={otherProjects} project={entry?.targetProject} />
               </ComboboxItem>
             );
           }}

@@ -42,6 +42,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { ProjectFavicon } from "../ProjectFavicon";
+import { ThreadRepositoriesMenu } from "../OtherProjectRepositories.fork";
+import { useThreadOtherProjects } from "~/otherProjectRepositories.fork";
 import {
   WorkspaceBreadcrumb,
   WorkspaceBreadcrumbItem,
@@ -108,6 +110,7 @@ export const ChatHeader = memo(function ChatHeader({
   const breadcrumbContainerRef = useRef<HTMLDivElement>(null);
   const [collapseParentTitle, setCollapseParentTitle] = useState(false);
   const activeThreadRef = scopeThreadRef(activeThreadEnvironmentId, activeThreadId);
+  const otherProjects = useThreadOtherProjects(activeThreadRef, activeProjectName ?? null);
   const canOperateThread = useEnvironmentScope(
     activeThreadEnvironmentId,
     AuthOrchestrationOperateScope,
@@ -171,7 +174,7 @@ export const ChatHeader = memo(function ChatHeader({
     };
   }, [
     // Title, font and rename changes resize the breadcrumb text without resizing the list, so it re-measures.
-    activeProjectName,
+    otherProjects.title,
     activeThreadTitle,
     parentThreadLink,
     interfaceFont,
@@ -303,7 +306,14 @@ export const ChatHeader = memo(function ChatHeader({
           <>
             <WorkspaceBreadcrumbItem className="shrink">
               {/* Home's folder belongs to Home alone, so its crumb starts no thread. */}
-              {isHomeThreadId(activeThreadId) || onNewThreadInProject === undefined ? (
+              {otherProjects.projects.length > 0 ? (
+                <ThreadRepositoriesMenu
+                  project={activeProject}
+                  projectName={activeProjectName ?? activeProject.title}
+                  others={otherProjects}
+                  canStartThread={onNewThreadInProject !== undefined}
+                />
+              ) : isHomeThreadId(activeThreadId) || onNewThreadInProject === undefined ? (
                 <SharedTooltipTrigger
                   render={
                     <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-muted-foreground" />
