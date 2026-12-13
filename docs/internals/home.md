@@ -113,7 +113,8 @@ quiet. Clients keep keying on `home.threadId`, so they need no change.
   in place and a tap answers the thread directly without waking Main. A
   question asked as prose in a final reply has no request id; the watch report
   flags a reply that ends in a question so the Orchestrator still treats it as
-  an ask.
+  an ask. Mobile shows a notice only as a clipped summary line, so Main's
+  header still has it say each notice once in a line.
 - The floor is the only fixed rule. A question or approval report the
   Orchestrator got is checked again after a few minutes; if it is still
   pending, T3 Code hands it to Main itself. Locally the check reads the shell

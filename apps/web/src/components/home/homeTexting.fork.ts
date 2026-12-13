@@ -17,7 +17,7 @@ const isTextingEntry = (entry: WorkLogEntry) => {
   const item = entry.projectedItem?.item;
   return (
     (item?.type === "notification" && item.source.kind === "home") ||
-    entry.tone === "error" ||
+    entry.itemType === "error" ||
     entry.itemType === "system_notice"
   );
 };
