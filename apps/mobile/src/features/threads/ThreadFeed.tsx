@@ -331,6 +331,8 @@ import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import { resolveThreadFeedFixedItemSize } from "./thread-feed-item-size";
 import { voiceRelayCard } from "../home-voice/groupVoiceRelays";
 import { useVoiceRelayFeed, voiceRelayFoldLabels } from "../home-voice/useVoiceRelayFeed";
+import { HomeNoticeCard } from "../home/HomeNoticeCard.fork";
+import { isHomeNotice, useHomeTextingFeed } from "../home/homeTexting.fork";
 import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
 import { htmlRenderRowHeight, ThreadHtmlRender } from "./HtmlRenderWebView";
 import { ThreadMcpApp } from "./McpAppWebView";
@@ -2361,6 +2363,11 @@ function renderFeedEntry(
     );
   }
 
+  const homeNotice = entry.type === "activity-group" ? entry.activities[0] : undefined;
+  if (homeNotice !== undefined && isHomeNotice(homeNotice.projectedItem.item)) {
+    return <HomeNoticeCard item={homeNotice.projectedItem.item} createdAt={homeNotice.createdAt} />;
+  }
+
   if (entry.type === "activity-group" && isSecretRequestActivityGroup(entry)) {
     return (
       <SecretRequestCard
@@ -3259,7 +3266,11 @@ function useThreadFeedPresentation(
   const [feedCache] = useState(createThreadFeedCache);
   const messages = useMessages();
   const locale = useLocale();
-  const feed = useVoiceRelayFeed(props.feed, props.environmentId, props.threadId);
+  const feed = useHomeTextingFeed(
+    useVoiceRelayFeed(props.feed, props.environmentId, props.threadId),
+    props.environmentId,
+    props.threadId,
+  );
   return appendPendingThreadMessages(
     deriveThreadFeedPresentation(
       feed,

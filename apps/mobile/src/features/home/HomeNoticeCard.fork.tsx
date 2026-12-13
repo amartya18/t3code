@@ -1,0 +1,167 @@
+import { useAtomValue } from "@effect/atom-react";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  AuthOrchestrationOperateScope,
+  type HomeNoticeNotificationSource,
+  type ProviderApprovalDecision,
+} from "@t3tools/contracts";
+import * as Haptics from "expo-haptics";
+import { useGT } from "gt-react-native";
+import { useState } from "react";
+import { Pressable, View } from "react-native";
+
+import { SymbolView } from "../../components/ui/AppSymbol";
+import { AppText as Text } from "../../components/ui/AppText";
+import { cn } from "../../lib/cn";
+import { useEnvironmentScope } from "../../state/session";
+import { environmentThreadShells, threadEnvironment } from "../../state/threads";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { useOpenLinkedThread } from "../threads/useOpenLinkedThread";
+import type { HomeNotice } from "./homeTexting.fork";
+
+export function HomeNoticeCard({ item, createdAt }: { item: HomeNotice; createdAt: string }) {
+  const { source } = item;
+  const text = source.text ?? item.summary;
+  if (source.notice !== "ask") {
+    return (
+      <View className="mb-3 px-1">
+        <ThreadName source={source} failed={source.notice === "failure"} />
+        <Text selectable className="font-sans text-base leading-6 text-foreground">
+          {text}
+        </Text>
+      </View>
+    );
+  }
+  return <HomeAsk source={source} text={text} createdAt={createdAt} />;
+}
+
+function ThreadName(props: { source: HomeNoticeNotificationSource; failed?: boolean }) {
+  const gt = useGT();
+  const openThread = useOpenLinkedThread();
+  return (
+    <Pressable
+      accessibilityRole="link"
+      hitSlop={{ top: 6, bottom: 6 }}
+      onPress={() => {
+        void Haptics.selectionAsync();
+        openThread({
+          environmentId: props.source.environmentId,
+          threadId: props.source.threadId,
+        });
+      }}
+      className="mb-1 flex-row items-center gap-1 self-start active:opacity-60"
+    >
+      <Text numberOfLines={1} className="shrink font-t3-medium text-sm text-foreground-muted">
+        {props.source.title}
+      </Text>
+      {props.failed ? (
+        <Text className="font-sans text-sm text-danger-foreground">{gt`· failed`}</Text>
+      ) : null}
+      <SymbolView
+        name="chevron.right"
+        size={11}
+        tintColorClassName="accent-foreground-muted"
+        type="monochrome"
+        weight="semibold"
+      />
+    </Pressable>
+  );
+}
+
+function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; createdAt: string }) {
+  const { source, text } = props;
+  const gt = useGT();
+  const canOperate = useEnvironmentScope(source.environmentId, AuthOrchestrationOperateScope);
+  const shell = useAtomValue(
+    environmentThreadShells.threadShellAtom(scopeThreadRef(source.environmentId, source.threadId)),
+  );
+  const [sent, setSent] = useState(false);
+  const respondToApproval = useAtomCommand(threadEnvironment.respondToApproval, {
+    reportFailure: false,
+  });
+  const respondToUserInput = useAtomCommand(threadEnvironment.respondToUserInput, {
+    reportFailure: false,
+  });
+  const { requestId } = source;
+  const answered =
+    sent ||
+    (shell !== null &&
+      (requestId === undefined
+        ? (shell.latestUserMessageAt ?? "") > props.createdAt
+        : shell.source.pendingRuntimeRequest?.id !== requestId));
+  const question = source.questions?.length === 1 ? source.questions[0] : undefined;
+  const target = { environmentId: source.environmentId, threadId: source.threadId };
+
+  const send = async (respond: () => Promise<{ _tag: string }>) => {
+    void Haptics.selectionAsync();
+    setSent(true);
+    if ((await respond())._tag === "Failure") setSent(false);
+  };
+  const approve = (decision: ProviderApprovalDecision) =>
+    requestId &&
+    send(() =>
+      respondToApproval({
+        environmentId: target.environmentId,
+        input: { threadId: target.threadId, requestId, decision },
+      }),
+    );
+  const answer = (value: string) =>
+    requestId &&
+    question &&
+    send(() =>
+      respondToUserInput({
+        environmentId: target.environmentId,
+        input: { threadId: target.threadId, requestId, answers: { [question.id]: value } },
+      }),
+    );
+
+  const choices =
+    answered || !canOperate || requestId === undefined
+      ? []
+      : source.approval
+        ? [
+            { label: gt`Approve`, onPress: () => approve("accept") },
+            { label: gt`Decline`, onPress: () => approve("decline") },
+          ]
+        : (question?.options ?? []).map((option) => ({
+            label: option.label,
+            onPress: () => answer(option.value ?? option.label),
+          }));
+
+  return (
+    <View
+      className={cn(
+        "mb-3",
+        answered ? "px-1" : "gap-1 rounded-[20px] border border-border bg-card-alt p-4",
+      )}
+    >
+      <ThreadName source={source} />
+      <Text
+        selectable
+        className={cn(
+          "font-sans text-base leading-6",
+          answered ? "text-foreground-muted" : "text-foreground",
+        )}
+      >
+        {text}
+      </Text>
+      {answered ? (
+        <Text className="font-sans text-xs text-foreground-muted">{gt`Answered`}</Text>
+      ) : null}
+      {choices.length > 0 ? (
+        <View className="mt-2 flex-row flex-wrap gap-2">
+          {choices.map((choice) => (
+            <Pressable
+              key={choice.label}
+              accessibilityRole="button"
+              onPress={choice.onPress}
+              className="h-10 justify-center rounded-full border border-border px-4 active:bg-subtle"
+            >
+              <Text className="font-t3-medium text-[15px] text-foreground">{choice.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}

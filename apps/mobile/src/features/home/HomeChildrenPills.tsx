@@ -23,6 +23,7 @@ import { threadListEnvironmentsAtom } from "../../state/presentation";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { DONE_STATUS_LABEL, STATUS_LABEL_BY_STATUS } from "../threads/thread-list-v2-items";
 import { useVisibleSecondClock } from "../threads/use-visible-second-clock";
+import { useHomeTexting } from "./homeTexting.fork";
 
 type Tab = "threads" | "prs";
 
@@ -84,6 +85,10 @@ export function HomeChildrenPills(props: {
   const gt = useGT();
   const navigation = useNavigation();
   const home = useAtomValue(homeChildrenAtom(shownHomeKey(props)));
+  const texting = useHomeTexting(
+    EnvironmentId.make(props.environmentId),
+    ThreadId.make(props.threadId),
+  );
   const needs = home.needsYou.length;
   const running = home.running.length;
   const prs = home.openPullRequests.length;
@@ -96,6 +101,7 @@ export function HomeChildrenPills(props: {
       threadId: props.threadId,
     });
   };
+  if (texting) return null;
   return (
     <ScrollView
       horizontal

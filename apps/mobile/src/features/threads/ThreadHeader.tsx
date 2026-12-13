@@ -23,6 +23,7 @@ import {
   useThreadGitMenuDefinition,
   type ThreadGitControlsProps,
 } from "./ThreadGitControls";
+import { useHomeActivityAction } from "../home/homeActivityAction.fork";
 
 export function ThreadHeader(props: {
   readonly title: string;
@@ -52,6 +53,8 @@ export function ThreadHeader(props: {
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
   const agentsVisible = props.inspectorMode === "agents" && panes.auxiliaryPaneVisible;
   const actions: AppBarAction[] = [];
+  const homeActivity = useHomeActivityAction(environmentId, String(props.gitControls.threadId));
+  if (homeActivity !== null) actions.push(homeActivity);
   if (props.hasSubagents && props.onOpenAgentsInspector) {
     actions.push({
       accessibilityLabel: gt`Agents`,

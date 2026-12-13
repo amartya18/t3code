@@ -1,0 +1,52 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { ThreadFeedEntry } from "@t3tools/client-runtime/work-log/thread-feed";
+import type {
+  EnvironmentId,
+  HomeNoticeNotificationSource,
+  OrchestrationV2TurnItem,
+  ThreadId,
+} from "@t3tools/contracts";
+
+import { serverEnvironment } from "../../state/server";
+
+export type HomeNotice = Extract<OrchestrationV2TurnItem, { type: "notification" }> & {
+  source: HomeNoticeNotificationSource;
+};
+
+export const isHomeNotice = (item: OrchestrationV2TurnItem | undefined): item is HomeNotice =>
+  item?.type === "notification" && item.source.kind === "home";
+
+/** While an Orchestrator runs, Main shows only the conversation, its notices, errors and request cards. */
+export function useHomeTexting(environmentId: EnvironmentId, threadId: ThreadId) {
+  const home = useAtomValue(serverEnvironment.settingsValueAtom(environmentId))?.home;
+  return home !== undefined && home.orchestratorThreadId !== null && home.threadId === threadId;
+}
+
+const TEXTING_ITEMS: ReadonlySet<OrchestrationV2TurnItem["type"]> = new Set([
+  "error",
+  "system_notice",
+  "proposed_plan",
+  "secret_request",
+  "link_request",
+  "feedback_request",
+  "handoff_request",
+]);
+
+const keepsActivity = (activity: { projectedItem: { item: OrchestrationV2TurnItem } }) =>
+  isHomeNotice(activity.projectedItem.item) || TEXTING_ITEMS.has(activity.projectedItem.item.type);
+
+const textingEntries = (feed: ReadonlyArray<ThreadFeedEntry>) =>
+  feed.flatMap((entry): Array<ThreadFeedEntry> => {
+    if (entry.type !== "activity-group") return [entry];
+    const kept = entry.activities.filter(keepsActivity);
+    if (kept.length === 0) return [];
+    return [kept.length === entry.activities.length ? entry : { ...entry, activities: kept }];
+  });
+
+export function useHomeTextingFeed(
+  feed: ReadonlyArray<ThreadFeedEntry>,
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+): ReadonlyArray<ThreadFeedEntry> {
+  return useHomeTexting(environmentId, threadId) ? textingEntries(feed) : feed;
+}
