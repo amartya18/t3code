@@ -39,7 +39,12 @@ function agentLine(id: string, text: string, speech: TranscriptSpeech | null): T
       return { id, kind: "agent", text, unheard: "" };
     case "cut": {
       const { heard, unheard } = heardSplit(text, playback.heard);
-      return { id, kind: "agent", text: heard, unheard };
+      return {
+        id,
+        kind: "agent",
+        text: heard,
+        unheard: heard === "" && unheard === "" ? text : unheard,
+      };
     }
     case "playing":
       if (playback.started === 0) return [];

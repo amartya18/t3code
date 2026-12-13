@@ -103,10 +103,8 @@ export function useVoiceSpeech(session: VoiceSession, homeWorking: boolean) {
     return () => {
       driver = null;
       appAtomRegistry.set(voiceSpeechAtom, null);
-      void opened.dispose().then(() => {
-        recorder.flush();
-        closeLog();
-      });
+      recorder.flush();
+      void opened.dispose().then(closeLog);
     };
   }, [thread, start]);
 

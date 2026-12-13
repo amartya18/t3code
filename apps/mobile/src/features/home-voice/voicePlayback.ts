@@ -28,6 +28,7 @@ async function recordFile(name: string) {
   return new File(Paths.document, "voice-playback", name);
 }
 
+// Kept alive: the writer reads back what it set, and a dropped node would read as no record.
 const recordAtom = Atom.family((name: string) =>
   Atom.writable(
     (get): PlaybackRecord | null => {
@@ -61,7 +62,7 @@ export function recordPlayback(thread: ScopedThreadRef) {
     clearTimeout(timer);
     timer = undefined;
     const record = appAtomRegistry.get(atom);
-    if (record === null) return;
+    if (record === null || Object.keys(record.replies).length === 0) return;
     writes = writes
       .then(async () => writeFileAtomically(await recordFile(name), encodeRecord(record)))
       .catch(() => {});

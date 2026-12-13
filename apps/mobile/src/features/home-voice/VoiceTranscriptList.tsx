@@ -221,7 +221,7 @@ function TranscriptRow(props: {
         </Text>
       );
       if (line.text !== "") return said;
-      const notPlayed = gt({ context: "a voice reply that was never spoken aloud" })`Not played`;
+      const notHeard = gt({ context: "a voice reply the listener did not hear" })`Not heard`;
       return (
         <View className="gap-1">
           <View className="flex-row items-center gap-1.5">
@@ -231,7 +231,7 @@ function TranscriptRow(props: {
               tintColorClassName="accent-icon-muted"
               type="monochrome"
             />
-            <Text className="text-xs text-foreground-muted">{notPlayed}</Text>
+            <Text className="text-xs text-foreground-muted">{notHeard}</Text>
           </View>
           {said}
         </View>
