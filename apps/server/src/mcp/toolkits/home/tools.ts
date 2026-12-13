@@ -1,5 +1,6 @@
 import {
   HomeSendInput,
+  OrchestratorSendInput,
   HomeSendResult,
   HomeReadInput,
   HomeReadResult,
@@ -86,7 +87,7 @@ const MainNotifyTool = Tool.make("t3_main_notify", {
     ...homeRoutingDependencies,
   ],
   description:
-    "Orchestrator only. Hand Main, the Home chat the user talks in, an ask (a thread needs the user) or a result the user asked for. It wakes Main. An ask with a requestId reaches Main once, however often it is sent; `delivered: false` means Main already has it.",
+    'Orchestrator only. Hand Main, the Home chat the user talks in, an ask (a thread needs the user), a failure, or a result the user asked for; each wakes Main. `kind: "log"` writes to Main\'s quiet log without waking it. An ask with a requestId reaches Main once; `delivered: false` means Main already has it.',
   parameters: MainNotifyInput,
   success: MainNotifyResult,
 })
@@ -105,7 +106,7 @@ const OrchestratorSendTool = Tool.make("t3_orchestrator_send", {
   ],
   description:
     "Home only, while an Orchestrator runs behind it. Pass work to the Orchestrator. If it is idle, the message starts a turn. If it is working, it joins that turn at its next tool call. Doesn't wait for a reply.",
-  parameters: HomeSendInput,
+  parameters: OrchestratorSendInput,
   success: HomeSendResult,
 })
   .annotate(Tool.Title, "Message the Orchestrator")

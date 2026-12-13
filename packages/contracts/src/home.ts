@@ -457,11 +457,20 @@ export const HomeSendInput = Schema.Struct({
 });
 export type HomeSendInput = typeof HomeSendInput.Type;
 
-export const MainNotifyInput = Schema.Struct({
-  kind: Schema.Literals(["ask", "result"]).annotate({
-    description: "ask: a thread needs the user. result: an outcome the user asked for.",
+export const OrchestratorSendInput = Schema.Struct({
+  ...HomeSendInput.fields,
+  wantsBack: Schema.optional(Schema.String.check(Schema.isMaxLength(500))).annotate({
+    description: 'What the user wants back, in their words, such as "tell me when it merges".',
   }),
-  threadId: ThreadId.annotate({ description: "The thread the ask or result comes from." }),
+});
+export type OrchestratorSendInput = typeof OrchestratorSendInput.Type;
+
+export const MainNotifyInput = Schema.Struct({
+  kind: Schema.Literals(["ask", "failure", "result", "log"]).annotate({
+    description:
+      "ask: a thread needs the user. failure: a job failed and a retry won't help. result: an outcome the user asked for. log: other news worth keeping; never wakes Main.",
+  }),
+  threadId: ThreadId.annotate({ description: "The thread the notice is about." }),
   environmentId: Schema.optional(EnvironmentId).annotate({
     description: "That thread's environment, when it is a linked one.",
   }),
@@ -476,7 +485,7 @@ export const MainNotifyInput = Schema.Struct({
       "For a pending question or approval: its id from the watch report. Main gets one ask per request id.",
   }),
   text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(8_000)).annotate({
-    description: "The ask, quoted verbatim from the thread, or the result.",
+    description: "The ask, verbatim from the thread, or a short line.",
   }),
   why: Schema.String.check(Schema.isMaxLength(300)).annotate({
     description: "One line on why it matters to the user.",
@@ -485,7 +494,7 @@ export const MainNotifyInput = Schema.Struct({
 export type MainNotifyInput = typeof MainNotifyInput.Type;
 
 export const MainNotifyResult = Schema.Struct({
-  /** False when Main already has this ask. */
+  /** False when Main already has this ask. True for a log line once it is written. */
   delivered: Schema.Boolean,
 });
 export type MainNotifyResult = typeof MainNotifyResult.Type;

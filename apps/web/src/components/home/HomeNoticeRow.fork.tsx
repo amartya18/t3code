@@ -1,0 +1,133 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type {
+  HomeNoticeNotificationSource,
+  OrchestrationV2TurnItem,
+  ProviderApprovalDecision,
+} from "@t3tools/contracts";
+import { useGT } from "gt-react";
+import { ChevronRightIcon } from "lucide-react";
+import { use, useState } from "react";
+
+import { useThreadShell } from "~/state/entities";
+import { threadEnvironment } from "~/state/threads";
+import { useOrchestrationCommand } from "~/state/use-orchestration-command";
+import { cn } from "~/lib/utils";
+import { TimelineRowCtx } from "../chat/timelineRowContext";
+import { Button } from "../ui/button";
+
+type HomeNotice = Extract<OrchestrationV2TurnItem, { type: "notification" }> & {
+  source: HomeNoticeNotificationSource;
+};
+
+export const isHomeNotice = (item: OrchestrationV2TurnItem | undefined): item is HomeNotice =>
+  item?.type === "notification" && item.source.kind === "home";
+
+export function HomeNoticeRow({ item, createdAt }: { item: HomeNotice; createdAt: string }) {
+  const { source } = item;
+  const text = source.text ?? item.summary;
+  if (source.notice !== "ask") {
+    return (
+      <div className="py-1">
+        <ThreadName source={source} failed={source.notice === "failure"} />
+        <p className="whitespace-pre-wrap text-sm">{text}</p>
+      </div>
+    );
+  }
+  return <HomeAsk source={source} text={text} createdAt={createdAt} />;
+}
+
+function ThreadName(props: { source: HomeNoticeNotificationSource; failed?: boolean }) {
+  const gt = useGT();
+  const { onOpenThread } = use(TimelineRowCtx);
+  return (
+    <button
+      type="button"
+      className="-ms-1 mb-0.5 inline-flex items-center gap-0.5 rounded-md px-1 text-muted-foreground text-xs hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      onClick={() => onOpenThread(props.source.threadId, props.source.environmentId)}
+    >
+      <span className="truncate font-medium">{props.source.title}</span>
+      {props.failed ? <span className="text-destructive-foreground">{gt`· failed`}</span> : null}
+      <ChevronRightIcon className="size-3 shrink-0" aria-hidden />
+    </button>
+  );
+}
+
+function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; createdAt: string }) {
+  const { source, text } = props;
+  const gt = useGT();
+  const { canOperateThread } = use(TimelineRowCtx);
+  const shell = useThreadShell(scopeThreadRef(source.environmentId, source.threadId));
+  const [sent, setSent] = useState(false);
+  const respondToApproval = useOrchestrationCommand(threadEnvironment.respondToApproval);
+  const respondToUserInput = useOrchestrationCommand(threadEnvironment.respondToUserInput);
+  const { requestId } = source;
+  const answered =
+    sent ||
+    (shell !== null &&
+      (requestId === undefined
+        ? (shell.latestUserMessageAt ?? "") > props.createdAt
+        : !shell.hasPendingApprovals && !shell.hasPendingUserInput));
+  const question = source.questions?.length === 1 ? source.questions[0] : undefined;
+  const target = { environmentId: source.environmentId, threadId: source.threadId };
+
+  const send = async (respond: () => Promise<{ _tag: string }>) => {
+    setSent(true);
+    if ((await respond())._tag === "Failure") setSent(false);
+  };
+  const approve = (decision: ProviderApprovalDecision) =>
+    requestId &&
+    send(() =>
+      respondToApproval({
+        environmentId: target.environmentId,
+        input: { threadId: target.threadId, requestId, decision },
+      }),
+    );
+  const answer = (value: string) =>
+    requestId &&
+    question &&
+    send(() =>
+      respondToUserInput({
+        environmentId: target.environmentId,
+        input: {
+          threadId: target.threadId,
+          requestId,
+          answers: { [question.id]: question.multiSelect ? [value] : value },
+        },
+      }),
+    );
+
+  const choices =
+    answered || !canOperateThread || requestId === undefined
+      ? []
+      : source.approval
+        ? [
+            { label: gt`Approve`, onClick: () => approve("accept") },
+            { label: gt`Decline`, onClick: () => approve("decline") },
+          ]
+        : (question?.options ?? []).map((option) => ({
+            label: option.label,
+            onClick: () => answer(option.value ?? option.label),
+          }));
+
+  return (
+    <div
+      className={cn(
+        "my-1 rounded-xl border bg-card px-3.5 py-3",
+        answered && "border-transparent bg-transparent px-0 py-1 text-muted-foreground",
+      )}
+    >
+      <ThreadName source={source} />
+      <p className="whitespace-pre-wrap text-sm">{text}</p>
+      {answered ? <p className="mt-0.5 text-xs">{gt`Answered`}</p> : null}
+      {choices.length > 0 ? (
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          {choices.map((choice) => (
+            <Button key={choice.label} variant="outline" size="sm-pill" onClick={choice.onClick}>
+              {choice.label}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}

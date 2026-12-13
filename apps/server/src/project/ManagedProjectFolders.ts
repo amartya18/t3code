@@ -28,11 +28,17 @@ import * as PlatformError from "effect/PlatformError";
 import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 
 import * as ServerConfig from "../config.ts";
 import * as GitWorkflow from "../git/GitWorkflowService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
-import { MAIN_INSTRUCTIONS, ORCHESTRATOR_INSTRUCTIONS } from "./homeInstructions.fork.ts";
+import {
+  MAIN_INSTRUCTIONS,
+  ORCHESTRATOR_INSTRUCTIONS,
+  QUIET_LOG_FILE,
+  QUIET_LOG_LINES,
+} from "./homeInstructions.fork.ts";
 import * as ProjectService from "./ProjectService.ts";
 
 export class ScratchUnavailableError extends Schema.TaggedError<ScratchUnavailableError>()(
@@ -163,6 +169,8 @@ export class ManagedProjectFolders extends Context.Service<
       { readonly projectId: ProjectId; readonly workspaceRoot: string },
       NamedProjectError
     >;
+    /** Adds a line to the quiet log in Home's folder, which keeps only the newest lines. */
+    readonly appendQuietLog: (line: string) => Effect.Effect<void, NamedProjectFolderError>;
   }
 >()("t3/project/ManagedProjectFolders") {}
 
@@ -635,6 +643,7 @@ const make = Effect.gen(function* () {
 
   const homeFolder = path.resolve(config.baseDir, "home");
   const orchestratorFolder = orchestratorWorkspaceRoot(homeFolder);
+  const quietLogLock = yield* Semaphore.make(1);
 
   const ensureAgentProject = Effect.fn("ManagedProjectFolders.ensureAgentProject")(function* (
     workspaceRoot: string,
@@ -738,6 +747,24 @@ const make = Effect.gen(function* () {
     ensureOrchestratorProject: ensureAgentProject(orchestratorFolder, ORCHESTRATOR_AGENTS, {
       title: "Orchestrator",
       icon: "workflow",
+    }),
+    appendQuietLog: Effect.fn("ManagedProjectFolders.appendQuietLog")((line) => {
+      const file = path.join(homeFolder, QUIET_LOG_FILE);
+      const folderError = (cause: unknown) =>
+        new NamedProjectFolderError({ folder: homeFolder, cause });
+      return quietLogLock.withPermits(1)(
+        Effect.gen(function* () {
+          const current = yield* fileSystem.readFileString(file).pipe(
+            Effect.catchIf(
+              (error) => error.reason._tag === "NotFound",
+              () => Effect.succeed(""),
+            ),
+          );
+          const lines = [...current.split("\n").filter((entry) => entry !== ""), line];
+          yield* fileSystem.makeDirectory(homeFolder, { recursive: true });
+          yield* fileSystem.writeFileString(file, `${lines.slice(-QUIET_LOG_LINES).join("\n")}\n`);
+        }).pipe(Effect.mapError(folderError)),
+      );
     }),
   });
 });

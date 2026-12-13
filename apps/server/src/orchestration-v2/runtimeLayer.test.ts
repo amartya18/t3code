@@ -496,6 +496,7 @@ const layerManagedProjectFoldersNoop = Layer.succeed(ManagedProjectFolders.Manag
   isInHomeFolder: () => Effect.succeed(false),
   ensureHomeProject: () => Effect.die("unused ensureHomeProject"),
   ensureOrchestratorProject: Effect.die("unused ensureOrchestratorProject"),
+  appendQuietLog: () => Effect.die("unused appendQuietLog"),
 });
 
 const layerThreadLaunchBase = ThreadLaunchService.layer.pipe(
@@ -4691,6 +4692,7 @@ const layerScratchPromotionTest = ThreadWorkspaceService.layer.pipe(
       isInHomeFolder: () => Effect.succeed(false),
       ensureHomeProject: () => Effect.die("unused ensureHomeProject"),
       ensureOrchestratorProject: Effect.die("unused ensureOrchestratorProject"),
+      appendQuietLog: () => Effect.die("unused appendQuietLog"),
     }),
   ),
   Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),

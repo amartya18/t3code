@@ -31,6 +31,7 @@ import { PULL_REQUEST_STATE_PRESENTATION, PullRequestGlyph } from "../pullReques
 import { Button } from "../ui/button";
 import { Popover, PopoverClose, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { useHomeTexting } from "./homeTexting.fork";
 
 type Panel = "threads" | "pull-requests";
 
@@ -77,7 +78,8 @@ export function HomeChildrenPills(props: { threadRef: ScopedThreadRef }) {
   const home = useAtomValue(homeChildrenAtom(scopedThreadKey(props.threadRef)));
   const gt = useGT();
   const anchorRef = useRef<HTMLDivElement>(null);
-  if (home.total === 0) return null;
+  const texting = useHomeTexting(props.threadRef.environmentId, props.threadRef.threadId);
+  if (home.total === 0 || texting) return null;
   const needsYou = home.needsYou.length;
   const running = home.running.length;
   const pullRequests = home.openPullRequests.length;

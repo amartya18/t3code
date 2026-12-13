@@ -103,6 +103,17 @@ quiet. Clients keep keying on `home.threadId`, so they need no change.
 - One ask per request id: a notice about a request uses a message id derived
   from it, so a repeat replays the first command's receipt and Main is woken
   once, whoever sends it.
+- Routine news goes to Main's quiet log, `quiet-log.md` in Home's folder,
+  through `t3_main_notify` with `kind: "log"`. It never wakes Main. A plain
+  file keeps it out of the database; lines logged since Main's last notice
+  ride along with the next one, held in memory, so a restart drops only that
+  hint, not the log.
+- A notice's notification source (`kind: "home"`) names its thread and, for an
+  ask on this environment, the request's choices, so the web client shows it
+  in place and a tap answers the thread directly without waking Main. A
+  question asked as prose in a final reply has no request id; the watch report
+  flags a reply that ends in a question so the Orchestrator still treats it as
+  an ask.
 - The floor is the only fixed rule. A question or approval report the
   Orchestrator got is checked again after a few minutes; if it is still
   pending, T3 Code hands it to Main itself. Locally the check reads the shell

@@ -40,7 +40,7 @@ const makeHome = () => {
   // Threads with a running turn, to model a Home that is busy when it is replaced.
   const running = new Set<string>();
   const homeThreads = new Map<string, "active" | "archived" | "deleted">();
-  const homeFolder = { refreshes: 0, main: false };
+  const homeFolder = { refreshes: 0, main: false, quietLog: [] as Array<string> };
   const unarchivable = new Set<string>();
   // Active threads here, newest first, as listProjectThreads returns them.
   const listed: Array<Pick<OrchestrationV2ThreadShell, "id" | "settledOverride" | "settledAt">> =
@@ -103,6 +103,7 @@ const makeHome = () => {
             projectId: orchestratorProjectId,
             workspaceRoot: "/home-orchestrator",
           }),
+          appendQuietLog: (line) => Effect.sync(() => void homeFolder.quietLog.push(line)),
         }),
         Layer.mock(ThreadLaunch.ThreadLaunchService)({
           launch: (input) => {
@@ -172,6 +173,7 @@ const makeHome = () => {
               },
               runs: [],
               runtimeRequests: [],
+              turnItems: [],
               providerTurns: [],
               contextTransfers: [],
               subagents: [],
@@ -409,7 +411,7 @@ it.effect("with an Orchestrator on, it gets the reports and Main gets each ask o
       ask: "Ship it?\n- Yes\n- No",
     };
     const woken = yield* home.report({
-      events: [asked, event("home-launched:b", "completed", "Done.")],
+      events: [asked, event("home-launched:b", "completed", "Done. Merge it now?")],
     });
     expect(woken).toHaveLength(2);
     const [report] = dispatched;
@@ -418,8 +420,14 @@ it.effect("with an Orchestrator on, it gets the reports and Main gets each ask o
     expect(report.threadId).toBe(orchestrator);
     expect(report.text).toContain("requestId r1");
     expect(report.text).toContain('Asks: "Ship it?\\n- Yes\\n- No"');
+    expect(report.text).toContain("Its reply ends with a question.");
 
     dispatched.length = 0;
+    const merged = { kind: "log", threadId: asked.threadId, text: "PR #7 merged." } as const;
+    expect(yield* home.notifyMain(merged)).toBe(true);
+    expect(dispatched).toHaveLength(0);
+    expect(homeFolder.quietLog).toEqual([expect.stringContaining("PR #7 merged.")]);
+
     const ask = {
       kind: "ask",
       threadId: asked.threadId,
@@ -438,6 +446,18 @@ it.effect("with an Orchestrator on, it gets the reports and Main gets each ask o
     expect(notice).toMatchObject({ threadId: main, dispatchMode: { type: "queue_after_active" } });
     expect(notice.text).toContain("Ask from the Orchestrator");
     expect(notice.text).toContain("Why: The release waits on it.");
+    expect(notice.text).toContain("Quiet log since your last notice");
+    expect(notice.text).toContain("PR #7 merged.");
+    expect(notice.notification?.source).toMatchObject({
+      kind: "home",
+      notice: "ask",
+      threadId: asked.threadId,
+      requestId: "r1",
+      text: "Ship it?",
+    });
+    const result = dispatched[1];
+    if (result?.type !== "message.dispatch") throw new Error("The result did not reach Main.");
+    expect(result.text).not.toContain("PR #7 merged.");
 
     yield* home.disable;
     expect(homeThreads.get(orchestrator)).toBe("archived");

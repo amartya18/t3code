@@ -63,7 +63,7 @@ export const attentionOf = (shell: OrchestrationV2ThreadShell) =>
   attentionFrom({ ...shell, pendingRequest: pendingRequestOf(shell) });
 
 /** One line of at most 300 characters, or with `full` the reply as written. */
-export function replyPreview(text: string, full = false): string {
+function replyPreview(text: string, full = false): string {
   const line = full ? text.trim() : text.replace(/\s+/g, " ").trim();
   const max = full ? FULL_REPLY_LENGTH : REPLY_PREVIEW_LENGTH;
   return line.length <= max ? line : `${line.slice(0, max - 1).trimEnd()}…`;
@@ -96,8 +96,7 @@ export function askText(request: Pick<FleetRequestReadResult, "questions" | "app
   return text.length <= ASK_LENGTH ? text : `${text.slice(0, ASK_LENGTH - 1).trimEnd()}…`;
 }
 
-/** The text of a request in a thread here, or null when it has none by that id. */
-export const readAsk = Effect.fn("agentStatus.readAsk")(function* (
+const readRequestItem = Effect.fn("agentStatus.readRequestItem")(function* (
   threads: Pick<ThreadManagementService.ThreadManagementService["Service"], "getThreadRecords">,
   threadId: ThreadId,
   requestId: RuntimeRequestId,
@@ -105,11 +104,41 @@ export const readAsk = Effect.fn("agentStatus.readAsk")(function* (
   const { turnItems } = yield* threads.getThreadRecords(threadId, ["turnItems"], {
     turnItemTypes: ["user_input_request", "approval_request"],
   });
-  const item = turnItems.find(
+  return turnItems.find(
     (candidate) =>
       (candidate.type === "user_input_request" || candidate.type === "approval_request") &&
       candidate.requestId === requestId,
   );
+});
+
+/** What a tap can answer a request in a thread here with: its questions' choices, or an approval. */
+export const readAskChoices = Effect.fn("agentStatus.readAskChoices")(function* (
+  threads: Pick<ThreadManagementService.ThreadManagementService["Service"], "getThreadRecords">,
+  threadId: ThreadId,
+  requestId: RuntimeRequestId,
+) {
+  const item = yield* readRequestItem(threads, threadId, requestId);
+  if (item?.type === "approval_request") return { approval: true };
+  if (item?.type !== "user_input_request") return {};
+  return {
+    questions: item.questions.map((question) => ({
+      id: question.id,
+      options: question.options.map((option) => ({
+        label: option.label,
+        ...(option.value === undefined ? {} : { value: option.value }),
+      })),
+      ...(question.multiSelect === true ? { multiSelect: true } : {}),
+    })),
+  };
+});
+
+/** The text of a request in a thread here, or null when it has none by that id. */
+export const readAsk = Effect.fn("agentStatus.readAsk")(function* (
+  threads: Pick<ThreadManagementService.ThreadManagementService["Service"], "getThreadRecords">,
+  threadId: ThreadId,
+  requestId: RuntimeRequestId,
+) {
+  const item = yield* readRequestItem(threads, threadId, requestId);
   if (item?.type === "user_input_request") return askText({ questions: item.questions });
   if (item?.type === "approval_request") {
     return askText({

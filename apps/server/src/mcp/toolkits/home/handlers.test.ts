@@ -254,12 +254,11 @@ it.effect(
         ...homeScope,
         thread: { ...homeScope.thread!, threadId: ThreadId.make("home-launched:a") },
       };
-      expect((yield* call("t3_orchestrator_send", { message: "Go." }, homeScope)).isError).toBe(
-        false,
-      );
+      const handover = { message: "Go.", wantsBack: "Tell me when it merges." };
+      expect((yield* call("t3_orchestrator_send", handover, homeScope)).isError).toBe(false);
       expect((yield* send({ message: "Blocked." }, launched)).isError).toBe(false);
       expect([...sent.values()]).toMatchObject([
-        { threadId: orchestrator, text: "Go." },
+        { threadId: orchestrator, text: "Go.\n\nWants back: Tell me when it merges." },
         { threadId: orchestrator, text: "Blocked." },
       ]);
     }).pipe(Effect.provide(layer));

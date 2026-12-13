@@ -63,10 +63,16 @@ hand over any notes it should keep first.
 With many threads running, Home's chat fills with their reports. Turn on the
 **Orchestrator** in **Settings → Home** to split Home in two. The Orchestrator
 starts, watches and settles threads in its own thread, and Home only talks with
-you: it answers what you ask, passes work on, and tells you when a thread needs
-you, quoting its question. Answer in Home ("yes, the second one") and it replies
-to the right thread. A question or approval the Orchestrator leaves waiting
-reaches Home after a few minutes anyway.
+you. Home hears about a thread only when it needs you, when a job fails, or with
+a result you asked for, such as "tell me when it merges". A question shows in
+Home under its thread's name: tap a choice, or answer several in one message
+("30 days, and yes, book it") and Home replies to the right threads. A question
+or approval the Orchestrator leaves waiting reaches Home after a few minutes
+anyway.
+
+Routine news, such as a PR merging, stays out of Home. Ask Home "what
+happened?" and it reads its log, or open **Activity** at the top of Home to see
+and talk to the Orchestrator.
 
 Turning the Orchestrator on or off starts Home fresh. The Orchestrator has its
 own `AGENTS.md` and also follows the instructions in Home's.

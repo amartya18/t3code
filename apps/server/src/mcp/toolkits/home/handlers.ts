@@ -198,7 +198,13 @@ const handlers = (
         const threadId = yield* home.liveOrchestratorThreadId.pipe(
           Effect.mapError(orchestratorUnavailable),
         );
-        return yield* deliver(hold, threadId, input);
+        const { wantsBack, ...send } = input;
+        const wanted = wantsBack?.trim();
+        return yield* deliver(
+          hold,
+          threadId,
+          wanted ? { ...send, message: `${send.message}\n\nWants back: ${wanted}` } : send,
+        );
       }),
   ),
   t3_thread_watch: McpToolAccess.writes((input) =>
