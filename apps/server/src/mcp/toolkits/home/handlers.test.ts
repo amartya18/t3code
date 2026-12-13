@@ -95,6 +95,7 @@ const declaredFailure = (result: McpSchema.CallToolResult) => {
 /** Home's thread, and an orchestrator that records each command id once, as its receipts do. */
 const setup = (options: {
   readonly home: "on" | "off";
+  readonly orchestrator?: ThreadId;
   readonly delivery?: OrchestratorMcpThreadSendResult["delivery"];
   readonly voiceRun?: { readonly activeRunId: RunId; readonly stopAsked: boolean };
   readonly placedCalls?: ReadonlyArray<{
@@ -120,9 +121,10 @@ const setup = (options: {
             ? Effect.succeed(homeThreadId)
             : Effect.fail(new HomeUnavailableError({ message: offNote })),
         isOrchestrator: () => Effect.succeed(false),
-        liveOrchestratorThreadId: Effect.fail(
-          new HomeUnavailableError({ message: "The Orchestrator is off." }),
-        ),
+        liveOrchestratorThreadId:
+          options.orchestrator === undefined
+            ? Effect.fail(new HomeUnavailableError({ message: "The Orchestrator is off." }))
+            : Effect.succeed(options.orchestrator),
       }),
     ),
     Layer.provide(
@@ -241,6 +243,28 @@ it.effect("only the Orchestrator notifies Main, and only Main messages the Orche
     expect(sent.size).toBe(0);
   }).pipe(Effect.provide(layer));
 });
+
+it.effect(
+  "while an Orchestrator runs, Main's handovers and launched threads' notes reach it",
+  () => {
+    const orchestrator = ThreadId.make("home-orchestrator:1");
+    const { layer, sent } = setup({ home: "on", orchestrator });
+    return Effect.gen(function* () {
+      const launched = {
+        ...homeScope,
+        thread: { ...homeScope.thread!, threadId: ThreadId.make("home-launched:a") },
+      };
+      expect((yield* call("t3_orchestrator_send", { message: "Go." }, homeScope)).isError).toBe(
+        false,
+      );
+      expect((yield* send({ message: "Blocked." }, launched)).isError).toBe(false);
+      expect([...sent.values()]).toMatchObject([
+        { threadId: orchestrator, text: "Go." },
+        { threadId: orchestrator, text: "Blocked." },
+      ]);
+    }).pipe(Effect.provide(layer));
+  },
+);
 
 it.effect("a retry with the same clientRequestId reaches Home once", () => {
   const { layer, sent } = setup({ home: "on" });

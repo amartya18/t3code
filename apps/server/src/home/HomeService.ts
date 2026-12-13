@@ -472,12 +472,14 @@ const make = Effect.gen(function* () {
       );
   });
 
-  /** Clears the Orchestrator and starts Main fresh under Home's own header. */
+  /** Revokes the Orchestrator's grant, parks its thread, and starts Main fresh under Home's own header. */
   const dropOrchestrator = Effect.fn("HomeService.dropOrchestrator")(function* (
     home: HomeSettings,
+    orchestratorThreadId: ThreadId,
     main: OrchestrationV2ThreadShell,
   ) {
     yield* writeHome({ ...home, orchestratorThreadId: null });
+    yield* parkOrchestrator(orchestratorThreadId);
     yield* ensureHomeFolder(false);
     yield* freshStart(main);
   });
@@ -565,8 +567,7 @@ const make = Effect.gen(function* () {
           const current = yield* liveOrchestrator(home);
           if (modelSelection === null) {
             if (home.orchestratorThreadId === null) return { threadId: null };
-            yield* parkOrchestrator(home.orchestratorThreadId);
-            yield* dropOrchestrator(home, main);
+            yield* dropOrchestrator(home, home.orchestratorThreadId, main);
             return { threadId: null };
           }
           if (current !== null) {
@@ -607,9 +608,12 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const home = yield* readHome;
         if (home.threadId === null || home.orchestratorThreadId === null) return;
-        if ((yield* liveOrchestrator(home)) !== null) return;
+        const shell = yield* threads
+          .getThreadShell(home.orchestratorThreadId)
+          .pipe(Effect.mapError(() => fail("The Orchestrator could not be read.")));
+        if (shell !== null && shell.deletedAt === null && shell.archivedAt === null) return;
         const main = yield* liveShell(home.threadId);
-        if (main !== null) yield* dropOrchestrator(home, main);
+        if (main !== null) yield* dropOrchestrator(home, home.orchestratorThreadId, main);
       }),
     ),
 
@@ -776,12 +780,18 @@ const make = Effect.gen(function* () {
 
     notifyMain: Effect.fn("HomeService.notifyMain")(function* (input) {
       const home = yield* readHome;
-      if (home.threadId === null) return yield* fail("Home is off.");
+      if (home.threadId === null || (yield* liveShell(home.threadId)) === null)
+        return yield* fail("Main is off.");
       const hereId = yield* environment.getEnvironmentId;
       const environmentId = input.environmentId ?? hereId;
       const isHere = environmentId === hereId;
-      const shell = isHere ? yield* liveShell(input.threadId) : null;
-      if (isHere && shell === null) return yield* fail("No thread here has that threadId.");
+      const shell = isHere
+        ? yield* threads
+            .getThreadShell(input.threadId)
+            .pipe(Effect.mapError(() => fail("The thread could not be read.")))
+        : null;
+      if (isHere && (shell === null || shell.deletedAt !== null))
+        return yield* fail("No thread here has that threadId.");
       const title = (input.title ?? shell?.title ?? "").trim() || "A thread";
       const notice: ResolvedNotice = {
         ...input,
@@ -801,7 +811,7 @@ const make = Effect.gen(function* () {
           detail: text,
         },
         notice.kind === "ask" && notice.requestId !== undefined
-          ? `ask:${environmentId}:${notice.threadId}:${notice.requestId}`
+          ? `ask:${home.threadId}:${environmentId}:${notice.threadId}:${notice.requestId}`
           : undefined,
       );
     }),

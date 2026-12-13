@@ -195,11 +195,12 @@ export function startThreadNotifications(
         .has(threadKey({ environmentId, threadId: thread.id }))
     )
       return;
-    // Home answers for the threads it launched and its Orchestrator's turns; it reaches the user through Main.
+    // Home answers for the threads it launched, and the Orchestrator's finished turns reach the user through Main.
     const home = registry.get(serverEnvironment.settingsValueAtom(environmentId))?.home;
     if (
       home?.threadId != null &&
-      (isHomeLaunchedThreadId(thread.id) || thread.id === home.orchestratorThreadId)
+      (isHomeLaunchedThreadId(thread.id) ||
+        (kind === "completion" && thread.id === home.orchestratorThreadId))
     ) {
       return;
     }

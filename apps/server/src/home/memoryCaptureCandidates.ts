@@ -6,7 +6,7 @@ import {
   type EnvironmentId,
   HOME_REPORT_MESSAGE_ID_PREFIX,
   isHomeLaunchedThreadId,
-  isHomeThreadId,
+  isHomeAgentThreadId,
   type MemoryCaptureScope,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ProjectedTurnItem,
@@ -30,7 +30,7 @@ export const KIND_RANK: Record<SourceThreadKind, number> = {
 export function threadKindOf(
   shell: Pick<OrchestrationV2ThreadShell, "id" | "lineage" | "delegatedFrom">,
 ): SourceThreadKind {
-  if (isHomeThreadId(shell.id)) return "home";
+  if (isHomeAgentThreadId(shell.id)) return "home";
   if (isHomeLaunchedThreadId(shell.id)) return "home-launched";
   if (shell.lineage.relationshipToParent === "subagent" || shell.delegatedFrom != null) {
     return "subagent";

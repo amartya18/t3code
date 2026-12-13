@@ -586,7 +586,11 @@ export const layer = Layer.effectDiscard(
       if (launcher(current.threadId) || launcher(current.orchestratorThreadId)) {
         yield* linked.homeMayHaveLaunched;
       }
-      if (launcher(current.orchestratorThreadId)) yield* home.dropGoneOrchestrator;
+      if (launcher(current.orchestratorThreadId)) {
+        yield* home.dropGoneOrchestrator.pipe(
+          Effect.catchCause((cause) => Effect.logWarning("Home Orchestrator check failed", cause)),
+        );
+      }
       const shells = yield* Effect.forEach([...threadIds], (threadId) =>
         threads.getThreadShell(threadId).pipe(Effect.map((shell) => ({ threadId, shell }))),
       );

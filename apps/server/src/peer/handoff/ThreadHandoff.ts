@@ -1,7 +1,7 @@
 import {
   CommandId,
   type EnvironmentId,
-  isHomeThreadId,
+  isHomeAgentThreadId,
   isMovedThreadId,
   linkOriginIsFenced,
   MessageId,
@@ -980,7 +980,7 @@ const make = Effect.gen(function* () {
         .getThreadRecords(threadId, ["runs"], { messageRoles: [] })
         .pipe(Effect.mapError(notFound));
       const thread = records.thread;
-      if (isHomeThreadId(thread.id)) {
+      if (isHomeAgentThreadId(thread.id)) {
         return yield* new ThreadHandoffError({ reason: "refused", message: HOME_STAYS });
       }
       if (thread.archivedAt !== null) {
@@ -1051,7 +1051,7 @@ const make = Effect.gen(function* () {
         .getThreadRecords(input.threadId, ["runs"])
         .pipe(Effect.mapError(notFound));
       const thread = records.thread;
-      if (isHomeThreadId(thread.id)) {
+      if (isHomeAgentThreadId(thread.id)) {
         return yield* new ThreadHandoffError({ reason: "refused", message: HOME_STAYS });
       }
       if (thread.archivedAt !== null) {
