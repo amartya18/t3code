@@ -94,8 +94,9 @@ quiet. Clients keep keying on `home.threadId`, so they need no change.
   AGENTS.md, and the grant covers both threads, so it launches with the
   `home-launched:` prefix and acts with the user's reach.
 - Watch reports go to it while it is live; Main hears only what it passes on
-  with `t3_main_notify`. Main hands work over with `t3_orchestrator_send`, and
-  a voice call with Home relays to it directly.
+  with `t3_main_notify`. Main hands work over with `t3_orchestrator_send`.
+  Launched threads' `t3_home_send` goes to it too; a voice call still talks to
+  Main, because the phone speaks Main's replies.
 - Turning it on or off rewrites the T3 section of Home's AGENTS.md (Main's or
   Home's) and starts Main fresh, since a provider reads that file only when its
   session starts.

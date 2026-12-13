@@ -431,9 +431,10 @@ it.effect("with an Orchestrator on, it gets the reports and Main gets each ask o
     expect(yield* home.notifyMain(ask)).toBe(false);
     // The floor finds the ask already with Main.
     expect(yield* home.notifyMain({ ...ask, why: undefined })).toBe(false);
+    expect(yield* home.notifyMain({ ...ask, kind: "result", text: "Shipped." })).toBe(true);
     const [notice] = dispatched;
     if (notice?.type !== "message.dispatch") throw new Error("Main was not woken.");
-    expect(dispatched).toHaveLength(1);
+    expect(dispatched).toHaveLength(2);
     expect(notice).toMatchObject({ threadId: main, dispatchMode: { type: "queue_after_active" } });
     expect(notice.text).toContain("Ask from the Orchestrator");
     expect(notice.text).toContain("Why: The release waits on it.");
@@ -451,6 +452,15 @@ it.effect("with an Orchestrator on, it gets the reports and Main gets each ask o
     dispatched.length = 0;
     yield* home.report({ events: [event("home-launched:c", "completed")] });
     expect(dispatched).toMatchObject([{ threadId: main }]);
+
+    const { threadId: again } = yield* home.setOrchestrator(modelSelection);
+    if (again === null) throw new Error("The Orchestrator did not start again.");
+    yield* home.dropGoneOrchestrator;
+    expect(yield* home.isOrchestrator(again)).toBe(true);
+    homeThreads.set(again, "archived");
+    yield* home.dropGoneOrchestrator;
+    expect(yield* home.isHome(again)).toBe(false);
+    expect(homeFolder.main).toBe(false);
   }).pipe(Effect.provide(layer));
 });
 

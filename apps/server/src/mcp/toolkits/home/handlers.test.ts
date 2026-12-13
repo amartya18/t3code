@@ -221,6 +221,27 @@ it.effect.each([
   }).pipe(Effect.provide(layer));
 });
 
+it.effect("only the Orchestrator notifies Main, and only Main messages the Orchestrator", () => {
+  const { layer, sent } = setup({
+    home: "on",
+    voiceRun: { activeRunId: RunId.make("run:voice"), stopAsked: false },
+  });
+  return Effect.gen(function* () {
+    const notice = { kind: "ask", threadId: voiceThreadId, text: "Ship it?", why: "" };
+    expect(declaredFailure(yield* call("t3_main_notify", notice, homeScope))).toMatchObject({
+      code: "capability_denied",
+      message: "Only the Orchestrator notifies Main.",
+    });
+    expect(
+      declaredFailure(yield* call("t3_orchestrator_send", { message: "Go." }, voiceScope)),
+    ).toMatchObject({ code: "capability_denied", message: "Only Home messages its Orchestrator." });
+    expect(
+      declaredFailure(yield* call("t3_orchestrator_send", { message: "Go." }, homeScope)),
+    ).toMatchObject({ code: "thread_not_found", message: "The Orchestrator is off." });
+    expect(sent.size).toBe(0);
+  }).pipe(Effect.provide(layer));
+});
+
 it.effect("a retry with the same clientRequestId reaches Home once", () => {
   const { layer, sent } = setup({ home: "on" });
   return Effect.gen(function* () {

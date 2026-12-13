@@ -586,6 +586,7 @@ export const layer = Layer.effectDiscard(
       if (launcher(current.threadId) || launcher(current.orchestratorThreadId)) {
         yield* linked.homeMayHaveLaunched;
       }
+      if (launcher(current.orchestratorThreadId)) yield* home.dropGoneOrchestrator;
       const shells = yield* Effect.forEach([...threadIds], (threadId) =>
         threads.getThreadShell(threadId).pipe(Effect.map((shell) => ({ threadId, shell }))),
       );
@@ -659,6 +660,11 @@ export const layer = Layer.effectDiscard(
     // Start-up watches whose threads ended while the server was down end now.
     yield* evaluate(knownWatchKeys).pipe(
       Effect.catchCause((cause) => Effect.logWarning("Home start-up watch pass failed", cause)),
+    );
+    yield* home.dropGoneOrchestrator.pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("Home start-up Orchestrator check failed", cause),
+      ),
     );
     yield* floorWaitingAsks.pipe(
       Effect.catchCause((cause) => Effect.logWarning("Home start-up ask floor failed", cause)),

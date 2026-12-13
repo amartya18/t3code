@@ -73,6 +73,8 @@ export class HomeService extends Context.Service<
     /** Whether the thread acts as Home: Home's thread, or the Orchestrator behind it. */
     readonly isHome: (threadId: ThreadId) => Effect.Effect<boolean>;
     readonly isOrchestrator: (threadId: ThreadId) => Effect.Effect<boolean>;
+    /** Turns the Orchestrator off when its thread was archived or deleted by hand, so Main takes the work back. */
+    readonly dropGoneOrchestrator: Effect.Effect<void, HomeUnavailableError>;
     readonly archiveFormerHomes: Effect.Effect<void, HomeUnavailableError>;
     /** Home's live thread here. Fails while Home is off. */
     readonly liveThreadId: Effect.Effect<ThreadId, HomeUnavailableError>;
@@ -470,6 +472,16 @@ const make = Effect.gen(function* () {
       );
   });
 
+  /** Clears the Orchestrator and starts Main fresh under Home's own header. */
+  const dropOrchestrator = Effect.fn("HomeService.dropOrchestrator")(function* (
+    home: HomeSettings,
+    main: OrchestrationV2ThreadShell,
+  ) {
+    yield* writeHome({ ...home, orchestratorThreadId: null });
+    yield* ensureHomeFolder(false);
+    yield* freshStart(main);
+  });
+
   return HomeService.of({
     enable: Effect.fn("HomeService.enable")((input) =>
       withLock(
@@ -553,10 +565,8 @@ const make = Effect.gen(function* () {
           const current = yield* liveOrchestrator(home);
           if (modelSelection === null) {
             if (home.orchestratorThreadId === null) return { threadId: null };
-            yield* writeHome({ ...home, orchestratorThreadId: null });
             yield* parkOrchestrator(home.orchestratorThreadId);
-            yield* ensureHomeFolder(false);
-            yield* freshStart(main);
+            yield* dropOrchestrator(home, main);
             return { threadId: null };
           }
           if (current !== null) {
@@ -591,6 +601,16 @@ const make = Effect.gen(function* () {
         Effect.map((home) => home.threadId !== null && home.orchestratorThreadId === threadId),
         Effect.orElseSucceed(() => false),
       ),
+    ),
+
+    dropGoneOrchestrator: withLock(
+      Effect.gen(function* () {
+        const home = yield* readHome;
+        if (home.threadId === null || home.orchestratorThreadId === null) return;
+        if ((yield* liveOrchestrator(home)) !== null) return;
+        const main = yield* liveShell(home.threadId);
+        if (main !== null) yield* dropOrchestrator(home, main);
+      }),
     ),
 
     isHome: Effect.fn("HomeService.isHome")((threadId) =>
@@ -780,9 +800,9 @@ const make = Effect.gen(function* () {
           summary: notice.kind === "ask" ? `"${title}" asks you` : `"${title}" has a result`,
           detail: text,
         },
-        notice.requestId === undefined
-          ? undefined
-          : `ask:${environmentId}:${notice.threadId}:${notice.requestId}`,
+        notice.kind === "ask" && notice.requestId !== undefined
+          ? `ask:${environmentId}:${notice.threadId}:${notice.requestId}`
+          : undefined,
       );
     }),
   });

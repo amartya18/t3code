@@ -99,7 +99,13 @@ const sendToHome =
               ? "The Orchestrator reaches Main with t3_main_notify."
               : "Home cannot message itself.",
         });
-      const threadId = yield* (yield* HomeService.HomeService).liveThreadId.pipe(
+      const home = yield* HomeService.HomeService;
+      if (callerThreadId !== undefined && isHomeLaunchedThreadId(callerThreadId)) {
+        const orchestrator = yield* home.liveOrchestratorThreadId.pipe(Effect.option);
+        if (Option.isSome(orchestrator))
+          return yield* deliver(hold, orchestrator.value, input, voiceRelay);
+      }
+      const threadId = yield* home.liveThreadId.pipe(
         Effect.mapError(
           (error) =>
             new OrchestratorMcpFailure({
@@ -116,17 +122,6 @@ const sendToHome =
 
 const orchestratorUnavailable = (error: { readonly message: string }) =>
   new OrchestratorMcpFailure({ code: "thread_not_found", message: error.message });
-
-/** A voice call with Home talks to the Orchestrator while one runs, so work starts without a hop through Main. */
-const relayToHome = (hold: VoiceSendHold.VoiceSendHold["Service"]) => (input: HomeSendInput) =>
-  Effect.gen(function* () {
-    const orchestrator = yield* (yield* HomeService.HomeService).liveOrchestratorThreadId.pipe(
-      Effect.option,
-    );
-    return Option.isSome(orchestrator)
-      ? yield* deliver(hold, orchestrator.value, input, {})
-      : yield* sendToHome(hold, {})(input);
-  });
 
 const notifyMain = Effect.fn("t3_main_notify")(function* (input: MainNotifyInput) {
   const callerThreadId = (yield* McpInvocationContext.McpInvocationContext).thread?.threadId;
@@ -179,7 +174,7 @@ const handlers = (
             code: "capability_denied",
             message: "Not sent: this thread is not on a voice call.",
           });
-        if (peer === "home") return yield* relayToHome(hold)(input);
+        if (peer === "home") return yield* sendToHome(hold, {})(input);
         const callId = yield* (yield* AgentCalls.AgentCalls).placedCallOn({
           voiceThreadId,
           callerThreadId: peer,

@@ -136,7 +136,7 @@ const VoiceRelayTool = Tool.make("t3_voice_relay", {
     ...homeRoutingDependencies,
   ],
   description:
-    "Message the agent this voice call is with: Home (its Orchestrator, when one runs), or the agent that called. If it is idle, the message starts a turn. If it is working, it joins that turn at its next tool call, without cutting off its reply or its planned tool calls.",
+    "Message the agent this voice call is with: Home, or the agent that called. If it is idle, the message starts a turn. If it is working, it joins that turn at its next tool call, without cutting off its reply or its planned tool calls.",
   parameters: HomeSendInput,
   success: HomeSendResult,
 })

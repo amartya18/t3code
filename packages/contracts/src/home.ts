@@ -461,6 +461,12 @@ export const MainNotifyInput = Schema.Struct({
   environmentId: Schema.optional(EnvironmentId).annotate({
     description: "That thread's environment, when it is a linked one.",
   }),
+  title: Schema.optional(Schema.String.check(Schema.isMaxLength(300))).annotate({
+    description: "The thread's title from the watch report. Needed for a linked thread.",
+  }),
+  environmentLabel: Schema.optional(Schema.String.check(Schema.isMaxLength(200))).annotate({
+    description: "The environment's name from the watch report. Needed for a linked thread.",
+  }),
   requestId: Schema.optional(RuntimeRequestId).annotate({
     description:
       "For a pending question or approval: its id from the watch report. Main gets one ask per request id.",
