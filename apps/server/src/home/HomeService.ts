@@ -521,6 +521,8 @@ const make = Effect.gen(function* () {
             yield* ensureOrchestratorFolder;
             yield* resumeHome(orchestrator, orchestrator.modelSelection);
           }
+          if (earlier === null && home.orchestratorThreadId !== null)
+            yield* parkOrchestrator(home.orchestratorThreadId);
           yield* writeHome(
             earlier === null
               ? { ...DEFAULT_HOME_SETTINGS, threadId }

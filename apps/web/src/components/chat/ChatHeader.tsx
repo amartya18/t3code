@@ -1,7 +1,7 @@
 import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
-  isHomeThreadId,
+  isHomeAgentThreadId,
   type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -305,7 +305,7 @@ export const ChatHeader = memo(function ChatHeader({
           <>
             <WorkspaceBreadcrumbItem className="shrink">
               {/* Home's folder belongs to Home alone, so its crumb starts no thread. */}
-              {isHomeThreadId(activeThreadId) || onNewThreadInProject === undefined ? (
+              {isHomeAgentThreadId(activeThreadId) || onNewThreadInProject === undefined ? (
                 <SharedTooltipTrigger
                   render={
                     <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-muted-foreground" />

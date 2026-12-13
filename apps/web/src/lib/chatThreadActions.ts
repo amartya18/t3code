@@ -6,7 +6,7 @@ import {
   type ModelSelection,
   type ProjectId,
   type ScopedProjectRef,
-  isHomeThreadId,
+  isHomeAgentThreadId,
 } from "@t3tools/contracts";
 import type { ComposerThreadDraftState, DraftThreadEnvMode } from "../composerDraftStore";
 
@@ -116,8 +116,8 @@ export function resolveThreadActionProjectRef(
   // Home's folder belongs to Home alone, so a new thread from Home, or from a
   // draft in Home's composer, uses the default project.
   if (
-    isHomeThreadId(context.activeThread?.id ?? "") ||
-    isHomeThreadId(context.activeDraftThread?.threadId ?? "")
+    isHomeAgentThreadId(context.activeThread?.id ?? "") ||
+    isHomeAgentThreadId(context.activeDraftThread?.threadId ?? "")
   ) {
     return context.defaultProjectRef;
   }
