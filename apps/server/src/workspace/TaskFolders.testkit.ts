@@ -142,7 +142,11 @@ export const layerTaskFoldersWithGit = (
             ),
           findActiveByWorkspaceRoot: (workspaceRoot) =>
             Effect.succeed(
-              workspaceRoot === state.workspaceRoot ? Option.some(project()) : Option.none(),
+              workspaceRoot === state.workspaceRoot
+                ? Option.some(project())
+                : state.otherProjectRoots?.includes(workspaceRoot)
+                  ? Option.some({ ...project(), title: `Other ${workspaceRoot}`, workspaceRoot })
+                  : Option.none(),
             ),
         }),
         Layer.mock(ProjectionStore.ProjectionStoreV2)({
