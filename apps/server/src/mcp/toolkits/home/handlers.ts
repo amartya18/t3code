@@ -93,7 +93,8 @@ const sendToHome =
           message: "Home cannot message itself.",
         });
       const callerThreadId = (yield* McpInvocationContext.McpInvocationContext).thread?.threadId;
-      const threadId = yield* (yield* HomeService.HomeService).liveThreadId.pipe(
+      const home = yield* HomeService.HomeService;
+      const threadId = yield* (voiceRelay ? home.orchestratorThreadId : home.liveThreadId).pipe(
         Effect.mapError(
           (error) =>
             new OrchestratorMcpFailure({
@@ -135,6 +136,40 @@ const handlers = (
   ),
   // Home's thread is known only here, so its target checks run here too.
   t3_home_send: McpToolAccess.writesThreads(() => [], sendToHome(hold)),
+  t3_orchestrator_send: McpToolAccess.writesThreads(
+    () => [],
+    (input) =>
+      Effect.gen(function* () {
+        const { scope } = yield* readHomeChangeCaller();
+        const home = yield* HomeService.HomeService;
+        if (
+          scope.thread?.threadId !== (yield* home.liveThreadId.pipe(Effect.mapError(unavailable)))
+        ) {
+          return yield* new OrchestratorMcpFailure({
+            code: "capability_denied",
+            message: "Only Main can relay work.",
+          });
+        }
+        const target = yield* home.orchestratorThreadId.pipe(Effect.mapError(unavailable));
+        return yield* deliver(hold, target, input);
+      }),
+  ),
+  t3_main_notify: McpToolAccess.writes((input) =>
+    Effect.gen(function* () {
+      const { scope } = yield* readHomeChangeCaller();
+      if (!scope.thread) return yield* unavailable();
+      const home = yield* HomeService.HomeService;
+      yield* home
+        .notifyMain(scope.thread.threadId, input)
+        .pipe(
+          Effect.mapError(
+            (error) =>
+              new OrchestratorMcpFailure({ code: "invalid_request", message: error.message }),
+          ),
+        );
+      return { delivered: true };
+    }),
+  ),
   t3_voice_relay: McpToolAccess.writesThreads(
     () => [],
     (input) =>

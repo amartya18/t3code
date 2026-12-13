@@ -47,6 +47,8 @@ import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerSettings from "../serverSettings.ts";
 
+import { readPendingRequest } from "./agentStatus.ts";
+
 const DEFAULT_LIST_LIMIT = 50;
 
 export class FleetService extends Context.Service<
@@ -429,39 +431,12 @@ const make = Effect.gen(function* () {
 
     "requests.read": Effect.fn("FleetService.requests.read")(function* (input) {
       const threadId = yield* requireThreadId(input.threadId);
-      const { runtimeRequests, turnItems } = yield* loadRequests(threadId);
-      const request = runtimeRequests.find(
-        (candidate) => candidate.id === input.requestId && candidate.status === "pending",
+      const request = yield* readPendingRequest(threads, threadId, input.requestId).pipe(
+        Effect.mapError(threadManagementFailure),
       );
-      const item = turnItems.find(
-        (candidate) =>
-          (candidate.type === "user_input_request" || candidate.type === "approval_request") &&
-          candidate.requestId === input.requestId,
-      );
-      if (request === undefined || item === undefined) {
+      if (request === null)
         return yield* failure("invalid_request", "The pending request was not found.");
-      }
-      if (item.type === "user_input_request") {
-        return {
-          requestId: input.requestId,
-          kind: "question" as const,
-          questions: item.questions,
-        };
-      }
-      if (item.type !== "approval_request") {
-        return yield* failure("invalid_request", "The pending request was not found.");
-      }
-      return {
-        requestId: input.requestId,
-        kind: "approval" as const,
-        questions: [],
-        approval: {
-          requestKind: item.requestKind,
-          prompt: item.prompt ?? null,
-          appName: item.appName ?? null,
-          options: item.options ?? [],
-        },
-      };
+      return request;
     }),
 
     "requests.respond": Effect.fn("FleetService.requests.respond")(function* (input, actor) {

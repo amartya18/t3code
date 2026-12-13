@@ -1,8 +1,9 @@
 # Home
 
-Home is one agent thread per environment that acts with the user's reach across
-every project on that environment and the environments it links to. User guide:
-[Home](../user/home.md).
+Home pairs the user's conversation (Main) with a standing Orchestrator in
+each environment. Only the Orchestrator needs the stream of routine job
+updates. Main keeps the questions that still need a user decision.
+See the [Home user guide](../user/home.md).
 
 ## Where it runs and who may act
 
@@ -13,18 +14,18 @@ every project on that environment and the environments it links to. User guide:
 - Its state lives in `ServerSettings.home` so every client gets it with the
   settings stream. Clients cannot patch it: the WebSocket settings update drops
   `home`, and only the Home RPCs and Home's own tools write it.
-- The grant is "this thread is `home.threadId`", read on every MCP call in
-  `mcp/homeRouting.ts`. Turning Home off revokes the old thread's reach at
-  once, then holds its queue (`queue.hold`, under the orchestrator's thread
-  lock) and interrupts its active run. Fleet operations check the grant again
-  right before they act. No credential carries it.
-- Each server keeps at most one unarchived `home:` thread. The start-up and
-  watcher pass archives every other `home:` thread while Home is on, but only
-  `parkedThreadId` while it is off: a settings file that fails to decode reads
-  as the defaults, which look like Home off while its thread is still live.
-- Start fresh keeps the thread and its grant. It interrupts the active run and
-  queues a `freshContext` message, which starts a new provider session. It
-  never holds the queue, since that would hold the fresh message too.
+- While Home is on, Main and the configured Orchestrator have fleet access.
+  MCP checks the current settings on each call and fleet operations check
+  again before acting. The prefixes distinguish roles for clients and tool
+  discovery. They confer no grant.
+- The two threads have distinct id prefixes and managed folders so refreshing
+  one role's instructions or archiving former Homes leaves the other intact.
+  Turning Home off revokes both grants before holding queues and interrupting
+  active runs. While off, cleanup only archives the remembered pair. Settings
+  that fail to decode look like Home is off even when its threads are live.
+- Start fresh resets Main's provider session in place. It interrupts the
+  active run and queues a `freshContext` message. Holding the queue would
+  also hold the fresh message.
 - Home threads are always full-access. The MCP mode check stops a caller from
   acting on a thread broader than itself, and approvals need the widest mode.
   Every change Home makes is checked with `readHomeChangeCaller`: a live Home
@@ -47,17 +48,22 @@ Home cannot answer approvals there; only Home on its own host can.
 
 ## Watches
 
-Home is woken by watched thread changes on its host, not by polling.
-`HomeWatcher` reads the orchestrator's domain events, batches the threads they
-touch, diffs their shells with the desktop-notification transitions, and calls
-`HomeService.report`, which queues one notification message in Home's thread
-behind its current turn. Clients show it as a status row, and the provider gets
-the full report as its turn.
+`HomeWatcher` batches local domain events and compares the affected thread
+shells. `HomeService.report` queues a notification behind the Orchestrator's
+current turn. Clients show a status row and the model receives the full
+report. Both Home threads are excluded from those reports to avoid loops.
+
+The Orchestrator hands questions and requested results to Main. A blocking
+request still open after a grace period also takes a direct path to Main,
+including a request from the Orchestrator itself. Both paths use the same
+command receipt keyed by Main, source environment, thread and request id.
+This lets either path win without sending the same request twice, even
+across restarts. Prose questions have no request id and rely on the model.
 
 Linked environments send no events here, so the watcher polls the
 `home-launched:` threads Home started there with `t3_thread_list` and feeds
 them to the same diff. An environment is polled only while armed: all are armed
-at start-up and whenever Home's thread changes, since Home may have just
+at start-up and whenever either Home thread changes, since Home may have just
 launched something, and a poll that finds none of Home's threads open there
 disarms it. A secret card leaves a thread's status at `running`, so list items
 carry `pendingRequest`. A thread missing from a listing is not treated as ended.
@@ -71,14 +77,9 @@ unless the child is the one waiting on the user. These rows do not go to the
 relay, which hears from each environment directly. A thread missing from a
 listing does leave the card.
 
-Watches live in `ServerSettings.home`. Threads Home launches are watched with
-reason `launched`. A thread the watcher first sees was either created after the
-server started, so its first state is news, or it already existed, so that
-first state is only a baseline. A watched thread found already settled,
-archived or deleted at start-up ends its watch.
-
-The hub picks the id of every thread Home launches, with the `home-launched:`
-prefix, and saves the launch watch before the launch starts. While its host has
-Home on, clients skip notifications for prefixed threads. The prefix travels
-with the thread, so this does not depend on settings reaching the client before
-the thread does.
+Explicit watches live in `ServerSettings.home`. The hub assigns
+`home-launched:` ids before launch so clients can suppress a job's own
+notifications without waiting for a settings update. Those threads remain
+watched even after settlement. The first observation of a pre-existing
+thread normally establishes a baseline. Blocking requests are an exception
+because a restart must not strand a question that was already open.

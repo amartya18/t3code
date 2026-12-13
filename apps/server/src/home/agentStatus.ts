@@ -6,6 +6,7 @@ import {
   type AgentStatusKind,
   type EnvironmentId,
   type HomeWatchEvent,
+  type RuntimeRequestId,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadShell,
   type OrchestratorMcpThreadListItem,
@@ -28,17 +29,27 @@ type PendingRequest = NonNullable<OrchestratorMcpThreadListItem["pendingRequest"
 
 export function pendingRequestOf(shell: OrchestrationV2ThreadShell): PendingRequest | null {
   const request = shell.pendingRuntimeRequest;
-  if (request === null || request.kind === "auth_refresh") return null;
-  return { requestId: request.id, kind: request.kind === "user_input" ? "question" : "approval" };
+  if (request === null || request.kind === "auth_refresh" || request.kind === "dynamic_tool_call")
+    return null;
+  return {
+    requestId: request.id,
+    blocking: request.blocking,
+    userOnly: request.userOnly,
+    kind: request.kind === "user_input" ? "question" : "approval",
+  };
 }
 
 export function attentionFrom(thread: {
   readonly pendingRequest?: PendingRequest | null | undefined;
   readonly status: string;
   readonly latestRunId: RunId | null;
-}): { readonly kind: AttentionKind; readonly key: string } | null {
+}): {
+  readonly kind: AttentionKind;
+  readonly key: string;
+  readonly request?: PendingRequest;
+} | null {
   const request = thread.pendingRequest;
-  if (request != null) return { kind: request.kind, key: `request:${request.requestId}` };
+  if (request != null) return { request, kind: request.kind, key: `request:${request.requestId}` };
   if (thread.status === "failed") return { kind: "failed", key: `failed:${thread.latestRunId}` };
   return null;
 }
@@ -184,3 +195,39 @@ export function groupAgentChildren(input: {
     recentlyFinished: having("finished").toSorted(newestFirst).slice(0, RECENT_LIMIT),
   };
 }
+
+export const readPendingRequest = Effect.fn("agentStatus.readPendingRequest")(function* (
+  threads: Pick<ThreadManagementService.ThreadManagementService["Service"], "getThreadRecords">,
+  threadId: ThreadId,
+  requestId: RuntimeRequestId,
+) {
+  const { runtimeRequests, turnItems } = yield* threads.getThreadRecords(
+    threadId,
+    ["runtimeRequests", "turnItems"],
+    {
+      turnItemTypes: ["user_input_request", "approval_request"],
+    },
+  );
+  if (!runtimeRequests.some((request) => request.id === requestId && request.status === "pending"))
+    return null;
+  const item = turnItems.find(
+    (item) =>
+      (item.type === "user_input_request" || item.type === "approval_request") &&
+      item.requestId === requestId,
+  );
+  if (item?.type === "user_input_request") {
+    return { requestId, kind: "question" as const, questions: item.questions };
+  }
+  if (item?.type !== "approval_request") return null;
+  return {
+    requestId,
+    kind: "approval" as const,
+    questions: [],
+    approval: {
+      requestKind: item.requestKind,
+      prompt: item.prompt ?? item.reason ?? null,
+      appName: item.appName ?? null,
+      options: item.options ?? [],
+    },
+  };
+});

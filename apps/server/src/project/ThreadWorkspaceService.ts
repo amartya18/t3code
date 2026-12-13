@@ -1,6 +1,6 @@
 import {
   CommandId,
-  isHomeThreadId,
+  isHomeAgentThreadId,
   type OrchestrationV2ThreadShell,
   ProjectId,
   type ThreadId,
@@ -198,7 +198,7 @@ const make = Effect.gen(function* () {
         return yield* new ThreadWorkspaceError({ reason: "Thread is unavailable." });
       }
       if (
-        isHomeThreadId(threadId) ||
+        isHomeAgentThreadId(threadId) ||
         thread.lineage.relationshipToParent === "subagent" ||
         thread.handoff?.state === "pending" ||
         thread.handoff?.state === "departing" ||

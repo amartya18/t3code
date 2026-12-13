@@ -1,9 +1,10 @@
 import {
   type EnvironmentId,
   type HomeSettings,
+  FleetRequestReadResult,
   type HomeWatchEvent,
   isHomeLaunchedThreadId,
-  isHomeThreadId,
+  isHomeAgentThreadId,
   type OrchestrationV2ThreadShell,
   type OrchestratorMcpThreadListItem,
   OrchestratorMcpThreadListResult,
@@ -12,6 +13,7 @@ import {
   type PeerLinkName,
   ProjectId,
   type RunId,
+  type RuntimeRequestId,
   type ThreadId,
 } from "@t3tools/contracts";
 import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
@@ -39,7 +41,13 @@ import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as DirectAgentActivity from "../relay/DirectAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { attentionFrom, attentionOf, readLatestReply, replyPreview } from "./agentStatus.ts";
+import {
+  attentionFrom,
+  attentionOf,
+  readLatestReply,
+  readPendingRequest,
+  replyPreview,
+} from "./agentStatus.ts";
 import * as HomeService from "./HomeService.ts";
 
 export interface WatchedThreadView {
@@ -58,9 +66,15 @@ export interface WatchedThreadState {
   readonly attention: string | null;
   readonly completedRunId: RunId | null;
   readonly ended: boolean;
+  readonly raised?: boolean | undefined;
 }
 
-const UNSEEN = { attention: null, completedRunId: null, ended: false };
+const UNSEEN = {
+  attention: null,
+  completedRunId: null,
+  ended: false,
+  raised: false,
+};
 
 export function viewOfShell(shell: OrchestrationV2ThreadShell | null): WatchedThreadView | null {
   if (shell === null || shell.deletedAt !== null) return null;
@@ -68,7 +82,7 @@ export function viewOfShell(shell: OrchestrationV2ThreadShell | null): WatchedTh
     threadId: shell.id,
     title: shell.title,
     createdAtMs: DateTime.toEpochMillis(shell.createdAt),
-    internal: isHomeThreadId(shell.id) || shell.lineage.relationshipToParent === "subagent",
+    internal: isHomeAgentThreadId(shell.id) || shell.lineage.relationshipToParent === "subagent",
     attention: attentionOf(shell),
     completedRunId: threadStatus(shell) === "completed" ? shell.latestRunId : null,
     archived: shell.archivedAt !== null,
@@ -80,7 +94,7 @@ function viewOfListItem(item: OrchestratorMcpThreadListItem): WatchedThreadView 
     threadId: item.threadId,
     title: item.title,
     createdAtMs: Date.parse(item.createdAt),
-    internal: isHomeThreadId(item.threadId) || item.relationshipToParent === "subagent",
+    internal: isHomeAgentThreadId(item.threadId) || item.relationshipToParent === "subagent",
     attention: attentionFrom(item),
     completedRunId: item.status === "completed" ? item.latestRunId : null,
     archived: false,
@@ -135,7 +149,7 @@ function cardStateOfListItem(
 }
 
 const alreadyShownHere = (localEnvironmentId: EnvironmentId, item: OrchestratorMcpThreadListItem) =>
-  isHomeThreadId(item.threadId) ||
+  isHomeAgentThreadId(item.threadId) ||
   (item.delegatedFrom?.environmentId === localEnvironmentId && item.pendingRequest === undefined);
 
 const LinkedProjects = Schema.Struct({
@@ -153,7 +167,7 @@ export function diffWatchedThreads(input: {
     readonly threadId: ThreadId;
     readonly view: WatchedThreadView | null;
   }>;
-  readonly watching: Pick<HomeSettings, "watches" | "watchAll">;
+  readonly watching: Pick<HomeSettings, "watches" | "watchAll" | "orchestratorThreadId">;
   readonly knownWatchKeys: ReadonlySet<ThreadId>;
   /** Threads created after this were seen from their start, so their first state is news. */
   readonly startedAtMs: number;
@@ -168,13 +182,18 @@ export function diffWatchedThreads(input: {
   );
   const next = new Map(input.previous);
   const events: Array<HomeWatchEvent> = [];
-  const report = (state: WatchedThreadState, kind: HomeWatchEvent["kind"]) =>
+  const report = (
+    state: WatchedThreadState,
+    kind: HomeWatchEvent["kind"],
+    request?: OrchestratorMcpThreadListItem["pendingRequest"],
+  ) =>
     events.push({
       environmentId: input.environmentId,
       environmentLabel: input.environmentLabel.slice(0, 200),
       threadId: state.threadId,
       title: state.title.slice(0, 300),
       kind,
+      ...request,
     });
   for (const { threadId, view } of input.changed) {
     const watch = watches.get(threadId);
@@ -187,8 +206,11 @@ export function diffWatchedThreads(input: {
       }
       continue;
     }
-    if (view.internal) continue;
-    if (!input.watching.watchAll && watch === undefined && !isHomeLaunchedThreadId(threadId)) {
+    const coordinator = threadId === input.watching.orchestratorThreadId;
+    if (view.internal && !coordinator) continue;
+    const watched =
+      input.watching.watchAll || watch !== undefined || isHomeLaunchedThreadId(threadId);
+    if (coordinator ? !view.attention?.request : !watched) {
       next.delete(threadId);
       continue;
     }
@@ -200,12 +222,15 @@ export function diffWatchedThreads(input: {
       attention: attention?.key ?? null,
       completedRunId: view.completedRunId ?? prior?.completedRunId ?? null,
       ended: view.archived,
+      raised: prior?.attention === attention?.key && prior?.raised,
     };
     next.set(threadId, state);
     if (prior === undefined) {
       const archivedWhileDown =
         state.ended && watch !== undefined && input.knownWatchKeys.has(threadId);
       if (archivedWhileDown) report(state, "ended");
+      if (!state.ended && attention?.request && attention.request.blocking !== false)
+        report(state, attention.kind, attention.request);
       continue;
     }
     if (state.ended) {
@@ -213,7 +238,7 @@ export function diffWatchedThreads(input: {
       continue;
     }
     if (attention !== null && attention.key !== prior.attention) {
-      report(state, attention.kind);
+      report(state, attention.kind, attention.request);
     } else if (view.completedRunId !== null && view.completedRunId !== prior.completedRunId) {
       report(state, "completed");
     }
@@ -252,7 +277,10 @@ const READ_LIMITS: PeerMcpClient.PeerCallLimits = {
 export function makeLinkedWatcher(input: {
   readonly peers: PeerMcpClient.PeerMcpClient["Service"];
   readonly links: Pick<PeerLinks.PeerLinks["Service"], "disabled" | "names">;
-  readonly home: Pick<HomeService.HomeService["Service"], "report">;
+  readonly home: Pick<
+    HomeService.HomeService["Service"],
+    "report" | "notifyMain" | "orchestratorThreadId"
+  >;
   readonly homeOn: Effect.Effect<boolean>;
   readonly activity: Pick<
     DirectAgentActivity.DirectAgentActivity["Service"],
@@ -268,6 +296,19 @@ export function makeLinkedWatcher(input: {
   const armed = new Set<EnvironmentId>();
   const failing = new Set<EnvironmentId>();
   let armAll = true;
+
+  const linkedQuestion = (
+    environmentId: EnvironmentId,
+    threadId: ThreadId,
+    requestId: RuntimeRequestId,
+  ) =>
+    peers.call({
+      environmentId,
+      tool: "t3_pending_request",
+      arguments: { action: "read", threadId, requestId },
+      limits: READ_LIMITS,
+      success: FleetRequestReadResult,
+    });
 
   const readReply = (environmentId: EnvironmentId, threadId: ThreadId, runId: RunId | null) =>
     runId === null
@@ -365,25 +406,61 @@ export function makeLinkedWatcher(input: {
     );
     if (!homeIsOn) return;
     const launched = listed.threads.filter((item) => isHomeLaunchedThreadId(item.threadId));
+    const prior = previous.get(environmentId);
     const { next, events } = diffWatchedThreads({
       environmentId,
       environmentLabel: link.label,
-      previous: previous.get(environmentId) ?? new Map(),
+      previous: prior ?? new Map(),
       changed: launched.map((item) => ({ threadId: item.threadId, view: viewOfListItem(item) })),
-      watching: { watches: [], watchAll: false },
+      watching: { watches: [], watchAll: false, orchestratorThreadId: null },
       knownWatchKeys: new Set(),
       startedAtMs,
     });
     if (events.length > 0) {
       const runIds = new Map(launched.map((item) => [item.threadId, item.latestRunId]));
-      yield* home.report({
-        events: yield* withLatestReplies(events, (threadId) =>
-          readReply(environmentId, threadId, runIds.get(threadId) ?? null),
-        ),
-      });
+      const replies = yield* withLatestReplies(events, (threadId) =>
+        readReply(environmentId, threadId, runIds.get(threadId) ?? null),
+      );
+      const reports = yield* Effect.forEach(replies, (event) =>
+        event.kind !== "question" || event.userOnly || !event.requestId
+          ? Effect.succeed(event)
+          : linkedQuestion(environmentId, event.threadId, event.requestId).pipe(
+              Effect.map((request) => ({ ...event, request })),
+              Effect.orElseSucceed(() => event),
+            ),
+      );
+      yield* home.report({ events: reports });
     }
     previous.set(environmentId, next);
-    if (!launched.some((item) => LIVE_STATUSES.has(item.status))) armed.delete(environmentId);
+    // The next successful poll confirms a linked request is still blocking.
+    for (const item of launched) {
+      const request = item.pendingRequest;
+      if (
+        !request ||
+        request.blocking === false ||
+        prior?.get(item.threadId)?.attention !== `request:${request.requestId}`
+      )
+        continue;
+      const state = next.get(item.threadId);
+      if (!state || state.raised) continue;
+      yield* home.notifyMain(yield* home.orchestratorThreadId, {
+        sourceEnvironmentId: environmentId,
+        threadId: item.threadId,
+        title: item.title,
+        requestId: request.requestId,
+        message:
+          request.kind === "approval" || request.userOnly
+            ? "Open the linked thread to review the request."
+            : yield* linkedQuestion(environmentId, item.threadId, request.requestId).pipe(
+                Effect.map(HomeService.requestText),
+                Effect.orElseSucceed(() => "Open the linked thread to review the question."),
+              ),
+        why: "This linked thread is still waiting.",
+      });
+      next.set(item.threadId, { ...state, raised: true });
+    }
+    if (!launched.some((item) => item.pendingRequest || LIVE_STATUSES.has(item.status)))
+      armed.delete(environmentId);
   });
 
   const checkOrLog = Effect.fn("HomeWatcher.checkLinkedOrLog")(function* (
@@ -436,7 +513,7 @@ export function makeLinkedWatcher(input: {
 
 /** Thread changes gather this long before Home is woken with all of them. */
 const BATCH_WINDOW = Duration.millis(1_500);
-const LINKED_POLL_INTERVAL = Duration.seconds(30);
+const WATCH_INTERVAL = Duration.seconds(30);
 
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -460,7 +537,7 @@ export const layer = Layer.effectDiscard(
       startedAtMs,
     });
 
-    // Watches that exist at start-up only set a baseline.
+    const scope = yield* Effect.scope;
     const startup = yield* settings.getSettings.pipe(
       Effect.map((current) => current.home),
       Effect.orElseSucceed(() => null),
@@ -472,14 +549,25 @@ export const layer = Layer.effectDiscard(
       threadIds: ReadonlySet<ThreadId>,
     ) {
       const current = yield* settings.getSettings.pipe(Effect.map((value) => value.home));
-      if ([...threadIds].some((id) => isHomeThreadId(id) && id !== current.threadId)) {
+      if (
+        [...threadIds].some(
+          (id) =>
+            isHomeAgentThreadId(id) &&
+            id !== current.threadId &&
+            id !== current.orchestratorThreadId,
+        )
+      ) {
         yield* home.archiveFormerHomes;
       }
       if (current.threadId === null) {
         previous = new Map();
         return;
       }
-      if (threadIds.has(current.threadId)) yield* linked.homeMayHaveLaunched;
+      if (
+        threadIds.has(current.threadId) ||
+        (current.orchestratorThreadId && threadIds.has(current.orchestratorThreadId))
+      )
+        yield* linked.homeMayHaveLaunched;
       const shells = yield* Effect.forEach([...threadIds], (threadId) =>
         threads.getThreadShell(threadId).pipe(Effect.map((shell) => ({ threadId, shell }))),
       );
@@ -499,16 +587,56 @@ export const layer = Layer.effectDiscard(
           const shell = shells.find((entry) => entry.threadId === threadId)?.shell;
           return shell == null ? Effect.succeed(null) : readLatestReply(threads, shell);
         };
-        yield* home.report({ events: yield* withLatestReplies(events, readReply) });
+        const replies = yield* withLatestReplies(events, readReply);
+        const reports = yield* Effect.forEach(replies, (event) =>
+          !event.requestId || event.userOnly
+            ? Effect.succeed(event)
+            : readPendingRequest(threads, event.threadId, event.requestId).pipe(
+                Effect.map((request) => (request ? { ...event, request } : event)),
+                Effect.orElseSucceed(() => event),
+              ),
+        );
+        for (const event of reports) {
+          if (!event.requestId || event.blocking === false || !current.orchestratorThreadId)
+            continue;
+          yield* home
+            .notifyMain(current.orchestratorThreadId, {
+              threadId: event.threadId,
+              requestId: event.requestId,
+              title: event.title,
+              why: "This thread is still waiting for an answer.",
+            })
+            .pipe(
+              Effect.delay(WATCH_INTERVAL),
+              Effect.catch((error) => Effect.logDebug("Home request fallback skipped", error)),
+              Effect.forkIn(scope),
+            );
+        }
+        yield* home.report({ events: reports });
       }
       previous = next;
     });
 
-    yield* home.archiveFormerHomes.pipe(
-      Effect.catchCause((cause) => Effect.logWarning("Home start-up archive pass failed", cause)),
-    );
-    // Start-up watches whose threads ended while the server was down end now.
-    yield* evaluate(knownWatchKeys).pipe(
+    const restore = Effect.gen(function* () {
+      if (!startup?.threadId) return yield* home.archiveFormerHomes;
+      const main = yield* threads.getThreadShell(startup.threadId);
+      if (!main || main.deletedAt !== null || main.archivedAt !== null)
+        return yield* home.archiveFormerHomes;
+      yield* home
+        .enable({ modelSelection: main.modelSelection })
+        .pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("Home could not restore the Orchestrator", error),
+          ),
+        );
+      if (startup.orchestratorThreadId) knownWatchKeys.add(startup.orchestratorThreadId);
+      for (const shell of yield* threads.listActiveShellIndex()) {
+        if (shell.mayBeLive && (startup.watchAll || isHomeLaunchedThreadId(shell.id)))
+          knownWatchKeys.add(shell.id);
+      }
+      yield* evaluate(knownWatchKeys);
+    });
+    yield* restore.pipe(
       Effect.catchCause((cause) => Effect.logWarning("Home start-up watch pass failed", cause)),
     );
     yield* orchestrator.streamDomainEvents.pipe(
@@ -524,7 +652,7 @@ export const layer = Layer.effectDiscard(
     );
     yield* linked.poll.pipe(
       Effect.catchCause((cause) => Effect.logWarning("Home linked watch pass failed", cause)),
-      Effect.repeat(Schedule.spaced(LINKED_POLL_INTERVAL)),
+      Effect.repeat(Schedule.spaced(WATCH_INTERVAL)),
       Effect.forkScoped,
     );
   }),

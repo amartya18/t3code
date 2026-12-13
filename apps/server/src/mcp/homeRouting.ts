@@ -3,7 +3,7 @@ import {
   type FleetOperation,
   type FleetRequest,
   type FleetResult,
-  isHomeThreadId,
+  isHomeAgentThreadId,
   OrchestratorMcpFailure,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -123,7 +123,7 @@ export const refuseHomeThread = Effect.fn("mcp.refuseHomeThread")(function* (
   threadId: ThreadId,
   use: keyof typeof HOME_THREAD_TOOLS,
 ) {
-  if (!isHomeThreadId(threadId)) return;
+  if (!isHomeAgentThreadId(threadId)) return;
   // A side chat or fork of Home recovers its context by reading Home's thread.
   if (use === "read" && (yield* McpInvocationContext.McpInvocationContext).thread !== undefined)
     return;

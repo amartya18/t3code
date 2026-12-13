@@ -482,6 +482,8 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
     Schema.Struct({
       requestId: RuntimeRequestId,
       kind: Schema.Literals(["question", "approval"]),
+      blocking: Schema.optional(Schema.Boolean),
+      userOnly: Schema.optional(Schema.Boolean),
     }),
   ),
   /** A question or approval waits on an answer. Absent from linked environments that predate it. */

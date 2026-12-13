@@ -2,7 +2,7 @@ import {
   activeCustomModeSkill,
   CommandId,
   HOME_LAUNCHED_THREAD_ID_PREFIX,
-  isHomeThreadId,
+  isHomeAgentThreadId,
   type EnvironmentId,
   linkOriginIsFenced,
   MessageId,
@@ -345,7 +345,7 @@ const launchesThread = McpToolAccess.startsThreads(
       const isHome = yield* callerIsHome();
       const linkedSender = scope.client?.senderThread;
       const launchedForHome =
-        isHome || (linkedSender !== undefined && isHomeThreadId(linkedSender.threadId));
+        isHome || (linkedSender !== undefined && isHomeAgentThreadId(linkedSender.threadId));
       // Home's folder carries Home's own instructions, so nothing launches there.
       if (isHome && input.projectId === undefined && input.scratch !== true)
         return yield* new OrchestratorMcpFailure({

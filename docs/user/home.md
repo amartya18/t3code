@@ -1,6 +1,6 @@
 # Home
 
-Home is one agent that works across your projects. Ask it to start threads,
+Home works across your projects. Ask it to start threads,
 check on them, answer their questions, approve their requests, rename, settle,
 snooze or archive them.
 
@@ -19,6 +19,17 @@ your Homes when you have more than one.
 
 Home always runs in full access. It can approve requests in your other threads,
 so choose a model you trust with that.
+
+## Working through Home
+
+Talk to Main in Home. It can check progress directly while a second agent,
+the Orchestrator, starts threads and follows their work. Both use the model
+you choose when you turn on Home.
+
+Tell Main which results you want back. It brings questions and approvals into
+your conversation. Reply there, or open the linked thread to answer directly.
+If a blocking request stays open, Home brings it to Main even if the
+Orchestrator misses it.
 
 ## What Home does on its own
 
@@ -52,7 +63,7 @@ every 30 seconds.
 
 ## Several Homes
 
-Each Home is separate: its own thread, model, instructions and notes, on its own
+Each Home has its own conversations, model, instructions and notes on its own
 environment. A thread one Home starts shows under that Home, unless it runs on
 another environment that has its own Home on. To swap where Home runs, turn it
 on in the new place and off in the old one. Ask the old Home to
@@ -69,5 +80,5 @@ learns. Its folder is scratch space only.
 thread, and the history above stays visible, but Home no longer sees it. Its
 instructions carry over.
 
-Turning Home off stops it from acting and archives its thread. Each environment
-keeps one Home thread: turning Home on there again brings the same thread back.
+Turning Home off stops both agents and archives their threads. Turning it on
+again resumes both conversations.

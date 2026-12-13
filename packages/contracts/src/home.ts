@@ -64,6 +64,9 @@ export type HomeWatch = typeof HomeWatch.Type;
 export const HomeSettings = Schema.Struct({
   /** The current Home thread. Null when Home is off. */
   threadId: Schema.NullOr(ThreadId).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+  orchestratorThreadId: Schema.NullOr(ThreadId).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
   /** The thread Home resumes when turned on here again. Null while Home is on. */
   parkedThreadId: Schema.NullOr(ThreadId).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   /** Wake Home for every thread in the fleet, not only watched ones. */
@@ -75,6 +78,7 @@ export type HomeSettings = typeof HomeSettings.Type;
 export const DEFAULT_HOME_SETTINGS: HomeSettings = {
   threadId: null,
   parkedThreadId: null,
+  orchestratorThreadId: null,
   watchAll: false,
   watches: [],
 };
@@ -86,8 +90,13 @@ export const DEFAULT_HOME_SETTINGS: HomeSettings = {
  */
 export const HOME_THREAD_ID_PREFIX = "home:";
 
+export const HOME_ORCHESTRATOR_PREFIX = "home-orchestrator:";
+
 export const isHomeThreadId = (threadId: string): boolean =>
   threadId.startsWith(HOME_THREAD_ID_PREFIX);
+
+export const isHomeAgentThreadId = (id: string) =>
+  isHomeThreadId(id) || id.startsWith(HOME_ORCHESTRATOR_PREFIX);
 
 /**
  * Every thread Home launches has an id that starts with this, chosen before the
@@ -340,6 +349,10 @@ export const HomeWatchEvent = Schema.Struct({
   threadId: ThreadId,
   title: Schema.String.check(Schema.isMaxLength(300)),
   kind: HomeWatchEventKind,
+  requestId: Schema.optional(RuntimeRequestId),
+  request: Schema.optional(FleetRequestReadResult),
+  blocking: Schema.optional(Schema.Boolean),
+  userOnly: Schema.optional(Schema.Boolean),
   detail: Schema.optional(Schema.String.check(Schema.isMaxLength(500))),
 });
 export type HomeWatchEvent = typeof HomeWatchEvent.Type;
@@ -435,3 +448,13 @@ export const HomeSendResult = Schema.Struct({
   delivery: Schema.Literals(["started", "folded", "queued"]),
 });
 export type HomeSendResult = typeof HomeSendResult.Type;
+
+export const MainNotifyInput = Schema.Struct({
+  sourceEnvironmentId: Schema.optional(EnvironmentId),
+  threadId: ThreadId,
+  title: TrimmedNonEmptyString,
+  requestId: Schema.optional(RuntimeRequestId),
+  message: Schema.optional(TrimmedNonEmptyString),
+  why: TrimmedNonEmptyString,
+});
+export type MainNotifyInput = typeof MainNotifyInput.Type;

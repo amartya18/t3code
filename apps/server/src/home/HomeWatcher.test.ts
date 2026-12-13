@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
   type HomeSettings,
+  type MainNotifyInput,
   type HomeWatchEvent,
   type OrchestrationV2ThreadShell,
   type OrchestratorMcpThreadListItem,
@@ -50,6 +51,7 @@ const shell = (
 const watching = (...ids: Array<string>): HomeSettings => ({
   threadId: ThreadId.make("home:current"),
   parkedThreadId: null,
+  orchestratorThreadId: ThreadId.make("home-orchestrator:current"),
   watchAll: false,
   watches: ids.map((id) => ({ environmentId: hub, threadId: ThreadId.make(id) })),
 });
@@ -151,6 +153,14 @@ describe("diffWatchedThreads", () => {
     expect(asked.events).toMatchObject([{ threadId: "a", kind: "approval" }]);
   });
 
+  it("forwards an Orchestrator question to the fallback without watching its replies", () => {
+    const id = "home-orchestrator:current";
+    const home = watching();
+    const first = run(new Map(), [asking(id, "user_input")], home);
+    expect(first.events).toMatchObject([{ threadId: id, requestId: "request-user_input" }]);
+    expect(run(first.next, [done(id, 1200)], home).events).toEqual([]);
+  });
+
   it("reports a turn that ends on background work only once the thread is done", () => {
     const home = watching("a");
     const first = run(new Map(), [shell("a")], home);
@@ -232,7 +242,9 @@ describe("diffWatchedThreads", () => {
     expect(run(new Map(), [launched], watching()).events).toMatchObject([
       { threadId: "home-launched:a", kind: "approval" },
     ]);
-    expect(run(new Map(), [asking("home-launched:a", "command")], watching()).events).toEqual([]);
+    expect(run(new Map(), [asking("home-launched:a", "command")], watching()).events).toMatchObject(
+      [{ requestId: "request-command" }],
+    );
   });
 
   it("ends a start-up watch on a thread archived or deleted while the server was down", () => {
@@ -259,7 +271,7 @@ describe("diffWatchedThreads", () => {
     expect(run(new Map(), [fresh], all).events).toMatchObject([
       { threadId: "a", kind: "question" },
     ]);
-    expect(run(new Map(), [old], all).events).toEqual([]);
+    expect(run(new Map(), [old], all).events).toMatchObject([{ requestId: "request-user_input" }]);
   });
 
   it("reports a failed run once per run", () => {
@@ -301,11 +313,17 @@ describe("makeLinkedWatcher", () => {
       homeOn: true,
       cardOn: false,
     };
+    const raised: MainNotifyInput[] = [];
     const reports: Array<ReadonlyArray<HomeWatchEvent>> = [];
     const card: Array<{ threadId: ThreadId; state: RelayAgentActivityState | null }> = [];
     const links = { names: [{ environmentId: laptop, label: "Laptop" }] };
     const peers = {
       call: (input: Parameters<PeerMcpClient.PeerMcpClient["Service"]["call"]>[0]) => {
+        if (input.tool === "t3_pending_request")
+          return Effect.succeed({
+            requestId: "request-question",
+            questions: [{ question: "Which one?" }],
+          });
         if (input.tool === "t3_thread_read") {
           return Effect.succeed({
             items: [{ type: "assistant_message", runId: "run-1", text: "All  tests pass." }],
@@ -328,7 +346,11 @@ describe("makeLinkedWatcher", () => {
       links: {
         names: Effect.sync(() => links.names),
       },
-      home: { report: ({ events }) => Effect.sync(() => void reports.push(events)) },
+      home: {
+        orchestratorThreadId: Effect.succeed(ThreadId.make("home-orchestrator:current")),
+        notifyMain: (_, input) => Effect.sync(() => void raised.push(input)),
+        report: ({ events }) => Effect.sync(() => void reports.push(events)),
+      },
       homeOn: Effect.sync(() => remote.homeOn),
       activity: {
         publish: (change) => Effect.sync(() => void card.push(change)),
@@ -337,7 +359,7 @@ describe("makeLinkedWatcher", () => {
       localEnvironmentId: hub,
       startedAtMs: 1_000,
     });
-    return { remote, reports, card, links, watcher };
+    return { remote, reports, card, links, watcher, raised };
   };
 
   it.effect("wakes Home once per change of a thread it launched there, then stops polling", () =>
@@ -357,6 +379,7 @@ describe("makeLinkedWatcher", () => {
             threadId: "home-launched:a",
             title: "Thread home-launched:a",
             kind: "approval",
+            requestId: "request-approval",
           },
         ],
         [expect.objectContaining({ kind: "completed", detail: "All tests pass." })],
@@ -385,9 +408,9 @@ describe("makeLinkedWatcher", () => {
     }),
   );
 
-  it.effect("repeats nothing after a restart", () =>
+  it.effect("recovers a blocking ask after restart without replaying completions", () =>
     Effect.gen(function* () {
-      const { remote, reports, watcher } = setup();
+      const { remote, reports, watcher, raised } = setup();
       const before = { createdAt: DateTime.formatIso(DateTime.makeUnsafe(500)) };
       remote.listed = [
         item("home-launched:a", { ...before, status: "completed" }),
@@ -395,7 +418,13 @@ describe("makeLinkedWatcher", () => {
       ];
       yield* watcher.poll;
       yield* watcher.poll;
-      expect(reports).toEqual([]);
+      yield* watcher.poll;
+      expect(reports).toMatchObject([
+        [{ requestId: "request-question", request: { questions: [{ question: "Which one?" }] } }],
+      ]);
+      expect(raised).toMatchObject([
+        { threadId: "home-launched:b", requestId: "request-question" },
+      ]);
     }),
   );
 

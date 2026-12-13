@@ -378,7 +378,7 @@ export const McpToolUseCase = Schema.Struct({
     /** Runs only on this harness, for cases whose right answer depends on it. */
     harness: Schema.optional(Schema.Literals(["claude", "codex"])),
     /** The thread is Home: its AGENTS.md, as T3 writes it, is the project instructions. */
-    home: Schema.optional(Schema.Boolean),
+    home: Schema.optional(Schema.Union([Schema.Boolean, Schema.Literal("orchestrator")])),
     /** The Linked environments beta is on, so T3 lists its link tools. */
     linkedEnvironments: Schema.optional(Schema.Boolean),
     /** false: the project is on no forge T3 reads, so T3 hides its forge tools. */
@@ -1262,7 +1262,7 @@ export const buildMessages = (sample: Sample) => {
       ? "You are a subagent started by the parent agent's Agent tool. Your final message goes to the parent agent, not to the user."
       : undefined,
     home
-      ? `Contents of /home/user/.t3/home/AGENTS.md (project instructions, checked into the codebase):\n\n${refreshHomeAgents(null)}`
+      ? `Contents of /home/user/.t3/${home === "orchestrator" ? "home-orchestrator" : "home"}/AGENTS.md (project instructions, checked into the codebase):\n\n${refreshHomeAgents(null, home === "orchestrator" ? "Orchestrator" : "Home")}`
       : undefined,
     context,
   ];

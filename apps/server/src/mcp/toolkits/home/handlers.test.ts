@@ -44,6 +44,7 @@ import { VOICE_SESSION_GRACE_MS, VoiceSessions } from "../../../voice/VoiceSessi
 import { HomeToolkit } from "./tools.ts";
 
 const environmentId = EnvironmentId.make("hub");
+const orchestratorThreadId = ThreadId.make("home-orchestrator:1");
 const homeThreadId = ThreadId.make("home:1");
 const offNote = "Home is off on hub.";
 
@@ -115,6 +116,7 @@ const setup = (options: {
     Layer.provide(
       Layer.mock(HomeService.HomeService)({
         isHome: (threadId) => Effect.succeed(options.home === "on" && threadId === homeThreadId),
+        orchestratorThreadId: Effect.succeed(orchestratorThreadId),
         liveThreadId:
           options.home === "on"
             ? Effect.succeed(homeThreadId)
@@ -375,25 +377,32 @@ describe("a voice call's relay", () => {
   const endSession = (gate: Scope.Closeable) =>
     Scope.close(gate, Exit.void).pipe(Effect.andThen(TestClock.adjust(VOICE_SESSION_GRACE_MS)));
 
-  it.effect("goes to the thread the phone named, or to Home when it named Home or none", () => {
-    const { layer, sent } = setup({ home: "on", voiceRun });
-    return Effect.gen(function* () {
-      const toCallerGate = yield* openGate(callerThreadId);
-      const toCaller = yield* relay({ message: "Amar (voice): Merge it." });
-      expect(toCaller.structuredContent).toMatchObject({ threadId: callerThreadId });
-      yield* endSession(toCallerGate);
-      const toHomeGate = yield* openGate(homeThreadId);
-      yield* relay({ message: "Amar (voice): Has PR 43 merged?" });
-      yield* endSession(toHomeGate);
-      yield* openGate(undefined);
-      yield* relay({ message: "Amar (voice): From an older phone." });
-      expect([...sent.values()]).toMatchObject([
-        { threadId: callerThreadId, text: "Amar (voice): Merge it.", mode: "auto" },
-        { threadId: homeThreadId, text: "Amar (voice): Has PR 43 merged?", mode: "auto" },
-        { threadId: homeThreadId, text: "Amar (voice): From an older phone.", mode: "auto" },
-      ]);
-    }).pipe(Effect.provide(layer), onNewServer);
-  });
+  it.effect(
+    "goes to the thread the phone named, or to the Orchestrator when it named Home or none",
+    () => {
+      const { layer, sent } = setup({ home: "on", voiceRun });
+      return Effect.gen(function* () {
+        const toCallerGate = yield* openGate(callerThreadId);
+        const toCaller = yield* relay({ message: "Amar (voice): Merge it." });
+        expect(toCaller.structuredContent).toMatchObject({ threadId: callerThreadId });
+        yield* endSession(toCallerGate);
+        const toHomeGate = yield* openGate(homeThreadId);
+        yield* relay({ message: "Amar (voice): Has PR 43 merged?" });
+        yield* endSession(toHomeGate);
+        yield* openGate(undefined);
+        yield* relay({ message: "Amar (voice): From an older phone." });
+        expect([...sent.values()]).toMatchObject([
+          { threadId: callerThreadId, text: "Amar (voice): Merge it.", mode: "auto" },
+          { threadId: orchestratorThreadId, text: "Amar (voice): Has PR 43 merged?", mode: "auto" },
+          {
+            threadId: orchestratorThreadId,
+            text: "Amar (voice): From an older phone.",
+            mode: "auto",
+          },
+        ]);
+      }).pipe(Effect.provide(layer), onNewServer);
+    },
+  );
 
   it.effect("is marked as the user's words, naming the call when the peer placed it", () => {
     const callId = AgentCallId.make("1d6f0c1e-4b7a-4c39-9a51-0e8b9f6d2a10");

@@ -11,6 +11,7 @@ import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entitie
 import {
   type EnvironmentId,
   isHomeLaunchedThreadId,
+  HOME_ORCHESTRATOR_PREFIX,
   type OrchestrationV2ThreadShell,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -197,7 +198,7 @@ export function startThreadNotifications(
       return;
     // Home answers for the threads it launched; it reaches the user through its own thread.
     if (
-      isHomeLaunchedThreadId(thread.id) &&
+      (isHomeLaunchedThreadId(thread.id) || thread.id.startsWith(HOME_ORCHESTRATOR_PREFIX)) &&
       registry.get(serverEnvironment.settingsValueAtom(environmentId))?.home.threadId != null
     ) {
       return;
