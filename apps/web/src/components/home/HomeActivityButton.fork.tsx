@@ -8,9 +8,8 @@ import { Button } from "../ui/button";
 
 export function HomeActivityButton(props: { threadRef: ScopedThreadRef }) {
   const gt = useGT();
-  const orchestratorThreadId = useEnvironmentSettings(
-    props.threadRef.environmentId,
-    (settings) => settings.home.orchestratorThreadId,
+  const orchestratorThreadId = useEnvironmentSettings(props.threadRef.environmentId, (settings) =>
+    settings.home.threadId === props.threadRef.threadId ? settings.home.orchestratorThreadId : null,
   );
   if (orchestratorThreadId === null) return null;
   return (

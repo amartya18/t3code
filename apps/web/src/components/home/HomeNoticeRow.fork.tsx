@@ -8,7 +8,7 @@ import { useGT } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import { use, useState } from "react";
 
-import { useThreadShell } from "~/state/entities";
+import { useQuietThreadShell } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { cn } from "~/lib/utils";
@@ -56,7 +56,7 @@ function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; cr
   const { source, text } = props;
   const gt = useGT();
   const { canOperateThread } = use(TimelineRowCtx);
-  const shell = useThreadShell(scopeThreadRef(source.environmentId, source.threadId));
+  const shell = useQuietThreadShell(scopeThreadRef(source.environmentId, source.threadId));
   const [sent, setSent] = useState(false);
   const respondToApproval = useOrchestrationCommand(threadEnvironment.respondToApproval);
   const respondToUserInput = useOrchestrationCommand(threadEnvironment.respondToUserInput);
@@ -66,7 +66,7 @@ function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; cr
     (shell !== null &&
       (requestId === undefined
         ? (shell.latestUserMessageAt ?? "") > props.createdAt
-        : !shell.hasPendingApprovals && !shell.hasPendingUserInput));
+        : shell.source.pendingRuntimeRequest?.id !== requestId));
   const question = source.questions?.length === 1 ? source.questions[0] : undefined;
   const target = { environmentId: source.environmentId, threadId: source.threadId };
 
@@ -91,7 +91,7 @@ function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; cr
         input: {
           threadId: target.threadId,
           requestId,
-          answers: { [question.id]: question.multiSelect ? [value] : value },
+          answers: { [question.id]: value },
         },
       }),
     );

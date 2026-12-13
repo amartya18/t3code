@@ -7,7 +7,6 @@ export const HomeNoticeQuestion = Schema.Struct({
   options: Schema.Array(
     Schema.Struct({ label: Schema.String, value: Schema.optional(Schema.String) }),
   ),
-  multiSelect: Schema.optional(Schema.Boolean),
 });
 export type HomeNoticeQuestion = typeof HomeNoticeQuestion.Type;
 

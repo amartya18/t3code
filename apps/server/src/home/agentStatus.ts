@@ -119,7 +119,7 @@ export const readAskChoices = Effect.fn("agentStatus.readAskChoices")(function* 
 ) {
   const item = yield* readRequestItem(threads, threadId, requestId);
   if (item?.type === "approval_request") return { approval: true };
-  if (item?.type !== "user_input_request") return {};
+  if (item?.type !== "user_input_request" || item.questions.some((q) => q.multiSelect)) return {};
   return {
     questions: item.questions.map((question) => ({
       id: question.id,
@@ -127,7 +127,6 @@ export const readAskChoices = Effect.fn("agentStatus.readAskChoices")(function* 
         label: option.label,
         ...(option.value === undefined ? {} : { value: option.value }),
       })),
-      ...(question.multiSelect === true ? { multiSelect: true } : {}),
     })),
   };
 });

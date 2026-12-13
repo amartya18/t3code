@@ -202,17 +202,24 @@ const NOTICE_LABELS: Record<Exclude<MainNotifyInput["kind"], "log">, string> = {
 };
 
 const NOTICE_SUMMARIES: Record<Exclude<MainNotifyInput["kind"], "log">, string> = {
-  ask: "asks you",
+  ask: "asks",
   failure: "failed",
-  result: "has a result",
+  result: "reports",
 };
+
+// Clients that show only a notification's summary, such as mobile, still show the notice.
+const NOTICE_SUMMARY_LENGTH = 200;
+const QUIET_LINE_LENGTH = 300;
 
 const QUIET_LINES_IN_NOTICE = 10;
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
+const clip = (text: string, length: number) =>
+  text.length <= length ? text : `${text.slice(0, length - 1).trimEnd()}…`;
+
 function formatQuietLogLine(notice: ResolvedNotice, at: string): string {
-  return `- ${at} · ${formatThreadLink(notice)} on ${notice.environmentLabel ?? notice.environmentId} · ${oneLine(notice.text)}`;
+  return `- ${at} · ${formatThreadLink(notice)} on ${notice.environmentLabel ?? notice.environmentId} · ${clip(oneLine(notice.text), QUIET_LINE_LENGTH)}`;
 }
 
 function formatQuietSince(lines: ReadonlyArray<string>): ReadonlyArray<string> {
@@ -885,7 +892,7 @@ const make = Effect.gen(function* () {
             ...choices,
           },
           outcome: kind === "failure" ? "failed" : "updated",
-          summary: `"${title}" ${NOTICE_SUMMARIES[kind]}`,
+          summary: `"${title}" ${NOTICE_SUMMARIES[kind]}: ${clip(oneLine(notice.text), NOTICE_SUMMARY_LENGTH)}`,
           detail: text,
         },
         kind === "ask" && notice.requestId !== undefined
