@@ -4853,7 +4853,11 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         if (entry.activities[0]?.projectedItem.item.type === "subagent") {
           return undefined;
         }
-        if (isContextCompactionActivityGroup(entry) || isContextHandoffActivityGroup(entry)) {
+        if (
+          isContextCompactionActivityGroup(entry) ||
+          isContextHandoffActivityGroup(entry) ||
+          isHomeNotice(entry.activities[0]?.projectedItem.item)
+        ) {
           return undefined;
         }
         if (
