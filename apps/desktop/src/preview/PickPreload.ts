@@ -1989,7 +1989,8 @@ function startAnnotation(
     event.preventDefault();
     submitAnnotation(submission);
   };
-  // The press never reaches the overlay's own listeners, so a copy that stays inside the shadow root does.
+  // isolateOverlayEvent stops the real press at window capture, before the overlay's own
+  // listeners, so replay a copy inside the shadow root.
   const handleOverlayPointerDown = (event: PointerEvent): void => {
     const target = shadowRoot.elementFromPoint(event.clientX, event.clientY);
     const copy = new PointerEvent(event.type, {
