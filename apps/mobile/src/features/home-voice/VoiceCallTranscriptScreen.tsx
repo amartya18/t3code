@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
@@ -15,6 +16,7 @@ import { useMessageTimeFormatter } from "../threads/useMessageTimeFormatter";
 import { useOpenLinkedThread } from "../threads/useOpenLinkedThread";
 import { callSpan } from "./groupVoiceRelays";
 import { useCallLog, VoiceTranscriptList } from "./VoiceTranscriptList";
+import { playbackRecordAtom } from "./voicePlayback";
 import { callTranscript } from "./voiceTranscript";
 
 type VoiceCallTranscriptParams = {
@@ -30,8 +32,10 @@ export function VoiceCallTranscriptScreen({ route }: StaticScreenProps<VoiceCall
   const formatTime = useMessageTimeFormatter();
   const environmentId = EnvironmentId.make(route.params.environmentId);
   const threadId = ThreadId.make(route.params.threadId);
+  const thread = scopeThreadRef(environmentId, threadId);
   const voice = useEnvironmentThread(environmentId, threadId);
-  const shell = useThreadShell(scopeThreadRef(environmentId, threadId));
+  const shell = useThreadShell(thread);
+  const record = useAtomValue(playbackRecordAtom(thread));
   const home = useEnvironmentThread(environmentId, ThreadId.make(route.params.homeThreadId));
   const data = Option.getOrNull(voice.data);
   const { messages, tools } = useCallLog(data);
@@ -40,7 +44,7 @@ export function VoiceCallTranscriptScreen({ route }: StaticScreenProps<VoiceCall
       ...message,
       createdAtMs: DateTime.toEpochMillis(message.createdAt),
     })) ?? [];
-  const lines = callTranscript({ threadId, messages, tools }, homeMessages);
+  const lines = callTranscript({ threadId, messages, tools }, homeMessages, record);
   const times = messages.map((message) => message.createdAtMs);
   const span = shell === null && times.length === 0 ? null : callSpan(shell, times);
   const loading = data === null && voice.status !== "deleted" && Option.isNone(voice.error);

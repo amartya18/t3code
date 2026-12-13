@@ -208,8 +208,8 @@ function TranscriptRow(props: {
           </Text>
         </View>
       );
-    case "agent":
-      return (
+    case "agent": {
+      const said = (
         <Text
           className={cn("text-base", newest ? "text-foreground" : "text-foreground-muted")}
           style={{ maxWidth: "88%" }}
@@ -220,6 +220,23 @@ function TranscriptRow(props: {
           </Text>
         </Text>
       );
+      if (line.text !== "") return said;
+      const notPlayed = gt({ context: "a voice reply that was never spoken aloud" })`Not played`;
+      return (
+        <View className="gap-1">
+          <View className="flex-row items-center gap-1.5">
+            <SymbolView
+              name="speaker.slash"
+              size={12}
+              tintColorClassName="accent-icon-muted"
+              type="monochrome"
+            />
+            <Text className="text-xs text-foreground-muted">{notPlayed}</Text>
+          </View>
+          {said}
+        </View>
+      );
+    }
     case "user":
       return (
         <Text

@@ -11902,6 +11902,7 @@
   "9fa62876d366cb6b": "Impossible de charger cet appel.",
   "9b1faa0866a0ef8b": "Rien n'a été dit pendant cet appel.",
   "d668bdb80a1cd0d3": [["name"], " a répondu"],
+  "414f706dc00d2862": "Non diffusé",
   "cd7cadbc32dfe625": "La voix est désactivée sur iOS 26.4 et ultérieur, où elle plante pour l’instant",
   "82c4c0a06e4c3242": "Aucun projet Voice",
   "dbe95231ca0df745": "Le mode vocal a besoin d'un projet nommé Voice sur la machine du fil avec lequel tu parles. Ajoutes-en un ou choisis un autre projet dans les réglages vocaux.",

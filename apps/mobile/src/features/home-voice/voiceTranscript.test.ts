@@ -264,6 +264,7 @@ describe("callTranscript", () => {
         answer("merged", "r1", AT + 400),
         answer("late", "r1", AT + 900),
       ],
+      null,
     );
     expect(kinds(lines)).toEqual(["user:u", "agent:a", "home:merged", "agent:bye", "home:late"]);
   });
@@ -281,6 +282,7 @@ describe("callTranscript", () => {
         tools: [],
       },
       [relay("ask", "r1", AT + 200), answer("merged", "r1", AT + 300, "PR 43 merged.")],
+      null,
     );
     expect(lines).toEqual([
       { id: "u", kind: "user", text: "Is PR 43 merged?" },
@@ -308,22 +310,54 @@ describe("callTranscript", () => {
         answer("check", "r1", AT + 200, "Let me check."),
         answer("merged", "r1", AT + 300, "PR 43 merged."),
       ],
+      null,
     );
     expect(kinds(lines)).toEqual(["home:check", "home:merged", "peerNote:joined:2"]);
   });
 
   it("leaves out Home's other work: another call's answers, Amar's own runs, and notices", () => {
-    const lines = callTranscript({ threadId: CALL, messages: [], tools: [] }, [
-      relay("other", "r2", AT + 100, OTHER_CALL),
-      answer("for-other-call", "r2", AT + 200),
-      { ...relay("typed", "r3", AT + 300), createdBy: "user", senderThreadId: undefined },
-      answer("for-amar", "r3", AT + 400),
-      relay("ask", "r4", AT + 500),
-      answer("before-ask", "r4", AT + 450),
-      { ...answer("notice", "r4", AT + 600), notification: {} },
-      answer("blank", "r4", AT + 700, "  "),
-      answer("reply", "r4", AT + 800),
-    ]);
+    const lines = callTranscript(
+      { threadId: CALL, messages: [], tools: [] },
+      [
+        relay("other", "r2", AT + 100, OTHER_CALL),
+        answer("for-other-call", "r2", AT + 200),
+        { ...relay("typed", "r3", AT + 300), createdBy: "user", senderThreadId: undefined },
+        answer("for-amar", "r3", AT + 400),
+        relay("ask", "r4", AT + 500),
+        answer("before-ask", "r4", AT + 450),
+        { ...answer("notice", "r4", AT + 600), notification: {} },
+        answer("blank", "r4", AT + 700, "  "),
+        answer("reply", "r4", AT + 800),
+      ],
+      null,
+    );
     expect(kinds(lines)).toEqual(["home:reply"]);
+  });
+
+  it("shows what Amar heard: replies that never played and the rest of a cut one dimmed", () => {
+    const answer = "PR 43 merged an hour ago. CI is green on main. Nothing else needs you.";
+    const [heard, ...rest] = speechChunks(answer);
+    const call = {
+      threadId: CALL,
+      messages: [
+        agent("dropped", "Here's where things stand.", AT + 100),
+        user("u", "Is PR 43 merged?", AT + 200),
+        agent("cut", answer, AT + 300),
+        agent("whole", "Bye, Amar.", AT + 400),
+      ],
+      tools: [],
+    };
+    const record = { replies: { cut: 1, whole: "whole" as const } };
+
+    expect(rest.length).toBeGreaterThan(0);
+    expect(callTranscript(call, [], record)).toEqual([
+      { id: "dropped", kind: "agent", text: "", unheard: "Here's where things stand." },
+      { id: "u", kind: "user", text: "Is PR 43 merged?" },
+      { id: "cut", kind: "agent", text: heard, unheard: rest.join(" ") },
+      { id: "whole", kind: "agent", text: "Bye, Amar.", unheard: "" },
+    ]);
+    expect(
+      callTranscript(call, [], null).flatMap((line) => (line.kind === "agent" ? line.unheard : [])),
+    ).toEqual(["", "", ""]);
   });
 });

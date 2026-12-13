@@ -11647,6 +11647,7 @@
   "9fa62876d366cb6b": "This call could not be loaded.",
   "9b1faa0866a0ef8b": "Nothing was said in this call.",
   "d668bdb80a1cd0d3": [["name"], " replied"],
+  "414f706dc00d2862": "Not played",
   "cd7cadbc32dfe625": "Voice is off on iOS 26.4 and later, where it crashes for now",
   "82c4c0a06e4c3242": "No Voice project",
   "dbe95231ca0df745": "Voice mode needs a project titled Voice on the machine of the thread you're talking to. Add one, or pick another project in Voice settings.",

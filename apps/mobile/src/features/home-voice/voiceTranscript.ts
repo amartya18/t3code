@@ -9,7 +9,8 @@ import { withoutEndCall } from "./endCall";
 import { relaySender } from "./groupVoiceRelays";
 import { readPeerUpdate } from "./homeUpdates";
 import { heardSplit, withoutVoiceNotes } from "./voiceNote";
-import type { VoiceSpeechState } from "./voiceSpeechTypes";
+import type { PlaybackRecord } from "./voicePlayback";
+import type { ReplyPlayback, VoiceSpeechState } from "./voiceSpeechTypes";
 
 export type TranscriptSpeech = Pick<VoiceSpeechState, "own" | "playback">;
 
@@ -131,6 +132,20 @@ export interface HomeMessage extends TranscriptMessage {
   readonly notification?: unknown;
 }
 
+function recordedSpeech(
+  messages: ReadonlyArray<TranscriptMessage>,
+  record: PlaybackRecord | null,
+): TranscriptSpeech | null {
+  if (record === null) return null;
+  const playback = new Map(
+    messages.map(({ id }): [string, ReplyPlayback] => {
+      const heard = record.replies[id] ?? 0;
+      return [id, heard === "whole" ? { kind: "whole" } : { kind: "cut", heard, reported: true }];
+    }),
+  );
+  return { own: null, playback };
+}
+
 /** Home's answers come from Home's own thread: those that land after hang-up never reach the call. */
 export function callTranscript(
   call: {
@@ -139,6 +154,7 @@ export function callTranscript(
     readonly tools: ReadonlyArray<ThreadFeedActivity>;
   },
   home: ReadonlyArray<HomeMessage>,
+  record: PlaybackRecord | null,
 ): ReadonlyArray<CallLine> {
   const relayAt = new Map<RunId, number>();
   for (const message of home) {
@@ -162,7 +178,8 @@ export function callTranscript(
     },
   );
   const answered = new Set(answers.map(({ line }) => line.text));
-  const said = happened(call.messages, call.tools, null).flatMap(
+  const speech = recordedSpeech(call.messages, record);
+  const said = happened(call.messages, call.tools, speech).flatMap(
     ({ atMs, line }): Timed<CallLine> | [] => {
       if (line.kind !== "peerReply") return { atMs, line };
       return answered.has(line.text)

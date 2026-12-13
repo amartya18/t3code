@@ -11742,6 +11742,7 @@
   "9fa62876d366cb6b": "Det gick inte att läsa in samtalet.",
   "9b1faa0866a0ef8b": "Inget sades i det här samtalet.",
   "d668bdb80a1cd0d3": [["name"], " svarade"],
+  "414f706dc00d2862": "Inte uppspelad",
   "cd7cadbc32dfe625": "Röst är av på iOS 26.4 och senare, där den kraschar för tillfället",
   "82c4c0a06e4c3242": "Inget Voice-projekt",
   "dbe95231ca0df745": "Röstläget behöver ett projekt som heter Voice på datorn för tråden du pratar med. Lägg till ett, eller välj ett annat projekt i röstinställningarna.",
