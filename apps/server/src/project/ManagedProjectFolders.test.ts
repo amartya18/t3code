@@ -544,4 +544,11 @@ it("keeps the user's Home instructions while refreshing T3's section", () => {
   assert.include(refreshed!, "Always answer in French.");
   assert.isNull(ManagedProjectFolders.refreshHomeAgents(refreshed));
   assert.isNull(ManagedProjectFolders.refreshHomeAgents("# My own file\n"));
+  const asMain = ManagedProjectFolders.refreshHomeAgents(refreshed, { main: true });
+  assert.include(asMain!, "An Orchestrator thread works behind you");
+  assert.notInclude(
+    asMain!,
+    "You are Home, the user's agent for their whole T3 Code fleet. The user talks to you in this thread.",
+  );
+  assert.include(asMain!, "Always answer in French.");
 });

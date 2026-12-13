@@ -9,9 +9,11 @@ import {
   OrchestratorMcpThreadListResult,
   type OrchestratorMcpThreadStatus,
   OrchestratorMcpThreadReadResult,
+  FleetRequestReadResult,
   type PeerLinkName,
   ProjectId,
   type RunId,
+  type RuntimeRequestId,
   type ThreadId,
 } from "@t3tools/contracts";
 import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
@@ -39,7 +41,14 @@ import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as DirectAgentActivity from "../relay/DirectAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { attentionFrom, attentionOf, readLatestReply, replyPreview } from "./agentStatus.ts";
+import {
+  askText,
+  attentionFrom,
+  attentionOf,
+  readAsk,
+  readLatestReply,
+  reportPreview,
+} from "./agentStatus.ts";
 import * as HomeService from "./HomeService.ts";
 
 export interface WatchedThreadView {
@@ -168,13 +177,18 @@ export function diffWatchedThreads(input: {
   );
   const next = new Map(input.previous);
   const events: Array<HomeWatchEvent> = [];
-  const report = (state: WatchedThreadState, kind: HomeWatchEvent["kind"]) =>
+  const report = (
+    state: WatchedThreadState,
+    kind: HomeWatchEvent["kind"],
+    requestId?: RuntimeRequestId,
+  ) =>
     events.push({
       environmentId: input.environmentId,
       environmentLabel: input.environmentLabel.slice(0, 200),
       threadId: state.threadId,
       title: state.title.slice(0, 300),
       kind,
+      ...(requestId === undefined ? {} : { requestId }),
     });
   for (const { threadId, view } of input.changed) {
     const watch = watches.get(threadId);
@@ -213,13 +227,53 @@ export function diffWatchedThreads(input: {
       continue;
     }
     if (attention !== null && attention.key !== prior.attention) {
-      report(state, attention.kind);
+      report(state, attention.kind, attention.requestId);
     } else if (view.completedRunId !== null && view.completedRunId !== prior.completedRunId) {
       report(state, "completed");
     }
   }
   return { next, events };
 }
+
+/** Quotes the pending question or approval an event is about, as the thread asked it. */
+export const withAsks = Effect.fn("HomeWatcher.withAsks")(function* <E>(
+  events: ReadonlyArray<HomeWatchEvent>,
+  readAsk: (threadId: ThreadId, requestId: RuntimeRequestId) => Effect.Effect<string | null, E>,
+) {
+  return yield* Effect.forEach(events, (event) =>
+    event.requestId === undefined
+      ? Effect.succeed(event)
+      : readAsk(event.threadId, event.requestId).pipe(
+          Effect.orElseSucceed(() => null),
+          Effect.map((ask) => (ask === null || ask === "" ? event : { ...event, ask })),
+        ),
+  );
+});
+
+/**
+ * The floor under the Orchestrator: a pending question or approval it was told
+ * of and has neither answered nor passed on reaches Main once the delay ends.
+ * Main gets one ask per request id, so an ask the Orchestrator passed on is not repeated.
+ */
+export const askFloor = Effect.fn("HomeWatcher.askFloor")(function* <E>(
+  event: HomeWatchEvent,
+  stillPending: (event: HomeWatchEvent) => Effect.Effect<boolean, E>,
+  notifyMain: HomeService.HomeService["Service"]["notifyMain"],
+) {
+  const { requestId } = event;
+  if (requestId === undefined || (event.kind !== "question" && event.kind !== "approval")) return;
+  yield* Effect.sleep(Duration.minutes(HomeService.ASK_FLOOR_DELAY_MINUTES));
+  if (!(yield* stillPending(event))) return;
+  yield* notifyMain({
+    kind: "ask",
+    environmentId: event.environmentId,
+    environmentLabel: event.environmentLabel,
+    threadId: event.threadId,
+    title: event.title,
+    requestId,
+    text: event.ask ?? (event.kind === "approval" ? "Needs an approval." : "Asks a question."),
+  });
+});
 
 /** Quotes a finished or failed thread's last reply, so Home needn't read the thread. */
 export const withLatestReplies = Effect.fn("HomeWatcher.withLatestReplies")(function* <E>(
@@ -252,7 +306,7 @@ const READ_LIMITS: PeerMcpClient.PeerCallLimits = {
 export function makeLinkedWatcher(input: {
   readonly peers: PeerMcpClient.PeerMcpClient["Service"];
   readonly links: Pick<PeerLinks.PeerLinks["Service"], "disabled" | "names">;
-  readonly home: Pick<HomeService.HomeService["Service"], "report">;
+  readonly home: Pick<HomeService.HomeService["Service"], "report" | "notifyMain">;
   readonly homeOn: Effect.Effect<boolean>;
   readonly activity: Pick<
     DirectAgentActivity.DirectAgentActivity["Service"],
@@ -260,6 +314,7 @@ export function makeLinkedWatcher(input: {
   >;
   readonly localEnvironmentId: EnvironmentId;
   readonly startedAtMs: number;
+  readonly fork: <E>(effect: Effect.Effect<void, E>) => Effect.Effect<void>;
 }) {
   const { peers, links, home, homeOn, activity, startedAtMs } = input;
   const projectTitles = new Map<EnvironmentId, ReadonlyMap<ProjectId, string>>();
@@ -279,7 +334,7 @@ export function makeLinkedWatcher(input: {
             arguments: {
               threadId,
               limit: 1,
-              maxCharsPerItem: 1_000,
+              maxCharsPerItem: 20_000,
               beforePosition: Number.MAX_SAFE_INTEGER,
             },
             limits: READ_LIMITS,
@@ -292,10 +347,33 @@ export function makeLinkedWatcher(input: {
                 last.runId === runId &&
                 last.text != null &&
                 last.text.trim() !== ""
-                ? replyPreview(last.text)
+                ? reportPreview(last.text)
                 : null;
             }),
           );
+
+  // Approvals there are the user's to read, so only questions come with their text.
+  const readLinkedAsk = (
+    environmentId: EnvironmentId,
+    threadId: ThreadId,
+    requestId: RuntimeRequestId,
+  ) =>
+    peers
+      .call({
+        environmentId,
+        tool: "t3_pending_request",
+        arguments: { action: "read", threadId, requestId },
+        limits: READ_LIMITS,
+        success: FleetRequestReadResult,
+      })
+      .pipe(Effect.map(askText));
+
+  const stillPendingThere = (event: HomeWatchEvent) =>
+    Effect.sync(
+      () =>
+        previous.get(event.environmentId)?.get(event.threadId)?.attention ===
+        `request:${event.requestId}`,
+    );
 
   const showOnCard = Effect.fnUntraced(function* (
     environmentId: EnvironmentId,
@@ -376,11 +454,19 @@ export function makeLinkedWatcher(input: {
     });
     if (events.length > 0) {
       const runIds = new Map(launched.map((item) => [item.threadId, item.latestRunId]));
-      yield* home.report({
-        events: yield* withLatestReplies(events, (threadId) =>
-          readReply(environmentId, threadId, runIds.get(threadId) ?? null),
+      const withReplies = yield* withLatestReplies(events, (threadId) =>
+        readReply(environmentId, threadId, runIds.get(threadId) ?? null),
+      );
+      const toOrchestrator = yield* home.report({
+        events: yield* withAsks(withReplies, (threadId, requestId) =>
+          readLinkedAsk(environmentId, threadId, requestId),
         ),
       });
+      yield* Effect.forEach(
+        toOrchestrator,
+        (event) => input.fork(askFloor(event, stillPendingThere, home.notifyMain)),
+        { discard: true },
+      );
     }
     previous.set(environmentId, next);
     if (!launched.some((item) => LIVE_STATUSES.has(item.status))) armed.delete(environmentId);
@@ -447,6 +533,13 @@ export const layer = Layer.effectDiscard(
     const environment = yield* ServerEnvironment.ServerEnvironment;
     const environmentId = yield* environment.getEnvironmentId;
     const startedAtMs = DateTime.toEpochMillis(yield* DateTime.now);
+    const scope = yield* Effect.scope;
+    const fork = <E>(effect: Effect.Effect<void, E>) =>
+      effect.pipe(
+        Effect.catchCause((cause) => Effect.logWarning("Home ask floor failed", cause)),
+        Effect.forkIn(scope),
+        Effect.asVoid,
+      );
     const linked = makeLinkedWatcher({
       peers: yield* PeerMcpClient.PeerMcpClient,
       links: yield* PeerLinks.PeerLinks,
@@ -458,7 +551,17 @@ export const layer = Layer.effectDiscard(
       activity: yield* DirectAgentActivity.DirectAgentActivity,
       localEnvironmentId: environmentId,
       startedAtMs,
+      fork,
     });
+
+    const stillPendingHere = (event: HomeWatchEvent) =>
+      threads
+        .getThreadShell(event.threadId)
+        .pipe(Effect.map((shell) => shell?.pendingRuntimeRequest?.id === event.requestId));
+    const floorHere = (events: ReadonlyArray<HomeWatchEvent>) =>
+      Effect.forEach(events, (event) => fork(askFloor(event, stillPendingHere, home.notifyMain)), {
+        discard: true,
+      });
 
     // Watches that exist at start-up only set a baseline.
     const startup = yield* settings.getSettings.pipe(
@@ -479,7 +582,10 @@ export const layer = Layer.effectDiscard(
         previous = new Map();
         return;
       }
-      if (threadIds.has(current.threadId)) yield* linked.homeMayHaveLaunched;
+      const launcher = (id: ThreadId | null) => id !== null && threadIds.has(id);
+      if (launcher(current.threadId) || launcher(current.orchestratorThreadId)) {
+        yield* linked.homeMayHaveLaunched;
+      }
       const shells = yield* Effect.forEach([...threadIds], (threadId) =>
         threads.getThreadShell(threadId).pipe(Effect.map((shell) => ({ threadId, shell }))),
       );
@@ -497,11 +603,54 @@ export const layer = Layer.effectDiscard(
       if (events.length > 0) {
         const readReply = (threadId: ThreadId) => {
           const shell = shells.find((entry) => entry.threadId === threadId)?.shell;
-          return shell == null ? Effect.succeed(null) : readLatestReply(threads, shell);
+          return shell == null
+            ? Effect.succeed(null)
+            : readLatestReply(threads, shell, true).pipe(
+                Effect.map((reply) => (reply === null ? null : reportPreview(reply))),
+              );
         };
-        yield* home.report({ events: yield* withLatestReplies(events, readReply) });
+        const withReplies = yield* withLatestReplies(events, readReply);
+        yield* floorHere(
+          yield* home.report({
+            events: yield* withAsks(withReplies, (threadId, requestId) =>
+              readAsk(threads, threadId, requestId),
+            ),
+          }),
+        );
       }
       previous = next;
+    });
+
+    // Floor timers do not survive a restart, so asks already waiting get new ones.
+    const floorWaitingAsks = Effect.gen(function* () {
+      const current = yield* settings.getSettings.pipe(Effect.map((value) => value.home));
+      if (current.threadId === null || current.orchestratorThreadId === null) return;
+      const listed = yield* threads.listProjectThreads({ includeSubagents: false });
+      const launched = listed.filter((thread) => isHomeLaunchedThreadId(thread.id));
+      const { label } = yield* environment.getDescriptor;
+      const waiting = yield* Effect.forEach(launched, (thread) =>
+        threads.getThreadShell(thread.id).pipe(
+          Effect.flatMap((shell) => {
+            const request = shell === null ? null : attentionOf(shell);
+            if (shell === null || request?.requestId === undefined) return Effect.succeed([]);
+            const { requestId } = request;
+            return readAsk(threads, shell.id, requestId).pipe(
+              Effect.map((ask): Array<HomeWatchEvent> => [
+                {
+                  environmentId,
+                  environmentLabel: label.slice(0, 200),
+                  threadId: shell.id,
+                  title: shell.title.slice(0, 300),
+                  kind: request.kind === "approval" ? "approval" : "question",
+                  requestId,
+                  ...(ask === null ? {} : { ask }),
+                },
+              ]),
+            );
+          }),
+        ),
+      );
+      yield* floorHere(waiting.flat());
     });
 
     yield* home.archiveFormerHomes.pipe(
@@ -510,6 +659,9 @@ export const layer = Layer.effectDiscard(
     // Start-up watches whose threads ended while the server was down end now.
     yield* evaluate(knownWatchKeys).pipe(
       Effect.catchCause((cause) => Effect.logWarning("Home start-up watch pass failed", cause)),
+    );
+    yield* floorWaitingAsks.pipe(
+      Effect.catchCause((cause) => Effect.logWarning("Home start-up ask floor failed", cause)),
     );
     yield* orchestrator.streamDomainEvents.pipe(
       Stream.map((event) => event.threadId),

@@ -69,6 +69,14 @@ export const HomeSettings = Schema.Struct({
   /** Wake Home for every thread in the fleet, not only watched ones. */
   watchAll: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   watches: Schema.Array(HomeWatch).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  /**
+   * The Orchestrator behind Home, when on: it gets the watch reports and runs the
+   * work, and Home's thread becomes Main, the chat the user talks in. Kept while
+   * Home is off, so turning Home on again resumes it.
+   */
+  orchestratorThreadId: Schema.NullOr(ThreadId).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
 });
 export type HomeSettings = typeof HomeSettings.Type;
 
@@ -77,6 +85,7 @@ export const DEFAULT_HOME_SETTINGS: HomeSettings = {
   parkedThreadId: null,
   watchAll: false,
   watches: [],
+  orchestratorThreadId: null,
 };
 
 /**
@@ -99,6 +108,9 @@ export const HOME_LAUNCHED_THREAD_ID_PREFIX = "home-launched:";
 export const isHomeLaunchedThreadId = (threadId: string): boolean =>
   threadId.startsWith(HOME_LAUNCHED_THREAD_ID_PREFIX);
 
+/** The Orchestrator's id starts with this, so Home's clean-up of former `home:` threads leaves it alone. */
+export const HOME_ORCHESTRATOR_THREAD_ID_PREFIX = "home-orchestrator:";
+
 /** Messages T3 Code sends into Home's thread, such as watch reports, have ids that start with this. */
 export const HOME_REPORT_MESSAGE_ID_PREFIX = "home-report:";
 
@@ -107,6 +119,15 @@ export type HomeEnableInput = typeof HomeEnableInput.Type;
 
 export const HomeThreadResult = Schema.Struct({ threadId: ThreadId });
 export type HomeThreadResult = typeof HomeThreadResult.Type;
+
+/** Turns the Orchestrator on with a model, or off with null. */
+export const HomeOrchestratorSetInput = Schema.Struct({
+  modelSelection: Schema.NullOr(ModelSelection),
+});
+export type HomeOrchestratorSetInput = typeof HomeOrchestratorSetInput.Type;
+
+export const HomeOrchestratorSetResult = Schema.Struct({ threadId: Schema.NullOr(ThreadId) });
+export type HomeOrchestratorSetResult = typeof HomeOrchestratorSetResult.Type;
 
 export class HomeUnavailableError extends Schema.TaggedError<HomeUnavailableError>()(
   "HomeUnavailableError",
@@ -340,7 +361,11 @@ export const HomeWatchEvent = Schema.Struct({
   threadId: ThreadId,
   title: Schema.String.check(Schema.isMaxLength(300)),
   kind: HomeWatchEventKind,
-  detail: Schema.optional(Schema.String.check(Schema.isMaxLength(500))),
+  detail: Schema.optional(Schema.String.check(Schema.isMaxLength(1_000))),
+  /** The pending question or approval a `question` or `approval` event is about. */
+  requestId: Schema.optional(RuntimeRequestId),
+  /** That request's text, as the thread asked it. */
+  ask: Schema.optional(Schema.String.check(Schema.isMaxLength(4_000))),
 });
 export type HomeWatchEvent = typeof HomeWatchEvent.Type;
 
@@ -423,6 +448,33 @@ export const HomeSendInput = Schema.Struct({
   clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
 });
 export type HomeSendInput = typeof HomeSendInput.Type;
+
+export const MainNotifyInput = Schema.Struct({
+  kind: Schema.Literals(["ask", "result"]).annotate({
+    description: "ask: a thread needs the user. result: an outcome the user asked for.",
+  }),
+  threadId: ThreadId.annotate({ description: "The thread the ask or result comes from." }),
+  environmentId: Schema.optional(EnvironmentId).annotate({
+    description: "That thread's environment, when it is a linked one.",
+  }),
+  requestId: Schema.optional(RuntimeRequestId).annotate({
+    description:
+      "For a pending question or approval: its id from the watch report. Main gets one ask per request id.",
+  }),
+  text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(8_000)).annotate({
+    description: "The ask, quoted verbatim from the thread, or the result.",
+  }),
+  why: Schema.String.check(Schema.isMaxLength(300)).annotate({
+    description: "One line on why it matters to the user.",
+  }),
+});
+export type MainNotifyInput = typeof MainNotifyInput.Type;
+
+export const MainNotifyResult = Schema.Struct({
+  /** False when Main already has this ask. */
+  delivered: Schema.Boolean,
+});
+export type MainNotifyResult = typeof MainNotifyResult.Type;
 
 export const HomeSendResult = Schema.Struct({
   /** The environment whose Home received the message. */

@@ -14,15 +14,20 @@ import {
 import * as DateTime from "effect/DateTime";
 import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
 
 import type * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 
-import { readLatestReply } from "./agentStatus.ts";
+import { readAsk, readLatestReply } from "./agentStatus.ts";
+import type * as HomeService from "./HomeService.ts";
 import {
+  askFloor,
   diffWatchedThreads,
   makeLinkedWatcher,
   viewOfShell,
   type WatchedThreadState,
+  withAsks,
   withLatestReplies,
 } from "./HomeWatcher.ts";
 
@@ -52,6 +57,7 @@ const watching = (...ids: Array<string>): HomeSettings => ({
   parkedThreadId: null,
   watchAll: false,
   watches: ids.map((id) => ({ environmentId: hub, threadId: ThreadId.make(id) })),
+  orchestratorThreadId: null,
 });
 
 const done = (id: string, atMs: number, overrides: Partial<OrchestrationV2ThreadShell> = {}) =>
@@ -311,6 +317,12 @@ describe("makeLinkedWatcher", () => {
             items: [{ type: "assistant_message", runId: "run-1", text: "All  tests pass." }],
           });
         }
+        if (input.tool === "t3_pending_request") {
+          return Effect.succeed({
+            requestId: RuntimeRequestId.make("request-question"),
+            questions: [{ id: "q", header: "Pick", question: "Ship it?", options: [] }],
+          });
+        }
         if (input.tool === "t3_project_list") {
           remote.projectCalls += 1;
           return Effect.succeed({ projects: remote.projects, nextCursor: null });
@@ -328,7 +340,10 @@ describe("makeLinkedWatcher", () => {
       links: {
         names: Effect.sync(() => links.names),
       },
-      home: { report: ({ events }) => Effect.sync(() => void reports.push(events)) },
+      home: {
+        report: ({ events }) => Effect.sync(() => (reports.push(events), [])),
+        notifyMain: () => Effect.succeed(true),
+      },
       homeOn: Effect.sync(() => remote.homeOn),
       activity: {
         publish: (change) => Effect.sync(() => void card.push(change)),
@@ -336,6 +351,7 @@ describe("makeLinkedWatcher", () => {
       },
       localEnvironmentId: hub,
       startedAtMs: 1_000,
+      fork: () => Effect.void,
     });
     return { remote, reports, card, links, watcher };
   };
@@ -357,6 +373,8 @@ describe("makeLinkedWatcher", () => {
             threadId: "home-launched:a",
             title: "Thread home-launched:a",
             kind: "approval",
+            requestId: "request-approval",
+            ask: "Ship it?",
           },
         ],
         [expect.objectContaining({ kind: "completed", detail: "All tests pass." })],
@@ -545,7 +563,97 @@ describe("makeLinkedWatcher", () => {
       const { remote, reports, watcher } = setup();
       remote.listed = [item("home-launched:a", waitingOn("question"))];
       yield* watcher.poll;
-      expect(reports).toEqual([[expect.objectContaining({ kind: "question" })]]);
+      expect(reports).toEqual([
+        [
+          expect.objectContaining({
+            kind: "question",
+            requestId: "request-question",
+            ask: "Ship it?",
+          }),
+        ],
+      ]);
+    }),
+  );
+});
+
+describe("asks", () => {
+  it.effect("a question report quotes the request it is about, options included", () =>
+    Effect.gen(function* () {
+      const threads = {
+        getThreadRecords: () =>
+          Effect.succeed({
+            turnItems: [
+              {
+                type: "user_input_request",
+                requestId: "request-user_input",
+                questions: [
+                  {
+                    id: "q",
+                    header: "Deploy",
+                    question: "Which region first?",
+                    options: [
+                      { label: "eu-west", description: "Most users" },
+                      { label: "us-east", description: "" },
+                    ],
+                  },
+                ],
+              },
+            ],
+          }),
+      } as unknown as Parameters<typeof readAsk>[0];
+      const { events } = run(
+        run(new Map(), [shell("a")], watching("a")).next,
+        [asking("a", "user_input")],
+        watching("a"),
+      );
+      const [reported] = yield* withAsks(events, (threadId, requestId) =>
+        readAsk(threads, threadId, requestId),
+      );
+      expect(reported).toMatchObject({
+        kind: "question",
+        requestId: "request-user_input",
+        ask: "Which region first?\n- eu-west: Most users\n- us-east",
+      });
+    }),
+  );
+
+  it.effect("the floor hands Main a request still pending after the delay, once", () =>
+    Effect.gen(function* () {
+      const notices: Array<HomeService.MainNotice> = [];
+      const notifyMain = (notice: HomeService.MainNotice) =>
+        Effect.sync(() => (notices.push(notice), true));
+      const pending = { value: true };
+      const approval: HomeWatchEvent = {
+        environmentId: hub,
+        threadId: ThreadId.make("home-launched:a"),
+        title: "Deploy",
+        kind: "approval",
+        requestId: RuntimeRequestId.make("r1"),
+        ask: "Run deploy.sh",
+      };
+      const stillPending = () => Effect.sync(() => pending.value);
+
+      const waiting = yield* askFloor(approval, stillPending, notifyMain).pipe(Effect.forkChild);
+      yield* TestClock.adjust("2 minutes");
+      expect(notices).toEqual([]);
+      yield* TestClock.adjust("1 minute");
+      yield* Fiber.join(waiting);
+      expect(notices).toEqual([
+        {
+          kind: "ask",
+          environmentId: hub,
+          threadId: "home-launched:a",
+          title: "Deploy",
+          requestId: "r1",
+          text: "Run deploy.sh",
+        },
+      ]);
+
+      pending.value = false;
+      const answered = yield* askFloor(approval, stillPending, notifyMain).pipe(Effect.forkChild);
+      yield* TestClock.adjust("3 minutes");
+      yield* Fiber.join(answered);
+      expect(notices).toHaveLength(1);
     }),
   );
 });

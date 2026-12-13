@@ -58,6 +58,19 @@ another environment that has its own Home on. To swap where Home runs, turn it
 on in the new place and off in the old one. Ask the old Home to
 hand over any notes it should keep first.
 
+## Orchestrator
+
+With many threads running, Home's chat fills with their reports. Turn on the
+**Orchestrator** in **Settings → Home** to split Home in two. The Orchestrator
+starts, watches and settles threads in its own thread, and Home only talks with
+you: it answers what you ask, passes work on, and tells you when a thread needs
+you, quoting its question. Answer in Home ("yes, the second one") and it replies
+to the right thread. A question or approval the Orchestrator leaves waiting
+reaches Home after a few minutes anyway.
+
+Turning the Orchestrator on or off starts Home fresh. The Orchestrator has its
+own `AGENTS.md` and also follows the instructions in Home's.
+
 ## Instructions and fresh starts
 
 Home's `AGENTS.md` lives in its folder on the environment it runs on. When that

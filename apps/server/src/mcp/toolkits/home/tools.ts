@@ -4,6 +4,8 @@ import {
   HomeReadInput,
   HomeReadResult,
   HomeWatch,
+  MainNotifyInput,
+  MainNotifyResult,
   OrchestratorMcpFailure,
   ThreadId,
 } from "@t3tools/contracts";
@@ -75,6 +77,42 @@ const HomeSendTool = Tool.make("t3_home_send", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.OpenWorld, true);
 
+const MainNotifyTool = Tool.make("t3_main_notify", {
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    ...homeRoutingDependencies,
+  ],
+  description:
+    "Orchestrator only. Hand Main, the Home chat the user talks in, an ask (a thread needs the user) or a result the user asked for. It wakes Main. An ask with a requestId reaches Main once, however often it is sent; `delivered: false` means Main already has it.",
+  parameters: MainNotifyInput,
+  success: MainNotifyResult,
+})
+  .annotate(Tool.Title, "Notify Main")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+const OrchestratorSendTool = Tool.make("t3_orchestrator_send", {
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    OrchestratorMcpService.OrchestratorMcpService,
+    ...homeRoutingDependencies,
+  ],
+  description:
+    "Home only, while an Orchestrator runs behind it. Pass work to the Orchestrator. If it is idle, the message starts a turn. If it is working, it joins that turn at its next tool call. Doesn't wait for a reply.",
+  parameters: HomeSendInput,
+  success: HomeSendResult,
+})
+  .annotate(Tool.Title, "Message the Orchestrator")
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
 const shownOnVoiceCalls = (): boolean => {
   const fiber = Fiber.getCurrent();
   if (fiber === undefined) return false;
@@ -98,7 +136,7 @@ const VoiceRelayTool = Tool.make("t3_voice_relay", {
     ...homeRoutingDependencies,
   ],
   description:
-    "Message the agent this voice call is with: Home, or the agent that called. If it is idle, the message starts a turn. If it is working, it joins that turn at its next tool call, without cutting off its reply or its planned tool calls.",
+    "Message the agent this voice call is with: Home (its Orchestrator, when one runs), or the agent that called. If it is idle, the message starts a turn. If it is working, it joins that turn at its next tool call, without cutting off its reply or its planned tool calls.",
   parameters: HomeSendInput,
   success: HomeSendResult,
 })
@@ -112,4 +150,6 @@ export const HomeToolkit = Toolkit.make(
   HomeReadTool,
   HomeSendTool,
   VoiceRelayTool,
+  MainNotifyTool,
+  OrchestratorSendTool,
 );

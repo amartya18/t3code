@@ -5,6 +5,7 @@ import {
   type HomeWatchEvent,
   ProjectId,
   ProviderInstanceId,
+  RuntimeRequestId,
   ThreadId,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ServerCommand,
@@ -26,6 +27,7 @@ import * as HomeService from "./HomeService.ts";
 
 const environmentId = EnvironmentId.make("hub");
 const homeProjectId = ProjectId.make("home-project");
+const orchestratorProjectId = ProjectId.make("orchestrator-project");
 const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" };
 
 const makeHome = () => {
@@ -34,10 +36,11 @@ const makeHome = () => {
   const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
   const sent: Array<ThreadManagement.ThreadManagementSendInput> = [];
   const dispatched: Array<OrchestrationV2ServerCommand> = [];
+  const taken = new Set<string>();
   // Threads with a running turn, to model a Home that is busy when it is replaced.
   const running = new Set<string>();
   const homeThreads = new Map<string, "active" | "archived" | "deleted">();
-  const homeFolder = { refreshes: 0 };
+  const homeFolder = { refreshes: 0, main: false };
   const unarchivable = new Set<string>();
   // Active threads here, newest first, as listProjectThreads returns them.
   const listed: Array<Pick<OrchestrationV2ThreadShell, "id" | "settledOverride" | "settledAt">> =
@@ -90,9 +93,15 @@ const makeHome = () => {
         }),
         Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
           namedProjectsRoot: "/projects",
-          ensureHomeProject: Effect.sync(() => {
-            homeFolder.refreshes += 1;
-            return { projectId: homeProjectId, workspaceRoot: "/home" };
+          ensureHomeProject: ({ main }) =>
+            Effect.sync(() => {
+              homeFolder.refreshes += 1;
+              homeFolder.main = main;
+              return { projectId: homeProjectId, workspaceRoot: "/home" };
+            }),
+          ensureOrchestratorProject: Effect.succeed({
+            projectId: orchestratorProjectId,
+            workspaceRoot: "/home-orchestrator",
           }),
         }),
         Layer.mock(ThreadLaunch.ThreadLaunchService)({
@@ -187,6 +196,9 @@ const makeHome = () => {
                 }),
               );
             }
+            // A command id the orchestrator already took replays its receipt.
+            if (taken.has(command.commandId)) return Effect.succeed({ replayed: true } as never);
+            taken.add(command.commandId);
             dispatched.push(command);
             if (command.type === "thread.archive") homeThreads.set(command.threadId, "archived");
             if (command.type === "thread.unarchive") homeThreads.set(command.threadId, "active");
@@ -257,6 +269,7 @@ it.effect(
         parkedThreadId: threadId,
         watchAll: false,
         watches: [watch],
+        orchestratorThreadId: null,
       });
 
       dispatched.length = 0;
@@ -276,6 +289,7 @@ it.effect(
         parkedThreadId: null,
         watchAll: false,
         watches: [watch],
+        orchestratorThreadId: null,
       });
     }).pipe(Effect.provide(layer));
   },
@@ -365,6 +379,78 @@ it.effect("wakes Home for watched and launched threads and ends watches on archi
     expect(wake.text).not.toContain("unwatched");
     const after = yield* home.updateWatches(threadId, (current) => current);
     expect(after.watches.map((watch) => watch.threadId)).toEqual(["watched"]);
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("with an Orchestrator on, it gets the reports and Main gets each ask once", () => {
+  const { layer, launched, dispatched, sent, homeFolder, homeThreads } = makeHome();
+  return Effect.gen(function* () {
+    const home = yield* HomeService.HomeService;
+    const { threadId: main } = yield* home.enable({ modelSelection });
+    const { threadId: orchestrator } = yield* home.setOrchestrator(modelSelection);
+    if (orchestrator === null) throw new Error("The Orchestrator did not start.");
+    expect(orchestrator.startsWith("home-orchestrator:")).toBe(true);
+    expect(launched.at(-1)).toMatchObject({
+      threadId: orchestrator,
+      projectId: orchestratorProjectId,
+      runtimeMode: "full-access",
+    });
+    expect(homeFolder.main).toBe(true);
+    expect(sent).toMatchObject([{ threadId: main, freshContext: true }]);
+    expect([yield* home.isHome(orchestrator), yield* home.isOrchestrator(main)]).toEqual([
+      true,
+      false,
+    ]);
+
+    dispatched.length = 0;
+    const asked: HomeWatchEvent = {
+      ...event("home-launched:a", "question"),
+      requestId: RuntimeRequestId.make("r1"),
+      ask: "Ship it?\n- Yes\n- No",
+    };
+    const woken = yield* home.report({
+      events: [asked, event("home-launched:b", "completed", "Done.")],
+    });
+    expect(woken).toHaveLength(2);
+    const [report] = dispatched;
+    if (report?.type !== "message.dispatch") throw new Error("Nothing was woken.");
+    expect(dispatched).toHaveLength(1);
+    expect(report.threadId).toBe(orchestrator);
+    expect(report.text).toContain("requestId r1");
+    expect(report.text).toContain('Asks: "Ship it?\\n- Yes\\n- No"');
+
+    dispatched.length = 0;
+    const ask = {
+      kind: "ask",
+      threadId: asked.threadId,
+      requestId: asked.requestId,
+      text: "Ship it?",
+      why: "The release waits on it.",
+    } as const;
+    expect(yield* home.notifyMain(ask)).toBe(true);
+    expect(yield* home.notifyMain(ask)).toBe(false);
+    // The floor finds the ask already with Main.
+    expect(yield* home.notifyMain({ ...ask, why: undefined })).toBe(false);
+    const [notice] = dispatched;
+    if (notice?.type !== "message.dispatch") throw new Error("Main was not woken.");
+    expect(dispatched).toHaveLength(1);
+    expect(notice).toMatchObject({ threadId: main, dispatchMode: { type: "queue_after_active" } });
+    expect(notice.text).toContain("Ask from the Orchestrator");
+    expect(notice.text).toContain("Why: The release waits on it.");
+
+    yield* home.disable;
+    expect(homeThreads.get(orchestrator)).toBe("archived");
+    yield* home.enable({ modelSelection });
+    expect(homeThreads.get(orchestrator)).toBe("active");
+    expect(yield* home.isOrchestrator(orchestrator)).toBe(true);
+
+    yield* home.setOrchestrator(null);
+    expect(homeThreads.get(orchestrator)).toBe("archived");
+    expect(homeFolder.main).toBe(false);
+    expect(yield* home.isHome(orchestrator)).toBe(false);
+    dispatched.length = 0;
+    yield* home.report({ events: [event("home-launched:c", "completed")] });
+    expect(dispatched).toMatchObject([{ threadId: main }]);
   }).pipe(Effect.provide(layer));
 });
 
@@ -568,10 +654,10 @@ it.effect("read marks the reply Home is still writing", () => {
 });
 
 it("keeps one watch when a thread is watched again", () => {
-  const watched = HomeService.addWatch(
-    { threadId: null, parkedThreadId: null, watchAll: false, watches: [] },
-    { environmentId, threadId: ThreadId.make("t") },
-  );
+  const watched = HomeService.addWatch(DEFAULT_HOME_SETTINGS, {
+    environmentId,
+    threadId: ThreadId.make("t"),
+  });
   expect(HomeService.addWatch(watched, { environmentId, threadId: ThreadId.make("t") })).toBe(
     watched,
   );

@@ -4428,6 +4428,7 @@ export const layerWsRpc = (
         [WS_METHODS.homeEnable]: (input) => home.enable(input),
         [WS_METHODS.homeDisable]: (_input) => home.disable,
         [WS_METHODS.homeStartFresh]: (_input) => home.startFresh,
+        [WS_METHODS.homeSetOrchestrator]: (input) => home.setOrchestrator(input.modelSelection),
         [WS_METHODS.voiceGateOpen]: (input) =>
           Stream.unwrap(
             voiceSessions

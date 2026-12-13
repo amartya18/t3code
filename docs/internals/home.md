@@ -82,3 +82,28 @@ prefix, and saves the launch watch before the launch starts. While its host has
 Home on, clients skip notifications for prefixed threads. The prefix travels
 with the thread, so this does not depend on settings reaching the client before
 the thread does.
+
+## Orchestrator
+
+An optional second thread, `home.orchestratorThreadId`, takes the noisy half of
+Home's job so the thread the user talks to (Main, still `home.threadId`) stays
+quiet. Clients keep keying on `home.threadId`, so they need no change.
+
+- Its id starts with `home-orchestrator:`, not `home:`, because the clean-up
+  pass archives every other `home:` thread. It has its own folder and
+  AGENTS.md, and the grant covers both threads, so it launches with the
+  `home-launched:` prefix and acts with the user's reach.
+- Watch reports go to it while it is live; Main hears only what it passes on
+  with `t3_main_notify`. Main hands work over with `t3_orchestrator_send`, and
+  a voice call with Home relays to it directly.
+- Turning it on or off rewrites the T3 section of Home's AGENTS.md (Main's or
+  Home's) and starts Main fresh, since a provider reads that file only when its
+  session starts.
+- One ask per request id: a notice about a request uses a message id derived
+  from it, so a repeat replays the first command's receipt and Main is woken
+  once, whoever sends it.
+- The floor is the only fixed rule. A question or approval report the
+  Orchestrator got is checked again after a few minutes; if it is still
+  pending, T3 Code hands it to Main itself. Locally the check reads the shell
+  and timers are rearmed at start-up; for linked threads it reads the last
+  poll, and a restart drops their pending checks.

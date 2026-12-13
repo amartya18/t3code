@@ -119,6 +119,10 @@ const setup = (options: {
           options.home === "on"
             ? Effect.succeed(homeThreadId)
             : Effect.fail(new HomeUnavailableError({ message: offNote })),
+        isOrchestrator: () => Effect.succeed(false),
+        liveOrchestratorThreadId: Effect.fail(
+          new HomeUnavailableError({ message: "The Orchestrator is off." }),
+        ),
       }),
     ),
     Layer.provide(

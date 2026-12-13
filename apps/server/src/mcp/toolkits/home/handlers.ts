@@ -1,5 +1,6 @@
 import {
   type HomeSendInput,
+  type MainNotifyInput,
   isHomeLaunchedThreadId,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2VoiceRelay,
@@ -7,6 +8,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 
 import * as AgentCalls from "../../../agentCall/AgentCalls.ts";
 import * as HomeService from "../../../home/HomeService.ts";
@@ -87,12 +89,16 @@ const sendToHome =
   (hold: VoiceSendHold.VoiceSendHold["Service"], voiceRelay?: OrchestrationV2VoiceRelay) =>
   (input: HomeSendInput) =>
     Effect.gen(function* () {
+      const callerThreadId = (yield* McpInvocationContext.McpInvocationContext).thread?.threadId;
       if (yield* callerIsHome())
         return yield* new OrchestratorMcpFailure({
           code: "capability_denied",
-          message: "Home cannot message itself.",
+          message:
+            callerThreadId !== undefined &&
+            (yield* (yield* HomeService.HomeService).isOrchestrator(callerThreadId))
+              ? "The Orchestrator reaches Main with t3_main_notify."
+              : "Home cannot message itself.",
         });
-      const callerThreadId = (yield* McpInvocationContext.McpInvocationContext).thread?.threadId;
       const threadId = yield* (yield* HomeService.HomeService).liveThreadId.pipe(
         Effect.mapError(
           (error) =>
@@ -107,6 +113,32 @@ const sendToHome =
       );
       return yield* deliver(hold, threadId, input, voiceRelay);
     });
+
+const orchestratorUnavailable = (error: { readonly message: string }) =>
+  new OrchestratorMcpFailure({ code: "thread_not_found", message: error.message });
+
+/** A voice call with Home talks to the Orchestrator while one runs, so work starts without a hop through Main. */
+const relayToHome = (hold: VoiceSendHold.VoiceSendHold["Service"]) => (input: HomeSendInput) =>
+  Effect.gen(function* () {
+    const orchestrator = yield* (yield* HomeService.HomeService).liveOrchestratorThreadId.pipe(
+      Effect.option,
+    );
+    return Option.isSome(orchestrator)
+      ? yield* deliver(hold, orchestrator.value, input, {})
+      : yield* sendToHome(hold, {})(input);
+  });
+
+const notifyMain = Effect.fn("t3_main_notify")(function* (input: MainNotifyInput) {
+  const callerThreadId = (yield* McpInvocationContext.McpInvocationContext).thread?.threadId;
+  const home = yield* HomeService.HomeService;
+  if (callerThreadId === undefined || !(yield* home.isOrchestrator(callerThreadId)))
+    return yield* new OrchestratorMcpFailure({
+      code: "capability_denied",
+      message: "Only the Orchestrator notifies Main.",
+    });
+  const delivered = yield* home.notifyMain(input).pipe(Effect.mapError(orchestratorUnavailable));
+  return { delivered };
+});
 
 const handlers = (
   hold: VoiceSendHold.VoiceSendHold["Service"],
@@ -147,12 +179,31 @@ const handlers = (
             code: "capability_denied",
             message: "Not sent: this thread is not on a voice call.",
           });
-        if (peer === "home") return yield* sendToHome(hold, {})(input);
+        if (peer === "home") return yield* relayToHome(hold)(input);
         const callId = yield* (yield* AgentCalls.AgentCalls).placedCallOn({
           voiceThreadId,
           callerThreadId: peer,
         });
         return yield* deliver(hold, peer, input, callId === undefined ? {} : { callId });
+      }),
+  ),
+  t3_main_notify: McpToolAccess.writesThreads(() => [], notifyMain),
+  t3_orchestrator_send: McpToolAccess.writesThreads(
+    () => [],
+    (input) =>
+      Effect.gen(function* () {
+        const home = yield* HomeService.HomeService;
+        const callerThreadId = (yield* McpInvocationContext.McpInvocationContext).thread?.threadId;
+        const main = yield* home.liveThreadId.pipe(Effect.option);
+        if (Option.isNone(main) || callerThreadId !== main.value)
+          return yield* new OrchestratorMcpFailure({
+            code: "capability_denied",
+            message: "Only Home messages its Orchestrator.",
+          });
+        const threadId = yield* home.liveOrchestratorThreadId.pipe(
+          Effect.mapError(orchestratorUnavailable),
+        );
+        return yield* deliver(hold, threadId, input);
       }),
   ),
   t3_thread_watch: McpToolAccess.writes((input) =>

@@ -23,7 +23,7 @@ import {
 } from "./homeChildren.ts";
 import { createAtomCommandScheduler, createEnvironmentRpcCommand } from "./runtime.ts";
 
-/** Turns Home on, off, or fresh on the environment that hosts it. */
+/** Turns Home on, off, or fresh on the environment that hosts it, and its Orchestrator on or off. */
 export function createHomeEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
 ) {
@@ -48,6 +48,12 @@ export function createHomeEnvironmentAtoms<R, E>(
     startFresh: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:home:start-fresh",
       tag: WS_METHODS.homeStartFresh,
+      scheduler,
+      concurrency: serialPerEnvironment,
+    }),
+    setOrchestrator: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:home:set-orchestrator",
+      tag: WS_METHODS.homeSetOrchestrator,
       scheduler,
       concurrency: serialPerEnvironment,
     }),

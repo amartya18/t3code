@@ -5,11 +5,13 @@ import {
   type AgentStatusChildren,
   type AgentStatusKind,
   type EnvironmentId,
+  type FleetRequestReadResult,
   type HomeWatchEvent,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadShell,
   type OrchestratorMcpThreadListItem,
   type RunId,
+  type RuntimeRequestId,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -18,6 +20,11 @@ import * as Effect from "effect/Effect";
 import type * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 
 const REPLY_PREVIEW_LENGTH = 300;
+/** A watch report quotes a reply whole up to this, else its start and its end, where an ask usually is. */
+const REPORT_REPLY_LENGTH = 1_000;
+const REPORT_REPLY_HEAD = 300;
+const REPORT_REPLY_TAIL = 600;
+const ASK_LENGTH = 4_000;
 /** A `full` reply stops here, the most `t3_thread_read` returns of one item. */
 const FULL_REPLY_LENGTH = 20_000;
 /** Failed and finished threads past this many, newest first, are left out. */
@@ -36,9 +43,18 @@ export function attentionFrom(thread: {
   readonly pendingRequest?: PendingRequest | null | undefined;
   readonly status: string;
   readonly latestRunId: RunId | null;
-}): { readonly kind: AttentionKind; readonly key: string } | null {
+}): {
+  readonly kind: AttentionKind;
+  readonly key: string;
+  readonly requestId?: RuntimeRequestId;
+} | null {
   const request = thread.pendingRequest;
-  if (request != null) return { kind: request.kind, key: `request:${request.requestId}` };
+  if (request != null)
+    return {
+      kind: request.kind,
+      key: `request:${request.requestId}`,
+      requestId: request.requestId,
+    };
   if (thread.status === "failed") return { kind: "failed", key: `failed:${thread.latestRunId}` };
   return null;
 }
@@ -52,6 +68,62 @@ export function replyPreview(text: string, full = false): string {
   const max = full ? FULL_REPLY_LENGTH : REPLY_PREVIEW_LENGTH;
   return line.length <= max ? line : `${line.slice(0, max - 1).trimEnd()}…`;
 }
+
+/** One line: the whole reply when short, else its start and its end. */
+export function reportPreview(text: string): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  if (line.length <= REPORT_REPLY_LENGTH) return line;
+  return `${line.slice(0, REPORT_REPLY_HEAD).trimEnd()} … ${line.slice(-REPORT_REPLY_TAIL).trimStart()}`;
+}
+
+/** A pending request as the thread put it: its questions and their options, or what an approval asks to do. */
+export function askText(request: Pick<FleetRequestReadResult, "questions" | "approval">): string {
+  const lines =
+    request.approval === undefined
+      ? request.questions.flatMap((question) => [
+          question.question,
+          ...question.options.map((option) =>
+            option.description.trim() === ""
+              ? `- ${option.label}`
+              : `- ${option.label}: ${option.description}`,
+          ),
+        ])
+      : [
+          request.approval.prompt ?? `Approve ${request.approval.requestKind}`,
+          ...(request.approval.appName === null ? [] : [`App: ${request.approval.appName}`]),
+        ];
+  const text = lines.join("\n").trim();
+  return text.length <= ASK_LENGTH ? text : `${text.slice(0, ASK_LENGTH - 1).trimEnd()}…`;
+}
+
+/** The text of a request in a thread here, or null when it has none by that id. */
+export const readAsk = Effect.fn("agentStatus.readAsk")(function* (
+  threads: Pick<ThreadManagementService.ThreadManagementService["Service"], "getThreadRecords">,
+  threadId: ThreadId,
+  requestId: RuntimeRequestId,
+) {
+  const { turnItems } = yield* threads.getThreadRecords(threadId, ["turnItems"], {
+    turnItemTypes: ["user_input_request", "approval_request"],
+  });
+  const item = turnItems.find(
+    (candidate) =>
+      (candidate.type === "user_input_request" || candidate.type === "approval_request") &&
+      candidate.requestId === requestId,
+  );
+  if (item?.type === "user_input_request") return askText({ questions: item.questions });
+  if (item?.type === "approval_request") {
+    return askText({
+      questions: [],
+      approval: {
+        requestKind: item.requestKind,
+        prompt: item.prompt ?? null,
+        appName: item.appName ?? null,
+        options: item.options ?? [],
+      },
+    });
+  }
+  return null;
+});
 
 /** The last assistant reply of the thread's latest run, previewed unless `full`. Reads that run's messages only. */
 export const readLatestReply = Effect.fn("agentStatus.readLatestReply")(function* (
