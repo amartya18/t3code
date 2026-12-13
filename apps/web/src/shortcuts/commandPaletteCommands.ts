@@ -118,11 +118,11 @@ export function installCommandPaletteCommands(
       },
       "home.open": (event) => {
         const homes = appAtomRegistry.get(homesAtom);
-        const routeRef = readRouteThreadRef();
+        const target = readRouteTarget();
         const current =
-          routeRef === null
-            ? -1
-            : homes.findIndex((home) => homeKey(home) === scopedThreadKey(routeRef));
+          target?.kind === "server"
+            ? homes.findIndex((home) => homeKey(home) === scopedThreadKey(target.threadRef))
+            : -1;
         const home = homes[(current + 1) % homes.length];
         if (home === undefined) return false;
         const homeRef = scopeThreadRef(home.environmentId, home.threadId);
