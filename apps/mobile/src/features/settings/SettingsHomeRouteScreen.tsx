@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { HomeHost } from "@t3tools/client-runtime/state/home";
+import { homeEnvironments, type HomeHost } from "@t3tools/client-runtime/state/home";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -26,20 +26,6 @@ function reportFailure(title: string, error: unknown) {
   Alert.alert(title, error instanceof Error ? error.message : m(msg("An error occurred.")));
 }
 
-/** Connected environments that can run Home, and those whose Home is on. Older servers do not report a Home folder. */
-function homeEnvironments(
-  environments: ReadonlyArray<EnvironmentPresentation>,
-  homes: ReadonlyArray<HomeHost>,
-) {
-  return environments.filter(
-    (environment) =>
-      homes.some((home) => home.environmentId === environment.environmentId) ||
-      (environment.connection.phase === "connected" &&
-        environment.serverConfig?.homeWorkspaceRoot !== undefined),
-  );
-}
-
-/** Each environment's own Home: turn it on or off, start fresh, and open it. */
 export function SettingsHomeRouteScreen() {
   const gt = useGT();
   const insets = useSafeAreaInsets();

@@ -8,6 +8,7 @@ import {
 } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 
+import type { EnvironmentPresentation } from "../connection/presentation.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
 import { offersLinkedEnvironments } from "../linkRequest.ts";
@@ -59,6 +60,29 @@ export interface HomeHost {
   readonly threadId: ThreadId;
 }
 
+export function homeEnvironments<
+  T extends EnvironmentPresentation & { readonly environmentId: EnvironmentId },
+>(environments: ReadonlyArray<T>, homes: ReadonlyArray<HomeHost>) {
+  return environments.filter(
+    (environment) =>
+      homes.some((home) => home.environmentId === environment.environmentId) ||
+      (environment.connection.phase === "connected" &&
+        environment.serverConfig?.homeWorkspaceRoot !== undefined),
+  );
+}
+
+export function withoutHomeThreads<
+  T extends { readonly environmentId: EnvironmentId; readonly id: ThreadId },
+>(threads: readonly T[], homes: ReadonlyArray<HomeHost>): readonly T[] {
+  if (homes.length === 0) return threads;
+  return threads.filter(
+    (thread) =>
+      !homes.some(
+        (home) => thread.id === home.threadId && thread.environmentId === home.environmentId,
+      ),
+  );
+}
+
 const sameHomes = (left: ReadonlyArray<HomeHost>, right: ReadonlyArray<HomeHost>) =>
   left.length === right.length &&
   left.every(
@@ -67,10 +91,6 @@ const sameHomes = (left: ReadonlyArray<HomeHost>, right: ReadonlyArray<HomeHost>
       home.threadId === right[index]!.threadId,
   );
 
-/**
- * Every enabled environment's Home. Each server keeps its own, so several can be on at once.
- * The primary environment's Home comes first, then catalog order.
- */
 export function createHomesAtom(input: {
   readonly catalogValueAtom: Atom.Atom<EnvironmentCatalogState>;
   readonly settingsValueAtom: (environmentId: EnvironmentId) => Atom.Atom<ServerSettings | null>;
@@ -92,10 +112,6 @@ export function createHomesAtom(input: {
   }).pipe(Atom.withLabel("environment-data:home:homes"));
 }
 
-/**
- * The Home a `home-launched:` thread on `environmentId` belongs to. Like the server, a Home
- * watches its own environment and the environments its environment links to.
- */
 export function launchingHome(
   environmentId: EnvironmentId,
   homes: ReadonlyArray<HomeHost>,
@@ -114,7 +130,6 @@ const NO_LINKS: ReadonlySet<EnvironmentId> = new Set();
 export const homeKey = (home: HomeHost) =>
   scopedThreadKey(scopeThreadRef(home.environmentId, home.threadId));
 
-/** Each Home's launched threads and what they need, keyed by `homeKey`. */
 export function createHomeChildAtoms<E>(input: {
   readonly label: string;
   readonly homesAtom: Atom.Atom<ReadonlyArray<HomeHost>>;

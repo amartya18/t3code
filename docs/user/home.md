@@ -53,11 +53,13 @@ every 30 seconds.
 
 ## Several Homes
 
-Each Home is separate: its own thread, model, instructions and notes, on its own
-environment. A thread one Home starts shows under that Home, unless it runs on
-another environment that has its own Home. To swap where Home runs, add it in
-the new place and remove it from the old one. Ask the old Home to
-hand over any notes it should keep first.
+Each Home has its own thread, model, instructions and notes. A thread that
+Home starts appears under the Home on the machine where the thread runs.
+If that machine has no Home, the thread appears under the first Home in the
+list with a link to that machine.
+
+To move Home, add it on the new machine. Ask the old Home to hand over any
+notes you want to keep before removing it.
 
 ## Instructions and fresh starts
 

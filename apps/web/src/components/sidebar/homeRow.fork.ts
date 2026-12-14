@@ -37,14 +37,13 @@ export function homeRowSummary(
         ? "done"
         : rolled;
 
-  const visitedMs = visited ? Date.parse(visited) : Infinity;
+  const visitedMs = Math.max(thread?.opens?.openedAt ?? 0, visited ? Date.parse(visited) : 0);
   let failed = 0;
   let finished = 0;
   for (const child of recent) {
-    if (Date.parse(child.since) > visitedMs) {
-      if (child.state === "failed") failed++;
-      else finished++;
-    }
+    if (!visitedMs || Date.parse(child.since) <= visitedMs) break;
+    if (child.state === "failed") failed++;
+    else finished++;
   }
 
   const counts = { status, own, needs: needsYou.length, running: running.length, failed, finished };
@@ -53,7 +52,8 @@ export function homeRowSummary(
   if (own === "input") return { ...counts, since: thread?.pendingUserInputAt, environmentId };
   const oldest = needsYou[0];
   if (status === "input" && oldest) {
-    return { ...counts, since: oldest.since, environmentId: oldest.ref.environmentId };
+    const since = needsYou.every((child) => child.askedAt) ? oldest.askedAt : null;
+    return { ...counts, since, environmentId: oldest.ref.environmentId };
   }
   if (status === "approval" || running.length || failed || finished || !thread) {
     return { ...counts, since: null, environmentId };

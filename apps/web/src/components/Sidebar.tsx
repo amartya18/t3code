@@ -155,7 +155,7 @@ import {
   usePrimaryEnvironmentId,
 } from "../state/environments";
 import { homesAtom, homeWorkspaceRootsAtom, isProjectInHomeFolder } from "../state/home";
-import { type HomeHost, homeKey } from "@t3tools/client-runtime/state/home";
+import { type HomeHost, homeKey, withoutHomeThreads } from "@t3tools/client-runtime/state/home";
 import {
   readThreadShell,
   useAllEnvironmentProjectSnapshotsReady,
@@ -219,7 +219,6 @@ import {
   resolveSidebarSweepKeys,
   resolveSidebarDropTarget,
   resolveSidebarDropVerb,
-  withoutHomeThread,
   resolveSidebarReorderableThreadKeys,
   shouldCreateNewThreadInCurrentProject,
   resolveScopedNewThreadProjectRef,
@@ -430,7 +429,6 @@ interface SidebarThreadPartitionInput {
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   /** Tasks linked environments run for a listed thread; they show under it. */
   readonly delegatedUnderParent: ReadonlySet<string>;
-  /** Each environment's Home thread, which has its own fixed row. */
   readonly homes: ReadonlyArray<HomeHost>;
   readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
@@ -741,7 +739,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
   const inboxObservation = inboxReturns.observe(workingShelfEnabled ? threads : null);
   // Availability gates dragging only; sorting stays consistent across clients.
   const partition = partitionThreadList({
-    threads: withoutHomeThread(threads, homes),
+    threads: withoutHomeThreads(threads, homes),
     now: preciseNow,
     scopedProjectKeys,
     delegatedUnderParent,

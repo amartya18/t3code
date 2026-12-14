@@ -1,3 +1,4 @@
+import { withoutHomeThreads } from "@t3tools/client-runtime/state/home";
 import { selectHomeChildren } from "@t3tools/client-runtime/state/home-children";
 import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
@@ -7,7 +8,6 @@ import {
   type SidebarListItem,
   type SidebarListMarker,
   type SidebarSection,
-  withoutHomeThread,
 } from "./Sidebar.logic";
 import { homeRowLines, homeRowSummary } from "./sidebar/homeRow.fork";
 import { makeThreadFixture } from "../test-fixtures";
@@ -30,7 +30,7 @@ describe("sidebar Home thread", () => {
     });
 
     expect(
-      withoutHomeThread(
+      withoutHomeThreads(
         [current, older, sameIdElsewhere, otherHome],
         [
           { environmentId, threadId: homeThreadId },
@@ -101,6 +101,18 @@ describe("Home row activity", () => {
     updatedAt: after,
   });
 
+  it("shows the count when a subagent question has no known ask time", () => {
+    const child = {
+      ...question,
+      pendingUserInputAt: null,
+      hasPendingUserInput: false,
+      pendingSubagentRequest: "user_input" as const,
+    };
+    const summary = homeRowSummary(home, selectHomeChildren([child], ref), undefined, false);
+    expect(summary).toMatchObject({ status: "input", since: null });
+    expect(homeRowLines(summary, "", false)[0]!.parts.map((p) => p.text)).toEqual(["1 needs you"]);
+  });
+
   it("times the oldest question until an approval joins, and keeps Home's own question first", () => {
     const questions = [
       question,
@@ -108,6 +120,18 @@ describe("Home row activity", () => {
     ];
     const asked = homeRowSummary(home, selectHomeChildren(questions, ref), undefined, false);
     expect(asked).toMatchObject({ status: "input", needs: 2, since: before });
+    const narrow = homeRowLines({ ...asked, running: 1, failed: 1 }, "3m", true);
+    expect(narrow.slice(0, -1).map((line) => line.parts.map((part) => part.text))).toEqual([
+      ["This device", "2 need you", "oldest 3m ago", "1 failed", "1 running"],
+      ["This device", "2 need you", "oldest 3m ago", "1 failed"],
+      ["This device", "2 need you", "oldest 3m", "1 failed"],
+      ["This device", "2 need you", "1 failed"],
+    ]);
+    expect(narrow.at(-1)?.parts.map((item) => item.count ?? item.text)).toEqual([
+      "This device",
+      2,
+      1,
+    ]);
     const approval = makeThreadFixture({
       id: ThreadId.make("home-launched:c"),
       hasPendingApprovals: true,
@@ -151,6 +175,11 @@ describe("Home row activity", () => {
       latestRun: { ...run, status: "failed" },
     });
     const results = selectHomeChildren([done, failed], ref);
+    const opened = { ...home, opens: { openedAt: Date.parse(after), score: 1, picks: [] } };
+    expect(homeRowSummary(opened, results, before, false)).toMatchObject({
+      failed: 0,
+      finished: 0,
+    });
     expect(homeRowSummary(home, results, after, false)).toMatchObject({
       status: "ready",
       failed: 1,

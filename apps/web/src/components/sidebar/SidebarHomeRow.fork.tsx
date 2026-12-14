@@ -124,7 +124,7 @@ function useHomeAge(environmentId: EnvironmentId | undefined, since: string | nu
 
 function ChildRow({ child }: { child: HomeChild }) {
   const messages = useMessages();
-  const age = useHomeAge(child.ref.environmentId, child.need === "approval" ? null : child.since);
+  const age = useHomeAge(child.ref.environmentId, child.need ? child.askedAt : child.since);
   const status =
     HOME_ROW_STATUS[
       child.state === "needs-you"
@@ -142,7 +142,7 @@ function ChildRow({ child }: { child: HomeChild }) {
         className={cn("size-3.5 shrink-0", status.className)}
       />
       <span className="min-w-0 truncate">{child.title}</span>
-      {child.need !== "approval" && (
+      {age && (
         <span className="ms-auto shrink-0 text-xs text-secondary-label tabular-nums">{age}</span>
       )}
     </li>
@@ -167,11 +167,12 @@ function HomeCard({
   const launched = count
     ? gt`${plural({ count }, { one: part`${{ count }} thread launched`, other: part`${{ count }} threads launched` })}`
     : gt`No threads launched`;
+  const recent = home.recent.slice(0, 5);
   const children = [
     ...home.needsYou,
-    ...home.recent.filter((child) => child.state === "failed"),
+    ...recent.filter((child) => child.state === "failed"),
     ...home.running,
-    ...home.recent.filter((child) => child.state === "done"),
+    ...recent.filter((child) => child.state === "done"),
   ];
   return (
     <div className="max-h-[calc(var(--available-height)-1rem)] w-56 overflow-y-auto px-1 pt-1.5 pb-1 text-foreground">
@@ -188,7 +189,7 @@ function HomeCard({
           {children.map((child) => (
             <ChildRow key={scopedThreadKey(child.ref)} child={child} />
           ))}
-          {home.openPullRequests.map((pr) => (
+          {home.openPullRequests.slice(0, 5).map((pr) => (
             <li key={pr.url} className="flex h-5.5 items-center gap-2 text-xs">
               <PullRequestGlyph.pullRequest
                 aria-hidden
@@ -295,11 +296,7 @@ export function SidebarHomeRow({
             aria-hidden
             className="size-4 shrink-0 text-muted-foreground"
           />
-          <MiddleTruncate
-            value={label}
-            showTitle={false}
-            tail={Math.min(6, label.length - label.lastIndexOf("-") - 1)}
-          />
+          <MiddleTruncate value={label} showTitle={false} />
           {status && (
             <span
               className={cn(

@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { HomeHost } from "@t3tools/client-runtime/state/home";
+import { homeEnvironments, type HomeHost } from "@t3tools/client-runtime/state/home";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -70,7 +70,6 @@ const HOME_DESCRIPTION = msg(
 
 const EMPTY_PROVIDERS: ReadonlyArray<ServerProvider> = [];
 
-/** Settings page for Home: each environment that runs Home, and a way to add it to the rest. */
 export function HomeSettings() {
   const gt = useGT();
   const messages = useMessages();
@@ -78,18 +77,11 @@ export function HomeSettings() {
   const homes = useAtomValue(homesAtom);
   const { environments } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const blocks = environments
-    .filter(
-      (environment) =>
-        homes.some((home) => home.environmentId === environment.environmentId) ||
-        (environment.connection.phase === "connected" &&
-          environment.serverConfig?.homeWorkspaceRoot !== undefined),
-    )
-    .toSorted(
-      (left, right) =>
-        Number(right.environmentId === primaryEnvironmentId) -
-        Number(left.environmentId === primaryEnvironmentId),
-    );
+  const blocks = homeEnvironments(environments, homes).toSorted(
+    (left, right) =>
+      Number(right.environmentId === primaryEnvironmentId) -
+      Number(left.environmentId === primaryEnvironmentId),
+  );
   const homeOn = (environmentId: EnvironmentId) =>
     homes.find((home) => home.environmentId === environmentId) ?? null;
   const [only] = blocks;
@@ -493,7 +485,6 @@ function HomeOnRows(props: { home: HomeHost; environment: EnvironmentPresentatio
   );
 }
 
-/** Start fresh, Instructions and Remove Home all go to Home's own server, so they need it online. */
 function HomeActionRows(props: { home: HomeHost; environment: EnvironmentPresentation }) {
   const gt = useGT();
   const { environmentId } = props.home;

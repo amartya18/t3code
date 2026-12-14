@@ -31,6 +31,7 @@ export interface HomeChild {
   readonly state: HomeChildState;
   readonly need: "approval" | "question" | null;
   readonly since: string;
+  readonly askedAt?: string;
   readonly remote: boolean;
 }
 
@@ -98,6 +99,7 @@ function presentHomeChild(shell: HomeChildShell, homeRef: ScopedThreadRef): Home
     state,
     need,
     since: since ?? shell.updatedAt,
+    ...(need === "question" && since ? { askedAt: since } : {}),
     remote: shell.environmentId !== homeRef.environmentId,
   };
 }
@@ -144,6 +146,7 @@ const sameChild = (left: HomeChild, right: HomeChild) =>
   left.title === right.title &&
   left.state === right.state &&
   left.need === right.need &&
+  left.askedAt === right.askedAt &&
   left.since === right.since &&
   left.remote === right.remote;
 

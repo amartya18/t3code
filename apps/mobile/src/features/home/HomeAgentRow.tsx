@@ -48,7 +48,6 @@ function homeStatus(
   };
 }
 
-/** An environment's Home, pinned above the thread list and labelled by that environment. */
 export function HomeAgentRow(props: {
   readonly home: HomeHost;
   readonly thread: EnvironmentThreadShell | undefined;

@@ -13,6 +13,7 @@ import {
   type EnvironmentProject,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
+import { withoutHomeThreads } from "@t3tools/client-runtime/state/home";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
 import type { ThreadSelectionState } from "@t3tools/client-runtime/state/thread-selection";
@@ -487,16 +488,10 @@ export function HomeScreen(props: HomeScreenProps) {
     toggleProjectFolder,
   } = useThreadListV2ShelfPreferences();
   const homes = useAtomValue(homesAtom);
-  // Each Home card stands in for its thread, so the list leaves them out.
-  const listThreads = useMemo(() => {
-    if (homes.length === 0) return props.threads;
-    const homeKeys = new Set(
-      homes.map((home) => scopedThreadKey(home.environmentId, home.threadId)),
-    );
-    return props.threads.filter(
-      (thread) => !homeKeys.has(scopedThreadKey(thread.environmentId, thread.id)),
-    );
-  }, [props.threads, homes]);
+  const listThreads = useMemo(
+    () => withoutHomeThreads(props.threads, homes),
+    [props.threads, homes],
+  );
   const {
     projectFolders,
     scopeByKey: folderScopeByKey,
