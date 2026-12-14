@@ -1,6 +1,8 @@
 import {
   type EnvironmentId,
+  type OrchestrationV2TurnItemStatus,
   type PeerLinkName,
+  type RuntimeRequestId,
   type ServerConfig,
   type ServerSettings,
   type ThreadId,
@@ -171,4 +173,35 @@ export function createHomeChildAtoms<E>(input: {
       ).pipe(Atom.withLabel(`${input.label}:child-attention:${key}`)),
     ),
   };
+}
+
+const OPEN_REQUEST_CARD: ReadonlySet<OrchestrationV2TurnItemStatus> = new Set([
+  "pending",
+  "running",
+  "waiting",
+]);
+
+/**
+ * Whether an ask Main shows is open, answered, or no longer known to be open. A shell names only
+ * its thread's newest pending request, so another one is judged by its own card's status, and an
+ * ask with neither stays closed rather than offering answers that may no longer land.
+ */
+export function homeAskState(input: {
+  readonly requestId: RuntimeRequestId | undefined;
+  readonly noticeAt: string;
+  readonly shell: {
+    readonly pendingRequestId: RuntimeRequestId | null;
+    readonly latestUserMessageAt: string | null;
+  } | null;
+  readonly requestCardStatus: OrchestrationV2TurnItemStatus | null;
+}): "open" | "answered" | "closed" {
+  const { requestId, shell } = input;
+  if (requestId === undefined) {
+    return shell !== null && (shell.latestUserMessageAt ?? "") > input.noticeAt
+      ? "answered"
+      : "open";
+  }
+  if (shell?.pendingRequestId === requestId) return "open";
+  if (input.requestCardStatus === null) return "closed";
+  return OPEN_REQUEST_CARD.has(input.requestCardStatus) ? "open" : "answered";
 }

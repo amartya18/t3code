@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { homeAskState } from "@t3tools/client-runtime/state/home";
 import {
   AuthOrchestrationOperateScope,
   type HomeNoticeNotificationSource,
@@ -13,6 +14,8 @@ import { Pressable, View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
+import { orchestrationEnvironment } from "../../state/orchestration";
+import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -82,13 +85,32 @@ function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; cr
   const respondToUserInput = useAtomCommand(threadEnvironment.respondToUserInput, {
     reportFailure: false,
   });
-  const { requestId } = source;
-  const answered =
-    sent ||
-    (shell !== null &&
-      (requestId === undefined
-        ? (shell.latestUserMessageAt ?? "") > props.createdAt
-        : shell.source.pendingRuntimeRequest?.id !== requestId));
+  const { requestId, requestItemId } = source;
+  const pendingRequestId = shell?.source.pendingRuntimeRequest?.id ?? null;
+  const card = useEnvironmentQuery(
+    sent || requestId === undefined || requestItemId === undefined || pendingRequestId === requestId
+      ? null
+      : orchestrationEnvironment.turnItem({
+          environmentId: source.environmentId,
+          input: {
+            threadId: source.threadId,
+            itemId: requestItemId,
+            revision: shell?.updatedAt ?? "unloaded",
+          },
+        }),
+  );
+  const state = sent
+    ? "answered"
+    : homeAskState({
+        requestId,
+        noticeAt: props.createdAt,
+        shell:
+          shell === null
+            ? null
+            : { pendingRequestId, latestUserMessageAt: shell.latestUserMessageAt },
+        requestCardStatus: card.data?.item?.status ?? null,
+      });
+  const answered = state !== "open";
   const question = source.questions?.length === 1 ? source.questions[0] : undefined;
   const target = { environmentId: source.environmentId, threadId: source.threadId };
 
@@ -145,7 +167,7 @@ function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; cr
       >
         {text}
       </Text>
-      {answered ? (
+      {state === "answered" ? (
         <Text className="font-sans text-xs text-foreground-muted">{gt`Answered`}</Text>
       ) : null}
       {choices.length > 0 ? (

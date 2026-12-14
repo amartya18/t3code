@@ -10,12 +10,14 @@ import {
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadShell,
   type OrchestratorMcpThreadListItem,
+  ProviderRequestKind,
   type RunId,
   type RuntimeRequestId,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import type * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 
@@ -61,6 +63,21 @@ export function attentionFrom(thread: {
 
 export const attentionOf = (shell: OrchestrationV2ThreadShell) =>
   attentionFrom({ ...shell, pendingRequest: pendingRequestOf(shell) });
+
+const isApprovalKind = Schema.is(ProviderRequestKind);
+
+/** Every question and approval a thread here waits on. Its shell shows only the newest. */
+export const readPendingAsks = Effect.fn("agentStatus.readPendingAsks")(function* (
+  threads: Pick<ThreadManagementService.ThreadManagementService["Service"], "getThreadRecords">,
+  threadId: ThreadId,
+) {
+  const { runtimeRequests } = yield* threads.getThreadRecords(threadId, ["runtimeRequests"]);
+  return runtimeRequests.flatMap((request): Array<PendingRequest> => {
+    if (request.status !== "pending") return [];
+    if (request.kind === "user_input") return [{ requestId: request.id, kind: "question" }];
+    return isApprovalKind(request.kind) ? [{ requestId: request.id, kind: "approval" }] : [];
+  });
+});
 
 /** One line of at most 300 characters, or with `full` the reply as written. */
 function replyPreview(text: string, full = false): string {
@@ -111,16 +128,18 @@ const readRequestItem = Effect.fn("agentStatus.readRequestItem")(function* (
   );
 });
 
-/** What a tap can answer a request in a thread here with: its questions' choices, or an approval. */
+/** A request in a thread here, as a tap answers it: its card, and its questions' choices or an approval. */
 export const readAskChoices = Effect.fn("agentStatus.readAskChoices")(function* (
   threads: Pick<ThreadManagementService.ThreadManagementService["Service"], "getThreadRecords">,
   threadId: ThreadId,
   requestId: RuntimeRequestId,
 ) {
   const item = yield* readRequestItem(threads, threadId, requestId);
-  if (item?.type === "approval_request") return { approval: true };
-  if (item?.type !== "user_input_request" || item.questions.some((q) => q.multiSelect)) return {};
+  if (item?.type === "approval_request") return { requestItemId: item.id, approval: true };
+  if (item?.type !== "user_input_request") return {};
+  if (item.questions.some((q) => q.multiSelect)) return { requestItemId: item.id };
   return {
+    requestItemId: item.id,
     questions: item.questions.map((question) => ({
       id: question.id,
       options: question.options.map((option) => ({

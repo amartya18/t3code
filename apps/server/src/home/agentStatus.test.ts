@@ -3,12 +3,14 @@ import {
   EnvironmentId,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadShell,
+  RuntimeRequestId,
   ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 
 import { liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
-import { groupAgentChildren } from "./agentStatus.ts";
+import { groupAgentChildren, readPendingAsks } from "./agentStatus.ts";
 
 const hub = EnvironmentId.make("hub");
 const box = EnvironmentId.make("box");
@@ -159,4 +161,32 @@ describe("groupAgentChildren", () => {
     expect(reply(whole)).toBe(whole);
     expect(reply("x".repeat(30_000))).toHaveLength(20_000);
   });
+});
+
+describe("readPendingAsks", () => {
+  it.effect("lists every question and approval still pending, not only the newest", () =>
+    Effect.gen(function* () {
+      const request = (id: string, kind: string, status: string) => ({
+        id: RuntimeRequestId.make(id),
+        kind,
+        status,
+      });
+      const threads = {
+        getThreadRecords: () =>
+          Effect.succeed({
+            runtimeRequests: [
+              request("first", "command", "pending"),
+              request("answered", "user_input", "resolved"),
+              request("sign-in", "auth_refresh", "pending"),
+              request("tool", "dynamic_tool_call", "pending"),
+              request("second", "user_input", "pending"),
+            ],
+          }),
+      } as unknown as Parameters<typeof readPendingAsks>[0];
+      expect(yield* readPendingAsks(threads, ThreadId.make("a"))).toEqual([
+        { requestId: "first", kind: "approval" },
+        { requestId: "second", kind: "question" },
+      ]);
+    }),
+  );
 });

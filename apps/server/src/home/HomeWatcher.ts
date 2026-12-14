@@ -47,6 +47,7 @@ import {
   attentionOf,
   readAsk,
   readLatestReply,
+  readPendingAsks,
   reportPreview,
 } from "./agentStatus.ts";
 import * as HomeService from "./HomeService.ts";
@@ -555,9 +556,9 @@ export const layer = Layer.effectDiscard(
     });
 
     const stillPendingHere = (event: HomeWatchEvent) =>
-      threads
-        .getThreadShell(event.threadId)
-        .pipe(Effect.map((shell) => shell?.pendingRuntimeRequest?.id === event.requestId));
+      readPendingAsks(threads, event.threadId).pipe(
+        Effect.map((asks) => asks.some((ask) => ask.requestId === event.requestId)),
+      );
     const floorHere = (events: ReadonlyArray<HomeWatchEvent>) =>
       Effect.forEach(events, (event) => fork(askFloor(event, stillPendingHere, home.notifyMain)), {
         discard: true,

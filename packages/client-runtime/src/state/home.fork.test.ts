@@ -1,10 +1,10 @@
-import { EnvironmentId, type ServerSettings, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, RuntimeRequestId, type ServerSettings, ThreadId } from "@t3tools/contracts";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
 import type { EnvironmentCatalogState } from "./connections.ts";
-import { createHomesAtom, type HomeHost, launchingHome } from "./home.ts";
+import { createHomesAtom, homeAskState, type HomeHost, launchingHome } from "./home.ts";
 
 const laptop = EnvironmentId.make("laptop");
 const server = EnvironmentId.make("server");
@@ -61,5 +61,46 @@ describe("createHomesAtom", () => {
     });
     const homes = AtomRegistry.make().get(homesAtom);
     expect(homes.map((host) => host.environmentId)).toEqual([laptop, server]);
+  });
+});
+
+describe("homeAskState", () => {
+  const asked = RuntimeRequestId.make("asked");
+  const later = RuntimeRequestId.make("later");
+  const state = (
+    shell: { pendingRequestId: RuntimeRequestId | null; latestUserMessageAt: string | null } | null,
+    requestCardStatus: Parameters<typeof homeAskState>[0]["requestCardStatus"] = null,
+  ) =>
+    homeAskState({ requestId: asked, noticeAt: "2026-12-14T10:00:00Z", shell, requestCardStatus });
+
+  it("is open while the shell names the request, or its own card still waits", () => {
+    expect(state({ pendingRequestId: asked, latestUserMessageAt: null })).toBe("open");
+    expect(state({ pendingRequestId: later, latestUserMessageAt: null }, "waiting")).toBe("open");
+    expect(state(null, "waiting")).toBe("open");
+  });
+
+  it("is answered once its card is done, whatever else the thread waits on", () => {
+    expect(state({ pendingRequestId: later, latestUserMessageAt: null }, "completed")).toBe(
+      "answered",
+    );
+    expect(state(null, "cancelled")).toBe("answered");
+  });
+
+  it("is closed, not answered and not open, when neither the shell nor its card says", () => {
+    expect(state({ pendingRequestId: later, latestUserMessageAt: null })).toBe("closed");
+    expect(state({ pendingRequestId: null, latestUserMessageAt: null })).toBe("closed");
+    expect(state(null)).toBe("closed");
+  });
+
+  it("judges a question in a reply by the user's messages since the notice", () => {
+    const prose = (latestUserMessageAt: string | null) =>
+      homeAskState({
+        requestId: undefined,
+        noticeAt: "2026-12-14T10:00:00Z",
+        shell: { pendingRequestId: null, latestUserMessageAt },
+        requestCardStatus: null,
+      });
+    expect(prose("2026-12-14T09:00:00Z")).toBe("open");
+    expect(prose("2026-12-14T11:00:00Z")).toBe("answered");
   });
 });

@@ -1,4 +1,5 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { homeAskState } from "@t3tools/client-runtime/state/home";
 import type {
   HomeNoticeNotificationSource,
   OrchestrationV2TurnItem,
@@ -9,6 +10,7 @@ import { ChevronRightIcon } from "lucide-react";
 import { use, useState } from "react";
 
 import { useQuietThreadShell } from "~/state/entities";
+import { useTurnItemDetail } from "~/state/queries";
 import { threadEnvironment } from "~/state/threads";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { cn } from "~/lib/utils";
@@ -60,13 +62,30 @@ function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; cr
   const [sent, setSent] = useState(false);
   const respondToApproval = useOrchestrationCommand(threadEnvironment.respondToApproval);
   const respondToUserInput = useOrchestrationCommand(threadEnvironment.respondToUserInput);
-  const { requestId } = source;
-  const answered =
-    sent ||
-    (shell !== null &&
-      (requestId === undefined
-        ? (shell.latestUserMessageAt ?? "") > props.createdAt
-        : shell.source.pendingRuntimeRequest?.id !== requestId));
+  const { requestId, requestItemId } = source;
+  const pendingRequestId = shell?.source.pendingRuntimeRequest?.id ?? null;
+  const card = useTurnItemDetail(
+    sent || requestId === undefined || requestItemId === undefined || pendingRequestId === requestId
+      ? null
+      : {
+          environmentId: source.environmentId,
+          threadId: source.threadId,
+          itemId: requestItemId,
+          revision: shell?.updatedAt ?? "unloaded",
+        },
+  );
+  const state = sent
+    ? "answered"
+    : homeAskState({
+        requestId,
+        noticeAt: props.createdAt,
+        shell:
+          shell === null
+            ? null
+            : { pendingRequestId, latestUserMessageAt: shell.latestUserMessageAt },
+        requestCardStatus: card.data?.item?.status ?? null,
+      });
+  const answered = state !== "open";
   const question = source.questions?.length === 1 ? source.questions[0] : undefined;
   const target = { environmentId: source.environmentId, threadId: source.threadId };
 
@@ -118,7 +137,7 @@ function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; cr
     >
       <ThreadName source={source} />
       <p className="whitespace-pre-wrap text-sm">{text}</p>
-      {answered ? <p className="mt-0.5 text-xs">{gt`Answered`}</p> : null}
+      {state === "answered" ? <p className="mt-0.5 text-xs">{gt`Answered`}</p> : null}
       {choices.length > 0 ? (
         <div className="mt-2.5 flex flex-wrap gap-2">
           {choices.map((choice) => (

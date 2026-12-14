@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { EnvironmentId, RuntimeRequestId, ThreadId } from "./baseSchemas.ts";
+import { EnvironmentId, RuntimeRequestId, ThreadId, TurnItemId } from "./baseSchemas.ts";
 
 export const HomeNoticeQuestion = Schema.Struct({
   id: Schema.String,
@@ -23,6 +23,8 @@ export const HomeNoticeNotificationSource = Schema.Struct({
   /** An ask as the thread asked it, or a failure or result in a line or two. */
   text: Schema.optional(Schema.String),
   requestId: Schema.optional(RuntimeRequestId),
+  /** The request's card in its thread, which says whether it is still open. Set when the thread is on Home's environment. */
+  requestItemId: Schema.optional(TurnItemId),
   /** A question request's questions, when the thread is on Home's environment. */
   questions: Schema.optional(Schema.Array(HomeNoticeQuestion)),
   approval: Schema.optional(Schema.Boolean),
