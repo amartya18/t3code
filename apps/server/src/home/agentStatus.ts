@@ -9,6 +9,7 @@ import {
   type HomeWatchEvent,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadShell,
+  type OrchestrationV2TurnItem,
   type OrchestratorMcpThreadListItem,
   ProviderRequestKind,
   type RunId,
@@ -66,7 +67,26 @@ export const attentionOf = (shell: OrchestrationV2ThreadShell) =>
 
 const isApprovalKind = Schema.is(ProviderRequestKind);
 
-/** Every question and approval a thread here waits on, and the `userOnly` card its shell shows by turn item id. */
+type CardItem = Extract<OrchestrationV2TurnItem, { type: "secret_request" | "link_request" }>;
+
+/**
+ * The shell's rule for a card that waits on the user, read from what the shell carries: a secret
+ * card while its run is live, a link card until the user writes or a later run completes.
+ */
+const cardWaits = (card: CardItem, shell: OrchestrationV2ThreadShell) => {
+  if (card.status !== "waiting" || card.nodeId === null) return false;
+  if (card.type === "secret_request")
+    return card.runId !== null && card.runId === shell.activeRunId;
+  const askedAt = card.startedAt ?? card.updatedAt;
+  const after = (at: DateTime.Utc | null | undefined) =>
+    at != null && DateTime.isGreaterThan(at, askedAt);
+  return (
+    !after(shell.latestUserAuthoredMessageAt) &&
+    !(shell.status === "completed" && after(shell.latestRunRequestedAt))
+  );
+};
+
+/** Every question, approval and card a thread here waits on; its shell names only one. */
 export const readPendingAsks = Effect.fn("agentStatus.readPendingAsks")(function* (
   threads: Pick<
     ThreadManagementService.ThreadManagementService["Service"],
@@ -74,16 +94,29 @@ export const readPendingAsks = Effect.fn("agentStatus.readPendingAsks")(function
   >,
   threadId: ThreadId,
 ) {
-  const { runtimeRequests } = yield* threads.getThreadRecords(threadId, ["runtimeRequests"]);
-  const card = (yield* threads.getThreadShell(threadId))?.pendingRuntimeRequest;
+  const { runtimeRequests, turnItems } = yield* threads.getThreadRecords(
+    threadId,
+    ["runtimeRequests", "turnItems"],
+    { turnItemTypes: ["secret_request", "link_request"] },
+  );
+  const shell = yield* threads.getThreadShell(threadId);
   const requests = runtimeRequests.flatMap((request): Array<PendingRequest> => {
     if (request.status !== "pending") return [];
     if (request.kind === "user_input") return [{ requestId: request.id, kind: "question" }];
     return isApprovalKind(request.kind) ? [{ requestId: request.id, kind: "approval" }] : [];
   });
-  return card?.userOnly === true
-    ? [...requests, { requestId: card.id, kind: "question" as const }]
-    : requests;
+  if (shell === null) return requests;
+  const cardIds = turnItems.flatMap((item) =>
+    (item.type === "secret_request" || item.type === "link_request") && cardWaits(item, shell)
+      ? [RuntimeRequestId.make(item.id)]
+      : [],
+  );
+  const shown = shell.pendingRuntimeRequest;
+  if (shown?.userOnly === true && !cardIds.includes(shown.id)) cardIds.push(shown.id);
+  return [
+    ...requests,
+    ...cardIds.map((requestId): PendingRequest => ({ requestId, kind: "question" })),
+  ];
 });
 
 /** One line of at most 300 characters, or with `full` the reply as written. */

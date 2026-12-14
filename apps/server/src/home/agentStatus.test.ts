@@ -164,39 +164,66 @@ describe("groupAgentChildren", () => {
 });
 
 describe("readPendingAsks", () => {
-  it.effect("lists every question and approval still pending, and the card the shell shows", () =>
-    Effect.gen(function* () {
-      const request = (id: string, kind: string, status: string) => ({
-        id: RuntimeRequestId.make(id),
-        kind,
-        status,
-      });
-      const threads = {
-        getThreadRecords: () =>
-          Effect.succeed({
-            runtimeRequests: [
-              request("first", "command", "pending"),
-              request("answered", "user_input", "resolved"),
-              request("sign-in", "auth_refresh", "pending"),
-              request("tool", "dynamic_tool_call", "pending"),
-              request("second", "user_input", "pending"),
-            ],
-          }),
-        getThreadShell: () =>
-          Effect.succeed({
-            pendingRuntimeRequest: {
-              id: RuntimeRequestId.make("secret-card"),
-              kind: "user_input",
-              userOnly: true,
-            },
-          }),
-      } as unknown as Parameters<typeof readPendingAsks>[0];
-      expect(yield* readPendingAsks(threads, ThreadId.make("a"))).toEqual([
-        { requestId: "first", kind: "approval" },
-        { requestId: "second", kind: "question" },
-        { requestId: "secret-card", kind: "question" },
-      ]);
-    }),
+  it.effect(
+    "lists every question, approval and card still waiting, whichever the shell shows",
+    () =>
+      Effect.gen(function* () {
+        const request = (id: string, kind: string, status: string) => ({
+          id: RuntimeRequestId.make(id),
+          kind,
+          status,
+        });
+        const card = (id: string, type: string, overrides: object = {}) => ({
+          id,
+          type,
+          status: "waiting",
+          nodeId: "node-1",
+          runId: "run-live",
+          startedAt: at(10),
+          updatedAt: at(10),
+          ...overrides,
+        });
+        const shown = {
+          value: {
+            activeRunId: "run-live",
+            latestUserAuthoredMessageAt: at(5),
+            pendingRuntimeRequest: { id: RuntimeRequestId.make("first"), kind: "command" },
+          } as object,
+        };
+        const threads = {
+          getThreadRecords: () =>
+            Effect.succeed({
+              runtimeRequests: [
+                request("first", "command", "pending"),
+                request("answered", "user_input", "resolved"),
+                request("sign-in", "auth_refresh", "pending"),
+                request("tool", "dynamic_tool_call", "pending"),
+                request("second", "user_input", "pending"),
+              ],
+              turnItems: [
+                card("secret-card", "secret_request"),
+                card("link-card", "link_request", { runId: "run-old" }),
+                card("ended-run-secret", "secret_request", { runId: "run-old" }),
+                card("given-secret", "secret_request", { status: "completed" }),
+                card("written-past-link", "link_request", { startedAt: at(1), updatedAt: at(1) }),
+              ],
+            }),
+          getThreadShell: () => Effect.sync(() => shown.value),
+        } as unknown as Parameters<typeof readPendingAsks>[0];
+        const waiting = [
+          { requestId: "first", kind: "approval" },
+          { requestId: "second", kind: "question" },
+          { requestId: "secret-card", kind: "question" },
+          { requestId: "link-card", kind: "question" },
+        ];
+        expect(yield* readPendingAsks(threads, ThreadId.make("a"))).toEqual(waiting);
+
+        shown.value = {
+          ...shown.value,
+          pendingRuntimeRequest: { id: "secret-card", kind: "user_input", userOnly: true },
+        };
+        expect(yield* readPendingAsks(threads, ThreadId.make("a"))).toEqual(waiting);
+      }),
   );
 });
 
