@@ -862,7 +862,7 @@ const make = Effect.gen(function* () {
             : null;
           if (isHere && (shell === null || shell.deletedAt !== null))
             return yield* fail("No thread here has that threadId.");
-          const title = (input.title ?? shell?.title ?? "").trim() || "A thread";
+          const title = (shell?.title ?? input.title ?? "").trim() || "A thread";
           // An ask passed on without its id still gets one when it can only be that request,
           // so the floor's later delivery of it is a repeat.
           const requestId =

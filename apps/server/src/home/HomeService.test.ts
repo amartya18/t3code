@@ -69,6 +69,7 @@ const makeHome = () => {
   const shell = (threadId: ThreadId) =>
     ({
       id: threadId,
+      title: `Thread ${threadId}`,
       projectId: homeProjectId,
       modelSelection,
       deletedAt: homeThreads.get(threadId) === "deleted" ? DateTime.makeUnsafe(0) : null,
@@ -449,6 +450,7 @@ it.effect("with an Orchestrator on, it gets the reports and Main gets each ask o
       kind: "ask",
       threadId: asked.threadId,
       requestId: asked.requestId,
+      title: "What the model typed",
       text: "Ship it?",
       why: "The release waits on it.",
     } as const;
@@ -476,6 +478,7 @@ it.effect("with an Orchestrator on, it gets the reports and Main gets each ask o
       kind: "home",
       notice: "ask",
       threadId: asked.threadId,
+      title: "Thread home-launched:a",
       requestId: "r1",
       text: "Ship it?",
     });
