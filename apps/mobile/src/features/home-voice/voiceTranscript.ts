@@ -56,7 +56,6 @@ function agentLine(id: string, text: string, speech: TranscriptSpeech | null): T
 
 const JOINED_UPDATE = /\n\n(?=\[[^\]\n]+ update\] )/;
 
-// The Claude adapter saves thinking it judges to be a pre-tool update as a message whose id names the block.
 const SAVED_THINKING = /%3Athinking%3A\d+$/;
 
 function messageLines(
