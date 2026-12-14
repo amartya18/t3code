@@ -329,8 +329,9 @@ import {
 } from "./pending-thread-feed";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import { resolveThreadFeedFixedItemSize } from "./thread-feed-item-size";
-import { voiceRelayCard } from "../home-voice/groupVoiceRelays";
-import { useVoiceRelayFeed, voiceRelayFoldLabels } from "../home-voice/useVoiceRelayFeed";
+import { voiceCallCard } from "../home-voice/groupVoiceRelays";
+import { useVoiceRelayFeed } from "../home-voice/useVoiceRelayFeed";
+import { VoiceCallCardRow } from "../home-voice/VoiceCallCardRow";
 import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
 import { htmlRenderRowHeight, ThreadHtmlRender } from "./HtmlRenderWebView";
 import { ThreadMcpApp } from "./McpAppWebView";
@@ -1773,7 +1774,6 @@ function AgentMessageFoldHeader(props: {
   readonly senderThreadId?: ThreadId;
   /** A linked environment's sender title, for when this client cannot reach it. */
   readonly senderTitle?: string;
-  readonly label?: string;
   readonly summary: string;
   readonly expanded: boolean;
   readonly onToggle: () => void;
@@ -1783,8 +1783,7 @@ function AgentMessageFoldHeader(props: {
     props.senderThreadId ? scopeThreadRef(props.environmentId, props.senderThreadId) : null,
   );
   const gt = useGT();
-  const label =
-    props.label ?? (senderShell?.title.trim() || props.senderTitle?.trim() || gt`Agent`);
+  const label = senderShell?.title.trim() || props.senderTitle?.trim() || gt`Agent`;
   return (
     <Pressable
       accessibilityRole="button"
@@ -2487,6 +2486,19 @@ function renderFeedEntry(
         />
       );
     }
+    const voiceCall = voiceCallCard(message);
+    if (voiceCall !== undefined) {
+      return (
+        <VoiceCallCardRow
+          card={voiceCall}
+          environmentId={props.environmentId}
+          homeThreadId={props.threadId}
+          time={props.formatMessageTime(voiceCall.at)}
+          bubbleColor={userBubbleColor}
+          maxWidth={props.duoColumns ? "85%" : props.userBubbleMaxWidth}
+        />
+      );
+    }
     if (isUser && presentation.attribution === "automation") {
       const rowId = `automation:${message.id}`;
       return (
@@ -2652,7 +2664,6 @@ function renderFeedEntry(
                       .find((line) => line.trim().length > 0)
                       ?.trim() ?? "",
                   ).trim()}
-                  {...voiceRelayFoldLabels(message, m)}
                   expanded={foldExpanded}
                   onToggle={() => props.onToggleWorkRow(foldRowId, entry.id)}
                   iconSubtleColor={iconSubtleColor}
@@ -2759,14 +2770,6 @@ function renderFeedEntry(
                   ) : null}
                 </View>
               ) : null}
-            </View>
-          ) : null}
-          {!bubbleBodyVisible && senderRef && voiceRelayCard(message) ? (
-            <View className="mt-1 flex-row justify-end pr-0.5">
-              <OpenSenderThreadButton
-                environmentId={senderRef.environmentId}
-                senderThreadId={senderRef.threadId}
-              />
             </View>
           ) : null}
           {bubbleBodyVisible ? (
