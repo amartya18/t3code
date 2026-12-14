@@ -80,6 +80,7 @@ function shell(id: string, overrides: Partial<HomeChildShell> = {}): HomeChildSh
     interactionMode: "default",
     pendingSubagentRequest: null,
     pendingUserInputAt: null,
+    latestUserMessageAt: null,
     runtime: null,
     latestRun: run("completed"),
     updatedAt: "2026-06-01T00:10:00.000Z",
@@ -105,6 +106,40 @@ describe("selectHomeChildren", () => {
   ])("lists the Orchestrator %s as needing you", (_case, overrides, needsYou) => {
     const orchestrator = shell("home-orchestrator:1", overrides);
     expect(selectHomeChildren([], homeRef, orchestrator).needsYou).toHaveLength(needsYou);
+  });
+
+  it("lists each thread with an open ask in Main as needing you, once", () => {
+    const ask = (threadId: string, since: string, environmentId = here) => ({
+      ref: { environmentId, threadId: ThreadId.make(threadId) },
+      title: threadId,
+      since,
+    });
+    const children = selectHomeChildren(
+      [
+        shell("home-launched:done"),
+        shell("home-launched:pending", {
+          hasPendingUserInput: true,
+          pendingUserInputAt: "2026-06-01T00:07:00.000Z",
+        }),
+      ],
+      homeRef,
+      undefined,
+      [
+        ask("home-launched:done", "2026-06-01T00:12:00.000Z"),
+        ask("home-launched:done", "2026-06-01T00:11:00.000Z"),
+        ask("home-launched:pending", "2026-06-01T00:08:00.000Z"),
+        ask("home-launched:archived", "2026-06-01T00:13:00.000Z", elsewhere),
+      ],
+    );
+    expect(
+      children.needsYou.map((child) => [child.title, child.need, child.since, child.remote]),
+    ).toEqual([
+      ["home-launched:pending", "question", "2026-06-01T00:07:00.000Z", false],
+      ["home-launched:done", "question", "2026-06-01T00:11:00.000Z", false],
+      ["home-launched:archived", "question", "2026-06-01T00:13:00.000Z", true],
+    ]);
+    expect(children.recent).toEqual([]);
+    expect(children.total).toBe(3);
   });
 
   it.each([

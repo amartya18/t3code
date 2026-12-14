@@ -6,6 +6,7 @@ import {
   type EnvironmentId,
   type HomeNoticeNotificationSource,
   type ProviderApprovalDecision,
+  type ThreadId,
 } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
 import { useGT } from "gt-react-native";
@@ -51,6 +52,7 @@ export function HomeNoticeCard(props: {
       text={text}
       createdAt={props.createdAt}
       mainEnvironmentId={props.mainEnvironmentId}
+      mainThreadId={props.item.threadId}
     />
   );
 }
@@ -95,12 +97,18 @@ function HomeAsk(props: {
   text: string;
   createdAt: string;
   mainEnvironmentId: EnvironmentId;
+  mainThreadId: ThreadId;
 }) {
   const { source, text } = props;
   const gt = useGT();
   const canOperate = useEnvironmentScope(source.environmentId, AuthOrchestrationOperateScope);
   const shell = useAtomValue(
     environmentThreadShells.threadShellAtom(scopeThreadRef(source.environmentId, source.threadId)),
+  );
+  const main = useAtomValue(
+    environmentThreadShells.threadShellAtom(
+      scopeThreadRef(props.mainEnvironmentId, props.mainThreadId),
+    ),
   );
   const [sent, setSent] = useState(false);
   const respondToApproval = useAtomCommand(threadEnvironment.respondToApproval, {
@@ -131,7 +139,12 @@ function HomeAsk(props: {
         shell:
           shell === null
             ? null
-            : { pendingRequestId, latestUserMessageAt: shell.latestUserMessageAt },
+            : {
+                pendingRequestId,
+                latestUserMessageAt: shell.latestUserMessageAt,
+                latestUserAuthoredMessageAt: shell.latestUserAuthoredMessageAt,
+              },
+        mainSpokeAt: main?.latestUserAuthoredMessageAt ?? null,
         requestCardStatus: card.data?.item?.status ?? null,
       });
   const answered = state === "answered";

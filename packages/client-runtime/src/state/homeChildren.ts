@@ -1,6 +1,6 @@
 import { isHomeLaunchedThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 
-import { scopeThreadRef } from "../environment/scoped.ts";
+import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import { isThreadWorking } from "./threadInbox.ts";
 
@@ -19,6 +19,8 @@ export type HomeChildShell = Pick<
   | "pendingSubagentRequest"
   | "pendingUserInputAt"
   | "interactionMode"
+  | "latestUserMessageAt"
+  | "latestUserAuthoredMessageAt"
   | "runtime"
   | "latestRun"
   | "updatedAt"
@@ -32,6 +34,13 @@ export interface HomeChild {
   readonly need: "approval" | "question" | null;
   readonly since: string;
   readonly remote: boolean;
+}
+
+/** An ask card in Main that is still open. */
+export interface HomeOpenAsk {
+  readonly ref: ScopedThreadRef;
+  readonly title: string;
+  readonly since: string;
 }
 
 export interface HomePullRequest {
@@ -111,15 +120,55 @@ export const orchestratorAsking = (shell: HomeChildShell | undefined): Array<Hom
   return attention === "approval" || attention === "question" ? [shell] : [];
 };
 
+/** Each thread with an open ask needs you, so the count matches the cards and its list. */
+function withOpenAsks(
+  children: ReadonlyArray<HomeChild>,
+  openAsks: ReadonlyArray<HomeOpenAsk>,
+  homeRef: ScopedThreadRef,
+): Array<HomeChild> {
+  const asks = new Map<string, HomeOpenAsk>();
+  for (const ask of openAsks) {
+    const key = scopedThreadKey(ask.ref);
+    const earlier = asks.get(key);
+    if (earlier === undefined || ask.since < earlier.since) asks.set(key, ask);
+  }
+  const merged = children.map((child) => {
+    const ask = asks.get(scopedThreadKey(child.ref));
+    if (ask === undefined) return child;
+    asks.delete(scopedThreadKey(child.ref));
+    return child.state === "needs-you"
+      ? child
+      : { ...child, state: "needs-you" as const, need: "question" as const, since: ask.since };
+  });
+  for (const ask of asks.values()) {
+    merged.push({
+      ref: ask.ref,
+      title: ask.title,
+      state: "needs-you",
+      need: "question",
+      since: ask.since,
+      remote: ask.ref.environmentId !== homeRef.environmentId,
+    });
+  }
+  return merged;
+}
+
 export function selectHomeChildren(
   shells: ReadonlyArray<HomeChildShell>,
   homeRef: ScopedThreadRef,
   orchestrator?: HomeChildShell,
+  openAsks: ReadonlyArray<HomeOpenAsk> = [],
 ): HomeChildren {
   const launched = shells.filter(isHomeChild);
   const asking = orchestratorAsking(orchestrator);
-  if (launched.length === 0 && asking.length === 0) return EMPTY_HOME_CHILDREN;
-  const children = [...asking, ...launched].map((shell) => presentHomeChild(shell, homeRef));
+  if (launched.length === 0 && asking.length === 0 && openAsks.length === 0) {
+    return EMPTY_HOME_CHILDREN;
+  }
+  const children = withOpenAsks(
+    [...asking, ...launched].map((shell) => presentHomeChild(shell, homeRef)),
+    openAsks,
+    homeRef,
+  );
   const openPullRequests = new Map<string, HomePullRequest & { readonly at: number }>();
   for (const shell of launched) {
     for (const link of shell.pullRequests) {

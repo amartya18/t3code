@@ -3,20 +3,23 @@ import {
   type OrchestrationV2TurnItemStatus,
   type PeerLinkName,
   type RuntimeRequestId,
+  type ScopedThreadRef,
   type ServerConfig,
   type ServerSettings,
   type ThreadId,
   WS_METHODS,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
-import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
+import { parseScopedThreadKey, scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
 import { offersLinkedEnvironments } from "../linkRequest.ts";
 import { type EnvironmentCatalogState, enabledEnvironmentIds } from "./connections.ts";
 import {
   EMPTY_HOME_CHILDREN,
   type HomeChildShell,
+  type HomeOpenAsk,
   homeChildAttention,
   isHomeChild,
   orchestratorAsking,
@@ -24,6 +27,7 @@ import {
   sameHomeChildren,
   selectHomeChildren,
 } from "./homeChildren.ts";
+import type { EnvironmentThreadStructure, ThreadStructureTurnItem } from "./models.ts";
 import { createAtomCommandScheduler, createEnvironmentRpcCommand } from "./runtime.ts";
 
 /** Turns Home on, off, or fresh on the environment that hosts it, and its Orchestrator on or off. */
@@ -134,11 +138,61 @@ export const isHomeMain = (home: ServerSettings["home"], threadId: ThreadId | un
 export const homeKey = (home: Pick<HomeHost, "environmentId" | "threadId">) =>
   scopedThreadKey(scopeThreadRef(home.environmentId, home.threadId));
 
+// An ask with a request id counts through its thread's pending request instead.
+const replyAsks = (turnItems: ReadonlyArray<ThreadStructureTurnItem>): Array<HomeOpenAsk> =>
+  turnItems.flatMap((item) =>
+    item.type === "notification" &&
+    item.source.kind === "home" &&
+    item.source.notice === "ask" &&
+    item.source.requestId === undefined
+      ? [
+          {
+            ref: scopeThreadRef(item.source.environmentId, item.source.threadId),
+            title: item.source.title,
+            since: DateTime.formatIso(item.startedAt ?? item.updatedAt),
+          },
+        ]
+      : [],
+  );
+
+/** Main's asks made in a thread's reply that are still open. */
+function openReplyAsks(
+  asks: ReadonlyArray<HomeOpenAsk>,
+  shells: ReadonlyArray<HomeChildShell>,
+  home: HomeHost,
+): Array<HomeOpenAsk> {
+  if (asks.length === 0) return [];
+  const mainKey = homeKey(home);
+  const wanted = new Set([mainKey, ...asks.map((ask) => scopedThreadKey(ask.ref))]);
+  const shellByKey = new Map<string, HomeChildShell>();
+  for (const shell of shells) {
+    const key = scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id));
+    if (wanted.has(key)) shellByKey.set(key, shell);
+  }
+  const mainSpokeAt = shellByKey.get(mainKey)?.latestUserAuthoredMessageAt ?? null;
+  return asks.filter((ask) => {
+    const shell = shellByKey.get(scopedThreadKey(ask.ref));
+    return (
+      homeAskState({
+        requestId: undefined,
+        noticeAt: ask.since,
+        shell: shell === undefined ? null : { pendingRequestId: null, ...shell },
+        mainSpokeAt,
+        requestCardStatus: null,
+      }) === "open"
+    );
+  });
+}
+
 /** Each Home's launched threads and what they need, keyed by `homeKey`. */
 export function createHomeChildAtoms<E>(input: {
   readonly label: string;
   readonly homesAtom: Atom.Atom<ReadonlyArray<HomeHost>>;
   readonly threadShellsAtom: Atom.Atom<ReadonlyArray<HomeChildShell>>;
+  /** Main's timeline, which Main's own view already loads. */
+  readonly threadStructureAtom: (
+    ref: ScopedThreadRef,
+  ) => Atom.Atom<EnvironmentThreadStructure | null>;
   readonly configValueAtom: (environmentId: EnvironmentId) => Atom.Atom<ServerConfig | null>;
   readonly linkNamesAtom: (
     environmentId: EnvironmentId,
@@ -170,6 +224,13 @@ export function createHomeChildAtoms<E>(input: {
     );
     return { home, launched, orchestrator };
   };
+  const replyAsksAtom = Atom.family((key: string) =>
+    Atom.make((get) => {
+      const ref = parseScopedThreadKey(key);
+      const structure = ref === null ? null : get(input.threadStructureAtom(ref));
+      return structure === null ? [] : replyAsks(structure.projection.turnItems);
+    }).pipe(Atom.withLabel(`${input.label}:reply-asks:${key}`)),
+  );
   return {
     homeChildrenAtom: Atom.family((key: string) => {
       let previous = EMPTY_HOME_CHILDREN;
@@ -182,6 +243,9 @@ export function createHomeChildAtoms<E>(input: {
                 launched,
                 scopeThreadRef(home.environmentId, home.threadId),
                 orchestrator,
+                home.orchestratorThreadId === null
+                  ? []
+                  : openReplyAsks(get(replyAsksAtom(key)), get(input.threadShellsAtom), home),
               );
         if (!sameHomeChildren(previous, next)) previous = next;
         return previous;
@@ -206,8 +270,9 @@ const OPEN_REQUEST_CARD: ReadonlySet<OrchestrationV2TurnItemStatus> = new Set([
 
 /**
  * Whether an ask Main shows is open, answered, or unknown. A shell names only its thread's newest
- * pending request, so another one is judged by its own card's status. An ask with neither, such as
- * one from a linked machine, is unknown: still shown as waiting, without answers that may not land.
+ * pending request, so another one is judged by its own card's status; with neither, as from a linked
+ * machine, it is unknown. A question in a reply is answered once the user writes to its thread, or
+ * any message reaches it after the user spoke in Main; an agent's message alone leaves it unknown.
  */
 export function homeAskState(input: {
   readonly requestId: RuntimeRequestId | undefined;
@@ -215,14 +280,19 @@ export function homeAskState(input: {
   readonly shell: {
     readonly pendingRequestId: RuntimeRequestId | null;
     readonly latestUserMessageAt: string | null;
+    readonly latestUserAuthoredMessageAt?: string | null | undefined;
   } | null;
+  /** When the user last wrote in Main. */
+  readonly mainSpokeAt: string | null;
   readonly requestCardStatus: OrchestrationV2TurnItemStatus | null;
 }): "open" | "answered" | "unknown" {
-  const { requestId, shell } = input;
+  const { requestId, shell, noticeAt } = input;
   if (requestId === undefined) {
-    return shell !== null && (shell.latestUserMessageAt ?? "") > input.noticeAt
+    if (shell === null || (shell.latestUserMessageAt ?? "") <= noticeAt) return "open";
+    return (shell.latestUserAuthoredMessageAt ?? "") > noticeAt ||
+      (input.mainSpokeAt ?? "") > noticeAt
       ? "answered"
-      : "open";
+      : "unknown";
   }
   if (shell?.pendingRequestId === requestId) return "open";
   if (input.requestCardStatus === null) return "unknown";

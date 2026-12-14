@@ -74,7 +74,13 @@ describe("homeAskState", () => {
     shell: { pendingRequestId: RuntimeRequestId | null; latestUserMessageAt: string | null } | null,
     requestCardStatus: Parameters<typeof homeAskState>[0]["requestCardStatus"] = null,
   ) =>
-    homeAskState({ requestId: asked, noticeAt: "2026-12-14T10:00:00Z", shell, requestCardStatus });
+    homeAskState({
+      requestId: asked,
+      noticeAt: "2026-12-14T10:00:00Z",
+      shell,
+      mainSpokeAt: null,
+      requestCardStatus,
+    });
 
   it("is open while the shell names the request, or its own card still waits", () => {
     expect(state({ pendingRequestId: asked, latestUserMessageAt: null })).toBe("open");
@@ -96,15 +102,33 @@ describe("homeAskState", () => {
     expect(state(null)).toBe("unknown");
   });
 
-  it("judges a question in a reply by the user's messages since the notice", () => {
-    const prose = (latestUserMessageAt: string | null) =>
+  it("judges a question in a reply by who wrote to its thread since the notice", () => {
+    const prose = (
+      thread: { latestUserMessageAt: string | null; latestUserAuthoredMessageAt: string | null },
+      mainSpokeAt: string | null = null,
+    ) =>
       homeAskState({
         requestId: undefined,
         noticeAt: "2026-12-14T10:00:00Z",
-        shell: { pendingRequestId: null, latestUserMessageAt },
+        shell: { pendingRequestId: null, ...thread },
+        mainSpokeAt,
         requestCardStatus: null,
       });
-    expect(prose("2026-12-14T09:00:00Z")).toBe("open");
-    expect(prose("2026-12-14T11:00:00Z")).toBe("answered");
+    const quiet = {
+      latestUserMessageAt: "2026-12-14T09:00:00Z",
+      latestUserAuthoredMessageAt: null,
+    };
+    const typed = {
+      latestUserMessageAt: "2026-12-14T11:00:00Z",
+      latestUserAuthoredMessageAt: "2026-12-14T11:00:00Z",
+    };
+    const sent = { latestUserMessageAt: "2026-12-14T11:00:00Z", latestUserAuthoredMessageAt: null };
+    expect(prose(quiet)).toBe("open");
+    expect(prose(quiet, "2026-12-14T10:30:00Z")).toBe("open");
+    expect(prose(typed)).toBe("answered");
+    // Main passing on what the user told it.
+    expect(prose(sent, "2026-12-14T10:30:00Z")).toBe("answered");
+    // An agent wrote and the user has said nothing since, such as the Orchestrator following up.
+    expect(prose(sent)).toBe("unknown");
   });
 });

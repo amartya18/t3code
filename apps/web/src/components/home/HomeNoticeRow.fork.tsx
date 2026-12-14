@@ -58,8 +58,9 @@ function ThreadName(props: { source: HomeNoticeNotificationSource; failed?: bool
 function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; createdAt: string }) {
   const { source, text } = props;
   const gt = useGT();
-  const { canOperateThread } = use(TimelineRowCtx);
+  const { canOperateThread, threadRef } = use(TimelineRowCtx);
   const shell = useQuietThreadShell(scopeThreadRef(source.environmentId, source.threadId));
+  const main = useQuietThreadShell(threadRef);
   const [sent, setSent] = useState(false);
   const respondToApproval = useOrchestrationCommand(threadEnvironment.respondToApproval);
   const respondToUserInput = useOrchestrationCommand(threadEnvironment.respondToUserInput);
@@ -83,7 +84,12 @@ function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; cr
         shell:
           shell === null
             ? null
-            : { pendingRequestId, latestUserMessageAt: shell.latestUserMessageAt },
+            : {
+                pendingRequestId,
+                latestUserMessageAt: shell.latestUserMessageAt,
+                latestUserAuthoredMessageAt: shell.latestUserAuthoredMessageAt,
+              },
+        mainSpokeAt: main?.latestUserAuthoredMessageAt ?? null,
         requestCardStatus: card.data?.item?.status ?? null,
       });
   const answered = state === "answered";

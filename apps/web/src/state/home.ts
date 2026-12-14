@@ -13,7 +13,7 @@ import { connectionAtomRuntime } from "../connection/runtime";
 import { peerLinkEnvironment } from "./peerLinks";
 import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
 import { serverEnvironment } from "./server";
-import { environmentThreadShells } from "./threads";
+import { environmentThreadDetails, environmentThreadShells } from "./threads";
 
 export const homeEnvironment = createHomeEnvironmentAtoms(connectionAtomRuntime);
 
@@ -27,6 +27,7 @@ export const { homeChildrenAtom, homeChildAttentionAtom } = createHomeChildAtoms
   label: "web-home",
   homesAtom,
   threadShellsAtom: environmentThreadShells.threadShellsAtom,
+  threadStructureAtom: environmentThreadDetails.quietThreadAtom,
   configValueAtom: serverEnvironment.configValueAtom,
   linkNamesAtom: (environmentId) => peerLinkEnvironment.names({ environmentId, input: {} }),
 });
