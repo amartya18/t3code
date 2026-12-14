@@ -11854,7 +11854,7 @@
   "ecff7f0e12c370b8": "None found",
   "3a7cd28bb7fa0518": "Laisser les agents m’appeler",
   "2b8b2340c8b0e12f": "Les agents peuvent faire sonner ce téléphone quand ils ont besoin de vous ; répondre lance un appel vocal.",
-  "c96a1090543495dd": "Après chaque appel vocal, envoie à ton serveur T3 ce que le téléphone a entendu et fait, pour aider à corriger les problèmes vocaux. Cela inclut des mots entendus mais non envoyés. Le serveur les conserve pendant une durée limitée, et rien ne part ailleurs.",
+  "82ae298871bb3135": "Après chaque appel vocal, envoie à ton serveur T3 ce que le téléphone a entendu et fait, pour aider à corriger les problèmes vocaux. Cela inclut des mots entendus mais non envoyés. Le serveur les conserve jusqu’à ce que tu les supprimes, et rien ne part ailleurs.",
   "ee87199c7e1c5938": "Diagnostics vocaux",
   "1fac95be187dc72e": "Inclure l’audio de l’appel",
   "d22de4107d96935c": "Envoie aussi un enregistrement de ton côté de l’appel.",
@@ -11866,6 +11866,23 @@
   "4ce3dd040c2c5a93": "Impossible de supprimer le téléchargement vocal",
   "3071bc6959f83193": "Start voice mode",
   "27dd800a39875572": "Voice mode, no Voice project found",
+  "46f23a116143b7d8": [
+    [
+      "requests",
+      "plural",
+      {
+        "one": [["requests"], " demande"],
+        "other": [["requests"], " demandes"]
+      }
+    ],
+    " · ",
+    ["minutes"],
+    " min"
+  ],
+  "8ad0cf5c2c5841ed": "Appel vocal",
+  "8dafbf3088972fde": ["Home : ", ["text"]],
+  "770b30fb7cf12961": ["Appel vocal, ", ["summary"], ". ", ["preview"]],
+  "367df7b04ec1d5f0": "Ouvre l'appel en entier.",
   "fa081cfca6657e83": "Réactiver le micro",
   "fdacfa462e6fa207": "Couper le micro",
   "c1b6407c43948b9d": "Haut-parleur",
@@ -11881,7 +11898,11 @@
   "d13581aef2078121": "La voix a cessé de fonctionner",
   "6808bd46f027ba71": "L’accès au micro est désactivé",
   "8a3dac2c46142432": "En pause pendant qu’une autre app utilise l’audio",
+  "4ffa5229db57fdf1": [["time"], " · ", ["minutes"], " min"],
+  "9fa62876d366cb6b": "Impossible de charger cet appel.",
+  "9b1faa0866a0ef8b": "Rien n'a été dit pendant cet appel.",
   "d668bdb80a1cd0d3": [["name"], " a répondu"],
+  "b6280a0138934f4a": "Non entendu",
   "cd7cadbc32dfe625": "La voix est désactivée sur iOS 26.4 et ultérieur, où elle plante pour l’instant",
   "82c4c0a06e4c3242": "Aucun projet Voice",
   "dbe95231ca0df745": "Le mode vocal a besoin d'un projet nommé Voice sur la machine du fil avec lequel tu parles. Ajoutes-en un ou choisis un autre projet dans les réglages vocaux.",
@@ -11894,19 +11915,6 @@
     "L’appel vocal a besoin de ",
     ["machine"],
     ". Réessaie dès qu’il est en ligne."
-  ],
-  "46f23a116143b7d8": [
-    [
-      "requests",
-      "plural",
-      {
-        "one": [["requests"], " demande"],
-        "other": [["requests"], " demandes"]
-      }
-    ],
-    " · ",
-    ["minutes"],
-    " min"
   ],
   "6a66deb361123960": "Publication du commentaire",
   "75a44bdd14d5f8f2": "Commenter",

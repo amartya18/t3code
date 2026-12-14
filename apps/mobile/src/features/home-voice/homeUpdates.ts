@@ -63,7 +63,9 @@ const PEER_UPDATE = /^\[([^\]\n]+) update\] (\1 replied:)?([^]*)/;
 export function readPeerUpdate(text: string) {
   const [, name, replied, note] = PEER_UPDATE.exec(text) ?? [];
   if (name === undefined || note === undefined) return null;
-  return replied === undefined
-    ? { kind: "peerNote" as const, name, text: note.trim() }
-    : { kind: "peerReply" as const, name };
+  return {
+    kind: replied === undefined ? ("peerNote" as const) : ("peerReply" as const),
+    name,
+    text: note.trim(),
+  };
 }
