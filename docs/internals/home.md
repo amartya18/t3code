@@ -100,9 +100,9 @@ quiet. Clients keep keying on `home.threadId`, so they need no change.
 - Turning it on or off rewrites the T3 section of Home's AGENTS.md (Main's or
   Home's) and starts Main fresh, since a provider reads that file only when its
   session starts.
-- One ask per request id: a notice about a request uses a message id derived
-  from it, so a repeat replays the first command's receipt and Main is woken
-  once, whoever sends it.
+- One notice per request id or run: a notice about a request, or about a
+  failed Orchestrator run, uses a message id derived from it, so a repeat
+  replays the first command's receipt and Main is woken once, whoever sends it.
 - Routine news goes to Main's quiet log, `quiet-log.md` in Home's folder,
   through `t3_main_notify` with `kind: "log"`. It never wakes Main. A plain
   file keeps it out of the database; lines logged since Main's last notice
@@ -114,8 +114,14 @@ quiet. Clients keep keying on `home.threadId`, so they need no change.
   question asked as prose in a final reply has no request id; the watch report
   flags a reply that ends in a question so the Orchestrator still treats it as
   an ask.
-- The floor is the only fixed rule. A question or approval report the
-  Orchestrator got is checked again after a few minutes; if it is still
-  pending, T3 Code hands it to Main itself. Locally the check reads the shell
-  and timers are rearmed at start-up; for linked threads it reads the last
-  poll, and a restart drops their pending checks.
+- The floor is the fixed rule under the Orchestrator's judgement. A question
+  or approval report the Orchestrator got is checked again after a few
+  minutes; if it is still pending, T3 Code hands it to Main itself. Locally
+  the check reads the thread's request records. A linked machine is asked
+  again: a question by its id, an approval only through its thread's newest
+  request, since a link reads no approval by id, so another request there
+  leaves it in doubt and it still reaches Main. Timers do not survive a
+  restart: waiting asks are re-armed at start-up here and on the first poll of
+  each linked machine.
+- The Orchestrator cannot report its own failure, so when its run fails T3
+  Code tells Main once, with the last error or reply.
