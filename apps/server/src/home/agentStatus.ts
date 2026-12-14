@@ -11,6 +11,7 @@ import {
   type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItem,
   type OrchestratorMcpThreadListItem,
+  type ProviderApprovalDecision,
   ProviderRequestKind,
   type RunId,
   RuntimeRequestId,
@@ -20,6 +21,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { isSilentRunForShell } from "../orchestration-v2/ProjectionStore.ts";
 import type * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 
 const REPLY_PREVIEW_LENGTH = 300;
@@ -69,22 +71,48 @@ const isApprovalKind = Schema.is(ProviderRequestKind);
 
 type CardItem = Extract<OrchestrationV2TurnItem, { type: "secret_request" | "link_request" }>;
 
+const askedAt = (card: CardItem) => card.startedAt ?? card.updatedAt;
+
 /**
- * The shell's rule for a card that waits on the user, read from what the shell carries: a secret
- * card while its run is live, a link card until the user writes or a later run completes.
+ * The shell's rule for a card that waits on the user: a secret card while its run is live, a link
+ * card until the user writes or a run asked for after it completes.
  */
-const cardWaits = (card: CardItem, shell: OrchestrationV2ThreadShell) => {
+const cardWaits = (
+  card: CardItem,
+  shell: OrchestrationV2ThreadShell,
+  latestCompletedRunAt: DateTime.Utc | null,
+) => {
   if (card.status !== "waiting" || card.nodeId === null) return false;
   if (card.type === "secret_request")
     return card.runId !== null && card.runId === shell.activeRunId;
-  const askedAt = card.startedAt ?? card.updatedAt;
   const after = (at: DateTime.Utc | null | undefined) =>
-    at != null && DateTime.isGreaterThan(at, askedAt);
-  return (
-    !after(shell.latestUserAuthoredMessageAt) &&
-    !(shell.status === "completed" && after(shell.latestRunRequestedAt))
-  );
+    at != null && DateTime.isGreaterThan(at, askedAt(card));
+  return !after(shell.latestUserAuthoredMessageAt) && !after(latestCompletedRunAt);
 };
+
+/** When the latest run completed since `since` was asked for, leaving out T3's idle compactions as the shell does. */
+const latestCompletedRunSince = Effect.fn("agentStatus.latestCompletedRunSince")(function* (
+  threads: Pick<ThreadManagementService.ThreadManagementService["Service"], "getThreadRecords">,
+  threadId: ThreadId,
+  since: DateTime.Utc,
+) {
+  const { runs } = yield* threads.getThreadRecords(threadId, ["runs"], {
+    runStatuses: ["completed"],
+  });
+  const later = runs.filter((run) => DateTime.isGreaterThan(run.requestedAt, since));
+  if (later.length === 0) return null;
+  const records = yield* threads.getThreadRecords(threadId, ["messages", "turnItems"], {
+    messageIds: later.map((run) => run.userMessageId),
+    turnItemRunIds: later.map((run) => run.id),
+    turnItemTypes: ["compaction"],
+  });
+  return later
+    .filter((run) => !isSilentRunForShell(run, records))
+    .reduce<DateTime.Utc | null>(
+      (latest, run) => (latest === null ? run.requestedAt : DateTime.max(latest, run.requestedAt)),
+      null,
+    );
+});
 
 /** Every question, approval and card a thread here waits on; its shell names only one. */
 export const readPendingAsks = Effect.fn("agentStatus.readPendingAsks")(function* (
@@ -106,10 +134,23 @@ export const readPendingAsks = Effect.fn("agentStatus.readPendingAsks")(function
     return isApprovalKind(request.kind) ? [{ requestId: request.id, kind: "approval" }] : [];
   });
   if (shell === null) return requests;
-  const cardIds = turnItems.flatMap((item) =>
-    (item.type === "secret_request" || item.type === "link_request") && cardWaits(item, shell)
-      ? [RuntimeRequestId.make(item.id)]
-      : [],
+  const cards = turnItems.filter(
+    (item): item is CardItem => item.type === "secret_request" || item.type === "link_request",
+  );
+  const firstLinkAskedAt = cards
+    .flatMap((card) =>
+      card.type === "link_request" && card.status === "waiting" ? [askedAt(card)] : [],
+    )
+    .reduce<DateTime.Utc | null>(
+      (first, at) => (first === null ? at : DateTime.min(first, at)),
+      null,
+    );
+  const latestCompletedRunAt =
+    firstLinkAskedAt === null
+      ? null
+      : yield* latestCompletedRunSince(threads, threadId, firstLinkAskedAt);
+  const cardIds = cards.flatMap((card) =>
+    cardWaits(card, shell, latestCompletedRunAt) ? [RuntimeRequestId.make(card.id)] : [],
   );
   const shown = shell.pendingRuntimeRequest;
   if (shown?.userOnly === true && !cardIds.includes(shown.id)) cardIds.push(shown.id);
@@ -180,7 +221,14 @@ export const readAskChoices = Effect.fn("agentStatus.readAskChoices")(function* 
   requestId: RuntimeRequestId,
 ) {
   const item = yield* readRequestItem(threads, threadId, requestId);
-  if (item?.type === "approval_request") return { requestItemId: item.id, approval: true };
+  if (item?.type === "approval_request") {
+    // Approve and Decline send these two; a provider's own choices may take neither.
+    const takes = (decision: ProviderApprovalDecision) =>
+      item.options === undefined || item.options.some((option) => option.decision === decision);
+    return takes("accept") && takes("decline")
+      ? { requestItemId: item.id, approval: true }
+      : { requestItemId: item.id };
+  }
   if (item?.type === "secret_request" || item?.type === "link_request") {
     return { requestItemId: item.id };
   }

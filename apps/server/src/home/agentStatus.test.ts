@@ -185,7 +185,9 @@ describe("readPendingAsks", () => {
         });
         const shown = {
           value: {
+            status: "waiting",
             activeRunId: "run-live",
+            latestRunRequestedAt: at(30),
             latestUserAuthoredMessageAt: at(5),
             pendingRuntimeRequest: { id: RuntimeRequestId.make("first"), kind: "command" },
           } as object,
@@ -202,10 +204,23 @@ describe("readPendingAsks", () => {
               ],
               turnItems: [
                 card("secret-card", "secret_request"),
-                card("link-card", "link_request", { runId: "run-old" }),
+                card("link-card", "link_request", {
+                  runId: "run-old",
+                  startedAt: at(25),
+                  updatedAt: at(25),
+                }),
                 card("ended-run-secret", "secret_request", { runId: "run-old" }),
                 card("given-secret", "secret_request", { status: "completed" }),
                 card("written-past-link", "link_request", { startedAt: at(1), updatedAt: at(1) }),
+                card("run-past-link", "link_request", { startedAt: at(15), updatedAt: at(15) }),
+              ],
+              // A later run completed after one link card; only T3's own compaction after the other.
+              runs: [
+                { id: "run-2", status: "completed", requestedAt: at(20), userMessageId: "m-2" },
+                { id: "run-c", status: "completed", requestedAt: at(40), userMessageId: "m-c" },
+              ],
+              messages: [
+                { id: "m-c", role: "user", text: "/compact", idleCompaction: "beforeCacheExpires" },
               ],
             }),
           getThreadShell: () => Effect.sync(() => shown.value),
@@ -228,23 +243,44 @@ describe("readPendingAsks", () => {
 });
 
 describe("readAskChoices", () => {
-  it.effect("names a secret or link card, so Main can tell when it is answered", () =>
-    Effect.gen(function* () {
-      const threads = {
-        getThreadRecords: () =>
-          Effect.succeed({
-            turnItems: [
-              { type: "secret_request", id: "card-1", label: "GitHub token", reason: null },
-              { type: "link_request", id: "card-2", label: "Laptop", url: null, reason: null },
-            ],
-          }),
-      } as unknown as Parameters<typeof readAskChoices>[0];
-      const threadId = ThreadId.make("thread-a");
-      for (const card of ["card-1", "card-2"]) {
-        expect(yield* readAskChoices(threads, threadId, RuntimeRequestId.make(card))).toEqual({
-          requestItemId: card,
+  it.effect(
+    "names a secret or link card, and offers Approve only when the provider takes accept and decline",
+    () =>
+      Effect.gen(function* () {
+        const approval = (id: string, options?: ReadonlyArray<object>) => ({
+          type: "approval_request",
+          id,
+          requestId: id,
+          ...(options === undefined ? {} : { options }),
         });
-      }
-    }),
+        const threads = {
+          getThreadRecords: () =>
+            Effect.succeed({
+              turnItems: [
+                { type: "secret_request", id: "card-1", label: "GitHub token", reason: null },
+                { type: "link_request", id: "card-2", label: "Laptop", url: null, reason: null },
+                approval("plain"),
+                approval("both", [
+                  { decision: "accept", label: "Yes" },
+                  { decision: "decline", label: "No" },
+                ]),
+                approval("always-only", [
+                  { decision: "acceptForSession", label: "Always allow" },
+                  { decision: "decline", label: "Deny" },
+                  { decision: "cancel", label: "Cancel" },
+                ]),
+              ],
+            }),
+        } as unknown as Parameters<typeof readAskChoices>[0];
+        const threadId = ThreadId.make("thread-a");
+        const choices = (id: string) =>
+          readAskChoices(threads, threadId, RuntimeRequestId.make(id));
+        for (const card of ["card-1", "card-2", "always-only"]) {
+          expect(yield* choices(card)).toEqual({ requestItemId: card });
+        }
+        for (const id of ["plain", "both"]) {
+          expect(yield* choices(id)).toEqual({ requestItemId: id, approval: true });
+        }
+      }),
   );
 });
