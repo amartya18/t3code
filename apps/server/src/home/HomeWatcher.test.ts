@@ -323,6 +323,7 @@ describe("makeLinkedWatcher", () => {
       orchestratorOn: false,
       cardOn: false,
       questionOpen: true,
+      questionIds: [] as Array<RuntimeRequestId>,
     };
     const floors: Array<Effect.Effect<void>> = [];
     const notices: Array<HomeService.MainNotice> = [];
@@ -342,6 +343,9 @@ describe("makeLinkedWatcher", () => {
               { type: "assistant_message", runId: "run-1", text: "All  tests pass." },
             ],
           });
+        }
+        if (input.tool === "t3_pending_request" && input.arguments.action === "list") {
+          return Effect.succeed({ requestIds: remote.questionIds });
         }
         if (input.tool === "t3_pending_request") {
           return remote.questionOpen && input.arguments.requestId !== "card-1"
@@ -508,6 +512,25 @@ describe("makeLinkedWatcher", () => {
       yield* runFloors;
       expect(notices).toEqual([
         expect.objectContaining({ threadId: "home-launched:b", requestId: "release" }),
+      ]);
+    }),
+  );
+
+  it.effect("floors every question a thread there waits on, not only the request it shows", () =>
+    Effect.gen(function* () {
+      const { remote, watcher, notices, runFloors } = setup();
+      remote.orchestratorOn = true;
+      remote.listed = [item("home-launched:a")];
+      yield* watcher.poll;
+      // A question and an approval arrive before the next poll; the listing shows the approval.
+      remote.questionIds = [RuntimeRequestId.make("request-question")];
+      remote.listed = [item("home-launched:a", waitingOn("approval"))];
+      yield* watcher.poll;
+      yield* watcher.poll;
+      yield* runFloors;
+      expect(notices.map((notice) => notice.requestId).toSorted()).toEqual([
+        "request-approval",
+        "request-question",
       ]);
     }),
   );
@@ -780,7 +803,7 @@ describe("layer", () => {
     const settingsChanges = yield* PubSub.unbounded<unknown>();
     const shellOf = (id: ThreadId) => {
       const [first] = requests.get(id) ?? [];
-      return id.startsWith("home-launched:")
+      return requests.has(id)
         ? shell(id, {
             createdAt: DateTime.makeUnsafe(1),
             pendingRuntimeRequest:
@@ -848,7 +871,15 @@ describe("layer", () => {
         };
         return PubSub.publish(settingsChanges, { home: home.value });
       });
-    return { layer, requests, notices, change, setHome };
+    const setWatches = (...threadIds: Array<string>) =>
+      Effect.suspend(() => {
+        home.value = {
+          ...home.value,
+          watches: threadIds.map((id) => ({ environmentId: hub, threadId: ThreadId.make(id) })),
+        };
+        return PubSub.publish(settingsChanges, { home: home.value });
+      });
+    return { layer, requests, notices, change, setHome, setWatches };
   });
 
   it.effect("floors every ask a thread waits on, and again when Home comes back on", () =>
@@ -872,6 +903,30 @@ describe("layer", () => {
       yield* TestClock.adjust("3 minutes");
       expect(notices.slice(2).map((notice) => notice.requestId)).toEqual(["later"]);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "floors a watched thread's asks when the watch starts, and drops them when it ends",
+    () =>
+      Effect.gen(function* () {
+        const { layer, requests, notices, change, setWatches } = yield* setup;
+        yield* Layer.build(layer);
+        yield* TestClock.adjust("2 seconds");
+        requests.set("mine", [ask("pick", "user_input")]);
+        yield* setWatches("mine");
+        yield* TestClock.adjust("2 seconds");
+        yield* TestClock.adjust("3 minutes");
+        expect(notices.map((notice) => notice.requestId)).toEqual(["pick"]);
+
+        requests.delete("mine");
+        requests.set("other", [ask("deploy", "command")]);
+        yield* setWatches("mine", "other");
+        yield* change("other");
+        yield* TestClock.adjust("2 seconds");
+        yield* setWatches("mine");
+        yield* TestClock.adjust("3 minutes");
+        expect(notices.map((notice) => notice.requestId)).toEqual(["pick"]);
+      }).pipe(Effect.scoped),
   );
 });
 
