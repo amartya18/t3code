@@ -467,6 +467,13 @@ it.effect("with an Orchestrator on, it gets the reports and Main gets each ask o
     expect(yield* home.notifyMain(unnamed)).toBe(true);
     const floored = { ...unnamed, requestId: RuntimeRequestId.make("r2"), why: undefined };
     expect(yield* home.notifyMain(floored)).toBe(false);
+    // Main already has r2, so a different ask without an id is not taken for it.
+    const other = { ...unnamed, text: "Which branch?" };
+    expect(yield* home.notifyMain(other)).toBe(true);
+    const otherNotice = dispatched.at(-1);
+    if (otherNotice?.type !== "message.dispatch") throw new Error("The other ask was lost.");
+    expect(otherNotice.text).not.toContain("requestId r2");
+    expect(otherNotice.notification?.source).not.toHaveProperty("requestId");
     dispatched.splice(2);
     const [notice] = dispatched;
     if (notice?.type !== "message.dispatch") throw new Error("Main was not woken.");
