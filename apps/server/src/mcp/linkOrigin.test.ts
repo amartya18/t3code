@@ -792,6 +792,33 @@ it.layer(Layer.provideMerge(layerTools, layerOrchestration))("work a link starts
         },
       });
 
+      const approvalId = RuntimeRequestId.make("request:live-question-agent-approval");
+      yield* projections.apply({
+        ...event,
+        id: EventId.make("live-question-agent-answer:approval"),
+        type: "runtime-request.updated",
+        payload: {
+          id: approvalId,
+          nodeId,
+          providerTurnId: null,
+          nativeRequestRef: null,
+          kind: "command",
+          status: "pending",
+          responseCapability: { type: "live", providerSessionId: sessionId },
+          createdAt: now,
+          resolvedAt: null,
+        },
+      });
+      // A link cannot answer the approval, but its floor needs to know the approval waits.
+      const listed = yield* call(trusted, "t3_pending_request", { action: "list", threadId });
+      assert.deepStrictEqual(listed.structuredContent, {
+        requestIds: [requestId],
+        pending: [
+          { requestId, kind: "question" },
+          { requestId: approvalId, kind: "approval" },
+        ],
+      });
+
       const answered = yield* call(trusted, "t3_pending_request", {
         action: "respond",
         threadId,

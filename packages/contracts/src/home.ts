@@ -249,6 +249,15 @@ export const FleetRequestsListResult = Schema.Struct({
   requestIds: Schema.Array(RuntimeRequestId),
   /** Pending approvals. Only Home sees these. */
   approvalRequestIds: Schema.optional(Schema.Array(RuntimeRequestId)),
+  /** Every question, approval and secret or link card the thread waits on. Absent from linked environments that predate it. */
+  pending: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        requestId: RuntimeRequestId,
+        kind: Schema.Literals(["question", "approval", "card"]),
+      }),
+    ),
+  ),
 });
 export type FleetRequestsListResult = typeof FleetRequestsListResult.Type;
 

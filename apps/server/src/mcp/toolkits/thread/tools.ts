@@ -157,7 +157,7 @@ const PendingRequestTool = Tool.make("t3_pending_request", {
   ...commandTool,
   dependencies: [...commandTool.dependencies, ...homeRoutingDependencies],
   description:
-    "Pending user questions in a thread. Omit `threadId` for this thread. list: their ids; approvals are not listed. read: one by `requestId`. respond: answer one with `answers`; this cannot approve a permission request. Home also lists and reads approvals, and answers one with `decision`.",
+    "Pending user questions in a thread. Omit `threadId` for this thread. list: their ids, and in `pending` every waiting request and card with its kind. read: one by `requestId`. respond: answer one with `answers`; this cannot approve a permission request. Home also lists and reads approvals, and answers one with `decision`.",
   parameters: Schema.Struct({
     action: Schema.Literals(["list", "read", "respond"]),
     environmentId: OrchestratorMcpEnvironmentTarget,
@@ -171,7 +171,6 @@ const PendingRequestTool = Tool.make("t3_pending_request", {
     ),
   }),
   success: Schema.Union([
-    Schema.Struct({ requestIds: Schema.Array(RuntimeRequestId) }),
     Schema.Struct({ requestId: RuntimeRequestId, questions: Schema.Array(question) }),
     OrchestrationV2DispatchCommandResult,
     FleetRequestsListResult,

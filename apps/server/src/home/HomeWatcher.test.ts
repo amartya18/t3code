@@ -325,6 +325,9 @@ describe("makeLinkedWatcher", () => {
       questionOpen: true,
       questionIds: [] as Array<RuntimeRequestId>,
       questionListFails: false,
+      pending: undefined as
+        | Array<{ requestId: RuntimeRequestId; kind: "question" | "approval" | "card" }>
+        | undefined,
     };
     const floors: Array<Effect.Effect<void>> = [];
     const notices: Array<HomeService.MainNotice> = [];
@@ -350,7 +353,10 @@ describe("makeLinkedWatcher", () => {
             ? Effect.fail(
                 new OrchestratorMcpFailure({ code: "orchestration_error", message: "Link down." }),
               )
-            : Effect.succeed({ requestIds: remote.questionIds });
+            : Effect.succeed({
+                requestIds: remote.questionIds,
+                ...(remote.pending === undefined ? {} : { pending: remote.pending }),
+              });
         }
         if (input.tool === "t3_pending_request") {
           return remote.questionOpen && input.arguments.requestId !== "card-1"
@@ -557,6 +563,64 @@ describe("makeLinkedWatcher", () => {
       yield* watcher.poll;
       yield* runFloors;
       expect(notices.slice(2).map((notice) => notice.requestId)).toContain("later");
+    }),
+  );
+
+  it.effect("floors every approval and card a thread there waits on, behind the one it shows", () =>
+    Effect.gen(function* () {
+      const { remote, watcher, notices, runFloors } = setup();
+      remote.orchestratorOn = true;
+      remote.listed = [item("home-launched:a")];
+      yield* watcher.poll;
+      const waits = (requestId: string, kind: "question" | "approval" | "card") => ({
+        requestId: RuntimeRequestId.make(requestId),
+        kind,
+      });
+      // Two approvals and a secret card arrive between polls; the listing shows only the last.
+      remote.pending = [
+        waits("first", "approval"),
+        waits("card-1", "card"),
+        waits("shown", "approval"),
+      ];
+      remote.listed = [
+        item("home-launched:a", {
+          pendingRequest: { requestId: RuntimeRequestId.make("shown"), kind: "approval" },
+        }),
+      ];
+      yield* watcher.poll;
+      yield* runFloors;
+      expect(notices.map((notice) => [notice.requestId, notice.text]).toSorted()).toEqual([
+        ["card-1", "Asked the user for GitHub token: pending."],
+        ["first", "Ship it?"],
+        ["shown", "Ship it?"],
+      ]);
+    }),
+  );
+
+  it.effect("tells Main only of the very request still waiting there, while the link lasts", () =>
+    Effect.gen(function* () {
+      const { remote, watcher, links, notices, runFloors } = setup();
+      remote.orchestratorOn = true;
+      remote.listed = [item("home-launched:a")];
+      yield* watcher.poll;
+      const approval = (requestId: string) => ({
+        requestId: RuntimeRequestId.make(requestId),
+        kind: "approval" as const,
+      });
+      remote.pending = [approval("first"), approval("second")];
+      remote.listed = [item("home-launched:a", { pendingRequest: approval("second") })];
+      yield* watcher.poll;
+      // The first was answered; the second still shows.
+      remote.pending = [approval("second")];
+      yield* runFloors;
+      expect(notices.map((notice) => notice.requestId)).toEqual(["second"]);
+
+      remote.pending = [approval("third")];
+      remote.listed = [item("home-launched:a", { pendingRequest: approval("third") })];
+      yield* watcher.poll;
+      links.names = [];
+      yield* runFloors;
+      expect(notices).toHaveLength(1);
     }),
   );
 

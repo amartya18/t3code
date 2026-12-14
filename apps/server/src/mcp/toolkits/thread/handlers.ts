@@ -27,6 +27,7 @@ import {
   unavailable,
 } from "../../threadAccess.ts";
 import { callerIsHome, routeHome } from "../../homeRouting.ts";
+import { readPendingAsks } from "../../../home/agentStatus.ts";
 import { providerOptionDescriptors, refuseAgentModePick } from "../../delegatedTaskModes.ts";
 import { firstLineTitle } from "../../firstLineTitle.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
@@ -392,11 +393,20 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         if (input.action === "list") {
           const routed = yield* routeHome("requests.list", { threadId });
           if (Option.isSome(routed)) return routed.value;
-          const { projection } = yield* readThread(input.threadId, ["runtimeRequests"]);
+          const { threads, projection } = yield* readThread(input.threadId, ["runtimeRequests"]);
+          const requestIds = projection.runtimeRequests
+            .filter((request) => request.kind === "user_input" && request.status === "pending")
+            .map((request) => request.id);
+          const pending = yield* readPendingAsks(threads, projection.thread.id).pipe(
+            Effect.mapError(unavailable),
+          );
           return {
-            requestIds: projection.runtimeRequests
-              .filter((request) => request.kind === "user_input" && request.status === "pending")
-              .map((request) => request.id),
+            requestIds,
+            pending: pending.map(({ requestId, kind }) => ({
+              requestId,
+              kind:
+                kind === "question" && !requestIds.includes(requestId) ? ("card" as const) : kind,
+            })),
           };
         }
         const requestId = yield* required(input.requestId, "requestId");

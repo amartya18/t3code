@@ -453,13 +453,29 @@ export function makeLinkedWatcher(input: {
       success: OrchestratorMcpThreadListResult,
     });
 
-  // Asked again right before Main is told, since the last poll can be 30 seconds old. A question
-  // is read by its id; a link reads no approval or card by id, so its shown request decides, and a
-  // card counts while it shows. A thread shows approvals before questions, so no request or a
-  // question shown means the approval is gone; another approval leaves it in doubt and tells Main.
+  const listPending = (environmentId: EnvironmentId, threadId: ThreadId) =>
+    peers.call({
+      environmentId,
+      tool: "t3_pending_request",
+      arguments: { action: "list", threadId },
+      limits: READ_LIMITS,
+      success: FleetRequestsListResult,
+    });
+
+  // Asked again right before Main is told, since the last poll can be 30 seconds old, by the
+  // request's id in the thread's pending list. A machine too old to list them all reads a question
+  // by its id, and lets the shown request decide an approval or card: a thread shows approvals
+  // before questions, so no request or a question shown means the approval is gone.
   const stillPendingThere = Effect.fnUntraced(function* (event: HomeWatchEvent) {
     if (!(yield* input.orchestratorOn)) return false;
     const { environmentId, threadId, requestId } = event;
+    if (links.disabled !== undefined) return false;
+    const linked = yield* links.names.pipe(Effect.orElseSucceed(() => []));
+    if (!linked.some((name) => name.environmentId === environmentId)) return false;
+    const { pending } = yield* listPending(environmentId, threadId).pipe(
+      Effect.orElseSucceed(() => ({ pending: undefined })),
+    );
+    if (pending !== undefined) return pending.some((item) => item.requestId === requestId);
     const lastPolled = Effect.sync(
       () => previous.get(environmentId)?.get(threadId)?.attention === `request:${requestId}`,
     );
@@ -566,26 +582,27 @@ export function makeLinkedWatcher(input: {
     });
     const quoteAsks = (asks: ReadonlyArray<HomeWatchEvent>) =>
       withAsks(asks, (threadId, requestId) => readLinkedAsk(environmentId, threadId, requestId));
-    // A listing shows one request per thread, so each poll lists a waiting thread's questions by id
-    // too. A link lists no approvals there, so of those only the one shown gets a floor.
+    // A listing shows one request per thread, so each poll lists everything a waiting thread waits
+    // on. A machine too old to list approvals and cards lists its questions, plus the one shown.
     const floor = Effect.fn("HomeWatcher.floorLinkedAsks")(function* (
       items: ReadonlyArray<OrchestratorMcpThreadListItem>,
     ) {
       for (const { threadId, title, pendingRequest: shown } of items) {
         if (shown == null) continue;
-        const { requestIds } = yield* peers
-          .call({
-            environmentId,
-            tool: "t3_pending_request",
-            arguments: { action: "list", threadId },
-            limits: READ_LIMITS,
-            success: FleetRequestsListResult,
-          })
-          .pipe(Effect.orElseSucceed(() => ({ requestIds: [] })));
-        const kinds = new Map<RuntimeRequestId, HomeWatchEvent["kind"]>([
-          ...requestIds.map((requestId) => [requestId, "question"] as const),
-          [shown.requestId, shown.kind],
-        ]);
+        const { requestIds, pending } = yield* listPending(environmentId, threadId).pipe(
+          Effect.orElseSucceed(() => ({ requestIds: [], pending: undefined })),
+        );
+        const kinds = new Map<RuntimeRequestId, HomeWatchEvent["kind"]>(
+          pending === undefined
+            ? [
+                ...requestIds.map((requestId) => [requestId, "question"] as const),
+                [shown.requestId, shown.kind],
+              ]
+            : pending.map(({ requestId, kind }) => [
+                requestId,
+                kind === "approval" ? "approval" : "question",
+              ]),
+        );
         const fresh = [...kinds].filter(
           ([requestId]) => !flooring.has(floorKey(environmentId, threadId, requestId)),
         );
