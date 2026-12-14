@@ -25,6 +25,7 @@ import {
   askFloor,
   diffWatchedThreads,
   makeLinkedWatcher,
+  reportedThreadIds,
   viewOfShell,
   type WatchedThreadState,
   withAsks,
@@ -305,8 +306,12 @@ describe("makeLinkedWatcher", () => {
       projects: [] as Array<{ id: string; title: string }>,
       projectCalls: 0,
       homeOn: true,
+      orchestratorOn: false,
       cardOn: false,
+      questionOpen: true,
     };
+    const floors: Array<Effect.Effect<void>> = [];
+    const notices: Array<HomeService.MainNotice> = [];
     const reports: Array<ReadonlyArray<HomeWatchEvent>> = [];
     const card: Array<{ threadId: ThreadId; state: RelayAgentActivityState | null }> = [];
     const links = { names: [{ environmentId: laptop, label: "Laptop" }] };
@@ -318,10 +323,17 @@ describe("makeLinkedWatcher", () => {
           });
         }
         if (input.tool === "t3_pending_request") {
-          return Effect.succeed({
-            requestId: RuntimeRequestId.make("request-question"),
-            questions: [{ id: "q", header: "Pick", question: "Ship it?", options: [] }],
-          });
+          return remote.questionOpen
+            ? Effect.succeed({
+                requestId: RuntimeRequestId.make("request-question"),
+                questions: [{ id: "q", header: "Pick", question: "Ship it?", options: [] }],
+              })
+            : Effect.fail(
+                new OrchestratorMcpFailure({
+                  code: "invalid_request",
+                  message: "The user-input request was already answered.",
+                }),
+              );
         }
         if (input.tool === "t3_project_list") {
           remote.projectCalls += 1;
@@ -341,19 +353,26 @@ describe("makeLinkedWatcher", () => {
         names: Effect.sync(() => links.names),
       },
       home: {
-        report: ({ events }) => Effect.sync(() => (reports.push(events), [])),
-        notifyMain: () => Effect.succeed(true),
+        report: ({ events }) =>
+          Effect.sync(() => (reports.push(events), remote.orchestratorOn ? events : [])),
+        notifyMain: (notice) => Effect.sync(() => (notices.push(notice), true)),
       },
       homeOn: Effect.sync(() => remote.homeOn),
+      orchestratorOn: Effect.sync(() => remote.orchestratorOn),
       activity: {
         publish: (change) => Effect.sync(() => void card.push(change)),
         isEnabled: Effect.sync(() => remote.cardOn),
       },
       localEnvironmentId: hub,
       startedAtMs: 1_000,
-      fork: () => Effect.void,
+      fork: (floor) => Effect.sync(() => void floors.push(Effect.ignore(floor))),
     });
-    return { remote, reports, card, links, watcher };
+    const runFloors = Effect.gen(function* () {
+      const running = yield* Effect.forEach(floors.splice(0), (floor) => Effect.forkChild(floor));
+      yield* TestClock.adjust("3 minutes");
+      yield* Effect.forEach(running, Fiber.join);
+    });
+    return { remote, reports, card, links, watcher, notices, runFloors };
   };
 
   it.effect("wakes Home once per change of a thread it launched there, then stops polling", () =>
@@ -403,9 +422,10 @@ describe("makeLinkedWatcher", () => {
     }),
   );
 
-  it.effect("repeats nothing after a restart", () =>
+  it.effect("repeats nothing after a restart, but floors the asks still waiting", () =>
     Effect.gen(function* () {
-      const { remote, reports, watcher } = setup();
+      const { remote, reports, watcher, notices, runFloors } = setup();
+      remote.orchestratorOn = true;
       const before = { createdAt: DateTime.formatIso(DateTime.makeUnsafe(500)) };
       remote.listed = [
         item("home-launched:a", { ...before, status: "completed" }),
@@ -413,7 +433,35 @@ describe("makeLinkedWatcher", () => {
       ];
       yield* watcher.poll;
       yield* watcher.poll;
+      yield* runFloors;
       expect(reports).toEqual([]);
+      expect(notices).toEqual([
+        expect.objectContaining({
+          kind: "ask",
+          threadId: "home-launched:b",
+          requestId: "request-question",
+          text: "Ship it?",
+        }),
+      ]);
+    }),
+  );
+
+  it.effect("asks the linked machine again before the floor hands Main an ask", () =>
+    Effect.gen(function* () {
+      const { remote, watcher, notices, runFloors } = setup();
+      remote.orchestratorOn = true;
+      remote.listed = [item("home-launched:a"), item("home-launched:b")];
+      yield* watcher.poll;
+      remote.listed = [
+        item("home-launched:a", waitingOn("question")),
+        item("home-launched:b", waitingOn("approval")),
+      ];
+      yield* watcher.poll;
+      // Both were answered after that poll; the approval's thread was settled too.
+      remote.questionOpen = false;
+      remote.listed = [];
+      yield* runFloors;
+      expect(notices).toEqual([]);
     }),
   );
 
@@ -656,4 +704,23 @@ describe("asks", () => {
       expect(notices).toHaveLength(1);
     }),
   );
+});
+
+describe("reportedThreadIds", () => {
+  it("re-floors asks of the threads Home launched or watches here, never its own", () => {
+    const ids = ["home-launched:a", "watched", "plain", "home:main", "home-orchestrator:o"].map(
+      (id) => ThreadId.make(id),
+    );
+    const elsewhere = {
+      environmentId: EnvironmentId.make("box"),
+      threadId: ThreadId.make("plain"),
+    };
+    const home = { ...watching("watched"), watches: [...watching("watched").watches, elsewhere] };
+    expect(reportedThreadIds(home, hub, ids)).toEqual(["home-launched:a", "watched"]);
+    expect(reportedThreadIds({ ...home, watchAll: true }, hub, ids)).toEqual([
+      "home-launched:a",
+      "watched",
+      "plain",
+    ]);
+  });
 });
