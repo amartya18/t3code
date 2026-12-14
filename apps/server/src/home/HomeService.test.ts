@@ -80,7 +80,8 @@ const makeHome = () => {
       activeRunId: running.has(threadId) ? "run" : null,
       latestRunId: `run:${threadId}`,
       status: "idle",
-      pendingRuntimeRequest: null,
+      pendingRuntimeRequest:
+        (requests.get(threadId) ?? []).find((request) => request.status === "pending") ?? null,
     }) as unknown as OrchestrationV2ThreadShell;
   // provideMerge, so a test reads the same settings Home writes.
   const layer = HomeService.layer.pipe(
@@ -465,7 +466,7 @@ it.effect("with an Orchestrator on, it gets the reports and Main gets each ask o
     // The floor finds the ask already with Main.
     expect(yield* home.notifyMain({ ...ask, why: undefined })).toBe(false);
     expect(yield* home.notifyMain({ ...ask, kind: "result", text: "Shipped." })).toBe(true);
-    // An ask without an id is prose, even beside the thread's one pending approval.
+    // An ask without an id names no request; one about a thread that waits on a request is refused.
     requests.set("home-launched:b", [{ id: "r2", kind: "command", status: "pending" }]);
     const prose = {
       ...ask,
@@ -473,12 +474,8 @@ it.effect("with an Orchestrator on, it gets the reports and Main gets each ask o
       requestId: undefined,
       text: "Should I run the tests?",
     };
-    expect(yield* home.notifyMain(prose)).toBe(true);
-    const proseNotice = dispatched.at(-1);
-    if (proseNotice?.type !== "message.dispatch") throw new Error("The prose ask was lost.");
-    expect(proseNotice.text).not.toContain("requestId r2");
-    expect(proseNotice.notification?.source).not.toHaveProperty("requestId");
-    expect(proseNotice.notification?.source).not.toHaveProperty("approval");
+    const refused = yield* Effect.flip(home.notifyMain(prose));
+    expect(refused.message).toContain("Pass it as requestId");
     const floored = { ...prose, requestId: RuntimeRequestId.make("r2"), why: undefined };
     expect(yield* home.notifyMain(floored)).toBe(true);
     expect(yield* home.notifyMain(floored)).toBe(false);
@@ -534,8 +531,11 @@ it.effect("with an Orchestrator on, it gets the reports and Main gets each ask o
       text: "OK to run the tests?",
     } as const;
     expect(yield* home.notifyMain(paraphrased)).toBe(true);
+    // Main and the summary read the same words as the card.
     expect(dispatched.at(-1)).toMatchObject({
+      text: expect.stringContaining("git push --force"),
       notification: {
+        summary: expect.stringContaining("git push --force"),
         source: { approval: true, text: expect.stringContaining("git push --force") },
       },
     });

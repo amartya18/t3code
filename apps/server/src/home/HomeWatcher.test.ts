@@ -615,12 +615,26 @@ describe("makeLinkedWatcher", () => {
       yield* runFloors;
       expect(notices.map((notice) => notice.requestId)).toEqual(["second"]);
 
+      remote.pending = [approval("answered")];
+      remote.listed = [item("home-launched:a", { pendingRequest: approval("answered") })];
+      yield* watcher.poll;
+      // It was answered and a newer approval shows, but listing what waits there fails: unknown, so not sent.
+      remote.pending = [approval("newer")];
+      remote.listed = [item("home-launched:a", { pendingRequest: approval("newer") })];
+      remote.questionListFails = true;
+      yield* runFloors;
+      expect(notices).toHaveLength(1);
+      remote.questionListFails = false;
+      yield* watcher.poll;
+      yield* runFloors;
+      expect(notices.map((notice) => notice.requestId)).toEqual(["second", "newer"]);
+
       remote.pending = [approval("third")];
       remote.listed = [item("home-launched:a", { pendingRequest: approval("third") })];
       yield* watcher.poll;
       links.names = [];
       yield* runFloors;
-      expect(notices).toHaveLength(1);
+      expect(notices).toHaveLength(2);
     }),
   );
 

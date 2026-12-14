@@ -228,8 +228,8 @@ describe("readPendingAsks", () => {
         const waiting = [
           { requestId: "first", kind: "approval" },
           { requestId: "second", kind: "question" },
-          { requestId: "secret-card", kind: "question" },
-          { requestId: "link-card", kind: "question" },
+          { requestId: "secret-card", kind: "card" },
+          { requestId: "link-card", kind: "card" },
         ];
         expect(yield* readPendingAsks(threads, ThreadId.make("a"))).toEqual(waiting);
 
@@ -244,14 +244,31 @@ describe("readPendingAsks", () => {
 
 describe("readAskChoices", () => {
   it.effect(
-    "names a secret or link card, and offers Approve only when the provider takes accept and decline",
+    "offers taps with the request's own words, Approve only when the provider takes accept and decline, and none when the words do not fit",
     () =>
       Effect.gen(function* () {
         const approval = (id: string, options?: ReadonlyArray<object>) => ({
           type: "approval_request",
           id,
           requestId: id,
+          requestKind: "command",
+          prompt: "Run git status?",
           ...(options === undefined ? {} : { options }),
+        });
+        // Main's card holds 4,000 characters, so a tap would answer for a tail it cannot show.
+        const long = `${"x".repeat(4_000)} && echo SECOND_STEP`;
+        const question = (id: string, text: string) => ({
+          type: "user_input_request",
+          id,
+          requestId: id,
+          questions: [
+            {
+              id: "q",
+              question: text,
+              multiSelect: false,
+              options: [{ label: "Yes", description: "" }],
+            },
+          ],
         });
         const threads = {
           getThreadRecords: () =>
@@ -269,18 +286,30 @@ describe("readAskChoices", () => {
                   { decision: "decline", label: "Deny" },
                   { decision: "cancel", label: "Cancel" },
                 ]),
+                { ...approval("long"), prompt: long },
+                question("pick", "Ship it?"),
+                question("long-question", long),
               ],
             }),
         } as unknown as Parameters<typeof readAskChoices>[0];
         const threadId = ThreadId.make("thread-a");
         const choices = (id: string) =>
           readAskChoices(threads, threadId, RuntimeRequestId.make(id));
-        for (const card of ["card-1", "card-2", "always-only"]) {
+        for (const card of ["card-1", "card-2", "always-only", "long", "long-question"]) {
           expect(yield* choices(card)).toEqual({ requestItemId: card });
         }
         for (const id of ["plain", "both"]) {
-          expect(yield* choices(id)).toEqual({ requestItemId: id, approval: true });
+          expect(yield* choices(id)).toEqual({
+            requestItemId: id,
+            approval: true,
+            text: "Run git status?",
+          });
         }
+        expect(yield* choices("pick")).toEqual({
+          requestItemId: "pick",
+          questions: [{ id: "q", options: [{ label: "Yes" }] }],
+          text: "Ship it?\n- Yes",
+        });
       }),
   );
 });

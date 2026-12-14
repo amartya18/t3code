@@ -46,6 +46,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { readPendingAsks } from "./agentStatus.ts";
 
 const DEFAULT_LIST_LIMIT = 50;
 
@@ -415,16 +416,12 @@ const make = Effect.gen(function* () {
 
     "requests.list": Effect.fn("FleetService.requests.list")(function* (input) {
       const threadId = yield* requireThreadId(input.threadId);
-      const { runtimeRequests } = yield* loadRequests(threadId);
-      const pending = runtimeRequests.filter((request) => request.status === "pending");
-      return {
-        requestIds: pending
-          .filter((request) => request.kind === "user_input")
-          .map((request) => request.id),
-        approvalRequestIds: pending
-          .filter((request) => isApprovalKind(request.kind))
-          .map((request) => request.id),
-      };
+      const pending = yield* readPendingAsks(threads, threadId).pipe(
+        Effect.mapError(threadManagementFailure),
+      );
+      const idsOf = (kind: (typeof pending)[number]["kind"]) =>
+        pending.flatMap((ask) => (ask.kind === kind ? [ask.requestId] : []));
+      return { requestIds: idsOf("question"), approvalRequestIds: idsOf("approval"), pending };
     }),
 
     "requests.read": Effect.fn("FleetService.requests.read")(function* (input) {

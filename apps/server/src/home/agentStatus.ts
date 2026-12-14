@@ -114,6 +114,10 @@ const latestCompletedRunSince = Effect.fn("agentStatus.latestCompletedRunSince")
     );
 });
 
+type PendingAsk = Omit<PendingRequest, "kind"> & {
+  readonly kind: PendingRequest["kind"] | "card";
+};
+
 /** Every question, approval and card a thread here waits on; its shell names only one. */
 export const readPendingAsks = Effect.fn("agentStatus.readPendingAsks")(function* (
   threads: Pick<
@@ -128,7 +132,7 @@ export const readPendingAsks = Effect.fn("agentStatus.readPendingAsks")(function
     { turnItemTypes: ["secret_request", "link_request"] },
   );
   const shell = yield* threads.getThreadShell(threadId);
-  const requests = runtimeRequests.flatMap((request): Array<PendingRequest> => {
+  const requests = runtimeRequests.flatMap((request): Array<PendingAsk> => {
     if (request.status !== "pending") return [];
     if (request.kind === "user_input") return [{ requestId: request.id, kind: "question" }];
     return isApprovalKind(request.kind) ? [{ requestId: request.id, kind: "approval" }] : [];
@@ -154,10 +158,7 @@ export const readPendingAsks = Effect.fn("agentStatus.readPendingAsks")(function
   );
   const shown = shell.pendingRuntimeRequest;
   if (shown?.userOnly === true && !cardIds.includes(shown.id)) cardIds.push(shown.id);
-  return [
-    ...requests,
-    ...cardIds.map((requestId): PendingRequest => ({ requestId, kind: "question" })),
-  ];
+  return [...requests, ...cardIds.map((requestId): PendingAsk => ({ requestId, kind: "card" }))];
 });
 
 /** One line of at most 300 characters, or with `full` the reply as written. */
@@ -179,23 +180,25 @@ const clipAsk = (lines: ReadonlyArray<string>) => {
   return text.length <= ASK_LENGTH ? text : `${text.slice(0, ASK_LENGTH - 1).trimEnd()}…`;
 };
 
+function askLines(request: Pick<FleetRequestReadResult, "questions" | "approval">) {
+  return request.approval === undefined
+    ? request.questions.flatMap((question) => [
+        question.question,
+        ...question.options.map((option) =>
+          option.description.trim() === ""
+            ? `- ${option.label}`
+            : `- ${option.label}: ${option.description}`,
+        ),
+      ])
+    : [
+        request.approval.prompt ?? `Approve ${request.approval.requestKind}`,
+        ...(request.approval.appName === null ? [] : [`App: ${request.approval.appName}`]),
+      ];
+}
+
 /** A pending request as the thread put it: its questions and their options, or what an approval asks to do. */
 export function askText(request: Pick<FleetRequestReadResult, "questions" | "approval">): string {
-  const lines =
-    request.approval === undefined
-      ? request.questions.flatMap((question) => [
-          question.question,
-          ...question.options.map((option) =>
-            option.description.trim() === ""
-              ? `- ${option.label}`
-              : `- ${option.label}: ${option.description}`,
-          ),
-        ])
-      : [
-          request.approval.prompt ?? `Approve ${request.approval.requestKind}`,
-          ...(request.approval.appName === null ? [] : [`App: ${request.approval.appName}`]),
-        ];
-  return clipAsk(lines);
+  return clipAsk(askLines(request));
 }
 
 const readRequestItem = Effect.fn("agentStatus.readRequestItem")(function* (
@@ -214,26 +217,53 @@ const readRequestItem = Effect.fn("agentStatus.readRequestItem")(function* (
   );
 });
 
-/** A request in a thread here, as a tap answers it: its card, and its questions' choices or an approval. */
+function itemAskLines(item: OrchestrationV2TurnItem | undefined) {
+  switch (item?.type) {
+    case "user_input_request":
+      return askLines({ questions: item.questions });
+    case "approval_request":
+      return askLines({
+        questions: [],
+        approval: {
+          requestKind: item.requestKind,
+          prompt: item.prompt ?? null,
+          appName: item.appName ?? null,
+          options: item.options ?? [],
+        },
+      });
+    case "secret_request":
+      return [`Asks for ${item.label}.`, item.reason];
+    case "link_request":
+      return [`Asks to link ${item.url ?? item.label ?? "another machine"}.`, item.reason];
+    default:
+      return null;
+  }
+}
+
+/**
+ * A request in a thread here, as Main's card shows it. A tap answers the whole request, so tap
+ * choices come only with the request's own words, read at once and shown uncut.
+ */
 export const readAskChoices = Effect.fn("agentStatus.readAskChoices")(function* (
   threads: Pick<ThreadManagementService.ThreadManagementService["Service"], "getThreadRecords">,
   threadId: ThreadId,
   requestId: RuntimeRequestId,
 ) {
   const item = yield* readRequestItem(threads, threadId, requestId);
-  if (item?.type === "approval_request") {
+  if (item === undefined) return {};
+  const text = (itemAskLines(item) ?? []).join("\n").trim();
+  if (text === "" || text.length > ASK_LENGTH) return { requestItemId: item.id };
+  if (item.type === "approval_request") {
     // Approve and Decline send these two; a provider's own choices may take neither.
     const takes = (decision: ProviderApprovalDecision) =>
       item.options === undefined || item.options.some((option) => option.decision === decision);
     return takes("accept") && takes("decline")
-      ? { requestItemId: item.id, approval: true }
+      ? { requestItemId: item.id, approval: true, text }
       : { requestItemId: item.id };
   }
-  if (item?.type === "secret_request" || item?.type === "link_request") {
+  if (item.type !== "user_input_request" || item.questions.some((q) => q.multiSelect)) {
     return { requestItemId: item.id };
   }
-  if (item?.type !== "user_input_request") return {};
-  if (item.questions.some((q) => q.multiSelect)) return { requestItemId: item.id };
   return {
     requestItemId: item.id,
     questions: item.questions.map((question) => ({
@@ -243,6 +273,7 @@ export const readAskChoices = Effect.fn("agentStatus.readAskChoices")(function* 
         ...(option.value === undefined ? {} : { value: option.value }),
       })),
     })),
+    text,
   };
 });
 
@@ -252,24 +283,8 @@ export const readAsk = Effect.fn("agentStatus.readAsk")(function* (
   threadId: ThreadId,
   requestId: RuntimeRequestId,
 ) {
-  const item = yield* readRequestItem(threads, threadId, requestId);
-  if (item?.type === "user_input_request") return askText({ questions: item.questions });
-  if (item?.type === "approval_request") {
-    return askText({
-      questions: [],
-      approval: {
-        requestKind: item.requestKind,
-        prompt: item.prompt ?? null,
-        appName: item.appName ?? null,
-        options: item.options ?? [],
-      },
-    });
-  }
-  if (item?.type === "secret_request") return clipAsk([`Asks for ${item.label}.`, item.reason]);
-  if (item?.type === "link_request") {
-    return clipAsk([`Asks to link ${item.url ?? item.label ?? "another machine"}.`, item.reason]);
-  }
-  return null;
+  const lines = itemAskLines(yield* readRequestItem(threads, threadId, requestId));
+  return lines === null ? null : clipAsk(lines);
 });
 
 /** The last assistant reply of the thread's latest run, previewed unless `full`. Reads that run's messages only. */

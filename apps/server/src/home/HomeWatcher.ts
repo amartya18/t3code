@@ -462,19 +462,19 @@ export function makeLinkedWatcher(input: {
       success: FleetRequestsListResult,
     });
 
-  // Asked again right before Main is told, since the last poll can be 30 seconds old, by the
-  // request's id in the thread's pending list. A machine too old to list them all reads a question
-  // by its id, and lets the shown request decide an approval or card: a thread shows approvals
-  // before questions, so no request or a question shown means the approval is gone.
+  // Asked again by id in the thread's pending list, since the last poll can be 30 seconds old; an
+  // unreadable list tells Main nothing, and the next poll floors a request still waiting. A machine
+  // too old to list them all reads a question by its id, and lets the shown request decide the rest:
+  // a thread shows approvals before questions, so no request or a question shown means it is gone.
   const stillPendingThere = Effect.fnUntraced(function* (event: HomeWatchEvent) {
     if (!(yield* input.orchestratorOn)) return false;
     const { environmentId, threadId, requestId } = event;
     if (links.disabled !== undefined) return false;
     const linked = yield* links.names.pipe(Effect.orElseSucceed(() => []));
     if (!linked.some((name) => name.environmentId === environmentId)) return false;
-    const { pending } = yield* listPending(environmentId, threadId).pipe(
-      Effect.orElseSucceed(() => ({ pending: undefined })),
-    );
+    const listedPending = yield* listPending(environmentId, threadId).pipe(Effect.option);
+    if (Option.isNone(listedPending)) return false;
+    const { pending } = listedPending.value;
     if (pending !== undefined) return pending.some((item) => item.requestId === requestId);
     const lastPolled = Effect.sync(
       () => previous.get(environmentId)?.get(threadId)?.attention === `request:${requestId}`,
@@ -795,7 +795,7 @@ export const layer = Layer.effectDiscard(
             environmentLabel: label.slice(0, 200),
             threadId: shell.id,
             title: shell.title.slice(0, 300),
-            kind,
+            kind: kind === "approval" ? "approval" : "question",
             requestId,
             ...(ask === null ? {} : { ask }),
           };

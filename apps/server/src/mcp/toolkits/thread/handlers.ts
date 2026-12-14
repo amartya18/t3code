@@ -393,20 +393,13 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         if (input.action === "list") {
           const routed = yield* routeHome("requests.list", { threadId });
           if (Option.isSome(routed)) return routed.value;
-          const { threads, projection } = yield* readThread(input.threadId, ["runtimeRequests"]);
-          const requestIds = projection.runtimeRequests
-            .filter((request) => request.kind === "user_input" && request.status === "pending")
-            .map((request) => request.id);
+          const { threads, projection } = yield* readThread(input.threadId);
           const pending = yield* readPendingAsks(threads, projection.thread.id).pipe(
             Effect.mapError(unavailable),
           );
           return {
-            requestIds,
-            pending: pending.map(({ requestId, kind }) => ({
-              requestId,
-              kind:
-                kind === "question" && !requestIds.includes(requestId) ? ("card" as const) : kind,
-            })),
+            requestIds: pending.flatMap((ask) => (ask.kind === "question" ? [ask.requestId] : [])),
+            pending,
           };
         }
         const requestId = yield* required(input.requestId, "requestId");

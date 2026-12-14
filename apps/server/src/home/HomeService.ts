@@ -58,7 +58,6 @@ import * as ServerSettings from "../serverSettings.ts";
 import {
   attentionOf,
   groupAgentChildren,
-  readAsk,
   readAskChoices,
   readLatestReply,
   type ThreadLinker,
@@ -978,6 +977,10 @@ const make = Effect.gen(function* () {
             title,
           };
           const { kind } = notice;
+          // A prose card for a request would stay open after a tap answers it.
+          const waitsOn = shell?.pendingRuntimeRequest?.id;
+          if (kind === "ask" && notice.requestId === undefined && waitsOn !== undefined)
+            return yield* fail(`That thread waits on request ${waitsOn}. Pass it as requestId.`);
           if (kind === "log") {
             const at = DateTime.formatIso(yield* DateTime.now)
               .slice(0, 16)
@@ -992,24 +995,22 @@ const make = Effect.gen(function* () {
           }
           const quiet = [...unseenQuiet];
           const { requestId } = notice;
-          const text = formatMainNotice(
-            { ...notice, kind },
-            quiet,
-            isHere && notice.threadId === home.orchestratorThreadId,
-          );
+          // Tap choices come with the request's own words, which replace the notice's everywhere.
           const choices =
             kind === "ask" && isHere && requestId !== undefined
               ? yield* readAskChoices(threads, notice.threadId, requestId).pipe(
                   Effect.orElseSucceed(() => ({})),
                 )
               : {};
-          // A tap answers the request itself, so its card shows the request's own words.
-          const ownText =
-            requestId !== undefined && ("approval" in choices || "questions" in choices)
-              ? yield* readAsk(threads, notice.threadId, requestId).pipe(
-                  Effect.orElseSucceed(() => null),
-                )
-              : null;
+          const shown =
+            "text" in choices && typeof choices.text === "string"
+              ? { ...notice, text: choices.text }
+              : notice;
+          const text = formatMainNotice(
+            { ...shown, kind },
+            quiet,
+            isHere && notice.threadId === home.orchestratorThreadId,
+          );
           const delivered = yield* deliver(
             home.threadId,
             text,
@@ -1020,12 +1021,12 @@ const make = Effect.gen(function* () {
                 environmentId,
                 threadId: notice.threadId,
                 title,
-                text: ownText ?? notice.text,
+                text: notice.text,
                 ...(requestId === undefined ? {} : { requestId }),
                 ...choices,
               },
               outcome: kind === "failure" ? "failed" : "updated",
-              summary: `"${title}" ${NOTICE_SUMMARIES[kind]}: ${clip(oneLine(notice.text), NOTICE_SUMMARY_LENGTH)}`,
+              summary: `"${title}" ${NOTICE_SUMMARIES[kind]}: ${clip(oneLine(shown.text), NOTICE_SUMMARY_LENGTH)}`,
               detail: text,
             },
             kind === "ask" && requestId !== undefined

@@ -141,7 +141,17 @@ const setup = () => {
                 { id: questionId, kind: "user_input", status: "pending" },
                 { id: toolCallId, kind: "dynamic_tool_call", status: "pending" },
               ],
-              turnItems: [],
+              turnItems: [
+                {
+                  type: "link_request",
+                  id: "link-card",
+                  status: "waiting",
+                  nodeId: "node-1",
+                  startedAt: DateTime.makeUnsafe(1),
+                  updatedAt: DateTime.makeUnsafe(1),
+                },
+              ],
+              runs: [],
             } as never),
           dispatch: (command) => {
             dispatched.push(command);
@@ -181,7 +191,7 @@ it.effect("lists threads from every project, newest first, with snooze state", (
   }).pipe(Effect.provide(layer));
 });
 
-it.effect("approves a pending request with a decision", () => {
+it.effect("lists every ask, cards included, and approves one with a decision", () => {
   const { layer, dispatched } = setup();
   return Effect.gen(function* () {
     const fleet = yield* FleetService.FleetService;
@@ -189,7 +199,15 @@ it.effect("approves a pending request with a decision", () => {
       actor,
       request: { op: "requests.list", input: { threadId } },
     });
-    expect(listed).toEqual({ requestIds: [questionId], approvalRequestIds: [approvalId] });
+    expect(listed).toEqual({
+      requestIds: [questionId],
+      approvalRequestIds: [approvalId],
+      pending: [
+        { requestId: approvalId, kind: "approval" },
+        { requestId: questionId, kind: "question" },
+        { requestId: "link-card", kind: "card" },
+      ],
+    });
     yield* fleet.execute({
       actor,
       request: {
