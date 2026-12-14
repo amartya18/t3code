@@ -80,7 +80,7 @@ export const readPendingAsks = Effect.fn("agentStatus.readPendingAsks")(function
 });
 
 /** One line of at most 300 characters, or with `full` the reply as written. */
-function replyPreview(text: string, full = false): string {
+export function replyPreview(text: string, full = false): string {
   const line = full ? text.trim() : text.replace(/\s+/g, " ").trim();
   const max = full ? FULL_REPLY_LENGTH : REPLY_PREVIEW_LENGTH;
   return line.length <= max ? line : `${line.slice(0, max - 1).trimEnd()}…`;

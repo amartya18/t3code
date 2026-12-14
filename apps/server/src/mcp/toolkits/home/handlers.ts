@@ -138,6 +138,9 @@ const notifyMain = Effect.fn("t3_main_notify")(function* (input: MainNotifyInput
   return { delivered };
 });
 
+const orchestrationFailure = (error: { readonly message: string }) =>
+  new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message });
+
 const handlers = (
   hold: VoiceSendHold.VoiceSendHold["Service"],
 ): McpToolAccess.Handlers<typeof HomeToolkit.tools> => ({
@@ -155,12 +158,21 @@ const handlers = (
               title,
             ),
         })
-        .pipe(
-          Effect.mapError(
-            (error) =>
-              new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message }),
-          ),
-        );
+        .pipe(Effect.mapError(orchestrationFailure));
+    }),
+  ),
+  t3_home_thread_read: McpToolAccess.reads((input) =>
+    Effect.gen(function* () {
+      yield* readCaller();
+      const home = yield* HomeService.HomeService;
+      return yield* home.readThread(input).pipe(Effect.mapError(orchestrationFailure));
+    }),
+  ),
+  t3_home_search: McpToolAccess.readsHistory((input) =>
+    Effect.gen(function* () {
+      yield* readCaller();
+      const home = yield* HomeService.HomeService;
+      return yield* home.search(input).pipe(Effect.mapError(orchestrationFailure));
     }),
   ),
   // Home's thread is known only here, so its target checks run here too.
