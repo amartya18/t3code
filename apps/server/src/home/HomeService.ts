@@ -112,6 +112,11 @@ export class HomeService extends Context.Service<
      * reaches Main once, however often it is sent. Returns false for a repeat.
      */
     readonly notifyMain: (notice: MainNotice) => Effect.Effect<boolean, HomeUnavailableError>;
+    /** Wakes Home with a server notice. Does nothing while Home is off. */
+    readonly notify: (notice: {
+      readonly text: string;
+      readonly summary: string;
+    }) => Effect.Effect<void, HomeUnavailableError>;
   }
 >()("t3/home/HomeService") {}
 
@@ -918,6 +923,21 @@ const make = Effect.gen(function* () {
           );
           if (delivered) unseenQuiet.splice(0, quiet.length);
           return delivered;
+        }),
+      ),
+    ),
+
+    notify: Effect.fn("HomeService.notify")(({ text, summary }) =>
+      withLock(
+        Effect.gen(function* () {
+          const home = yield* readHome;
+          if (home.threadId === null) return;
+          yield* deliver(home.threadId, text, {
+            source: { kind: "system" },
+            outcome: "updated",
+            summary,
+            detail: text,
+          });
         }),
       ),
     ),
