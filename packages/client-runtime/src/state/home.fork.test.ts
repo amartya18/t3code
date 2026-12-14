@@ -130,5 +130,17 @@ describe("homeAskState", () => {
     expect(prose(sent, "2026-12-14T10:30:00Z")).toBe("answered");
     // An agent wrote and the user has said nothing since, such as the Orchestrator following up.
     expect(prose(sent)).toBe("unknown");
+    // The user spoke in Main only after that follow-up, about something else.
+    expect(prose(sent, "2026-12-14T11:30:00Z")).toBe("unknown");
+    // Archived, removed, or on a machine this client is not connected to.
+    expect(
+      homeAskState({
+        requestId: undefined,
+        noticeAt: "2026-12-14T10:00:00Z",
+        shell: null,
+        mainSpokeAt: null,
+        requestCardStatus: null,
+      }),
+    ).toBe("unknown");
   });
 });
