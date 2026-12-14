@@ -14,7 +14,9 @@ import {
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -41,6 +43,10 @@ const makeHome = () => {
   const running = new Set<string>();
   const homeThreads = new Map<string, "active" | "archived" | "deleted">();
   const homeFolder = { refreshes: 0, main: false, quietLog: [] as Array<string> };
+  // Each thread's runtime requests, as getThreadRecords returns them.
+  const requests = new Map<string, Array<{ id: string; kind: string; status: string }>>();
+  // A message dispatch that waits a minute, to model notices in flight at once.
+  const slowMessages = { value: false };
   const unarchivable = new Set<string>();
   // Active threads here, newest first, as listProjectThreads returns them.
   const listed: Array<Pick<OrchestrationV2ThreadShell, "id" | "settledOverride" | "settledAt">> =
@@ -172,7 +178,7 @@ const makeHome = () => {
                 updatedAt: DateTime.makeUnsafe(0),
               },
               runs: [],
-              runtimeRequests: [],
+              runtimeRequests: requests.get(threadId) ?? [],
               turnItems: [],
               providerTurns: [],
               contextTransfers: [],
@@ -188,28 +194,36 @@ const makeHome = () => {
             return Effect.succeed({} as ThreadManagement.ThreadManagementSendResult);
           },
           dispatch: (command) => {
-            const refused = command.type === "thread.archive" && unarchivable.has(command.threadId);
-            if (refused || dispatchFailures.remaining > 0) {
-              if (!refused) dispatchFailures.remaining -= 1;
-              return Effect.fail(
-                new Orchestrator.OrchestratorDispatchError({
-                  commandId: command.commandId,
-                  commandType: command.type,
-                }),
+            if (slowMessages.value && command.type === "message.dispatch") {
+              return Effect.sleep("1 minute").pipe(
+                Effect.andThen(Effect.suspend(() => take(command))),
               );
             }
-            // A command id the orchestrator already took replays its receipt.
-            if (taken.has(command.commandId)) return Effect.succeed({ replayed: true } as never);
-            taken.add(command.commandId);
-            dispatched.push(command);
-            if (command.type === "thread.archive") homeThreads.set(command.threadId, "archived");
-            if (command.type === "thread.unarchive") homeThreads.set(command.threadId, "active");
-            return Effect.succeed({} as never);
+            return take(command);
           },
         }),
       ),
     ),
   );
+  const take = (command: OrchestrationV2ServerCommand) => {
+    const refused = command.type === "thread.archive" && unarchivable.has(command.threadId);
+    if (refused || dispatchFailures.remaining > 0) {
+      if (!refused) dispatchFailures.remaining -= 1;
+      return Effect.fail(
+        new Orchestrator.OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+        }),
+      );
+    }
+    // A command id the orchestrator already took replays its receipt.
+    if (taken.has(command.commandId)) return Effect.succeed({ replayed: true } as never);
+    taken.add(command.commandId);
+    dispatched.push(command);
+    if (command.type === "thread.archive") homeThreads.set(command.threadId, "archived");
+    if (command.type === "thread.unarchive") homeThreads.set(command.threadId, "active");
+    return Effect.succeed({} as never);
+  };
   return {
     layer,
     launched,
@@ -224,6 +238,8 @@ const makeHome = () => {
     snapshotRequests,
     messages,
     timeline,
+    requests,
+    slowMessages,
   };
 };
 
@@ -385,7 +401,7 @@ it.effect("wakes Home for watched and launched threads and ends watches on archi
 });
 
 it.effect("with an Orchestrator on, it gets the reports and Main gets each ask once", () => {
-  const { layer, launched, dispatched, sent, homeFolder, homeThreads } = makeHome();
+  const { layer, launched, dispatched, sent, homeFolder, homeThreads, requests } = makeHome();
   return Effect.gen(function* () {
     const home = yield* HomeService.HomeService;
     const { threadId: main } = yield* home.enable({ modelSelection });
@@ -440,6 +456,13 @@ it.effect("with an Orchestrator on, it gets the reports and Main gets each ask o
     // The floor finds the ask already with Main.
     expect(yield* home.notifyMain({ ...ask, why: undefined })).toBe(false);
     expect(yield* home.notifyMain({ ...ask, kind: "result", text: "Shipped." })).toBe(true);
+    // An ask passed on without its id is the thread's one pending request, so the floor repeats it.
+    requests.set("home-launched:b", [{ id: "r2", kind: "command", status: "pending" }]);
+    const unnamed = { ...ask, threadId: ThreadId.make("home-launched:b"), requestId: undefined };
+    expect(yield* home.notifyMain(unnamed)).toBe(true);
+    const floored = { ...unnamed, requestId: RuntimeRequestId.make("r2"), why: undefined };
+    expect(yield* home.notifyMain(floored)).toBe(false);
+    dispatched.splice(2);
     const [notice] = dispatched;
     if (notice?.type !== "message.dispatch") throw new Error("Main was not woken.");
     expect(dispatched).toHaveLength(2);
@@ -481,6 +504,31 @@ it.effect("with an Orchestrator on, it gets the reports and Main gets each ask o
     yield* home.dropGoneOrchestrator;
     expect(yield* home.isHome(again)).toBe(false);
     expect(homeFolder.main).toBe(false);
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("notices sent at once leave quiet log lines logged meanwhile for the next one", () => {
+  const { layer, dispatched, slowMessages } = makeHome();
+  return Effect.gen(function* () {
+    const home = yield* HomeService.HomeService;
+    yield* home.enable({ modelSelection });
+    yield* home.setOrchestrator(modelSelection);
+    const notice = (kind: "log" | "result", text: string) =>
+      home.notifyMain({ kind, threadId: ThreadId.make("home-launched:a"), text, why: "" });
+    yield* notice("log", "First merged.");
+    slowMessages.value = true;
+    const inFlight = yield* Effect.forEach(
+      [notice("result", "One."), notice("result", "Two."), notice("log", "Second merged.")],
+      (sending) => Effect.forkChild(sending),
+    );
+    yield* TestClock.adjust("1 minute");
+    yield* TestClock.adjust("1 minute");
+    yield* Effect.forEach(inFlight, Fiber.join);
+    slowMessages.value = false;
+    yield* notice("result", "Three.");
+    const last = dispatched.at(-1);
+    if (last?.type !== "message.dispatch") throw new Error("Main was not woken.");
+    expect(last.text).toContain("Second merged.");
   }).pipe(Effect.provide(layer));
 });
 

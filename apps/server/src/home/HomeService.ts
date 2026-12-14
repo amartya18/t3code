@@ -52,6 +52,7 @@ import {
   groupAgentChildren,
   readAskChoices,
   readLatestReply,
+  readPendingAsks,
   type ThreadLinker,
 } from "./agentStatus.ts";
 
@@ -835,74 +836,91 @@ const make = Effect.gen(function* () {
       ),
     ),
 
-    notifyMain: Effect.fn("HomeService.notifyMain")(function* (input) {
-      const home = yield* readHome;
-      if (home.threadId === null || (yield* liveShell(home.threadId)) === null)
-        return yield* fail("Main is off.");
-      const hereId = yield* environment.getEnvironmentId;
-      const environmentId = input.environmentId ?? hereId;
-      const isHere = environmentId === hereId;
-      const shell = isHere
-        ? yield* threads
-            .getThreadShell(input.threadId)
-            .pipe(Effect.mapError(() => fail("The thread could not be read.")))
-        : null;
-      if (isHere && (shell === null || shell.deletedAt !== null))
-        return yield* fail("No thread here has that threadId.");
-      const title = (input.title ?? shell?.title ?? "").trim() || "A thread";
-      const notice: ResolvedNotice = {
-        ...input,
-        environmentId,
-        environmentLabel:
-          input.environmentLabel ?? (isHere ? (yield* environment.getDescriptor).label : undefined),
-        title,
-      };
-      const { kind } = notice;
-      if (kind === "log") {
-        const at = DateTime.formatIso(yield* DateTime.now)
-          .slice(0, 16)
-          .replace("T", " ");
-        const line = formatQuietLogLine(notice, `${at}Z`);
-        yield* folders
-          .appendQuietLog(line)
-          .pipe(Effect.mapError(() => fail("The quiet log could not be written.")));
-        unseenQuiet.push(line);
-        unseenQuiet.splice(0, unseenQuiet.length - QUIET_LOG_LINES);
-        return true;
-      }
-      const quiet = [...unseenQuiet];
-      const text = formatMainNotice({ ...notice, kind }, quiet);
-      const choices =
-        kind === "ask" && isHere && notice.requestId !== undefined
-          ? yield* readAskChoices(threads, notice.threadId, notice.requestId).pipe(
-              Effect.orElseSucceed(() => ({})),
-            )
-          : {};
-      const delivered = yield* deliver(
-        home.threadId,
-        text,
-        {
-          source: {
-            kind: "home",
-            notice: kind,
+    // Under the lock, so notices sent at once cannot drop each other's quiet log lines.
+    notifyMain: Effect.fn("HomeService.notifyMain")((input) =>
+      withLock(
+        Effect.gen(function* () {
+          const home = yield* readHome;
+          if (home.threadId === null || (yield* liveShell(home.threadId)) === null)
+            return yield* fail("Main is off.");
+          const hereId = yield* environment.getEnvironmentId;
+          const environmentId = input.environmentId ?? hereId;
+          const isHere = environmentId === hereId;
+          const shell = isHere
+            ? yield* threads
+                .getThreadShell(input.threadId)
+                .pipe(Effect.mapError(() => fail("The thread could not be read.")))
+            : null;
+          if (isHere && (shell === null || shell.deletedAt !== null))
+            return yield* fail("No thread here has that threadId.");
+          const title = (input.title ?? shell?.title ?? "").trim() || "A thread";
+          // An ask passed on without its id still gets one when it can only be that request,
+          // so the floor's later delivery of it is a repeat.
+          const requestId =
+            input.requestId ??
+            (input.kind === "ask" && isHere
+              ? yield* readPendingAsks(threads, input.threadId).pipe(
+                  Effect.map((asks) => (asks.length === 1 ? asks[0]?.requestId : undefined)),
+                  Effect.orElseSucceed(() => undefined),
+                )
+              : undefined);
+          const notice: ResolvedNotice = {
+            ...input,
+            ...(requestId === undefined ? {} : { requestId }),
             environmentId,
-            threadId: notice.threadId,
+            environmentLabel:
+              input.environmentLabel ??
+              (isHere ? (yield* environment.getDescriptor).label : undefined),
             title,
-            text: notice.text,
-            ...(notice.requestId === undefined ? {} : { requestId: notice.requestId }),
-            ...choices,
-          },
-          outcome: kind === "failure" ? "failed" : "updated",
-          summary: `"${title}" ${NOTICE_SUMMARIES[kind]}: ${clip(oneLine(notice.text), NOTICE_SUMMARY_LENGTH)}`,
-          detail: text,
-        },
-        kind === "ask" && notice.requestId !== undefined
-          ? `ask:${home.threadId}:${environmentId}:${notice.threadId}:${notice.requestId}`
-          : undefined,
-      );
-      if (delivered) unseenQuiet.splice(0, quiet.length);
-      return delivered;
-    }),
+          };
+          const { kind } = notice;
+          if (kind === "log") {
+            const at = DateTime.formatIso(yield* DateTime.now)
+              .slice(0, 16)
+              .replace("T", " ");
+            const line = formatQuietLogLine(notice, `${at}Z`);
+            yield* folders
+              .appendQuietLog(line)
+              .pipe(Effect.mapError(() => fail("The quiet log could not be written.")));
+            unseenQuiet.push(line);
+            unseenQuiet.splice(0, unseenQuiet.length - QUIET_LOG_LINES);
+            return true;
+          }
+          const quiet = [...unseenQuiet];
+          const text = formatMainNotice({ ...notice, kind }, quiet);
+          const choices =
+            kind === "ask" && isHere && notice.requestId !== undefined
+              ? yield* readAskChoices(threads, notice.threadId, notice.requestId).pipe(
+                  Effect.orElseSucceed(() => ({})),
+                )
+              : {};
+          const delivered = yield* deliver(
+            home.threadId,
+            text,
+            {
+              source: {
+                kind: "home",
+                notice: kind,
+                environmentId,
+                threadId: notice.threadId,
+                title,
+                text: notice.text,
+                ...(notice.requestId === undefined ? {} : { requestId: notice.requestId }),
+                ...choices,
+              },
+              outcome: kind === "failure" ? "failed" : "updated",
+              summary: `"${title}" ${NOTICE_SUMMARIES[kind]}: ${clip(oneLine(notice.text), NOTICE_SUMMARY_LENGTH)}`,
+              detail: text,
+            },
+            kind === "ask" && notice.requestId !== undefined
+              ? `ask:${home.threadId}:${environmentId}:${notice.threadId}:${notice.requestId}`
+              : undefined,
+          );
+          if (delivered) unseenQuiet.splice(0, quiet.length);
+          return delivered;
+        }),
+      ),
+    ),
   });
 });
 
