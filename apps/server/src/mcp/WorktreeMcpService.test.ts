@@ -8,6 +8,7 @@ import {
   type Project,
   ProjectId,
   ProviderInstanceId,
+  type TaskFolder,
   ThreadId,
   WorktreeMcpHandoffInput,
 } from "@t3tools/contracts";
@@ -118,6 +119,7 @@ interface HarnessOptions {
   readonly deleteLocalBranchFails?: boolean;
   readonly createWorktreeGate?: Effect.Effect<void>;
   readonly existsFails?: boolean;
+  readonly taskFolder?: TaskFolder;
 }
 
 const makeHarness = (options: HarnessOptions = {}) => {
@@ -315,7 +317,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
         } satisfies Partial<ProjectSetupScriptRunner.ProjectSetupScriptRunner["Service"]>),
         Layer.mock(TaskFolders.TaskFolders)({
           plan: () => Effect.succeed(null),
-          find: () => Effect.succeed(null),
+          find: () => Effect.succeed(options.taskFolder ?? null),
         }),
         Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({
           refreshStatus,
@@ -547,6 +549,39 @@ describe("t3_worktree_status", () => {
       const result = yield* service.status(harness.scope);
       expect(result.branch).toBe("feature/switched");
       expect(harness.refreshAfterCheckout).toHaveBeenCalledWith("/worktrees/project/feature/start");
+    }).pipe(Effect.provide(harness.layer));
+  });
+
+  it.effect("reports each repository in the thread's task folder", () => {
+    const root = "/worktrees/shop/feature";
+    const harness = makeHarness({
+      thread: { branch: "feature", worktreePath: root },
+      taskFolder: {
+        root,
+        projectId,
+        projectRoot: "/repo/shop",
+        anchor: "/repo/shop",
+        projectPath: root,
+        projectIsWorktree: false,
+        repositories: [
+          { repositoryPath: "/repo/shop/api", worktreePath: `${root}/api`, name: "api" },
+          { repositoryPath: "/repo/shop/web", worktreePath: `${root}/web`, name: "web" },
+        ],
+      },
+      git: {
+        currentBranch: (cwd) =>
+          Effect.succeed(
+            cwd === `${root}/web` ? "feature/web-only" : cwd === root ? null : "feature",
+          ),
+      },
+    });
+    return Effect.gen(function* () {
+      const service = yield* WorktreeMcpService.WorktreeMcpService;
+      const result = yield* service.status(harness.scope);
+      expect(result.repositories).toEqual([
+        { name: "api", worktreePath: `${root}/api`, branch: "feature" },
+        { name: "web", worktreePath: `${root}/web`, branch: "feature/web-only" },
+      ]);
     }).pipe(Effect.provide(harness.layer));
   });
 });
