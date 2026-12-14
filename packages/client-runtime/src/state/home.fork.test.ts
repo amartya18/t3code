@@ -212,8 +212,8 @@ describe("homeAskState", () => {
     expect(prose(sent, "2026-12-14T10:30:00Z")).toBe("answered");
     // An agent wrote and the user has said nothing since, such as the Orchestrator following up.
     expect(prose(sent)).toBe("unknown");
-    // The user spoke in Main only after that follow-up, about something else.
-    expect(prose(sent, "2026-12-14T11:30:00Z")).toBe("unknown");
+    // Answered, and the user then speaks in Main about a later job: it stays answered.
+    expect(prose(sent, "2026-12-14T12:30:00Z")).toBe("answered");
     // Archived, removed, or on a machine this client is not connected to.
     expect(
       homeAskState({

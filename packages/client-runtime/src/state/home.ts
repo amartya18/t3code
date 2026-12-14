@@ -285,7 +285,7 @@ const OPEN_REQUEST_CARD: ReadonlySet<OrchestrationV2TurnItemStatus> = new Set([
 /**
  * Whether an ask Main shows is open, answered, or unknown. A shell names only its thread's newest
  * pending request, so another is judged by its card's status. A reply ask is answered by the user
- * writing to its thread, or by a message to it after the user spoke in Main; else it stays unknown.
+ * writing to its thread or by speaking in Main after it was asked; else it stays unknown.
  */
 export function homeAskState(input: {
   readonly requestId: RuntimeRequestId | undefined;
@@ -304,9 +304,8 @@ export function homeAskState(input: {
     if (shell === null) return "unknown";
     const lastIn = shell.latestUserMessageAt ?? "";
     if (lastIn <= noticeAt) return "open";
-    const mainSpokeAt = input.mainSpokeAt ?? "";
     return (shell.latestUserAuthoredMessageAt ?? "") > noticeAt ||
-      (mainSpokeAt > noticeAt && lastIn > mainSpokeAt)
+      (input.mainSpokeAt ?? "") > noticeAt
       ? "answered"
       : "unknown";
   }
