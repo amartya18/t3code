@@ -97,6 +97,10 @@ function HomeAlone(props: { environment: EnvironmentPresentation; home: HomeHost
   );
 }
 
+function homeAction(label: string, environment: string | undefined) {
+  return { label, accessibilityLabel: environment ? `${label}, ${environment}` : undefined };
+}
+
 function HomeTurnOn({ environmentId, title }: { environmentId: EnvironmentId; title?: string }) {
   const gt = useGT();
   const model = useAtomValue(
@@ -132,7 +136,7 @@ function HomeTurnOn({ environmentId, title }: { environmentId: EnvironmentId; ti
     >
       <SettingsRow
         icon="house"
-        label={gt`Turn on Home`}
+        {...homeAction(gt`Turn on Home`, title)}
         disabled={pending || model === null}
         onPress={() => void turnOn()}
       />
@@ -187,7 +191,7 @@ function HomeOn({ home: host, label, title }: { home: HomeHost; label: string; t
       <SettingsSection title={title}>
         <SettingsRow
           icon="house"
-          label={gt`Open Home`}
+          {...homeAction(gt`Open Home`, title)}
           value={title === undefined ? label : undefined}
           onPress={() => openHome(host.environmentId, host.threadId)}
         />
@@ -195,11 +199,16 @@ function HomeOn({ home: host, label, title }: { home: HomeHost; label: string; t
       <SettingsSection>
         <SettingsRow
           icon="arrow.clockwise"
-          label={gt`Start fresh`}
+          {...homeAction(gt`Start fresh`, title)}
           disabled={pending}
           onPress={() => void runStartFresh()}
         />
-        <SettingsRow icon="xmark" label={gt`Turn off`} disabled={pending} onPress={turnOff} />
+        <SettingsRow
+          icon="xmark"
+          {...homeAction(gt`Turn off`, title)}
+          disabled={pending}
+          onPress={turnOff}
+        />
       </SettingsSection>
     </>
   );

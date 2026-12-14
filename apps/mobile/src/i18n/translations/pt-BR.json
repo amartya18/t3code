@@ -8177,6 +8177,29 @@
       }
     ]
   ],
+  "ef53ba600559cc05": ["Última atividade há ", ["age"]],
+  "196eb7b6838b4e7b": "O Início perguntou",
+  "a4808ea0b0420407": ["O Início perguntou há ", ["age"]],
+  "2266c42281ce991d": "O Início precisa de aprovação",
+  "10aff80ca609737f": ["Perguntou há ", ["age"]],
+  "9668116b5e6ab9c9": ["Pergunta ", ["age"]],
+  "915a467fb8233424": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Mais ", ["count"], " precisa de você"],
+        "other": ["Mais ", ["count"], " precisam de você"]
+      }
+    ]
+  ],
+  "c9d0cf55942f6033": ["mais antiga há ", ["age"]],
+  "1e71a49cde6dd565": ["mais antiga ", ["age"]],
+  "b68af0dcf56ec1c2": [["count"], " com falha"],
+  "82c284fcc8b3ffcb": ["Concluídas: ", ["count"]],
+  "01ce33d469ac51b4": ["Começou há ", ["age"]],
+  "1d586ba63a2587a4": ["Terminou há ", ["age"]],
+  "bd34bb06956a4c5f": ["Inativo há ", ["age"]],
   "12ebc88b678d7a97": "Ainda não é possível navegar pelas issues deste host.",
   "bee6095ec0820dd2": "Não conectado. Adicione sua chave de API pessoal para listar as issues.",
   "6c9e9697e0097edd": "Não conectado. Adicione seu token de API para listar as issues.",
@@ -8336,7 +8359,6 @@
   ],
   "a70213a92747bc79": [["count"], " trabalhando"],
   "5cd31e4a180d5252": [["count"], " concluídos"],
-  "b68af0dcf56ec1c2": [["count"], " com falha"],
   "6b5f4968cdc321b8": [["count"], " parados"],
   "b0ae5317e8dcfc58": [["count"], " ociosos"],
   "c9e7bc311a041f09": "Projeto",
@@ -11752,6 +11774,7 @@
     }
   ],
   "6091e0fc8b143816": "another environment",
+  "611930a7fbc501b2": ["Início em ", ["environment"]],
   "4b4347a583a51a97": "Precisa de você",
   "0e9eced709acdd60": "PRs",
   "b601fac372db0858": "Threads do Home",
@@ -11766,6 +11789,7 @@
   "52df2c66071357de": "Filtrar threads por projeto",
   "e0b74d6b4e32d3af": "Redefinir filtros de threads",
   "f046283284b14165": "Abre as configurações do ambiente",
+  "e5568d33b1c3986c": "Open Home",
   "c9490daa2b447b64": "Descartar rascunho?",
   "002002033d8524aa": ["“", ["title"], "” será removido."],
   "1abf6226cbbaa6cb": "Descartar",
@@ -12637,7 +12661,6 @@
   "28cd04cf99816bda": "This environment has no default model. Set one there, or turn Home on from desktop or web to pick a model.",
   "11fc45862967a9ea": ["Starts with ", ["model"], ", the environment's default model."],
   "1b5b6ecf4c10827a": "Turn on Home",
-  "e5568d33b1c3986c": "Open Home",
   "f414a262d92484df": "Start fresh",
   "06cd6b2977eca575": "Vale para o editor de mensagens quando um teclado físico está conectado.",
   "594e7e2af13a8e52": "Os celulares mostram as quatro primeiras seções ativadas; as barras laterais dos tablets Android mostram todas as seções ativadas. As seções restantes aparecem no topo de Configurações. As seções ocultas aparecem só aqui. Configurações sempre fica por último. Salvo neste dispositivo.",

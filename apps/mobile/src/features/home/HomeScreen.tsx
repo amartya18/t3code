@@ -4,6 +4,7 @@ import { useContentTopInset } from "../../components/ui/useBarInset";
 import { usePaneRole } from "../../components/ui/Pane";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { useActiveNewTask } from "../../state/active-new-task";
+import { AppText } from "../../components/ui/AppText";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import type { ThreadMoveDestination } from "../threads/threadOrder";
 import type { LegendListRef, LegendListState } from "@legendapp/list/react-native";
@@ -985,6 +986,17 @@ export function HomeScreen(props: HomeScreenProps) {
             }
           />
         </View>
+      ) : null}
+      {homes.length > 0 ? (
+        <AppText
+          accessibilityRole="header"
+          className={cn(
+            "mt-3 text-xs font-t3-medium",
+            sidebarSurface ? "px-3 text-drawer-foreground-muted" : "px-5 text-foreground-muted",
+          )}
+        >
+          {gt`Home`}
+        </AppText>
       ) : null}
       {homes.map((home) => (
         <HomeAgentRow

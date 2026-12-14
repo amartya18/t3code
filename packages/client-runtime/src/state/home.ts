@@ -16,9 +16,7 @@ import { type EnvironmentCatalogState, enabledEnvironmentIds } from "./connectio
 import {
   EMPTY_HOME_CHILDREN,
   type HomeChildShell,
-  homeChildAttention,
   isHomeChild,
-  rollUpHomeAttention,
   sameHomeChildren,
   selectHomeChildren,
 } from "./homeChildren.ts";
@@ -174,10 +172,5 @@ export function createHomeChildAtoms<E>(input: {
         return previous;
       }).pipe(Atom.withLabel(`${input.label}:children:${key}`));
     }),
-    homeChildAttentionAtom: Atom.family((key: string) =>
-      Atom.make((get) =>
-        rollUpHomeAttention(launchedBy(get, key).launched.map(homeChildAttention)),
-      ).pipe(Atom.withLabel(`${input.label}:child-attention:${key}`)),
-    ),
   };
 }

@@ -1,6 +1,5 @@
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { HomeChildAttention } from "@t3tools/client-runtime/state/home-children";
 import {
   resolveThreadConnectionStatus,
   resolveThreadWorkingStartedAt,
@@ -13,7 +12,6 @@ import {
 import {
   hasUnseenCompletion,
   resolveThreadListStatus,
-  type ThreadListStatus,
   type ThreadListStatusInput,
 } from "@t3tools/client-runtime/state/thread-status";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
@@ -1142,17 +1140,6 @@ export function resolveAdjacentThreadId<T>(input: {
   }
 
   return currentIndex < threadIds.length - 1 ? (threadIds[currentIndex + 1] ?? null) : null;
-}
-
-export function resolveHomeRowStatus(
-  own: ThreadListStatus,
-  child: HomeChildAttention | null,
-): ThreadListStatus {
-  if (own === "approval" || own === "input") return own;
-  if (child === "approval") return "approval";
-  if (child === "question") return "input";
-  const idle = own === "waiting" || own === "ready" || own === "failed" || own === "limited";
-  return child === "working" && idle ? "working" : own;
 }
 
 /** What the window title says the open thread is doing, in the words its announcer uses. */
