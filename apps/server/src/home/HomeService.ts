@@ -58,6 +58,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import {
   attentionOf,
   groupAgentChildren,
+  readAsk,
   readAskChoices,
   readLatestReply,
   type ThreadLinker,
@@ -1002,6 +1003,13 @@ const make = Effect.gen(function* () {
                   Effect.orElseSucceed(() => ({})),
                 )
               : {};
+          // A tap answers the request itself, so its card shows the request's own words.
+          const ownText =
+            requestId !== undefined && ("approval" in choices || "questions" in choices)
+              ? yield* readAsk(threads, notice.threadId, requestId).pipe(
+                  Effect.orElseSucceed(() => null),
+                )
+              : null;
           const delivered = yield* deliver(
             home.threadId,
             text,
@@ -1012,7 +1020,7 @@ const make = Effect.gen(function* () {
                 environmentId,
                 threadId: notice.threadId,
                 title,
-                text: notice.text,
+                text: ownText ?? notice.text,
                 ...(requestId === undefined ? {} : { requestId }),
                 ...choices,
               },

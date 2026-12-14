@@ -47,6 +47,8 @@ const makeHome = () => {
   const homeFolder = { refreshes: 0, main: false, quietLog: [] as Array<string> };
   // Each thread's runtime requests, as getThreadRecords returns them.
   const requests = new Map<string, Array<{ id: string; kind: string; status: string }>>();
+  // Each thread's request cards, as getThreadRecords returns its turn items.
+  const cards = new Map<string, Array<unknown>>();
   // A message dispatch that waits a minute, to model notices in flight at once.
   const slowMessages = { value: false };
   const unarchivable = new Set<string>();
@@ -183,7 +185,7 @@ const makeHome = () => {
               },
               runs: [],
               runtimeRequests: requests.get(threadId) ?? [],
-              turnItems: [],
+              turnItems: cards.get(threadId) ?? [],
               providerTurns: [],
               contextTransfers: [],
               subagents: [],
@@ -243,6 +245,7 @@ const makeHome = () => {
     messages,
     timeline,
     requests,
+    cards,
     slowMessages,
   };
 };
@@ -405,7 +408,8 @@ it.effect("wakes Home for watched and launched threads and ends watches on archi
 });
 
 it.effect("with an Orchestrator on, it gets the reports and Main gets each ask once", () => {
-  const { layer, launched, dispatched, sent, homeFolder, homeThreads, requests } = makeHome();
+  const { layer, launched, dispatched, sent, homeFolder, homeThreads, requests, cards } =
+    makeHome();
   return Effect.gen(function* () {
     const home = yield* HomeService.HomeService;
     const { threadId: main } = yield* home.enable({ modelSelection });
@@ -512,6 +516,29 @@ it.effect("with an Orchestrator on, it gets the reports and Main gets each ask o
       text: expect.stringContaining("Failure from T3 Code"),
     });
     expect(yield* home.notifyMain({ ...failed, runId: RunId.make("run-10") })).toBe(true);
+    // A card with Approve shows what the tap approves, not the Orchestrator's words for it.
+    cards.set("home-launched:c", [
+      {
+        type: "approval_request",
+        id: "item-4",
+        requestId: "r4",
+        requestKind: "command",
+        prompt: "git push --force",
+        status: "waiting",
+      },
+    ]);
+    const paraphrased = {
+      kind: "ask",
+      threadId: ThreadId.make("home-launched:c"),
+      requestId: RuntimeRequestId.make("r4"),
+      text: "OK to run the tests?",
+    } as const;
+    expect(yield* home.notifyMain(paraphrased)).toBe(true);
+    expect(dispatched.at(-1)).toMatchObject({
+      notification: {
+        source: { approval: true, text: expect.stringContaining("git push --force") },
+      },
+    });
     const ownAsk = {
       kind: "ask",
       threadId: orchestrator,
