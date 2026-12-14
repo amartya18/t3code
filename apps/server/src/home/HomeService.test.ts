@@ -5,6 +5,7 @@ import {
   type HomeWatchEvent,
   ProjectId,
   ProviderInstanceId,
+  RunId,
   RuntimeRequestId,
   ThreadId,
   type OrchestrationV2ConversationMessage,
@@ -481,6 +482,20 @@ it.effect("with an Orchestrator on, it gets the reports and Main gets each ask o
     const result = dispatched[1];
     if (result?.type !== "message.dispatch") throw new Error("The result did not reach Main.");
     expect(result.text).not.toContain("PR #7 merged.");
+
+    const failed = {
+      kind: "failure",
+      threadId: orchestrator,
+      runId: RunId.make("run-9"),
+      text: "The Orchestrator's run failed.",
+    } as const;
+    expect(yield* home.notifyMain(failed)).toBe(true);
+    expect(yield* home.notifyMain(failed)).toBe(false);
+    expect(dispatched.at(-1)).toMatchObject({
+      threadId: main,
+      text: expect.stringContaining("Failure from T3 Code"),
+    });
+    expect(yield* home.notifyMain({ ...failed, runId: RunId.make("run-10") })).toBe(true);
 
     yield* home.disable;
     expect(homeThreads.get(orchestrator)).toBe("archived");

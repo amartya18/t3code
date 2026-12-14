@@ -25,6 +25,7 @@ import {
   askFloor,
   diffWatchedThreads,
   makeLinkedWatcher,
+  orchestratorFailure,
   reportedThreadIds,
   viewOfShell,
   type WatchedThreadState,
@@ -702,6 +703,30 @@ describe("asks", () => {
       yield* TestClock.adjust("3 minutes");
       yield* Fiber.join(answered);
       expect(notices).toHaveLength(1);
+    }),
+  );
+});
+
+describe("orchestratorFailure", () => {
+  it.effect("tells Main of a failed Orchestrator run with its error, else its last reply", () =>
+    Effect.gen(function* () {
+      const orchestrator = (overrides: Partial<OrchestrationV2ThreadShell>) =>
+        shell("home-orchestrator:o", { latestRunId: RunId.make("run-9"), ...overrides });
+      const reply = () => Effect.succeed("I could not reach the  linked machine.");
+      const failed = (overrides: Partial<OrchestrationV2ThreadShell>) =>
+        orchestratorFailure(orchestrator({ status: "failed", ...overrides }), reply);
+
+      expect(yield* failed({ lastError: "Usage limit reached." })).toEqual({
+        kind: "failure",
+        threadId: "home-orchestrator:o",
+        runId: "run-9",
+        text: "The Orchestrator's run failed, so news of jobs may not reach you until it runs again. Its last error: Usage limit reached.",
+      });
+      expect((yield* failed({ lastError: null }))?.text).toContain(
+        "Its last reply: I could not reach the linked machine.",
+      );
+      expect(yield* orchestratorFailure(orchestrator({ status: "running" }), reply)).toBeNull();
+      expect(yield* failed({ archivedAt: DateTime.makeUnsafe(0) })).toBeNull();
     }),
   );
 });

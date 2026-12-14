@@ -277,6 +277,30 @@ export const askFloor = Effect.fn("HomeWatcher.askFloor")(function* <E>(
   });
 });
 
+/** The notice Main gets once for a failed Orchestrator run, since the Orchestrator cannot report itself. */
+export const orchestratorFailure = Effect.fn("HomeWatcher.orchestratorFailure")(function* <E>(
+  shell: OrchestrationV2ThreadShell,
+  readReply: (shell: OrchestrationV2ThreadShell) => Effect.Effect<string | null, E>,
+) {
+  const runId = shell.latestRunId;
+  if (shell.archivedAt !== null || shell.deletedAt !== null) return null;
+  if (runId === null || threadStatus(shell) !== "failed") return null;
+  const error = shell.lastError?.trim() || null;
+  const last =
+    error === null
+      ? yield* readReply(shell).pipe(
+          Effect.map((reply) => (reply === null ? "" : ` Its last reply: ${reportPreview(reply)}`)),
+          Effect.orElseSucceed(() => ""),
+        )
+      : ` Its last error: ${reportPreview(error)}`;
+  return {
+    kind: "failure",
+    threadId: shell.id,
+    runId,
+    text: `The Orchestrator's run failed, so news of jobs may not reach you until it runs again.${last}`,
+  } satisfies HomeService.MainNotice;
+});
+
 /** Quotes a finished or failed thread's last reply, so Home needn't read the thread. */
 export const withLatestReplies = Effect.fn("HomeWatcher.withLatestReplies")(function* <E>(
   events: ReadonlyArray<HomeWatchEvent>,
@@ -673,6 +697,23 @@ export const layer = Layer.effectDiscard(
       const shells = yield* Effect.forEach([...threadIds], (threadId) =>
         threads.getThreadShell(threadId).pipe(Effect.map((shell) => ({ threadId, shell }))),
       );
+      const orchestratorShell = shells.find(
+        ({ threadId }) => threadId === current.orchestratorThreadId,
+      )?.shell;
+      if (orchestratorShell != null) {
+        const failure = yield* orchestratorFailure(orchestratorShell, (shell) =>
+          readLatestReply(threads, shell),
+        );
+        if (failure !== null) {
+          yield* home
+            .notifyMain(failure)
+            .pipe(
+              Effect.catchCause((cause) =>
+                Effect.logWarning("Main could not be told the Orchestrator failed", cause),
+              ),
+            );
+        }
+      }
       const { label } = yield* environment.getDescriptor;
       const { next, events } = diffWatchedThreads({
         environmentId,
