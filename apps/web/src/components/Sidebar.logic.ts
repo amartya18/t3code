@@ -29,6 +29,7 @@ import { defaultAnimateLayoutChanges, type AnimateLayoutChanges } from "@dnd-kit
 import {
   type ContextMenuItem,
   type EnvironmentId,
+  isHomeOrchestratorThreadId,
   type ProjectId,
   type ResolvedKeybindingsConfig,
   type ScopedProjectRef,
@@ -1150,9 +1151,9 @@ export function withoutHomeThread<
   threads: readonly T[],
   homes: ReadonlyArray<{ readonly environmentId: string; readonly threadId: string }>,
 ): readonly T[] {
-  if (homes.length === 0) return threads;
   return threads.filter(
     (thread) =>
+      !isHomeOrchestratorThreadId(thread.id) &&
       !homes.some(
         (home) => thread.id === home.threadId && thread.environmentId === home.environmentId,
       ),

@@ -16,7 +16,11 @@ import {
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
 import type { ThreadSelectionState } from "@t3tools/client-runtime/state/thread-selection";
-import { type EnvironmentId, type SidebarProjectGroupingMode } from "@t3tools/contracts";
+import {
+  type EnvironmentId,
+  isHomeOrchestratorThreadId,
+  type SidebarProjectGroupingMode,
+} from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import {
   use,
@@ -487,14 +491,15 @@ export function HomeScreen(props: HomeScreenProps) {
     toggleProjectFolder,
   } = useThreadListV2ShelfPreferences();
   const homes = useAtomValue(homesAtom);
-  // Each Home card stands in for its thread, so the list leaves them out.
+  // Each Home card stands in for its thread, and the Orchestrator's opens from Main, so the list leaves them out.
   const listThreads = useMemo(() => {
-    if (homes.length === 0) return props.threads;
     const homeKeys = new Set(
       homes.map((home) => scopedThreadKey(home.environmentId, home.threadId)),
     );
     return props.threads.filter(
-      (thread) => !homeKeys.has(scopedThreadKey(thread.environmentId, thread.id)),
+      (thread) =>
+        !isHomeOrchestratorThreadId(thread.id) &&
+        !homeKeys.has(scopedThreadKey(thread.environmentId, thread.id)),
     );
   }, [props.threads, homes]);
   const {
