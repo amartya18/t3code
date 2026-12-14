@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { homeAskState } from "@t3tools/client-runtime/state/home";
 import {
@@ -17,10 +16,11 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
+import { useQuietThreadShell } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
-import { environmentThreadShells, threadEnvironment } from "../../state/threads";
+import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
 import { useOpenThreadLink } from "../threads/useOpenThreadLink";
@@ -102,14 +102,8 @@ function HomeAsk(props: {
   const { source, text } = props;
   const gt = useGT();
   const canOperate = useEnvironmentScope(source.environmentId, AuthOrchestrationOperateScope);
-  const shell = useAtomValue(
-    environmentThreadShells.threadShellAtom(scopeThreadRef(source.environmentId, source.threadId)),
-  );
-  const main = useAtomValue(
-    environmentThreadShells.threadShellAtom(
-      scopeThreadRef(props.mainEnvironmentId, props.mainThreadId),
-    ),
-  );
+  const shell = useQuietThreadShell(scopeThreadRef(source.environmentId, source.threadId));
+  const main = useQuietThreadShell(scopeThreadRef(props.mainEnvironmentId, props.mainThreadId));
   const [sent, setSent] = useState(false);
   const respondToApproval = useAtomCommand(threadEnvironment.respondToApproval, {
     reportFailure: false,
