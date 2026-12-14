@@ -29,14 +29,6 @@ export function voiceReasoning(option: ModelOption | undefined, selection: Model
   };
 }
 
-export function withLowEffort(option: ModelOption): ModelSelection {
-  const { options: _options, ...selection } = option.selection;
-  const reasoning = voiceReasoning(option, selection);
-  return reasoning?.choices.some((choice) => choice.id === "low")
-    ? reasoning.select("low")
-    : selection;
-}
-
 export function useVoiceModelOptions() {
   const settings = useVoiceModeSettings();
   const config = useEnvironmentServerConfig(settings?.environmentId ?? null);
