@@ -1,4 +1,5 @@
 import { isHomeLaunchedThreadId, type ScopedThreadRef } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 
 import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
@@ -25,7 +26,9 @@ export type HomeChildShell = Pick<
   | "latestRun"
   | "updatedAt"
   | "pullRequests"
->;
+> & {
+  readonly source: Pick<EnvironmentThreadShell["source"], "pendingRuntimeRequest">;
+};
 
 export interface HomeChild {
   readonly ref: ScopedThreadRef;
@@ -97,9 +100,14 @@ function presentHomeChild(shell: HomeChildShell, homeRef: ScopedThreadRef): Home
   const failed = shell.runtime?.status === "failed" || shell.latestRun?.status === "failed";
   const state: HomeChildState =
     need !== null ? "needs-you" : attention === "working" ? "running" : failed ? "failed" : "done";
+  const request = shell.source.pendingRuntimeRequest;
+  const pendingAt =
+    shell.hasPendingApprovals && request
+      ? DateTime.formatIso(request.createdAt)
+      : shell.pendingUserInputAt;
   const since =
     state === "needs-you"
-      ? shell.pendingUserInputAt
+      ? pendingAt
       : state === "running"
         ? shell.latestRun?.startedAt
         : shell.latestRun?.completedAt;

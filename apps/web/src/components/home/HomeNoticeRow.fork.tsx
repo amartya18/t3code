@@ -1,5 +1,5 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { homeAskState } from "@t3tools/client-runtime/state/home";
+import { homeAskState, mainSentAt } from "@t3tools/client-runtime/state/home";
 import type {
   HomeNoticeNotificationSource,
   OrchestrationV2TurnItem,
@@ -12,7 +12,7 @@ import { use, useState } from "react";
 
 import { openLinkedThreadRead } from "~/lib/sideChatPane";
 import { cn } from "~/lib/utils";
-import { useQuietThreadShell } from "~/state/entities";
+import { useQuietThreadProjection, useQuietThreadShell } from "~/state/entities";
 import { useTurnItemDetail } from "~/state/queries";
 import { threadEnvironment } from "~/state/threads";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
@@ -82,7 +82,7 @@ function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; cr
   const gt = useGT();
   const { canOperateThread, threadRef } = use(TimelineRowCtx);
   const shell = useQuietThreadShell(scopeThreadRef(source.environmentId, source.threadId));
-  const main = useQuietThreadShell(threadRef);
+  const main = useQuietThreadProjection(source.requestId === undefined ? threadRef : null);
   const [sent, setSent] = useState(false);
   const respondToApproval = useOrchestrationCommand(threadEnvironment.respondToApproval);
   const respondToUserInput = useOrchestrationCommand(threadEnvironment.respondToUserInput);
@@ -111,10 +111,10 @@ function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; cr
                 latestUserMessageAt: shell.latestUserMessageAt,
                 latestUserAuthoredMessageAt: shell.latestUserAuthoredMessageAt,
               },
-        mainSpokeAt: main?.latestUserAuthoredMessageAt ?? null,
+        mainSentAt: mainSentAt(main, source),
         requestCardStatus: card.data?.item?.status ?? null,
       });
-  const answered = state === "answered";
+  const closed = state === "answered" || state === "closed";
   const question = source.questions?.length === 1 ? source.questions[0] : undefined;
   const target = { environmentId: source.environmentId, threadId: source.threadId };
 
@@ -161,12 +161,14 @@ function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; cr
     <div
       className={cn(
         "my-1 rounded-xl border bg-card px-3.5 py-3",
-        answered && "border-transparent bg-transparent px-0 py-1 text-muted-foreground",
+        closed && "border-transparent bg-transparent px-0 py-1 text-muted-foreground",
       )}
     >
       <ThreadName source={source} />
       <p className="whitespace-pre-wrap text-sm">{text}</p>
-      {answered ? <p className="mt-0.5 text-xs">{gt`Answered`}</p> : null}
+      {closed ? (
+        <p className="mt-0.5 text-xs">{state === "answered" ? gt`Answered` : gt`Closed`}</p>
+      ) : null}
       {choices.length > 0 ? (
         <div className="mt-2.5 flex flex-wrap gap-2">
           {choices.map((choice) => (

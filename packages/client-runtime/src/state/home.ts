@@ -1,17 +1,19 @@
 import {
-  type EnvironmentId,
+  EnvironmentId,
   isHomeOrchestratorThreadId,
-  type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItemStatus,
   type PeerLinkName,
   type RuntimeRequestId,
   type ScopedThreadRef,
   type ServerConfig,
   type ServerSettings,
-  type ThreadId,
+  ThreadId,
   WS_METHODS,
 } from "@t3tools/contracts";
+import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
+import { compactDynamicToolOutput } from "@t3tools/shared/toolOutput";
 import * as DateTime from "effect/DateTime";
+import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import type { EnvironmentPresentation } from "../connection/presentation.ts";
@@ -28,7 +30,7 @@ import {
   sameHomeChildren,
   selectHomeChildren,
 } from "./homeChildren.ts";
-import type { EnvironmentThreadStructure, ThreadStructureTurnItem } from "./models.ts";
+import type { EnvironmentThreadStructure } from "./models.ts";
 import { createAtomCommandScheduler, createEnvironmentRpcCommand } from "./runtime.ts";
 
 /** Turns Home on, off, or fresh on the environment that hosts it, and its Orchestrator on or off. */
@@ -157,15 +159,42 @@ export const isHomeMain = (home: ServerSettings["home"], threadId: ThreadId | un
 export const homeKey = (home: Pick<HomeHost, "environmentId" | "threadId">) =>
   scopedThreadKey(scopeThreadRef(home.environmentId, home.threadId));
 
-type MainAsk = HomeOpenAsk & { readonly requestId: RuntimeRequestId | undefined };
-
-/** The shell a Home reads: its pending request says whether an ask with a request id is open. */
-export type HomeThreadShell = HomeChildShell & {
-  readonly source: Pick<OrchestrationV2ThreadShell, "pendingRuntimeRequest">;
+type MainAsk = HomeOpenAsk & {
+  readonly requestId: RuntimeRequestId | undefined;
+  readonly mainSentAt: string | undefined;
 };
 
-const mainAsks = (turnItems: ReadonlyArray<ThreadStructureTurnItem>): Array<MainAsk> =>
-  turnItems.flatMap((item) =>
+const isSendTarget = Schema.is(
+  Schema.Struct({ threadId: ThreadId, environmentId: Schema.optional(EnvironmentId) }),
+);
+const sendsByMain = new WeakMap<EnvironmentThreadStructure, ReadonlyMap<string, string>>();
+
+export function mainSentAt(main: EnvironmentThreadStructure | null, target: ScopedThreadRef) {
+  if (main === null) return undefined;
+  const cached = sendsByMain.get(main);
+  if (cached) return cached.get(scopedThreadKey(target));
+  const sends = new Map<string, string>();
+  for (const item of main.projection.turnItems) {
+    if (
+      item.type !== "dynamic_tool" ||
+      item.status !== "completed" ||
+      resolveT3McpToolId(item.toolName) !== "t3_thread_send" ||
+      !isSendTarget(item.input) ||
+      compactDynamicToolOutput(item.output)?.isError
+    ) {
+      continue;
+    }
+    const { environmentId = main.environmentId, threadId } = item.input;
+    const key = scopedThreadKey(scopeThreadRef(environmentId, threadId));
+    const at = DateTime.formatIso(item.completedAt ?? item.updatedAt);
+    if (at > (sends.get(key) ?? "")) sends.set(key, at);
+  }
+  sendsByMain.set(main, sends);
+  return sends.get(scopedThreadKey(target));
+}
+
+const mainAsks = (main: EnvironmentThreadStructure): Array<MainAsk> =>
+  main.projection.turnItems.flatMap((item) =>
     item.type === "notification" && item.source.kind === "home" && item.source.notice === "ask"
       ? [
           {
@@ -173,6 +202,8 @@ const mainAsks = (turnItems: ReadonlyArray<ThreadStructureTurnItem>): Array<Main
             title: item.source.title,
             since: DateTime.formatIso(item.startedAt ?? item.updatedAt),
             requestId: item.source.requestId,
+            mainSentAt:
+              item.source.requestId === undefined ? mainSentAt(main, item.source) : undefined,
           },
         ]
       : [],
@@ -181,19 +212,16 @@ const mainAsks = (turnItems: ReadonlyArray<ThreadStructureTurnItem>): Array<Main
 /** Main's ask cards whose thread still waits on the user. */
 function openMainAsks(
   asks: ReadonlyArray<MainAsk>,
-  shells: ReadonlyArray<HomeThreadShell>,
-  home: HomeHost,
+  shells: ReadonlyArray<HomeChildShell>,
 ): Array<HomeOpenAsk> {
   if (asks.length === 0) return [];
-  const mainKey = homeKey(home);
-  const wanted = new Set([mainKey, ...asks.map((ask) => scopedThreadKey(ask.ref))]);
-  const shellByKey = new Map<string, HomeThreadShell>();
+  const wanted = new Set(asks.map((ask) => scopedThreadKey(ask.ref)));
+  const shellByKey = new Map<string, HomeChildShell>();
   for (const shell of shells) {
     const key = scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id));
     if (wanted.has(key)) shellByKey.set(key, shell);
   }
-  const mainSpokeAt = shellByKey.get(mainKey)?.latestUserAuthoredMessageAt ?? null;
-  return asks.flatMap(({ requestId, ...ask }) => {
+  return asks.flatMap(({ requestId, mainSentAt, ...ask }) => {
     const shell = shellByKey.get(scopedThreadKey(ask.ref));
     // A shell names one pending request, which may hide this one; either way the thread waits on it.
     if (requestId !== undefined) {
@@ -211,7 +239,7 @@ function openMainAsks(
       requestId,
       noticeAt: ask.since,
       shell: shell === undefined ? null : { ...shell, pendingRequestId: null },
-      mainSpokeAt,
+      mainSentAt,
       requestCardStatus: null,
     });
     return state === "open" ? [ask] : [];
@@ -221,7 +249,7 @@ function openMainAsks(
 export function createHomeChildAtoms<E>(input: {
   readonly label: string;
   readonly homesAtom: Atom.Atom<ReadonlyArray<HomeHost>>;
-  readonly threadShellsAtom: Atom.Atom<ReadonlyArray<HomeThreadShell>>;
+  readonly threadShellsAtom: Atom.Atom<ReadonlyArray<HomeChildShell>>;
   /** Main's timeline, read only by `homeStatusAtom`. */
   readonly threadStructureAtom: (
     ref: ScopedThreadRef,
@@ -261,7 +289,7 @@ export function createHomeChildAtoms<E>(input: {
     Atom.make((get) => {
       const ref = parseScopedThreadKey(key);
       const structure = ref === null ? null : get(input.threadStructureAtom(ref));
-      return structure === null ? [] : mainAsks(structure.projection.turnItems);
+      return structure === null ? [] : mainAsks(structure);
     }).pipe(Atom.withLabel(`${input.label}:asks:${key}`)),
   );
   // Main's ask cards need Main's whole timeline, so only Main's own view, which loads it, counts them.
@@ -278,7 +306,7 @@ export function createHomeChildAtoms<E>(input: {
                 scopeThreadRef(home.environmentId, home.threadId),
                 orchestrator,
                 withMainAsks && home.orchestratorThreadId !== null
-                  ? openMainAsks(get(mainAsksAtom(key)), get(input.threadShellsAtom), home)
+                  ? openMainAsks(get(mainAsksAtom(key)), get(input.threadShellsAtom))
                   : [],
               );
         if (!sameHomeChildren(previous, next)) previous = next;
@@ -288,17 +316,7 @@ export function createHomeChildAtoms<E>(input: {
   return { homeChildrenAtom: childrenFamily(false), homeStatusAtom: childrenFamily(true) };
 }
 
-const OPEN_REQUEST_CARD: ReadonlySet<OrchestrationV2TurnItemStatus> = new Set([
-  "pending",
-  "running",
-  "waiting",
-]);
-
-/**
- * Whether an ask Main shows is open, answered, or unknown. A shell names only its thread's newest
- * pending request, so another is judged by its card's status. A reply ask is answered by the user
- * writing to its thread or by speaking in Main after it was asked; else it stays unknown.
- */
+/** A shell names only its thread's newest pending request, so judge another by its own card. */
 export function homeAskState(input: {
   readonly requestId: RuntimeRequestId | undefined;
   readonly noticeAt: string;
@@ -307,21 +325,34 @@ export function homeAskState(input: {
     readonly latestUserMessageAt: string | null;
     readonly latestUserAuthoredMessageAt?: string | null | undefined;
   } | null;
-  /** When the user last wrote in Main. */
-  readonly mainSpokeAt: string | null;
+  readonly mainSentAt?: string | undefined;
   readonly requestCardStatus: OrchestrationV2TurnItemStatus | null;
-}): "open" | "answered" | "unknown" {
+}): "open" | "answered" | "closed" | "unknown" {
   const { requestId, shell, noticeAt } = input;
   if (requestId === undefined) {
+    if (
+      (input.mainSentAt ?? "") > noticeAt ||
+      (shell?.latestUserAuthoredMessageAt ?? "") > noticeAt
+    ) {
+      return "answered";
+    }
     if (shell === null) return "unknown";
-    const lastIn = shell.latestUserMessageAt ?? "";
-    if (lastIn <= noticeAt) return "open";
-    return (shell.latestUserAuthoredMessageAt ?? "") > noticeAt ||
-      (input.mainSpokeAt ?? "") > noticeAt
-      ? "answered"
-      : "unknown";
+    return (shell.latestUserMessageAt ?? "") > noticeAt ? "unknown" : "open";
   }
   if (shell?.pendingRequestId === requestId) return "open";
-  if (input.requestCardStatus === null) return "unknown";
-  return OPEN_REQUEST_CARD.has(input.requestCardStatus) ? "open" : "answered";
+  switch (input.requestCardStatus) {
+    case "pending":
+    case "running":
+    case "waiting":
+      return "open";
+    case "completed":
+      return "answered";
+    case "failed":
+    case "cancelled":
+    case "interrupted":
+      return "closed";
+    case "idle":
+    case null:
+      return "unknown";
+  }
 }

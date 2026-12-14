@@ -12,9 +12,10 @@ import {
   type HomeHost,
   homeKey,
   launchingHome,
+  mainSentAt,
 } from "./home.ts";
 import { type EnvironmentThreadStructure, presentThreadShell } from "./models.ts";
-import { v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
+import { v2MessageRow, v2Projection, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 
 const laptop = EnvironmentId.make("laptop");
 const server = EnvironmentId.make("server");
@@ -97,7 +98,7 @@ describe("createHomeChildAtoms", () => {
       kind: "user_input" as const,
       createdAt: DateTime.makeUnsafe("2026-12-14T09:00:00.000Z"),
     });
-    const ask = (threadId: string, requestId: string) => ({
+    const ask = (threadId: string, requestId?: string) => ({
       type: "notification",
       startedAt: DateTime.makeUnsafe("2026-12-14T10:00:00.000Z"),
       updatedAt: DateTime.makeUnsafe("2026-12-14T10:00:00.000Z"),
@@ -107,7 +108,7 @@ describe("createHomeChildAtoms", () => {
         environmentId: laptop,
         threadId: ThreadId.make(threadId),
         title: threadId,
-        requestId: RuntimeRequestId.make(requestId),
+        requestId: requestId === undefined ? undefined : RuntimeRequestId.make(requestId),
       },
     });
     const readsOfMain: Array<string> = [];
@@ -116,6 +117,7 @@ describe("createHomeChildAtoms", () => {
       homesAtom: Atom.make([main]),
       threadShellsAtom: Atom.make([
         shell("home:main", null),
+        shell("relayed", null),
         shell("watched", question("asked")),
         shell("answered", null),
         shell("home-launched:a", question("launched")),
@@ -129,8 +131,17 @@ describe("createHomeChildAtoms", () => {
         Atom.make((): EnvironmentThreadStructure => {
           readsOfMain.push(ref.threadId);
           return {
+            environmentId: laptop,
             projection: {
               turnItems: [
+                ask("relayed"),
+                {
+                  type: "dynamic_tool",
+                  toolName: "mcp__t3-code__t3_thread_send",
+                  status: "completed",
+                  input: { threadId: "relayed", message: "Yes" },
+                  completedAt: DateTime.makeUnsafe("2026-12-14T10:15:00.000Z"),
+                },
                 ask("watched", "asked"),
                 ask("answered", "gone"),
                 ask("home-launched:a", "launched"),
@@ -172,7 +183,6 @@ describe("homeAskState", () => {
       requestId: asked,
       noticeAt: "2026-12-14T10:00:00Z",
       shell,
-      mainSpokeAt: null,
       requestCardStatus,
     });
 
@@ -182,11 +192,12 @@ describe("homeAskState", () => {
     expect(state(null, "waiting")).toBe("open");
   });
 
-  it("is answered once its card is done, whatever else the thread waits on", () => {
+  it("distinguishes answered requests from requests closed without an answer", () => {
     expect(state({ pendingRequestId: later, latestUserMessageAt: null }, "completed")).toBe(
       "answered",
     );
-    expect(state(null, "cancelled")).toBe("answered");
+    expect(state(null, "cancelled")).toBe("closed");
+    expect(state(null, "failed")).toBe("closed");
   });
 
   it("is unknown, neither open nor answered, when neither the shell nor its card says", () => {
@@ -202,13 +213,13 @@ describe("homeAskState", () => {
         latestUserMessageAt: string | null;
         latestUserAuthoredMessageAt: string | null;
       },
-      mainSpokeAt: string | null = null,
+      main: EnvironmentThreadStructure | null = null,
     ) =>
       homeAskState({
         requestId: undefined,
         noticeAt: "2026-12-14T10:00:00Z",
         shell: { pendingRequestId: null, ...thread },
-        mainSpokeAt,
+        mainSentAt: mainSentAt(main, { environmentId: laptop, threadId: ThreadId.make("worker") }),
         requestCardStatus: null,
       });
     const quiet = {
@@ -219,23 +230,42 @@ describe("homeAskState", () => {
       latestUserMessageAt: "2026-12-14T11:00:00Z",
       latestUserAuthoredMessageAt: "2026-12-14T11:00:00Z",
     };
-    const sent = { latestUserMessageAt: "2026-12-14T11:00:00Z", latestUserAuthoredMessageAt: null };
+    const sent = { latestUserMessageAt: "2026-12-14T10:15:00Z", latestUserAuthoredMessageAt: null };
+    const relay = {
+      ...v2MessageRow("send", 1).item,
+      providerThreadId: null,
+      type: "dynamic_tool" as const,
+      toolName: "t3-code.t3_thread_send",
+      input: { threadId: "worker", environmentId: laptop, message: "Yes" },
+      completedAt: DateTime.makeUnsafe("2026-12-14T10:15:00Z"),
+    };
+    const later = {
+      ...v2MessageRow("Another job", 2).item,
+      startedAt: DateTime.makeUnsafe("2026-12-14T10:30:00Z"),
+    };
+    const timeline = (...turnItems: EnvironmentThreadStructure["projection"]["turnItems"]) => ({
+      environmentId: laptop,
+      projection: { ...v2Projection, turnItems },
+    });
     expect(prose(quiet)).toBe("open");
-    expect(prose(quiet, "2026-12-14T10:30:00Z")).toBe("open");
+    expect(prose(quiet, timeline(later))).toBe("open");
     expect(prose(typed)).toBe("answered");
-    // Main passing on what the user told it.
-    expect(prose(sent, "2026-12-14T10:30:00Z")).toBe("answered");
-    // An agent wrote and the user has said nothing since, such as the Orchestrator following up.
-    expect(prose(sent)).toBe("unknown");
-    // Answered, and the user then speaks in Main about a later job: it stays answered.
-    expect(prose(sent, "2026-12-14T12:30:00Z")).toBe("answered");
+    expect(prose(sent, timeline(later))).toBe("unknown");
+    expect(prose(sent, timeline(relay, later))).toBe("answered");
+    expect(prose(sent, timeline({ ...relay, status: "failed" }))).toBe("unknown");
+    expect(prose(sent, timeline({ ...relay, output: { isError: true } }))).toBe("unknown");
+    expect(
+      prose(sent, timeline({ ...relay, completedAt: DateTime.makeUnsafe("2026-12-14T09:00:00Z") })),
+    ).toBe("unknown");
+    expect(
+      prose(sent, timeline({ ...relay, input: { ...relay.input, environmentId: linked } })),
+    ).toBe("unknown");
     // Archived, removed, or on a machine this client is not connected to.
     expect(
       homeAskState({
         requestId: undefined,
         noticeAt: "2026-12-14T10:00:00Z",
         shell: null,
-        mainSpokeAt: null,
         requestCardStatus: null,
       }),
     ).toBe("unknown");

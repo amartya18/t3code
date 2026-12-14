@@ -2,9 +2,11 @@ import {
   EnvironmentId,
   ProviderInstanceId,
   RunId,
+  RuntimeRequestId,
   ThreadId,
   type ThreadPullRequestLink,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -80,6 +82,7 @@ function shell(id: string, overrides: Partial<HomeChildShell> = {}): HomeChildSh
     interactionMode: "default",
     pendingSubagentRequest: null,
     pendingUserInputAt: null,
+    source: { pendingRuntimeRequest: null },
     latestUserMessageAt: null,
     runtime: null,
     latestRun: run("completed"),
@@ -181,8 +184,19 @@ describe("selectHomeChildren", () => {
   });
 
   it("dates each child by what it is doing and orders each group", () => {
+    const approval = {
+      hasPendingApprovals: true,
+      source: {
+        pendingRuntimeRequest: {
+          kind: "command" as const,
+          id: RuntimeRequestId.make("approval"),
+          createdAt: DateTime.makeUnsafe("2026-06-01T00:06:00.000Z"),
+        },
+      },
+    };
     const children = selectHomeChildren(
       [
+        shell("home-launched:approval", approval),
         shell("home-launched:late", {
           runtime: runtime("running"),
           latestRun: { ...run("running"), startedAt: "2026-06-01T00:05:00.000Z" },
@@ -199,8 +213,11 @@ describe("selectHomeChildren", () => {
         shell("home-launched:new", { latestRun: run("failed") }),
       ],
       homeRef,
+      shell("home-orchestrator:1", approval),
     );
     expect(children.needsYou).toMatchObject([
+      { title: "home-orchestrator:1", since: "2026-06-01T00:06:00.000Z" },
+      { title: "home-launched:approval", since: "2026-06-01T00:06:00.000Z" },
       { title: "home-launched:asks", since: "2026-06-01T00:07:00.000Z", remote: true },
     ]);
     expect(children.running.map((child) => [child.title, child.since])).toEqual([

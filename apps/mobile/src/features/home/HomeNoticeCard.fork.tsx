@@ -1,5 +1,5 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { homeAskState } from "@t3tools/client-runtime/state/home";
+import { homeAskState, mainSentAt } from "@t3tools/client-runtime/state/home";
 import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
@@ -22,6 +22,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
 import { useOpenThreadLink } from "../threads/useOpenThreadLink";
 import type { HomeNotice } from "./homeTexting.fork";
@@ -103,7 +104,11 @@ function HomeAsk(props: {
   const gt = useGT();
   const canOperate = useEnvironmentScope(source.environmentId, AuthOrchestrationOperateScope);
   const shell = useQuietThreadShell(scopeThreadRef(source.environmentId, source.threadId));
-  const main = useQuietThreadShell(scopeThreadRef(props.mainEnvironmentId, props.mainThreadId));
+  const main = useQuietThreadStructure(
+    source.requestId === undefined
+      ? scopeThreadRef(props.mainEnvironmentId, props.mainThreadId)
+      : null,
+  );
   const [sent, setSent] = useState(false);
   const respondToApproval = useAtomCommand(threadEnvironment.respondToApproval, {
     reportFailure: false,
@@ -138,10 +143,10 @@ function HomeAsk(props: {
                 latestUserMessageAt: shell.latestUserMessageAt,
                 latestUserAuthoredMessageAt: shell.latestUserAuthoredMessageAt,
               },
-        mainSpokeAt: main?.latestUserAuthoredMessageAt ?? null,
+        mainSentAt: mainSentAt(main, source),
         requestCardStatus: card.data?.item?.status ?? null,
       });
-  const answered = state === "answered";
+  const closed = state === "answered" || state === "closed";
   const question = source.questions?.length === 1 ? source.questions[0] : undefined;
   const target = { environmentId: source.environmentId, threadId: source.threadId };
 
@@ -185,7 +190,7 @@ function HomeAsk(props: {
     <View
       className={cn(
         "mb-3",
-        answered ? "px-1" : "gap-1 rounded-[20px] border border-border bg-card-alt p-4",
+        closed ? "px-1" : "gap-1 rounded-[20px] border border-border bg-card-alt p-4",
       )}
     >
       <ThreadName source={source} mainEnvironmentId={props.mainEnvironmentId} />
@@ -193,13 +198,15 @@ function HomeAsk(props: {
         selectable
         className={cn(
           "font-sans text-base leading-6",
-          answered ? "text-foreground-muted" : "text-foreground",
+          closed ? "text-foreground-muted" : "text-foreground",
         )}
       >
         {text}
       </Text>
-      {answered ? (
-        <Text className="font-sans text-xs text-foreground-muted">{gt`Answered`}</Text>
+      {closed ? (
+        <Text className="font-sans text-xs text-foreground-muted">
+          {state === "answered" ? gt`Answered` : gt`Closed`}
+        </Text>
       ) : null}
       {choices.length > 0 ? (
         <View className="mt-2 flex-row flex-wrap gap-2">
