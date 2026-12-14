@@ -56,13 +56,16 @@ function agentLine(id: string, text: string, speech: TranscriptSpeech | null): T
 
 const JOINED_UPDATE = /\n\n(?=\[[^\]\n]+ update\] )/;
 
+// The Claude adapter saves thinking it judges to be a pre-tool update as a message whose id names the block.
+const SAVED_THINKING = /%3Athinking%3A\d+$/;
+
 function messageLines(
   message: TranscriptMessage,
   speech: TranscriptSpeech | null,
 ): ReadonlyArray<TranscriptLine> {
   const { id, role } = message;
   const text = (role === "assistant" ? withoutEndCall : withoutVoiceNotes)(message.text).trim();
-  if (text === "" || role === "system") return [];
+  if (text === "" || role === "system" || SAVED_THINKING.test(id)) return [];
   if (role === "assistant") return [agentLine(id, text, speech)].flat();
   if (readPeerUpdate(text) === null) return [{ id, kind: "user", text }];
   return text.split(JOINED_UPDATE).flatMap((part, index) => {
