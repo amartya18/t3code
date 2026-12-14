@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { HomeHost } from "@t3tools/client-runtime/state/home";
+import { homeEnvironments, type HomeHost } from "@t3tools/client-runtime/state/home";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -26,20 +26,6 @@ function reportFailure(title: string, error: unknown) {
   Alert.alert(title, error instanceof Error ? error.message : m(msg("An error occurred.")));
 }
 
-/** Connected environments that can run Home, and those whose Home is on. Older servers do not report a Home folder. */
-function homeEnvironments(
-  environments: ReadonlyArray<EnvironmentPresentation>,
-  homes: ReadonlyArray<HomeHost>,
-) {
-  return environments.filter(
-    (environment) =>
-      homes.some((home) => home.environmentId === environment.environmentId) ||
-      (environment.connection.phase === "connected" &&
-        environment.serverConfig?.homeWorkspaceRoot !== undefined),
-  );
-}
-
-/** Each environment's own Home: turn it on or off, start fresh, and open it. */
 export function SettingsHomeRouteScreen() {
   const gt = useGT();
   const insets = useSafeAreaInsets();
@@ -111,6 +97,10 @@ function HomeAlone(props: { environment: EnvironmentPresentation; home: HomeHost
   );
 }
 
+function homeAction(label: string, environment: string | undefined) {
+  return { label, accessibilityLabel: environment ? `${label}, ${environment}` : undefined };
+}
+
 function HomeTurnOn({ environmentId, title }: { environmentId: EnvironmentId; title?: string }) {
   const gt = useGT();
   const model = useAtomValue(
@@ -146,7 +136,7 @@ function HomeTurnOn({ environmentId, title }: { environmentId: EnvironmentId; ti
     >
       <SettingsRow
         icon="house"
-        label={gt`Turn on Home`}
+        {...homeAction(gt`Turn on Home`, title)}
         disabled={pending || model === null}
         onPress={() => void turnOn()}
       />
@@ -201,7 +191,7 @@ function HomeOn({ home: host, label, title }: { home: HomeHost; label: string; t
       <SettingsSection title={title}>
         <SettingsRow
           icon="house"
-          label={gt`Open Home`}
+          {...homeAction(gt`Open Home`, title)}
           value={title === undefined ? label : undefined}
           onPress={() => openHome(host.environmentId, host.threadId)}
         />
@@ -209,11 +199,16 @@ function HomeOn({ home: host, label, title }: { home: HomeHost; label: string; t
       <SettingsSection>
         <SettingsRow
           icon="arrow.clockwise"
-          label={gt`Start fresh`}
+          {...homeAction(gt`Start fresh`, title)}
           disabled={pending}
           onPress={() => void runStartFresh()}
         />
-        <SettingsRow icon="xmark" label={gt`Turn off`} disabled={pending} onPress={turnOff} />
+        <SettingsRow
+          icon="xmark"
+          {...homeAction(gt`Turn off`, title)}
+          disabled={pending}
+          onPress={turnOff}
+        />
       </SettingsSection>
     </>
   );

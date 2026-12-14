@@ -1,7 +1,3 @@
-/**
- * One Home thread per environment, while that environment has Home on. It acts
- * there directly and reaches that environment's linked environments like any thread.
- */
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

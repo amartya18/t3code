@@ -120,8 +120,7 @@ export class ThreadHandoff extends Context.Service<
 >()("t3/peer/handoff/ThreadHandoff") {}
 
 /** A failure the other environment reported, carried as the move's own. */
-const HOME_STAYS =
-  "Each environment has its own Home. Turn Home on there in Settings → Home instead.";
+const HOME_STAYS = "Each environment has its own Home. Add Home there in Settings → Home instead.";
 
 const STILL_FENCED =
   "This thread arrived over a limited link. Its user here makes it a normal thread before it can move on.";

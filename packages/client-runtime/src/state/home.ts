@@ -1,5 +1,6 @@
 import {
   type EnvironmentId,
+  isHomeOrchestratorThreadId,
   type OrchestrationV2TurnItemStatus,
   type PeerLinkName,
   type RuntimeRequestId,
@@ -12,6 +13,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import { AsyncResult, Atom } from "effect/reactivity";
 
+import type { EnvironmentPresentation } from "../connection/presentation.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import { parseScopedThreadKey, scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
 import { offersLinkedEnvironments } from "../linkRequest.ts";
@@ -20,10 +22,7 @@ import {
   EMPTY_HOME_CHILDREN,
   type HomeChildShell,
   type HomeOpenAsk,
-  homeChildAttention,
   isHomeChild,
-  orchestratorAsking,
-  rollUpHomeAttention,
   sameHomeChildren,
   selectHomeChildren,
 } from "./homeChildren.ts";
@@ -82,10 +81,6 @@ const sameHomes = (left: ReadonlyArray<HomeHost>, right: ReadonlyArray<HomeHost>
       home.orchestratorThreadId === right[index]!.orchestratorThreadId,
   );
 
-/**
- * Every enabled environment's Home. Each server keeps its own, so several can be on at once.
- * The primary environment's Home comes first, then catalog order.
- */
 export function createHomesAtom(input: {
   readonly catalogValueAtom: Atom.Atom<EnvironmentCatalogState>;
   readonly settingsValueAtom: (environmentId: EnvironmentId) => Atom.Atom<ServerSettings | null>;
@@ -112,10 +107,32 @@ export function createHomesAtom(input: {
   }).pipe(Atom.withLabel("environment-data:home:homes"));
 }
 
-/**
- * The Home a `home-launched:` thread on `environmentId` belongs to. Like the server, a Home
- * watches its own environment and the environments its environment links to.
- */
+export function homeEnvironments<
+  T extends EnvironmentPresentation & { readonly environmentId: EnvironmentId },
+>(environments: ReadonlyArray<T>, homes: ReadonlyArray<HomeHost>) {
+  return environments.filter(
+    (environment) =>
+      homes.some((home) => home.environmentId === environment.environmentId) ||
+      (environment.connection.phase === "connected" &&
+        environment.serverConfig?.homeWorkspaceRoot !== undefined),
+  );
+}
+
+export function withoutHomeThreads<
+  T extends { readonly environmentId: EnvironmentId; readonly id: ThreadId },
+>(
+  threads: readonly T[],
+  homes: ReadonlyArray<Pick<HomeHost, "environmentId" | "threadId">>,
+): readonly T[] {
+  return threads.filter(
+    (thread) =>
+      !isHomeOrchestratorThreadId(thread.id) &&
+      !homes.some(
+        (home) => thread.id === home.threadId && thread.environmentId === home.environmentId,
+      ),
+  );
+}
+
 export function launchingHome(
   environmentId: EnvironmentId,
   homes: ReadonlyArray<HomeHost>,
@@ -190,7 +207,6 @@ function openMainAsks(
   });
 }
 
-/** Each Home's launched threads and what they need, keyed by `homeKey`. */
 export function createHomeChildAtoms<E>(input: {
   readonly label: string;
   readonly homesAtom: Atom.Atom<ReadonlyArray<HomeHost>>;
@@ -257,14 +273,6 @@ export function createHomeChildAtoms<E>(input: {
         return previous;
       }).pipe(Atom.withLabel(`${input.label}:children:${key}`));
     }),
-    homeChildAttentionAtom: Atom.family((key: string) =>
-      Atom.make((get) => {
-        const { launched, orchestrator } = launchedBy(get, key);
-        return rollUpHomeAttention(
-          [...orchestratorAsking(orchestrator), ...launched].map(homeChildAttention),
-        );
-      }).pipe(Atom.withLabel(`${input.label}:child-attention:${key}`)),
-    ),
   };
 }
 

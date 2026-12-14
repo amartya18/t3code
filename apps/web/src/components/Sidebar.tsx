@@ -1,14 +1,9 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
-import { m, type MessageResolver } from "../i18n/messages";
+import { msg, T, useGT, useMessages, plural, part } from "gt-react";
+import { m } from "../i18n/messages";
 import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
 import { attachSidebarTree } from "../lib/sidebarTree";
-import {
-  type EnvironmentId,
-  type EnvironmentMachineKind,
-  resolveEnvironmentMachineKind,
-  type ScopedProjectRef,
-} from "@t3tools/contracts";
+import { type EnvironmentId, type ScopedProjectRef } from "@t3tools/contracts";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import {
   dropThreadContext,
@@ -53,11 +48,6 @@ import {
   THREAD_LIST_SETTLED_INITIAL_COUNT,
   THREAD_LIST_SETTLED_PAGE_COUNT,
 } from "@t3tools/client-runtime/state/thread-list";
-import {
-  hasUnseenCompletion,
-  resolveThreadListStatus,
-  type ThreadListStatus,
-} from "@t3tools/client-runtime/state/thread-status";
 import { activeSortKeys, sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
 import { threadGroups } from "@t3tools/client-runtime/state/thread-groups";
 import {
@@ -90,20 +80,7 @@ import {
 } from "@t3tools/contracts";
 import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
 
-import {
-  ChevronDownIcon,
-  CircleAlertIcon,
-  CircleCheckIcon,
-  CircleDashedIcon,
-  CircleDotDashedIcon,
-  HouseIcon,
-  type LucideIcon,
-  MessageCircleQuestionIcon,
-  PlusIcon,
-  ShieldQuestionIcon,
-  UnplugIcon,
-  UserRoundIcon,
-} from "lucide-react";
+import { ChevronDownIcon, PlusIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -172,19 +149,13 @@ import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useNowMinute } from "../hooks/useNowMinute";
 import {
-  useEnvironment,
   useEnvironmentIdentities,
   useConnectedEnvironmentIds,
   useEnvironmentMachines,
   usePrimaryEnvironmentId,
 } from "../state/environments";
-import {
-  homeChildAttentionAtom,
-  homesAtom,
-  homeWorkspaceRootsAtom,
-  isProjectInHomeFolder,
-} from "../state/home";
-import { type HomeHost, homeKey } from "@t3tools/client-runtime/state/home";
+import { homesAtom, homeWorkspaceRootsAtom, isProjectInHomeFolder } from "../state/home";
+import { type HomeHost, homeKey, withoutHomeThreads } from "@t3tools/client-runtime/state/home";
 import {
   readThreadShell,
   useAllEnvironmentProjectSnapshotsReady,
@@ -192,7 +163,6 @@ import {
   useProjects,
   useServerConfigs,
   useQuietThreadShells,
-  useThreadShell,
   readEnvironmentThreadGroupsEnabled,
 } from "../state/entities";
 import { environmentPresentations } from "../state/presentation";
@@ -249,9 +219,6 @@ import {
   resolveSidebarSweepKeys,
   resolveSidebarDropTarget,
   resolveSidebarDropVerb,
-  resolveHomeRowStatus,
-  withoutHomeThread,
-  resolveThreadLastVisitedAt,
   resolveSidebarReorderableThreadKeys,
   shouldCreateNewThreadInCurrentProject,
   resolveScopedNewThreadProjectRef,
@@ -309,8 +276,7 @@ import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
-import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
+import { SidebarHomeHeader, SidebarHomeRow } from "./sidebar/SidebarHomeRow.fork";
 import {
   composerDraftHasUserContent,
   DraftId,
@@ -463,7 +429,6 @@ interface SidebarThreadPartitionInput {
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   /** Tasks linked environments run for a listed thread; they show under it. */
   readonly delegatedUnderParent: ReadonlySet<string>;
-  /** Each environment's Home thread, which has its own fixed row. */
   readonly homes: ReadonlyArray<HomeHost>;
   readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
@@ -774,7 +739,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
   const inboxObservation = inboxReturns.observe(workingShelfEnabled ? threads : null);
   // Availability gates dragging only; sorting stays consistent across clients.
   const partition = partitionThreadList({
-    threads: withoutHomeThread(threads, homes),
+    threads: withoutHomeThreads(threads, homes),
     now: preciseNow,
     scopedProjectKeys,
     delegatedUnderParent,
@@ -992,238 +957,6 @@ function useSidebarLookups() {
   };
 }
 
-const HOME_ROW_STATUS: Record<
-  Exclude<ThreadListStatus, "ready"> | "done",
-  { readonly label: string | Msg; readonly Icon: LucideIcon; readonly className: string }
-> = {
-  connecting: { label: msg("Connecting"), Icon: UnplugIcon, className: "text-muted-foreground" },
-  reconnecting: {
-    label: msg("Reconnecting"),
-    Icon: UnplugIcon,
-    className: "text-muted-foreground",
-  },
-  offline: { label: msg("Offline"), Icon: UnplugIcon, className: "text-muted-foreground" },
-  preparing: {
-    label: msg({ context: "thread status" })`Preparing`,
-    Icon: CircleDashedIcon,
-    className: "text-info-foreground",
-  },
-  working: {
-    label: msg({ context: "thread status" })`Working`,
-    Icon: CircleDashedIcon,
-    className: "text-info-foreground",
-  },
-  waiting: {
-    label: msg({ context: "thread status" })`Waiting`,
-    Icon: CircleDotDashedIcon,
-    className: "text-muted-foreground",
-  },
-  approval: {
-    label: msg({ context: "thread status" })`Approval`,
-    Icon: ShieldQuestionIcon,
-    className: "text-warning-foreground",
-  },
-  input: {
-    label: msg({ context: "thread status, waiting for user input" })`Input`,
-    Icon: MessageCircleQuestionIcon,
-    className: "text-indigo-600 dark:text-indigo-300",
-  },
-  request: {
-    label: msg({ context: "thread status" })`Request`,
-    Icon: UserRoundIcon,
-    className: "text-guest-foreground",
-  },
-  limited: {
-    label: msg({ context: "thread status" })`Limited`,
-    Icon: CircleAlertIcon,
-    className: "text-warning-foreground",
-  },
-  failed: {
-    label: msg({ context: "thread status" })`Failed`,
-    Icon: CircleAlertIcon,
-    className: "text-error-foreground",
-  },
-  done: {
-    label: msg({ context: "thread status" })`Done`,
-    Icon: CircleCheckIcon,
-    className: "text-success-foreground",
-  },
-};
-
-/** Where a Home runs, as seen from this client. */
-type HomePlace =
-  | { readonly kind: "here" }
-  | {
-      readonly kind: "elsewhere";
-      readonly label: string;
-      readonly machine: EnvironmentMachineKind;
-      readonly reachable: boolean;
-    };
-
-const UNREACHABLE_PHASES = new Set(["offline", "reconnecting", "error", "unsupported"]);
-
-/**
- * The fixed row for an environment's Home thread, above every other row. Home has
- * no project, settle, or pin affordances, so it only shows its status.
- */
-function SidebarHomeRow(props: {
-  threadRef: ScopedThreadRef;
-  onAnotherEnvironment: boolean;
-  isActive: boolean;
-  onActivate: (threadRef: ScopedThreadRef) => void;
-}) {
-  const { isActive, onActivate, threadRef } = props;
-  const gt = useGT();
-  const thread = useThreadShell(threadRef);
-  const environment = useEnvironment(threadRef.environmentId);
-  const place: HomePlace = props.onAnotherEnvironment
-    ? {
-        kind: "elsewhere",
-        label: environment?.label ?? gt`another environment`,
-        machine: resolveEnvironmentMachineKind(environment?.serverConfig ?? null),
-        reachable: !UNREACHABLE_PHASES.has(environment?.connection.phase ?? "connected"),
-      }
-    : { kind: "here" };
-  const localLastVisitedAt = useUiStateStore(
-    (state) => state.threadLastVisitedAtById[scopedThreadKey(threadRef)],
-  );
-  const childAttention = useAtomValue(homeChildAttentionAtom(scopedThreadKey(threadRef)));
-  const status = resolveHomeRowStatus(
-    thread === null ? "ready" : resolveThreadListStatus(thread),
-    childAttention,
-  );
-  const isUnread =
-    thread !== null &&
-    hasUnseenCompletion({
-      ...thread,
-      lastVisitedAt: resolveThreadLastVisitedAt(thread.lastVisitedAt, localLastVisitedAt),
-    });
-  const topStatus =
-    status !== "ready" ? HOME_ROW_STATUS[status] : isUnread ? HOME_ROW_STATUS.done : null;
-  return (
-    <SidebarHomeRowView
-      place={place}
-      topStatus={topStatus}
-      isActive={isActive}
-      onActivate={() => onActivate(threadRef)}
-    />
-  );
-}
-
-function HomeRowStatus(props: {
-  place: HomePlace;
-  topStatus: (typeof HOME_ROW_STATUS)[keyof typeof HOME_ROW_STATUS] | null;
-}) {
-  const { place, topStatus } = props;
-  const m = useMessages();
-  if (place.kind === "elsewhere" && !place.reachable) {
-    return (
-      <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground">
-        <UnplugIcon aria-hidden className="size-4 shrink-0" />
-        <T>
-          <span>Offline</span>
-        </T>
-      </span>
-    );
-  }
-  if (!topStatus) return null;
-  return (
-    <span
-      className={cn(
-        "ml-auto inline-flex shrink-0 items-center gap-1 text-xs font-medium",
-        topStatus.className,
-      )}
-    >
-      <topStatus.Icon aria-hidden className="size-4 shrink-0" />
-      <span role="status">{m(topStatus.label)}</span>
-    </span>
-  );
-}
-
-function homePlaceLabel(place: HomePlace, resolve: MessageResolver = m) {
-  return place.kind === "here" ? resolve(msg("This device")) : place.label;
-}
-
-function homePlaceDescription(place: HomePlace, resolve: MessageResolver = m) {
-  return place.kind === "here"
-    ? resolve(msg("Runs on this device"))
-    : place.reachable
-      ? resolve(msg`Runs on ${{ environment: place.label }}`)
-      : resolve(msg`${{ environment: place.label }} is offline`);
-}
-
-function HomePlaceLine(props: { place: HomePlace }) {
-  const { place } = props;
-  const messages = useMessages();
-  return (
-    <div className="mt-1 flex h-5 min-w-0 items-center gap-1.5 text-xs font-normal text-secondary-label">
-      <span className="min-w-0 flex-1 truncate">{homePlaceLabel(place, messages)}</span>
-      {place.kind === "here" ? null : (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <span
-                role="img"
-                aria-label={homePlaceDescription(place, messages)}
-                className="inline-flex shrink-0 items-center text-sidebar-muted-foreground/70"
-              />
-            }
-          >
-            <EnvironmentMachineIcon aria-hidden kind={place.machine} className="size-3.5" />
-          </TooltipTrigger>
-          <TooltipPopup side="top">{homePlaceDescription(place, messages)}</TooltipPopup>
-        </Tooltip>
-      )}
-    </div>
-  );
-}
-
-function SidebarHomeRowView(props: {
-  place: HomePlace;
-  topStatus: (typeof HOME_ROW_STATUS)[keyof typeof HOME_ROW_STATUS] | null;
-  isActive: boolean;
-  onActivate: () => void;
-}) {
-  const { place, topStatus, isActive, onActivate } = props;
-  const messages = useMessages();
-  return (
-    <li className="list-none">
-      <div
-        role="treeitem"
-        tabIndex={-1}
-        data-sidebar-row="home"
-        aria-label={[
-          "Home",
-          homePlaceLabel(place, messages),
-          topStatus && messages(topStatus.label),
-        ]
-          .filter((part) => part != null)
-          .join(", ")}
-        aria-current={isActive ? "page" : undefined}
-        data-testid="sidebar-home-row"
-        className={cn(
-          "flex w-full cursor-pointer flex-col rounded-md px-(--sidebar-row-content-inset) py-(--sidebar-content-inset) text-left text-sm font-medium outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          isActive
-            ? "bg-sidebar-row-active text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70"
-            : "text-sidebar-foreground hover:bg-sidebar-row-hover",
-        )}
-        onClick={onActivate}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" && event.key !== " ") return;
-          event.preventDefault();
-          onActivate();
-        }}
-      >
-        <div className="flex h-5 min-w-0 items-center gap-2.5">
-          <HouseIcon aria-hidden className="size-4 shrink-0" />
-          <span className="truncate">Home</span>
-          <HomeRowStatus place={place} topStatus={topStatus} />
-        </div>
-        <HomePlaceLine place={place} />
-      </div>
-    </li>
-  );
-}
 function canOperateThreads(
   threads: ReadonlyArray<Pick<SidebarThreadSummary, "environmentId">>,
   triage = false,
@@ -4142,11 +3875,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     const from =
                       isContextDrag || draggedOutline ? null : (dragState?.activeSection ?? null);
                     const items: ReactNode[] = [
+                      homes.length > 0 ? <SidebarHomeHeader key="home-header" /> : null,
                       ...homes.map((home) => (
                         <SidebarHomeRow
                           key={`home:${homeKey(home)}`}
                           threadRef={scopeThreadRef(home.environmentId, home.threadId)}
-                          onAnotherEnvironment={home.environmentId !== primaryEnvironmentId}
+                          here={home.environmentId === primaryEnvironmentId}
                           isActive={routeThreadKey === homeKey(home)}
                           onActivate={navigateToThread}
                         />

@@ -3454,6 +3454,40 @@
       }
     ]
   ],
+  "ef53ba600559cc05": ["Última actividad hace ", ["age"]],
+  "196eb7b6838b4e7b": "Inicio preguntó",
+  "a4808ea0b0420407": ["Inicio preguntó hace ", ["age"]],
+  "2266c42281ce991d": "Inicio requiere aprobación",
+  "10aff80ca609737f": ["Preguntó hace ", ["age"]],
+  "9668116b5e6ab9c9": ["Pregunta ", ["age"]],
+  "915a467fb8233424": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " más te necesita"],
+        "other": [["count"], " más te necesitan"]
+      }
+    ]
+  ],
+  "eb61a3b5f74c6a29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " te necesita"],
+        "other": [["count"], " te necesitan"]
+      }
+    ]
+  ],
+  "c9d0cf55942f6033": ["la primera hace ", ["age"]],
+  "1e71a49cde6dd565": ["primera ", ["age"]],
+  "b68af0dcf56ec1c2": [["count"], " fallidos"],
+  "fcec2af28d2309e2": [["count"], " en curso"],
+  "82c284fcc8b3ffcb": [["count"], " completados"],
+  "01ce33d469ac51b4": ["Empezó hace ", ["age"]],
+  "1d586ba63a2587a4": ["Terminó hace ", ["age"]],
+  "bd34bb06956a4c5f": ["Inactivo ", ["age"]],
   "12ebc88b678d7a97": "Todavía no se pueden explorar las issues de este host.",
   "bee6095ec0820dd2": "Sin conexión. Añade tu clave de API personal para listar sus issues.",
   "6c9e9697e0097edd": "Sin conexión. Añade tu token de API para listar sus issues.",
@@ -3602,7 +3636,6 @@
   ],
   "a70213a92747bc79": [["count"], " trabajando"],
   "5cd31e4a180d5252": [["count"], " terminados"],
-  "b68af0dcf56ec1c2": [["count"], " fallidos"],
   "6b5f4968cdc321b8": [["count"], " detenidos"],
   "b0ae5317e8dcfc58": [["count"], " inactivos"],
   "0c09a0edd1762e4d": "No informado",
@@ -7984,21 +8017,8 @@
   "6268469827bc3657": "Plan listo",
   "1afc6188772d29dd": "No se pudo posponer el hilo",
   "feb74aaaa671c005": "Esa hora para posponer ya pasó. Elige otra.",
-  "d62427548b0fb923": "Preparing",
-  "a64bf8a49e0b84ca": "Trabajando",
-  "9842880493c5d4b3": "Esperando",
-  "efe2bbd413d7506e": "Approval",
-  "6e1d559a3856612e": "Input",
-  "ba2a66e7577e404d": "Request",
-  "b84aec628386fb22": "Limited",
-  "f2c2d92538d121a6": "Falló",
-  "3289313a9cc92802": "Hecho",
-  "5916070cf859eb06": "Runs on this device",
-  "6222c0ef4db245a1": ["Runs on ", ["environment"]],
-  "03f60bfa49fac05f": [["environment"], " no tiene conexión"],
   "9fc9c45ad6a9bd17": "Acción de hilo no disponible",
   "c09ae2eda0c0bdb5": "Esta conexión no puede cambiar uno o más de los hilos seleccionados.",
-  "6091e0fc8b143816": "another environment",
   "7f1ecb85ce32596b": "No se pudo copiar la rama",
   "373e4ba119612e4e": "No se pudo copiar el ID del hilo",
   "98fc8937fe327596": "El título del hilo no puede estar vacío",
@@ -8076,11 +8096,6 @@
   "663f4b255cfd45d7": "Resueltos",
   "3fa8f2db539948b2": "Cargando",
   "b655b62eded46c1a": "No se pudieron cargar los hilos anteriores. Reintentar",
-  "d25e63a931f2e473": {
-    "t": "span",
-    "i": 1,
-    "c": "Offline"
-  },
   "6392f9e0f61ae70c": "Aún no hay proyectos",
   "19df05d390e2c3ae": "Mostrar todos los proyectos",
   "84fa7d3765db7e84": "Aún no hay hilos",
@@ -11967,6 +11982,7 @@
   "d64269d2c1506700": "Oculta los hilos de este servidor. Vuelve a activarlo en Entornos.",
   "b06850d51cab5711": [["environment"], " está esperando para aprobar este dispositivo"],
   "a6528cf818473317": [["environment"], " se está reconectando"],
+  "03f60bfa49fac05f": [["environment"], " no tiene conexión"],
   "231ebd12f91c2ba1": "Reintentar ahora",
   "79be67c8885af022": "Volver a conectar",
   "48ce6c77a1a4c1a7": ["No se pudo actualizar el servidor ", ["environment"]],
@@ -13064,17 +13080,11 @@
   "b8fa79bd3694a4d5": "Este archivo no se puede adjuntar. Las imágenes deben ser PNG, JPEG, GIF o WebP.",
   "4ac4425e9c5460e8": "No se pudo cargar este elemento.",
   "21a641555ddd2443": "Actividad",
+  "efe2bbd413d7506e": "Approval",
   "cff58aac3d247c1b": "Pregunta",
-  "eb61a3b5f74c6a29": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " te necesita"],
-        "other": [["count"], " te necesitan"]
-      }
-    ]
-  ],
+  "a64bf8a49e0b84ca": "Trabajando",
+  "3289313a9cc92802": "Hecho",
+  "f2c2d92538d121a6": "Falló",
   "4b4347a583a51a97": "Te necesita",
   "2a1adc374948a52f": "Nada te necesita",
   "0e9eced709acdd60": "PRs",
@@ -13089,6 +13099,7 @@
       }
     ]
   ],
+  "6091e0fc8b143816": "another environment",
   "77b072c232cf7402": [
     [
       "count",
@@ -17626,32 +17637,38 @@
   "3a6db4ed8fb7bb53": "Buscar fuentes…",
   "ea08337bcadd35b4": "No se encontraron fuentes.",
   "a3cd03ccbda92e4f": "One agent that acts across your projects on the environment it runs on and the environments it links to. It can answer questions and approve requests for you there.",
-  "5bdadf7bd41f4453": "Could not turn on Home",
+  "c68ee0f99b6b4fe1": "Could not add Home",
   "e853c356b10f8647": "Could not change the Orchestrator",
   "7d5b626fff81c91c": "Could not start a fresh Home",
-  "f961dbea004d092f": "Could not turn off Home",
+  "a5847c9d0b729e43": "Could not remove Home",
   "a63a0194eb393028": "Could not open instructions",
   "ff5870cbf9bc1c63": "No environment can run Home.",
+  "66681829498ae81d": "One agent that works across all your projects.",
+  "3df92f962c9845c2": "Add Home",
+  "208e0c3899fc3a40": "Run Home on another environment.",
   "54a91ff60df73f67": "Se ejecuta en",
   "5e9c49e283685fa2": "The environment that hosts Home. Keep it running so Home stays reachable.",
-  "9b89e202caf914d7": [["environment"], " is offline."],
-  "7244f96c2b818e8a": "No providers available.",
   "c64ab020a8d1c210": "Modelo",
+  "7244f96c2b818e8a": "No providers available.",
   "3bbc04e8191c1a1e": "Home always runs in full access. Choose a model you trust with that.",
   "126cbf095a74fc95": "Orchestrator",
   "67291c0a2e6d57da": "A second agent behind Home that launches, watches and settles threads. Home then talks with you and passes on only what needs you. Turning it on or off starts Home fresh.",
   "22d4834759e9a2f9": "Open",
+  "87786e84135fb7d3": [["environment"], " is offline. Reconnect to manage this Home."],
   "f414a262d92484df": "Start fresh",
   "a59356faa1b41ee6": "Clears Home's memory of this chat. The history stays visible.",
   "0e41d5b23fff4d46": "Instrucciones",
   "3177706047eb3a6a": "AGENTS.md in the Home folder.",
   "be36e096e4accd0f": ["AGENTS.md in the Home folder on ", ["environment"], ": ", ["path"]],
-  "688280f8a1e75025": "Turn off",
-  "c39185397046ab68": "Home stops and its thread is archived. Turning Home on again brings it back.",
+  "b3282d7e2bbfb870": "Remove Home",
+  "74c728b7cc629090": "Home stops and its thread is archived. Adding Home again brings it back.",
+  "cf0648eefcf01cc6": ["Remove Home from ", ["environment"], "?"],
+  "ed53915ccd6a7360": "Remove Home?",
+  "6dde712dc0cd3ff5": "Add Home",
   "3a317b8be2aa8adb": "Open Home",
-  "799c7a33ce52f015": "Turn on Home",
   "a780192787ba0339": "Turn off",
   "5fc35138b0ff1aea": "Start fresh",
+  "900d12ecd201bcd3": "Remove Home",
   "552e844450a93349": "No hay datos del perfil del navegador que borrar.",
   "80015361e96c9fa9": "Sistema",
   "a5e20701f9d2dcdd": "Claro",
@@ -21972,6 +21989,24 @@
   "975137f883225ea8": "Solo se pueden añadir carpetas como proyectos",
   "b1334089f58d4000": "Suelta archivos en un hilo para adjuntarlos.",
   "ba96aa0a018ba351": "Suelta carpetas para añadir proyectos",
+  "d62427548b0fb923": "Preparing",
+  "9842880493c5d4b3": "Esperando",
+  "6e1d559a3856612e": "Input",
+  "ba2a66e7577e404d": "Request",
+  "b84aec628386fb22": "Limited",
+  "46e9b9d94058e68f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " hilo iniciado"],
+        "other": [["count"], " hilos iniciados"]
+      }
+    ]
+  ],
+  "baf3a04b29a5da55": "Ningún hilo iniciado",
+  "1fe8515d8a6eddc3": ["Sin conexión · última actividad hace ", ["age"]],
+  "611930a7fbc501b2": ["Inicio en ", ["environment"]],
   "48fd5559566d388a": "Descartar aviso",
   "8331636ba4228be0": [["agent"], " (compartido)"],
   "c153f5c952ec25fd": [["count"], " máquinas necesitan atención"],
@@ -23185,7 +23220,6 @@
   "16001dc86b606203": "Qué ocurrió",
   "7ac83c5d3de4625e": [["names"], " y ", ["count"], " más"],
   "2b2b26d531b9208f": [["count"], " en paralelo"],
-  "fcec2af28d2309e2": [["count"], " en curso"],
   "d705a8ecb8581a52": "Te pregunta",
   "59242bf7656eda70": "En pausa",
   "8abb35a2b7c99f0a": "Pasos hasta ahora",

@@ -1,9 +1,8 @@
 const NEAR_SILENCE_MARGIN = 3;
-// His quietest speech peaks near 0.035, so a loud room never filters it.
 const MAX_NEAR_SILENCE = 0.015;
-const WINDOW_MS = 32;
-const WARM_UP_WINDOWS = Math.ceil(2_000 / WINDOW_MS);
-const KEPT_WINDOWS = Math.round(10_000 / WINDOW_MS);
+export const MIC_WINDOW_MS = 32;
+const WARM_UP_WINDOWS = Math.ceil(2_000 / MIC_WINDOW_MS);
+const KEPT_WINDOWS = Math.round(10_000 / MIC_WINDOW_MS);
 
 export type SegmentVerdict =
   | { readonly kind: "warmingUp" }

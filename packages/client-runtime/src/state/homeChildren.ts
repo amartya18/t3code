@@ -33,6 +33,7 @@ export interface HomeChild {
   readonly state: HomeChildState;
   readonly need: "approval" | "question" | null;
   readonly since: string;
+  readonly askedAt?: string;
   readonly remote: boolean;
 }
 
@@ -107,6 +108,7 @@ function presentHomeChild(shell: HomeChildShell, homeRef: ScopedThreadRef): Home
     state,
     need,
     since: since ?? shell.updatedAt,
+    ...(need === "question" && since ? { askedAt: since } : {}),
     remote: shell.environmentId !== homeRef.environmentId,
   };
 }
@@ -138,7 +140,13 @@ function withOpenAsks(
     asks.delete(scopedThreadKey(child.ref));
     return child.state === "needs-you"
       ? child
-      : { ...child, state: "needs-you" as const, need: "question" as const, since: ask.since };
+      : {
+          ...child,
+          state: "needs-you" as const,
+          need: "question" as const,
+          since: ask.since,
+          askedAt: ask.since,
+        };
   });
   for (const ask of asks.values()) {
     merged.push({
@@ -147,6 +155,7 @@ function withOpenAsks(
       state: "needs-you",
       need: "question",
       since: ask.since,
+      askedAt: ask.since,
       remote: ask.ref.environmentId !== homeRef.environmentId,
     });
   }
@@ -202,6 +211,7 @@ const sameChild = (left: HomeChild, right: HomeChild) =>
   left.title === right.title &&
   left.state === right.state &&
   left.need === right.need &&
+  left.askedAt === right.askedAt &&
   left.since === right.since &&
   left.remote === right.remote;
 

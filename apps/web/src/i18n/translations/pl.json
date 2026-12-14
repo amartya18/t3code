@@ -4101,6 +4101,44 @@
       }
     ]
   ],
+  "ef53ba600559cc05": ["Ostatnia aktywność ", ["age"], " temu"],
+  "196eb7b6838b4e7b": "Pytanie od Home",
+  "a4808ea0b0420407": ["Home pyta od ", ["age"]],
+  "2266c42281ce991d": "Home czeka na zgodę",
+  "10aff80ca609737f": ["Pytanie sprzed ", ["age"]],
+  "9668116b5e6ab9c9": ["Pytanie ", ["age"]],
+  "915a467fb8233424": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Jeszcze ", ["count"], " czeka"],
+        "few": ["Jeszcze ", ["count"], " czekają"],
+        "many": ["Jeszcze ", ["count"], " czeka"],
+        "other": ["Jeszcze ", ["count"], " czeka"]
+      }
+    ]
+  ],
+  "eb61a3b5f74c6a29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " czeka na Ciebie"],
+        "few": [["count"], " czekają na Ciebie"],
+        "many": [["count"], " czeka na Ciebie"],
+        "other": [["count"], " czeka na Ciebie"]
+      }
+    ]
+  ],
+  "c9d0cf55942f6033": ["najstarsze sprzed ", ["age"]],
+  "1e71a49cde6dd565": ["najstarsze ", ["age"]],
+  "b68af0dcf56ec1c2": [["count"], " nieudanych"],
+  "fcec2af28d2309e2": [["count"], " działa"],
+  "82c284fcc8b3ffcb": ["Ukończono ", ["count"]],
+  "01ce33d469ac51b4": ["Rozpoczęto ", ["age"], " temu"],
+  "1d586ba63a2587a4": ["Ukończono ", ["age"], " temu"],
+  "bd34bb06956a4c5f": ["Bezczynny od ", ["age"]],
   "12ebc88b678d7a97": "Zgłoszeń tego hosta nie można jeszcze przeglądać.",
   "bee6095ec0820dd2": "Nie połączono. Dodaj swój osobisty klucz API, aby wyświetlić jego zgłoszenia.",
   "6c9e9697e0097edd": "Nie połączono. Dodaj swój token API, aby wyświetlić jego zgłoszenia.",
@@ -4259,7 +4297,6 @@
   ],
   "a70213a92747bc79": [["count"], " pracuje"],
   "5cd31e4a180d5252": [["count"], " gotowe"],
-  "b68af0dcf56ec1c2": [["count"], " nieudanych"],
   "6b5f4968cdc321b8": [["count"], " zatrzymanych"],
   "b0ae5317e8dcfc58": [["count"], " bezczynnych"],
   "0c09a0edd1762e4d": "Brak danych",
@@ -8744,21 +8781,8 @@
   "6268469827bc3657": "Plan gotowy",
   "1afc6188772d29dd": "Nie udało się uśpić wątku",
   "feb74aaaa671c005": "Ten czas uśpienia już minął. Wybierz inny czas.",
-  "d62427548b0fb923": "Preparing",
-  "a64bf8a49e0b84ca": "Pracuje",
-  "9842880493c5d4b3": "Czeka",
-  "efe2bbd413d7506e": "Approval",
-  "6e1d559a3856612e": "Input",
-  "ba2a66e7577e404d": "Request",
-  "b84aec628386fb22": "Limited",
-  "f2c2d92538d121a6": "Niepowodzenie",
-  "3289313a9cc92802": "Gotowe",
-  "5916070cf859eb06": "Runs on this device",
-  "6222c0ef4db245a1": ["Runs on ", ["environment"]],
-  "03f60bfa49fac05f": [["environment"], " jest offline"],
   "9fc9c45ad6a9bd17": "Działanie na wątku niedostępne",
   "c09ae2eda0c0bdb5": "To połączenie nie może zmieniać jednego lub więcej wybranych wątków.",
-  "6091e0fc8b143816": "another environment",
   "7f1ecb85ce32596b": "Nie udało się skopiować gałęzi",
   "373e4ba119612e4e": "Nie udało się skopiować identyfikatora wątku",
   "98fc8937fe327596": "Tytuł wątku nie może być pusty",
@@ -8842,11 +8866,6 @@
   "663f4b255cfd45d7": "Dokończone",
   "3fa8f2db539948b2": "Wczytywanie",
   "b655b62eded46c1a": "Nie udało się wczytać starszych wątków. Ponów",
-  "d25e63a931f2e473": {
-    "t": "span",
-    "i": 1,
-    "c": "Offline"
-  },
   "6392f9e0f61ae70c": "Nie ma jeszcze projektów",
   "19df05d390e2c3ae": "Pokaż wszystkie projekty",
   "84fa7d3765db7e84": "Nie ma jeszcze wątków",
@@ -13020,6 +13039,7 @@
   "d64269d2c1506700": "Ukryj wątki tego serwera. Włącz go ponownie w Środowiskach.",
   "b06850d51cab5711": [["environment"], " czeka na zatwierdzenie tego urządzenia"],
   "a6528cf818473317": [["environment"], " ponownie się łączy"],
+  "03f60bfa49fac05f": [["environment"], " jest offline"],
   "231ebd12f91c2ba1": "Ponów teraz",
   "79be67c8885af022": "Połącz ponownie",
   "48ce6c77a1a4c1a7": ["Nie udało się zaktualizować serwera ", ["environment"]],
@@ -14142,19 +14162,11 @@
   "b8fa79bd3694a4d5": "Tego pliku nie można załączyć. Obrazy muszą być w formacie PNG, JPEG, GIF lub WebP.",
   "4ac4425e9c5460e8": "Nie udało się wczytać tego elementu.",
   "21a641555ddd2443": "Aktywność",
+  "efe2bbd413d7506e": "Approval",
   "cff58aac3d247c1b": "Question",
-  "eb61a3b5f74c6a29": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " potrzebują Ciebie"],
-        "many": [["count"], " potrzebuje Ciebie"],
-        "one": [["count"], " potrzebuje Ciebie"],
-        "other": [["count"], " potrzebuje Ciebie"]
-      }
-    ]
-  ],
+  "a64bf8a49e0b84ca": "Pracuje",
+  "3289313a9cc92802": "Gotowe",
+  "f2c2d92538d121a6": "Niepowodzenie",
   "4b4347a583a51a97": "Needs you",
   "2a1adc374948a52f": "Nic na ciebie nie czeka",
   "0e9eced709acdd60": "PRs",
@@ -14169,6 +14181,7 @@
       }
     ]
   ],
+  "6091e0fc8b143816": "another environment",
   "77b072c232cf7402": [
     [
       "count",
@@ -19052,32 +19065,38 @@
   "3a6db4ed8fb7bb53": "Szukaj czcionek…",
   "ea08337bcadd35b4": "Nie znaleziono czcionek.",
   "a3cd03ccbda92e4f": "One agent that acts across your projects on the environment it runs on and the environments it links to. It can answer questions and approve requests for you there.",
-  "5bdadf7bd41f4453": "Could not turn on Home",
+  "c68ee0f99b6b4fe1": "Could not add Home",
   "e853c356b10f8647": "Could not change the Orchestrator",
   "7d5b626fff81c91c": "Could not start a fresh Home",
-  "f961dbea004d092f": "Could not turn off Home",
+  "a5847c9d0b729e43": "Could not remove Home",
   "a63a0194eb393028": "Could not open instructions",
   "ff5870cbf9bc1c63": "No environment can run Home.",
+  "66681829498ae81d": "One agent that works across all your projects.",
+  "3df92f962c9845c2": "Add Home",
+  "208e0c3899fc3a40": "Run Home on another environment.",
   "54a91ff60df73f67": "Uruchamia się na",
   "5e9c49e283685fa2": "The environment that hosts Home. Keep it running so Home stays reachable.",
-  "9b89e202caf914d7": [["environment"], " is offline."],
-  "7244f96c2b818e8a": "No providers available.",
   "c64ab020a8d1c210": "Model",
+  "7244f96c2b818e8a": "No providers available.",
   "3bbc04e8191c1a1e": "Home always runs in full access. Choose a model you trust with that.",
   "126cbf095a74fc95": "Orchestrator",
   "67291c0a2e6d57da": "A second agent behind Home that launches, watches and settles threads. Home then talks with you and passes on only what needs you. Turning it on or off starts Home fresh.",
   "22d4834759e9a2f9": "Open",
+  "87786e84135fb7d3": [["environment"], " is offline. Reconnect to manage this Home."],
   "f414a262d92484df": "Start fresh",
   "a59356faa1b41ee6": "Clears Home's memory of this chat. The history stays visible.",
   "0e41d5b23fff4d46": "Instrukcje",
   "3177706047eb3a6a": "AGENTS.md in the Home folder.",
   "be36e096e4accd0f": ["AGENTS.md in the Home folder on ", ["environment"], ": ", ["path"]],
-  "688280f8a1e75025": "Turn off",
-  "c39185397046ab68": "Home stops and its thread is archived. Turning Home on again brings it back.",
+  "b3282d7e2bbfb870": "Remove Home",
+  "74c728b7cc629090": "Home stops and its thread is archived. Adding Home again brings it back.",
+  "cf0648eefcf01cc6": ["Remove Home from ", ["environment"], "?"],
+  "ed53915ccd6a7360": "Remove Home?",
+  "6dde712dc0cd3ff5": "Add Home",
   "3a317b8be2aa8adb": "Open Home",
-  "799c7a33ce52f015": "Turn on Home",
   "a780192787ba0339": "Turn off",
   "5fc35138b0ff1aea": "Start fresh",
+  "900d12ecd201bcd3": "Remove Home",
   "552e844450a93349": "Brak danych profilu przeglądarki do wyczyszczenia.",
   "80015361e96c9fa9": "System",
   "a5e20701f9d2dcdd": "Jasny",
@@ -23501,6 +23520,26 @@
   "975137f883225ea8": "Tylko foldery można dodawać jako projekty",
   "b1334089f58d4000": "Upuść pliki na wątek, aby je załączyć.",
   "ba96aa0a018ba351": "Upuść foldery, aby dodać projekty",
+  "d62427548b0fb923": "Preparing",
+  "9842880493c5d4b3": "Czeka",
+  "6e1d559a3856612e": "Input",
+  "ba2a66e7577e404d": "Request",
+  "b84aec628386fb22": "Limited",
+  "46e9b9d94058e68f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Uruchomiono ", ["count"], " wątek"],
+        "few": ["Uruchomiono ", ["count"], " wątki"],
+        "many": ["Uruchomiono ", ["count"], " wątków"],
+        "other": ["Uruchomiono ", ["count"], " wątku"]
+      }
+    ]
+  ],
+  "baf3a04b29a5da55": "Brak uruchomionych wątków",
+  "1fe8515d8a6eddc3": ["Offline · ostatnia aktywność ", ["age"], " temu"],
+  "611930a7fbc501b2": ["Ekran główny na ", ["environment"]],
   "48fd5559566d388a": "Odrzuć powiadomienie",
   "8331636ba4228be0": [["agent"], " (współdzielony)"],
   "c153f5c952ec25fd": [
@@ -24826,7 +24865,6 @@
   "16001dc86b606203": "Co się stało",
   "7ac83c5d3de4625e": [["names"], " i jeszcze ", ["count"]],
   "2b2b26d531b9208f": [["count"], " równolegle"],
-  "fcec2af28d2309e2": [["count"], " działa"],
   "d705a8ecb8581a52": "Pyta Cię",
   "59242bf7656eda70": "Wstrzymane",
   "8abb35a2b7c99f0a": "Kroki do tej pory",

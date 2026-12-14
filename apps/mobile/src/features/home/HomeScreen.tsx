@@ -4,6 +4,7 @@ import { useContentTopInset } from "../../components/ui/useBarInset";
 import { usePaneRole } from "../../components/ui/Pane";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { useActiveNewTask } from "../../state/active-new-task";
+import { AppText } from "../../components/ui/AppText";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import type { ThreadMoveDestination } from "../threads/threadOrder";
 import type { LegendListRef, LegendListState } from "@legendapp/list/react-native";
@@ -13,14 +14,11 @@ import {
   type EnvironmentProject,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
+import { withoutHomeThreads } from "@t3tools/client-runtime/state/home";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
 import type { ThreadSelectionState } from "@t3tools/client-runtime/state/thread-selection";
-import {
-  type EnvironmentId,
-  isHomeOrchestratorThreadId,
-  type SidebarProjectGroupingMode,
-} from "@t3tools/contracts";
+import { type EnvironmentId, type SidebarProjectGroupingMode } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import {
   use,
@@ -491,17 +489,10 @@ export function HomeScreen(props: HomeScreenProps) {
     toggleProjectFolder,
   } = useThreadListV2ShelfPreferences();
   const homes = useAtomValue(homesAtom);
-  // Each Home card stands in for its thread, and the Orchestrator's opens from Main, so the list leaves them out.
-  const listThreads = useMemo(() => {
-    const homeKeys = new Set(
-      homes.map((home) => scopedThreadKey(home.environmentId, home.threadId)),
-    );
-    return props.threads.filter(
-      (thread) =>
-        !isHomeOrchestratorThreadId(thread.id) &&
-        !homeKeys.has(scopedThreadKey(thread.environmentId, thread.id)),
-    );
-  }, [props.threads, homes]);
+  const listThreads = useMemo(
+    () => withoutHomeThreads(props.threads, homes),
+    [props.threads, homes],
+  );
   const {
     projectFolders,
     scopeByKey: folderScopeByKey,
@@ -995,6 +986,17 @@ export function HomeScreen(props: HomeScreenProps) {
             }
           />
         </View>
+      ) : null}
+      {homes.length > 0 ? (
+        <AppText
+          accessibilityRole="header"
+          className={cn(
+            "mt-3 text-xs font-t3-medium",
+            sidebarSurface ? "px-3 text-drawer-foreground-muted" : "px-5 text-foreground-muted",
+          )}
+        >
+          {gt`Home`}
+        </AppText>
       ) : null}
       {homes.map((home) => (
         <HomeAgentRow

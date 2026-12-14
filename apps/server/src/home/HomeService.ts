@@ -682,7 +682,7 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const home = yield* readHome;
         const current = home.threadId === null ? null : yield* liveShell(home.threadId);
-        if (current === null) return yield* fail("Turn Home on first.");
+        if (current === null) return yield* fail("Add Home first.");
         yield* freshStart(current);
         return { threadId: current.id };
       }),
@@ -693,7 +693,7 @@ const make = Effect.gen(function* () {
         Effect.gen(function* () {
           const home = yield* readHome;
           const main = home.threadId === null ? null : yield* liveShell(home.threadId);
-          if (main === null) return yield* fail("Turn Home on first.");
+          if (main === null) return yield* fail("Add Home first.");
           const current = yield* liveOrchestrator(home);
           if (modelSelection === null) {
             if (home.orchestratorThreadId === null) return { threadId: null };

@@ -8212,6 +8212,29 @@
       }
     ]
   ],
+  "ef53ba600559cc05": ["Zuletzt vor ", ["age"], " aktiv"],
+  "196eb7b6838b4e7b": "Home fragt",
+  "a4808ea0b0420407": ["Home fragte vor ", ["age"]],
+  "2266c42281ce991d": "Home braucht Freigabe",
+  "10aff80ca609737f": ["Vor ", ["age"], " gefragt"],
+  "9668116b5e6ab9c9": ["Gefragt ", ["age"]],
+  "915a467fb8233424": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " weiterer braucht dich"],
+        "other": [["count"], " weitere brauchen dich"]
+      }
+    ]
+  ],
+  "c9d0cf55942f6033": ["älteste vor ", ["age"]],
+  "1e71a49cde6dd565": ["älteste ", ["age"]],
+  "b68af0dcf56ec1c2": [["count"], " fehlgeschlagen"],
+  "82c284fcc8b3ffcb": [["count"], " fertig"],
+  "01ce33d469ac51b4": ["Vor ", ["age"], " gestartet"],
+  "1d586ba63a2587a4": ["Vor ", ["age"], " beendet"],
+  "bd34bb06956a4c5f": ["Inaktiv seit ", ["age"]],
   "12ebc88b678d7a97": "Issues dieses Hosts können noch nicht angezeigt werden.",
   "bee6095ec0820dd2": "Nicht verbunden. Füge deinen persönlichen API-Schlüssel hinzu, um die Issues aufzulisten.",
   "6c9e9697e0097edd": "Nicht verbunden. Füge dein API-Token hinzu, um die Issues aufzulisten.",
@@ -8359,7 +8382,6 @@
   ],
   "a70213a92747bc79": [["count"], " arbeiten"],
   "5cd31e4a180d5252": [["count"], " fertig"],
-  "b68af0dcf56ec1c2": [["count"], " fehlgeschlagen"],
   "6b5f4968cdc321b8": [["count"], " gestoppt"],
   "b0ae5317e8dcfc58": [["count"], " inaktiv"],
   "c9e7bc311a041f09": "Projekt",
@@ -11799,6 +11821,7 @@
     }
   ],
   "6091e0fc8b143816": "another environment",
+  "611930a7fbc501b2": ["Home auf ", ["environment"]],
   "2a1adc374948a52f": "Nichts braucht dich",
   "4b4347a583a51a97": "Braucht dich",
   "0e9eced709acdd60": "PRs",
@@ -11817,6 +11840,7 @@
   "52df2c66071357de": "Threads nach Projekt filtern",
   "e0b74d6b4e32d3af": "Thread-Filter zurücksetzen",
   "f046283284b14165": "Öffnet die Umgebungseinstellungen",
+  "e5568d33b1c3986c": "Open Home",
   "c9490daa2b447b64": "Entwurf verwerfen?",
   "002002033d8524aa": ["„", ["title"], "“ wird entfernt."],
   "1abf6226cbbaa6cb": "Verwerfen",
@@ -12683,7 +12707,6 @@
   "28cd04cf99816bda": "This environment has no default model. Set one there, or turn Home on from desktop or web to pick a model.",
   "11fc45862967a9ea": ["Starts with ", ["model"], ", the environment's default model."],
   "1b5b6ecf4c10827a": "Turn on Home",
-  "e5568d33b1c3986c": "Open Home",
   "f414a262d92484df": "Start fresh",
   "06cd6b2977eca575": "Gilt für das Eingabefeld, wenn eine Hardware-Tastatur verbunden ist.",
   "594e7e2af13a8e52": "Smartphones zeigen die ersten vier aktivierten Bereiche; Android-Tablet-Leisten zeigen alle aktivierten Bereiche. Übrige Bereiche erscheinen oben in den Einstellungen. Ausgeblendete Bereiche erscheinen nur hier. Einstellungen bleibt immer zuletzt. Auf diesem Gerät gespeichert.",

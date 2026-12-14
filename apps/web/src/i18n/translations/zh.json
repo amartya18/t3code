@@ -2963,6 +2963,40 @@
       }
     ]
   ],
+  "ef53ba600559cc05": ["上次活跃于 ", ["age"], "前"],
+  "196eb7b6838b4e7b": "主页已提问",
+  "a4808ea0b0420407": ["主页于 ", ["age"], "前提问"],
+  "2266c42281ce991d": "主页等待审批",
+  "10aff80ca609737f": [["age"], "前提问"],
+  "9668116b5e6ab9c9": ["提问 ", ["age"]],
+  "915a467fb8233424": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["另有 ", ["count"], " 项待处理"],
+        "other": ["另有 ", ["count"], " 项待处理"]
+      }
+    ]
+  ],
+  "eb61a3b5f74c6a29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " 项待处理"],
+        "other": [["count"], " 项待处理"]
+      }
+    ]
+  ],
+  "c9d0cf55942f6033": ["最早于 ", ["age"], "前"],
+  "1e71a49cde6dd565": ["最早 ", ["age"]],
+  "b68af0dcf56ec1c2": [["count"], " 项失败"],
+  "fcec2af28d2309e2": [["count"], " 个运行中"],
+  "82c284fcc8b3ffcb": [["count"], " 项已完成"],
+  "01ce33d469ac51b4": [["age"], "前开始"],
+  "1d586ba63a2587a4": [["age"], "前完成"],
+  "bd34bb06956a4c5f": ["空闲 ", ["age"]],
   "12ebc88b678d7a97": "暂时无法浏览此托管平台的 issue。",
   "bee6095ec0820dd2": "未连接。添加你的个人 API 密钥即可列出其 issue。",
   "6c9e9697e0097edd": "未连接。添加你的 API 令牌即可列出其 issue。",
@@ -3102,7 +3136,6 @@
   ],
   "a70213a92747bc79": [["count"], " 个运行中"],
   "5cd31e4a180d5252": [["count"], " 个已完成"],
-  "b68af0dcf56ec1c2": [["count"], " 项失败"],
   "6b5f4968cdc321b8": [["count"], " 个已停止"],
   "b0ae5317e8dcfc58": [["count"], " 个空闲"],
   "0c09a0edd1762e4d": "未报告",
@@ -7317,21 +7350,8 @@
   "6268469827bc3657": "计划已就绪",
   "1afc6188772d29dd": "无法将会话设为稍后处理",
   "feb74aaaa671c005": "所选时间已过，请选择其他时间。",
-  "d62427548b0fb923": "Preparing",
-  "a64bf8a49e0b84ca": "工作中",
-  "9842880493c5d4b3": "等待中",
-  "efe2bbd413d7506e": "Approval",
-  "6e1d559a3856612e": "Input",
-  "ba2a66e7577e404d": "Request",
-  "b84aec628386fb22": "Limited",
-  "f2c2d92538d121a6": "失败",
-  "3289313a9cc92802": "完成",
-  "5916070cf859eb06": "Runs on this device",
-  "6222c0ef4db245a1": ["Runs on ", ["environment"]],
-  "03f60bfa49fac05f": [["environment"], " 已离线"],
   "9fc9c45ad6a9bd17": "无法执行会话操作",
   "c09ae2eda0c0bdb5": "此连接无法修改选中的部分会话。",
-  "6091e0fc8b143816": "another environment",
   "7f1ecb85ce32596b": "复制分支名失败",
   "373e4ba119612e4e": "复制会话 ID 失败",
   "98fc8937fe327596": "会话标题不能为空",
@@ -7406,11 +7426,6 @@
   "663f4b255cfd45d7": "已搞定",
   "3fa8f2db539948b2": "加载中",
   "b655b62eded46c1a": "无法加载更早的会话，点击重试",
-  "d25e63a931f2e473": {
-    "t": "span",
-    "i": 1,
-    "c": "Offline"
-  },
   "6392f9e0f61ae70c": "暂无项目",
   "19df05d390e2c3ae": "显示所有项目",
   "84fa7d3765db7e84": "暂无会话",
@@ -11045,6 +11060,7 @@
   "d64269d2c1506700": "隐藏这个服务器的会话。可在“环境”设置中重新开启。",
   "b06850d51cab5711": [["environment"], " 正在等待批准此设备"],
   "a6528cf818473317": [["environment"], " 正在重新连接"],
+  "03f60bfa49fac05f": [["environment"], " 已离线"],
   "231ebd12f91c2ba1": "立即重试",
   "79be67c8885af022": "重新连接",
   "48ce6c77a1a4c1a7": ["无法更新 ", ["environment"], " 服务器"],
@@ -12099,16 +12115,11 @@
   "b8fa79bd3694a4d5": "无法附加此文件。图片必须是 PNG、JPEG、GIF 或 WebP 格式。",
   "4ac4425e9c5460e8": "无法加载此项。",
   "21a641555ddd2443": "动态",
+  "efe2bbd413d7506e": "Approval",
   "cff58aac3d247c1b": "问题",
-  "eb61a3b5f74c6a29": [
-    [
-      "count",
-      "plural",
-      {
-        "other": [["count"], " 个需要你处理"]
-      }
-    ]
-  ],
+  "a64bf8a49e0b84ca": "工作中",
+  "3289313a9cc92802": "完成",
+  "f2c2d92538d121a6": "失败",
   "4b4347a583a51a97": "需要你处理",
   "2a1adc374948a52f": "暂无需要你处理的事项",
   "0e9eced709acdd60": "PR",
@@ -12122,6 +12133,7 @@
       }
     ]
   ],
+  "6091e0fc8b143816": "another environment",
   "77b072c232cf7402": [
     [
       "count",
@@ -16381,32 +16393,38 @@
   "3a6db4ed8fb7bb53": "搜索字体…",
   "ea08337bcadd35b4": "未找到字体。",
   "a3cd03ccbda92e4f": "One agent that acts across your projects on the environment it runs on and the environments it links to. It can answer questions and approve requests for you there.",
-  "5bdadf7bd41f4453": "Could not turn on Home",
+  "c68ee0f99b6b4fe1": "Could not add Home",
   "e853c356b10f8647": "Could not change the Orchestrator",
   "7d5b626fff81c91c": "Could not start a fresh Home",
-  "f961dbea004d092f": "Could not turn off Home",
+  "a5847c9d0b729e43": "Could not remove Home",
   "a63a0194eb393028": "Could not open instructions",
   "ff5870cbf9bc1c63": "No environment can run Home.",
+  "66681829498ae81d": "One agent that works across all your projects.",
+  "3df92f962c9845c2": "Add Home",
+  "208e0c3899fc3a40": "Run Home on another environment.",
   "54a91ff60df73f67": "运行环境",
   "5e9c49e283685fa2": "The environment that hosts Home. Keep it running so Home stays reachable.",
-  "9b89e202caf914d7": [["environment"], " is offline."],
-  "7244f96c2b818e8a": "No providers available.",
   "c64ab020a8d1c210": "模型",
+  "7244f96c2b818e8a": "No providers available.",
   "3bbc04e8191c1a1e": "Home always runs in full access. Choose a model you trust with that.",
   "126cbf095a74fc95": "Orchestrator",
   "67291c0a2e6d57da": "A second agent behind Home that launches, watches and settles threads. Home then talks with you and passes on only what needs you. Turning it on or off starts Home fresh.",
   "22d4834759e9a2f9": "Open",
+  "87786e84135fb7d3": [["environment"], " is offline. Reconnect to manage this Home."],
   "f414a262d92484df": "Start fresh",
   "a59356faa1b41ee6": "Clears Home's memory of this chat. The history stays visible.",
   "0e41d5b23fff4d46": "指令",
   "3177706047eb3a6a": "AGENTS.md in the Home folder.",
   "be36e096e4accd0f": ["AGENTS.md in the Home folder on ", ["environment"], ": ", ["path"]],
-  "688280f8a1e75025": "Turn off",
-  "c39185397046ab68": "Home stops and its thread is archived. Turning Home on again brings it back.",
+  "b3282d7e2bbfb870": "Remove Home",
+  "74c728b7cc629090": "Home stops and its thread is archived. Adding Home again brings it back.",
+  "cf0648eefcf01cc6": ["Remove Home from ", ["environment"], "?"],
+  "ed53915ccd6a7360": "Remove Home?",
+  "6dde712dc0cd3ff5": "Add Home",
   "3a317b8be2aa8adb": "Open Home",
-  "799c7a33ce52f015": "Turn on Home",
   "a780192787ba0339": "Turn off",
   "5fc35138b0ff1aea": "Start fresh",
+  "900d12ecd201bcd3": "Remove Home",
   "552e844450a93349": "无法清除浏览器配置数据。",
   "80015361e96c9fa9": "跟随系统",
   "a5e20701f9d2dcdd": "浅色",
@@ -20545,6 +20563,24 @@
   "975137f883225ea8": "只能将文件夹添加为项目",
   "b1334089f58d4000": "将文件拖入会话即可添加附件。",
   "ba96aa0a018ba351": "拖入文件夹以添加项目",
+  "d62427548b0fb923": "Preparing",
+  "9842880493c5d4b3": "等待中",
+  "6e1d559a3856612e": "Input",
+  "ba2a66e7577e404d": "Request",
+  "b84aec628386fb22": "Limited",
+  "46e9b9d94058e68f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["已启动 ", ["count"], " 个会话"],
+        "other": ["已启动 ", ["count"], " 个会话"]
+      }
+    ]
+  ],
+  "baf3a04b29a5da55": "未启动任何会话",
+  "1fe8515d8a6eddc3": ["离线 · 上次活跃于 ", ["age"], "前"],
+  "611930a7fbc501b2": [["environment"], " 上的主页"],
   "48fd5559566d388a": "关闭通知",
   "8331636ba4228be0": [["agent"], "（共享）"],
   "c153f5c952ec25fd": [["count"], " 台机器需要处理"],
@@ -21632,7 +21668,6 @@
   "16001dc86b606203": "经过",
   "7ac83c5d3de4625e": [["names"], " 等另外 ", ["count"], " 个"],
   "2b2b26d531b9208f": [["count"], " 个并行"],
-  "fcec2af28d2309e2": [["count"], " 个运行中"],
   "d705a8ecb8581a52": "向你提问",
   "59242bf7656eda70": "已暂停",
   "8abb35a2b7c99f0a": "目前的步骤",

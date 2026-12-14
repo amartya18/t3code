@@ -4,7 +4,6 @@ import { isHomeThreadId, type EnvironmentId, type ThreadId } from "@t3tools/cont
 import { useEnvironment } from "../../state/environments";
 import { homesAtom } from "../../state/home";
 
-/** With several Homes on, a Home's header crumb names its environment instead of its folder. */
 export function useHomeCrumb(
   threadId: ThreadId,
   environmentId: EnvironmentId,

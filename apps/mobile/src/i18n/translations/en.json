@@ -8044,6 +8044,29 @@
       }
     ]
   ],
+  "ef53ba600559cc05": ["Last active ", ["age"], " ago"],
+  "196eb7b6838b4e7b": "Home asked",
+  "a4808ea0b0420407": ["Home asked ", ["age"], " ago"],
+  "2266c42281ce991d": "Home needs approval",
+  "10aff80ca609737f": ["Asked ", ["age"], " ago"],
+  "9668116b5e6ab9c9": ["Asked ", ["age"]],
+  "915a467fb8233424": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " more needs you"],
+        "other": [["count"], " more need you"]
+      }
+    ]
+  ],
+  "c9d0cf55942f6033": ["oldest ", ["age"], " ago"],
+  "1e71a49cde6dd565": ["oldest ", ["age"]],
+  "b68af0dcf56ec1c2": [["count"], " failed"],
+  "82c284fcc8b3ffcb": [["count"], " finished"],
+  "01ce33d469ac51b4": ["Started ", ["age"], " ago"],
+  "1d586ba63a2587a4": ["Finished ", ["age"], " ago"],
+  "bd34bb06956a4c5f": ["Idle ", ["age"]],
   "12ebc88b678d7a97": "Issues cannot be browsed for this host yet.",
   "bee6095ec0820dd2": "Not connected. Add your personal API key to list its issues.",
   "6c9e9697e0097edd": "Not connected. Add your API token to list its issues.",
@@ -8191,7 +8214,6 @@
   ],
   "a70213a92747bc79": [["count"], " working"],
   "5cd31e4a180d5252": [["count"], " done"],
-  "b68af0dcf56ec1c2": [["count"], " failed"],
   "6b5f4968cdc321b8": [["count"], " stopped"],
   "b0ae5317e8dcfc58": [["count"], " idle"],
   "c9e7bc311a041f09": "Project",
@@ -11568,6 +11590,7 @@
     }
   ],
   "6091e0fc8b143816": "another environment",
+  "611930a7fbc501b2": ["Home on ", ["environment"]],
   "2a1adc374948a52f": "Nothing needs you",
   "4b4347a583a51a97": "Needs you",
   "0e9eced709acdd60": "PRs",
@@ -11586,6 +11609,7 @@
   "52df2c66071357de": "Filter threads by project",
   "e0b74d6b4e32d3af": "Reset thread filters",
   "f046283284b14165": "Opens environment settings",
+  "e5568d33b1c3986c": "Open Home",
   "c9490daa2b447b64": "Discard draft?",
   "002002033d8524aa": ["“", ["title"], "” will be removed."],
   "1abf6226cbbaa6cb": "Discard",
@@ -12460,7 +12484,6 @@
   "28cd04cf99816bda": "This environment has no default model. Set one there, or turn Home on from desktop or web to pick a model.",
   "11fc45862967a9ea": ["Starts with ", ["model"], ", the environment's default model."],
   "1b5b6ecf4c10827a": "Turn on Home",
-  "e5568d33b1c3986c": "Open Home",
   "f414a262d92484df": "Start fresh",
   "06cd6b2977eca575": "Applies to the composer when a hardware keyboard is connected.",
   "594e7e2af13a8e52": "Phones show the first four enabled sections; Android tablet rails show all enabled sections. Remaining sections appear at the top of Settings. Hidden sections appear only here. Settings always stays last. Saved on this device.",
