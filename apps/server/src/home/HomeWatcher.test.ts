@@ -463,6 +463,19 @@ describe("makeLinkedWatcher", () => {
       remote.listed = [];
       yield* runFloors;
       expect(notices).toEqual([]);
+
+      const pendingOn = (requestId: string, kind: "question" | "approval") =>
+        item("home-launched:b", {
+          pendingRequest: { requestId: RuntimeRequestId.make(requestId), kind },
+        });
+      remote.listed = [pendingOn("deploy", "approval")];
+      yield* watcher.poll;
+      // A newer request hides whether the approval is still pending, so Main is told.
+      remote.listed = [pendingOn("later", "question")];
+      yield* runFloors;
+      expect(notices).toEqual([
+        expect.objectContaining({ threadId: "home-launched:b", requestId: "deploy" }),
+      ]);
     }),
   );
 

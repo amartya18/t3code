@@ -405,8 +405,9 @@ export function makeLinkedWatcher(input: {
     });
 
   // Asked again right before Main is told, since the last poll can be 30 seconds old. A
-  // question is read by its id; an approval only shows as its thread's newest request,
-  // so another request there leaves it in doubt, and a doubtful ask still reaches Main.
+  // question is read by its id. A link reads no approval by id, so only the thread's newest
+  // request shows: that id is pending, none is gone, and another id leaves it in doubt, and
+  // a doubtful ask still reaches Main.
   const stillPendingThere = (event: HomeWatchEvent) => {
     const { environmentId, threadId, requestId } = event;
     const lastPolled = Effect.sync(
