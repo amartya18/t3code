@@ -117,19 +117,23 @@ turns from notifying.
   question asked as prose in a final reply has no request id; the watch report
   flags a reply that ends in a question so the Orchestrator still treats it as
   an ask.
-- The floor is the fixed rule under the Orchestrator's judgement. A question
-  or approval report the Orchestrator got is checked again after a few
-  minutes; if it is still pending, T3 Code hands it to Main itself. Locally
-  the check reads the thread's request records. A linked machine is asked
-  again: a question by its id, an approval only through its thread's newest
-  request, since a link reads no approval by id, so another request there
-  leaves it in doubt and it still reaches Main. Timers do not survive a
-  restart: waiting asks are re-armed at start-up here and on the first poll of
-  each linked machine.
-- A secret or link card counts as a question. It is no runtime request: the
-  shell shows it as a `userOnly` request named by its turn item id, so locally
-  it is pending while the shell shows it, and a link, which cannot read it by
-  id, checks that its thread still lists that id. Its text is what it asks for.
+- The floor is the fixed rule under the Orchestrator's judgement. Every
+  pending question, approval or card on a thread whose news goes to Home gets
+  a 3-minute timer, one per request; if it is still pending, and the
+  Orchestrator still runs, T3 Code hands it to Main itself. Timers are armed
+  apart from report delivery, so a failed report can't skip one. A shell
+  names only one pending request, so locally the check reads the thread's
+  request records and waiting cards. A linked machine is polled: each poll
+  lists a waiting thread's questions by id, but a link reads no approval by
+  id, so only the approval its listing shows gets a timer, and it counts as
+  pending while the listing still shows an approval. Timers live in memory:
+  they are armed again at start-up, when the Orchestrator comes on, and when
+  a watch starts.
+- A secret or link card counts as a question. It is no runtime request: it is
+  named by its turn item id and follows the shell's rule for a waiting card
+  (a secret card while its run is live, a link card until the user writes or
+  a later run completes). An approval gets tap choices only when its provider
+  takes a plain accept and decline; otherwise the user answers in the thread.
 - The Orchestrator cannot report its own failure or ask anyone but Main, so
   when its run fails, or it waits on a question, approval or card itself, T3
   Code tells Main at once, once per run or request.
