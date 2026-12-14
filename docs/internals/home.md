@@ -124,16 +124,21 @@ turns from notifying.
   apart from report delivery, so a failed report can't skip one. A shell
   names only one pending request, so locally the check reads the thread's
   request records and waiting cards. A linked machine is polled: each poll
-  lists a waiting thread's questions by id, but a link reads no approval by
-  id, so only the approval its listing shows gets a timer, and it counts as
-  pending while the listing still shows an approval. Timers live in memory:
+  lists everything a waiting thread waits on, and a timer asks that list
+  again before telling Main. If the list can't be read, Main is not told; the
+  next poll arms the timer again while the request still waits. A machine too
+  old to list approvals and cards lists its questions by id, so only the
+  approval its listing shows gets a timer, and it counts as pending while the
+  listing still shows an approval. Timers live in memory:
   they are armed again at start-up, when the Orchestrator comes on, and when
   a watch starts.
 - A secret or link card counts as a question. It is no runtime request: it is
   named by its turn item id and follows the shell's rule for a waiting card
   (a secret card while its run is live, a link card until the user writes or
   a later run completes). An approval gets tap choices only when its provider
-  takes a plain accept and decline; otherwise the user answers in the thread.
+  takes a plain accept and decline. A tap answers the whole request, so an
+  approval or question whose own words don't fit Main's card uncut gets none.
+  Without tap choices the user answers in the thread.
 - The Orchestrator cannot report its own failure or ask anyone but Main, so
   when its run fails, or it waits on a question, approval or card itself, T3
   Code tells Main at once, once per run or request.
