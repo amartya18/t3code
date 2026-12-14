@@ -235,6 +235,7 @@ function openMainAsks(
         },
       ];
     }
+    if (shell?.archivedAt != null) return [];
     const state = homeAskState({
       requestId,
       noticeAt: ask.since,
@@ -292,7 +293,7 @@ export function createHomeChildAtoms<E>(input: {
       return structure === null ? [] : mainAsks(structure);
     }).pipe(Atom.withLabel(`${input.label}:asks:${key}`)),
   );
-  // Main's ask cards need Main's whole timeline, so only Main's own view, which loads it, counts them.
+  // Only Main's own view reads Main's timeline; ask cards older than its loaded turns are not counted.
   const childrenFamily = (withMainAsks: boolean) =>
     Atom.family((key: string) => {
       let previous = EMPTY_HOME_CHILDREN;

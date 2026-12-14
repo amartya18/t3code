@@ -118,6 +118,7 @@ describe("createHomeChildAtoms", () => {
       threadShellsAtom: Atom.make([
         shell("home:main", null),
         shell("relayed", null),
+        { ...shell("archived", null), archivedAt: "2026-12-14T11:00:00.000Z" },
         shell("watched", question("asked")),
         shell("answered", null),
         shell("home-launched:a", question("launched")),
@@ -142,6 +143,7 @@ describe("createHomeChildAtoms", () => {
                   input: { threadId: "relayed", message: "Yes" },
                   completedAt: DateTime.makeUnsafe("2026-12-14T10:15:00.000Z"),
                 },
+                ask("archived"),
                 ask("watched", "asked"),
                 ask("answered", "gone"),
                 ask("home-launched:a", "launched"),
