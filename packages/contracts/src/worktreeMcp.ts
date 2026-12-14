@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { GitRefName, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { GitRefName, NonBlankString, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 /** Uses the managed worktree folder; handoff detaches the provider, ending this turn and resuming there next run. */
 export const WorktreeMcpHandoffInput = Schema.Struct({
@@ -81,7 +81,7 @@ export const WorktreeMcpStatusResult = Schema.Struct({
   repositories: Schema.Array(
     Schema.Struct({
       name: TrimmedNonEmptyString,
-      worktreePath: TrimmedNonEmptyString,
+      path: NonBlankString,
       branch: Schema.NullOr(GitRefName),
     }),
   ),

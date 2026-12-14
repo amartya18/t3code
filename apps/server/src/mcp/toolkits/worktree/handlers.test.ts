@@ -29,6 +29,7 @@ import * as ServerSettings from "../../../serverSettings.ts";
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as VcsStatusBroadcaster from "../../../vcs/VcsStatusBroadcaster.ts";
 import * as TaskFolders from "../../../workspace/TaskFolders.ts";
+import * as WorkspaceFolders from "../../../workspace/WorkspaceFolders.ts";
 import {
   approveLayoutCommands,
   layerTaskFoldersWithGit,
@@ -147,6 +148,7 @@ const handoffFrom = <A, E>(
         Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({
           refreshStatus: () => Effect.die("unused"),
         }),
+        Layer.mock(WorkspaceFolders.WorkspaceFolders)({}),
         ServerSettings.layerTest({}, managedPolicy),
       ),
     ),
