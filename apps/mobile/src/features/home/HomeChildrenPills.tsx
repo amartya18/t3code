@@ -5,7 +5,7 @@ import type { HomeChild, HomeChildren } from "@t3tools/client-runtime/state/home
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
-import { T, useGT, useMessages } from "gt-react-native";
+import { part, plural, T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Keyboard, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -101,7 +101,25 @@ export function HomeChildrenPills(props: {
       threadId: props.threadId,
     });
   };
-  if (texting) return null;
+  if (texting) {
+    return (
+      <View className="flex-row px-4 pt-1 pb-2">
+        {needs > 0 ? (
+          <Pill
+            tone="warning"
+            icon="questionmark.bubble"
+            iconTintClassName="accent-warning-foreground"
+            label={gt`${plural({ count: needs }, { one: part`${{ count: needs }} needs you`, other: part`${{ count: needs }} need you` })}`}
+            onPress={() => open("threads")}
+          />
+        ) : (
+          <Text className="h-8 px-1 text-[13px] leading-8 text-foreground-muted">
+            {gt`Nothing needs you`}
+          </Text>
+        )}
+      </View>
+    );
+  }
   return (
     <ScrollView
       horizontal

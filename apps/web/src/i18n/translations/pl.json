@@ -14143,7 +14143,20 @@
   "4ac4425e9c5460e8": "Nie udało się wczytać tego elementu.",
   "21a641555ddd2443": "Aktywność",
   "cff58aac3d247c1b": "Question",
+  "eb61a3b5f74c6a29": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " potrzebują Ciebie"],
+        "many": [["count"], " potrzebuje Ciebie"],
+        "one": [["count"], " potrzebuje Ciebie"],
+        "other": [["count"], " potrzebuje Ciebie"]
+      }
+    ]
+  ],
   "4b4347a583a51a97": "Needs you",
+  "2a1adc374948a52f": "Nic na ciebie nie czeka",
   "0e9eced709acdd60": "PRs",
   "0c03164f7ad43ad4": "Minimize",
   "d95855c349d15cb6": [

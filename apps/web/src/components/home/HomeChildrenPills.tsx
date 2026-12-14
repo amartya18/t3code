@@ -79,7 +79,7 @@ export function HomeChildrenPills(props: { threadRef: ScopedThreadRef }) {
   const gt = useGT();
   const anchorRef = useRef<HTMLDivElement>(null);
   const texting = useHomeTexting(props.threadRef.environmentId, props.threadRef.threadId);
-  if (home.total === 0 || texting) return null;
+  if (home.total === 0 && !texting) return null;
   const needsYou = home.needsYou.length;
   const running = home.running.length;
   const pullRequests = home.openPullRequests.length;
@@ -95,39 +95,55 @@ export function HomeChildrenPills(props: { threadRef: ScopedThreadRef }) {
                   render={<Button variant="warning-outline" size="sm-pill" />}
                 >
                   <MessageCircleQuestionIcon aria-hidden />
-                  {gt`Needs you`}
-                  <span className="tabular-nums">{needsYou}</span>
+                  {texting ? (
+                    gt`${plural({ count: needsYou }, { one: part`${{ count: needsYou }} needs you`, other: part`${{ count: needsYou }} need you` })}`
+                  ) : (
+                    <>
+                      {gt`Needs you`}
+                      <span className="tabular-nums">{needsYou}</span>
+                    </>
+                  )}
                 </PopoverTrigger>
               </OpaqueBacking>
-            ) : null}
-            <OpaqueBacking>
-              <PopoverTrigger
-                payload="threads"
-                render={<Button variant="outline" size="sm-pill" />}
-              >
-                {running > 0 ? (
-                  <>
-                    <CircleDashedIcon aria-hidden className="text-info-foreground" />
-                    {gt({ context: "thread status" })`Working`}
-                    <span className="tabular-nums">{running}</span>
-                  </>
-                ) : (
-                  gt`Threads`
-                )}
-              </PopoverTrigger>
-            </OpaqueBacking>
-            {pullRequests > 0 ? (
+            ) : texting ? (
               <OpaqueBacking>
-                <PopoverTrigger
-                  payload="pull-requests"
-                  render={<Button variant="outline" size="sm-pill" />}
-                >
-                  <PullRequestGlyph.pullRequest aria-hidden />
-                  {gt({ context: "pull requests" })`PRs`}
-                  <span className="tabular-nums">{pullRequests}</span>
-                </PopoverTrigger>
+                <span className="flex h-8 items-center px-2.5 text-base text-muted-foreground sm:h-7 sm:text-sm">
+                  {gt`Nothing needs you`}
+                </span>
               </OpaqueBacking>
             ) : null}
+            {texting ? null : (
+              <>
+                <OpaqueBacking>
+                  <PopoverTrigger
+                    payload="threads"
+                    render={<Button variant="outline" size="sm-pill" />}
+                  >
+                    {running > 0 ? (
+                      <>
+                        <CircleDashedIcon aria-hidden className="text-info-foreground" />
+                        {gt({ context: "thread status" })`Working`}
+                        <span className="tabular-nums">{running}</span>
+                      </>
+                    ) : (
+                      gt`Threads`
+                    )}
+                  </PopoverTrigger>
+                </OpaqueBacking>
+                {pullRequests > 0 ? (
+                  <OpaqueBacking>
+                    <PopoverTrigger
+                      payload="pull-requests"
+                      render={<Button variant="outline" size="sm-pill" />}
+                    >
+                      <PullRequestGlyph.pullRequest aria-hidden />
+                      {gt({ context: "pull requests" })`PRs`}
+                      <span className="tabular-nums">{pullRequests}</span>
+                    </PopoverTrigger>
+                  </OpaqueBacking>
+                ) : null}
+              </>
+            )}
           </div>
           <PopoverPopup
             anchor={anchorRef}
