@@ -180,6 +180,8 @@ export interface McpInvocationScope {
   readonly forge?: boolean;
   /** True when the caller is Home's thread while an Orchestrator runs the fleet behind it; `/mcp` reads it per request. */
   readonly mainOfOrchestrator?: boolean;
+  /** True when the caller is the Orchestrator's own thread; `/mcp` reads it per request. */
+  readonly homeOrchestrator?: boolean;
   /** Set from `t3-tool-exposure` when an ACP client defers optional T3 MCP tools. */
   readonly toolExposure?: McpToolExposureMode | undefined;
 }
@@ -244,6 +246,20 @@ export const hiddenFromMain = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
   return scope?.mainOfOrchestrator !== true;
+};
+
+/** `McpSchema.EnabledWhen` for tools only Main calls while an Orchestrator runs behind it. */
+export const mainOfOrchestratorOnly = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope === undefined || scope.mainOfOrchestrator === true;
+};
+
+/** `McpSchema.EnabledWhen` for tools only the Orchestrator's own thread calls. */
+export const homeOrchestratorOnly = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope === undefined || scope.homeOrchestrator === true;
 };
 
 /** `McpSchema.EnabledWhen` for tools only a client outside a thread drives, such as the CLI. */

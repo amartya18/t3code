@@ -101,7 +101,7 @@ const MainNotifyTool = Tool.make("t3_main_notify", {
 })
   .annotate(Tool.Title, "Notify Main")
   .annotate(Tool.Destructive, false)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.homeOrchestratorOnly);
 
 const OrchestratorSendTool = Tool.make("t3_orchestrator_send", {
   failure: OrchestratorMcpFailure,
@@ -120,7 +120,7 @@ const OrchestratorSendTool = Tool.make("t3_orchestrator_send", {
   .annotate(Tool.Title, "Message the Orchestrator")
   .annotate(Tool.Destructive, false)
   .annotate(Tool.OpenWorld, true)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.mainOfOrchestratorOnly);
 
 const shownOnVoiceCalls = (): boolean => {
   const fiber = Fiber.getCurrent();

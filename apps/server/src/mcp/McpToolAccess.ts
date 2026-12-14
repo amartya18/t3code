@@ -453,6 +453,8 @@ const homeStaysHere = new OrchestratorMcpFailure({
 const THREAD_ONLY = new Set<unknown>([
   McpInvocationContext.hiddenFromOutsideClients,
   McpInvocationContext.hiddenWithoutBackgroundWait,
+  McpInvocationContext.mainOfOrchestratorOnly,
+  McpInvocationContext.homeOrchestratorOnly,
 ]);
 
 /**

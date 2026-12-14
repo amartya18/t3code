@@ -232,15 +232,27 @@ it.effect("only the Orchestrator notifies Main, and only Main messages the Orche
   });
   return Effect.gen(function* () {
     const notice = { kind: "ask", threadId: voiceThreadId, text: "Ship it?", why: "" };
-    expect(declaredFailure(yield* call("t3_main_notify", notice, homeScope))).toMatchObject({
+    // Other threads aren't offered either tool; the handlers still refuse a caller that is.
+    expect(Exit.isFailure(yield* Effect.exit(call("t3_main_notify", notice, homeScope)))).toBe(
+      true,
+    );
+    const asOrchestrator = { ...homeScope, homeOrchestrator: true };
+    const asMain = { ...homeScope, mainOfOrchestrator: true };
+    expect(declaredFailure(yield* call("t3_main_notify", notice, asOrchestrator))).toMatchObject({
       code: "capability_denied",
       message: "Only the Orchestrator notifies Main.",
     });
     expect(
-      declaredFailure(yield* call("t3_orchestrator_send", { message: "Go." }, voiceScope)),
+      declaredFailure(
+        yield* call(
+          "t3_orchestrator_send",
+          { message: "Go." },
+          { ...voiceScope, mainOfOrchestrator: true },
+        ),
+      ),
     ).toMatchObject({ code: "capability_denied", message: "Only Home messages its Orchestrator." });
     expect(
-      declaredFailure(yield* call("t3_orchestrator_send", { message: "Go." }, homeScope)),
+      declaredFailure(yield* call("t3_orchestrator_send", { message: "Go." }, asMain)),
     ).toMatchObject({ code: "thread_not_found", message: "The Orchestrator is off." });
     expect(sent.size).toBe(0);
   }).pipe(Effect.provide(layer));
@@ -259,6 +271,7 @@ it.effect(
       const orchestratorScope = {
         ...homeScope,
         thread: { ...homeScope.thread!, threadId: orchestrator },
+        homeOrchestrator: true,
       };
       const asMain = { ...homeScope, mainOfOrchestrator: true };
       expect(
@@ -268,7 +281,7 @@ it.effect(
       expect((yield* call("t3_main_notify", merged, orchestratorScope)).isError).toBe(false);
       expect(notices).toEqual([{ ...merged, why: "" }]);
       const handover = { message: "Go.", wantsBack: "Tell me when it merges." };
-      expect((yield* call("t3_orchestrator_send", handover, homeScope)).isError).toBe(false);
+      expect((yield* call("t3_orchestrator_send", handover, asMain)).isError).toBe(false);
       expect((yield* send({ message: "Blocked." }, launched)).isError).toBe(false);
       expect([...sent.values()]).toMatchObject([
         { threadId: orchestrator, text: "Go.\n\nWants back: Tell me when it merges." },
