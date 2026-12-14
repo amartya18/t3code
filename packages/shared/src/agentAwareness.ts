@@ -1,6 +1,7 @@
 import {
   isListedThreadLineage,
   type EnvironmentId,
+  isHomeOrchestratorThreadId,
   isProviderNativeSubagentThread,
   type OrchestrationV2ThreadShell,
   type Project,
@@ -137,6 +138,8 @@ export function projectThreadAwarenessV2(
 ): AgentAwarenessState | null {
   const { environmentId, project, thread } = input;
   if (!isListedThreadLineage(thread.lineage)) return null;
+  // What Home's Orchestrator does reaches the user through Main.
+  if (isHomeOrchestratorThreadId(thread.id)) return null;
   const subagentRequest = input.pendingSubagentRequest ?? null;
   const phase = resolveThreadAwarenessPhaseV2(thread, subagentRequest);
   if (phase === null) {

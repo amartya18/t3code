@@ -111,9 +111,12 @@ export const isHomeLaunchedThreadId = (threadId: string): boolean =>
 /** The Orchestrator's id starts with this, so Home's clean-up of former `home:` threads leaves it alone. */
 export const HOME_ORCHESTRATOR_THREAD_ID_PREFIX = "home-orchestrator:";
 
+export const isHomeOrchestratorThreadId = (threadId: string): boolean =>
+  threadId.startsWith(HOME_ORCHESTRATOR_THREAD_ID_PREFIX);
+
 /** Home's thread or its Orchestrator: the threads that act with Home's reach. */
 export const isHomeAgentThreadId = (threadId: string): boolean =>
-  isHomeThreadId(threadId) || threadId.startsWith(HOME_ORCHESTRATOR_THREAD_ID_PREFIX);
+  isHomeThreadId(threadId) || isHomeOrchestratorThreadId(threadId);
 
 /** The Orchestrator's folder sits beside Home's, so clients can skip it without another config field. */
 export const orchestratorWorkspaceRoot = (homeWorkspaceRoot: string): string =>
