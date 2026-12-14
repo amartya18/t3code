@@ -7418,6 +7418,29 @@
       }
     ]
   ],
+  "ef53ba600559cc05": ["上次活跃于 ", ["age"], "前"],
+  "196eb7b6838b4e7b": "主页已提问",
+  "a4808ea0b0420407": ["主页于 ", ["age"], "前提问"],
+  "2266c42281ce991d": "主页等待审批",
+  "10aff80ca609737f": [["age"], "前提问"],
+  "9668116b5e6ab9c9": ["提问 ", ["age"]],
+  "915a467fb8233424": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["另有 ", ["count"], " 项待处理"],
+        "other": ["另有 ", ["count"], " 项待处理"]
+      }
+    ]
+  ],
+  "c9d0cf55942f6033": ["最早于 ", ["age"], "前"],
+  "1e71a49cde6dd565": ["最早 ", ["age"]],
+  "b68af0dcf56ec1c2": [["count"], " 项失败"],
+  "82c284fcc8b3ffcb": [["count"], " 项已完成"],
+  "01ce33d469ac51b4": [["age"], "前开始"],
+  "1d586ba63a2587a4": [["age"], "前完成"],
+  "bd34bb06956a4c5f": ["空闲 ", ["age"]],
   "12ebc88b678d7a97": "暂时无法浏览此托管平台的 issue。",
   "bee6095ec0820dd2": "未连接。添加你的个人 API 密钥即可列出其 issue。",
   "6c9e9697e0097edd": "未连接。添加你的 API 令牌即可列出其 issue。",
@@ -7556,7 +7579,6 @@
   ],
   "a70213a92747bc79": [["count"], " 个运行中"],
   "5cd31e4a180d5252": [["count"], " 个已完成"],
-  "b68af0dcf56ec1c2": [["count"], " 项失败"],
   "6b5f4968cdc321b8": [["count"], " 个已停止"],
   "b0ae5317e8dcfc58": [["count"], " 个空闲"],
   "c9e7bc311a041f09": "项目",
@@ -10756,8 +10778,8 @@
       ]
     }
   ],
-  "a23ba2b147788f9e": ["On in ", ["count"], " places"],
   "6091e0fc8b143816": "another environment",
+  "611930a7fbc501b2": [["environment"], " 上的主页"],
   "4b4347a583a51a97": "需要你处理",
   "0e9eced709acdd60": "PR",
   "b601fac372db0858": "Home 的线程",
@@ -10772,6 +10794,7 @@
   "52df2c66071357de": "按项目筛选会话",
   "e0b74d6b4e32d3af": "重置会话筛选",
   "f046283284b14165": "打开环境设置",
+  "e5568d33b1c3986c": "Open Home",
   "c9490daa2b447b64": "丢弃草稿？",
   "002002033d8524aa": ["“", ["title"], "”将被移除。"],
   "1abf6226cbbaa6cb": "放弃",
@@ -11580,18 +11603,12 @@
   "6141dfafc6d28703": "Turn off Home?",
   "c39185397046ab68": "Home stops and its thread is archived. Turning Home on again brings it back.",
   "f961dbea004d092f": "Could not turn off Home",
-  "703e28665bab0da3": ["Could not turn off Home on ", ["environment"]],
   "6bc001fd1aeafa4e": "No connected environment can run Home.",
   "fa19ff26999f84fc": "One agent that acts across your projects on the environment it runs on and the environments it links to. Home always runs in full access.",
   "28cd04cf99816bda": "This environment has no default model. Set one there, or turn Home on from desktop or web to pick a model.",
   "11fc45862967a9ea": ["Starts with ", ["model"], ", the environment's default model."],
   "1b5b6ecf4c10827a": "Turn on Home",
-  "36e1cfdafc412290": "To move Home to another environment, use Settings → Home on desktop or web. It copies Home's notes along.",
-  "e5568d33b1c3986c": "Open Home",
   "f414a262d92484df": "Start fresh",
-  "759a7bd79bf4a718": "Keep one Home",
-  "39f90f2ec6b6d691": "Home is on in more than one place. The others turn off and their threads are archived.",
-  "3efa2f927cefaf25": ["Keep ", ["environment"]],
   "06cd6b2977eca575": "连接硬件键盘时应用于输入框。",
   "594e7e2af13a8e52": "手机显示前四个已启用的分区；Android 平板侧栏显示所有已启用的分区。其余分区显示在“设置”顶部。隐藏的分区只显示在这里。“设置”始终排在最后。保存在此设备上。",
   "e4ae57e5f7524e2b": "选择导航中显示的链接。设置始终可见。保存在此设备上。",

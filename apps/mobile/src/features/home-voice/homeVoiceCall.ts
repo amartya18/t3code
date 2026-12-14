@@ -3,7 +3,6 @@ import {
   type SupervisorConnectionState,
 } from "@t3tools/client-runtime/connection";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
-import { userHomeThreadRef } from "@t3tools/client-runtime/state/home";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { EMPTY_ENVIRONMENT_THREAD_STATE } from "@t3tools/client-runtime/state/threads";
@@ -25,7 +24,7 @@ import { findLinkedRoute } from "../../lib/appLinking";
 import { rootNavigationRef, whenRootNavigationReady } from "../../lib/rootNavigation";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { firstAtomValue } from "../../state/first-atom-value";
-import { userHomeAtom } from "../../state/home";
+import { homesAtom } from "../../state/home";
 import { environmentShell } from "../../state/shell";
 import { environmentThreads, environmentThreadShells } from "../../state/threads";
 import { readHomeView } from "./homeView";
@@ -120,10 +119,13 @@ function peerShell(
   staleFailures: ReadonlySet<SupervisorConnectionState>,
 ) {
   const shells = get(environmentThreadShells.threadShellsAtom);
-  const home = userHomeThreadRef(get(userHomeAtom));
+  const homes = get(homesAtom);
+  const home = homes[0] ?? null;
   if (target === undefined) return findShell(shells, home);
   if (target.environmentId !== undefined) return findShell(shells, target);
-  if (isHomeThreadId(target.threadId)) return findShell(shells, home);
+  if (isHomeThreadId(target.threadId)) {
+    return findShell(shells, homes.find((each) => each.threadId === target.threadId) ?? home);
+  }
   const shell = findShell(shells, target);
   if (shell === null && !threadsKnown(get, staleFailures)) return null;
   return shell !== null && shell.archivedAt === null && shell.deletedAt === null

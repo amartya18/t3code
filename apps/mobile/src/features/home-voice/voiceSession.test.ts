@@ -4,6 +4,7 @@ import {
   ProjectId,
   ProviderInstanceId,
   ThreadId,
+  type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -20,12 +21,14 @@ const outbox = vi.hoisted(() => ({
 
 const voiceServerConfig = Atom.make({
   settings: {
-    providerInstances: {},
+    providerInstances: { work: { driver: "claudeAgent", config: { homePath: "/work" } } },
     projectSettingsOverrides: { voice: { providerInstances: { claudeVoice: { enabled: true } } } },
   },
   providers: [
-    { instanceId: "claudeAgent", enabled: true },
-    { instanceId: "claudeVoice", enabled: true },
+    { instanceId: "claudeAgent", driver: "claudeAgent", enabled: true },
+    { instanceId: "claudeVoice", driver: "claudeAgent", enabled: true },
+    { instanceId: "work", driver: "claudeAgent", enabled: true },
+    { instanceId: "codex", driver: "codex", enabled: true, models: [{ slug: "luna" }] },
   ],
 });
 vi.mock("../../state/server", () => ({
@@ -65,6 +68,32 @@ const settings = {
 };
 const { environmentId } = settings;
 const home = { environmentId, threadId: ThreadId.make("home:1"), name: "Home" };
+const other = { ...home, environmentId: EnvironmentId.make("other") };
+const homesAtom = Atom.make<readonly ScopedThreadRef[]>([home]);
+vi.mock("../../state/home", () => ({ homesAtom }));
+vi.mock("../../state/projects", () => ({
+  environmentProjects: {
+    projectsAtom: Atom.make(
+      [home, other].map(({ environmentId }) => ({
+        environmentId,
+        id: settings.projectId,
+        title: "Voice",
+      })),
+    ),
+  },
+}));
+vi.mock("../../state/threads", () => ({
+  environmentThreadShells: {
+    threadShellAtom: (ref: ScopedThreadRef) =>
+      Atom.make({
+        modelSelection:
+          ref.environmentId === environmentId
+            ? { instanceId: "codex", model: "other-model" }
+            : { instanceId: "work", model: "claude-sonnet" },
+      }),
+  },
+}));
+const { homeModelSelectionAtom, voiceGateInstanceAtom } = await import("./voiceSettings");
 const relay = { environmentId, threadId: ThreadId.make("relay"), name: "Fix relay" };
 const quiet: HomeView = { active: false, replies: [], alerts: [] };
 const failed: HomeView = {
@@ -83,6 +112,33 @@ beforeEach(() => {
 });
 
 describe("a voice session", () => {
+  it("uses the Home on the call's environment even when the thread IDs match", async () => {
+    const selection = (id: EnvironmentId) => appAtomRegistry.get(homeModelSelectionAtom(id));
+    expect(selection(other.environmentId)).toBeNull();
+    expect(selection(environmentId)?.instanceId).toBe("codex");
+    appAtomRegistry.set(homesAtom, [home, other]);
+    for (const peer of [home, other]) {
+      const call = { ...settings, environmentId: peer.environmentId };
+      startVoiceSession(call, peer, quiet, null, false);
+      const { thread } = appAtomRegistry.get(voiceSessionAtom)!;
+      await sendVoiceMessage(
+        call,
+        selection(thread.environmentId),
+        thread,
+        "Hello",
+        thread.threadId,
+      );
+      endVoiceSession();
+    }
+    expect(outbox.queued.map((message) => message.modelSelection)).toEqual([
+      { instanceId: "codex", model: "luna" },
+      { ...settings.modelSelection, instanceId: "work" },
+    ]);
+    expect(appAtomRegistry.get(voiceGateInstanceAtom(other.environmentId))).toBe("work");
+    appAtomRegistry.set(homesAtom, [home]);
+    expect(selection(other.environmentId)).toBeNull();
+  });
+
   it("opens silent, and Amar's first line creates the thread on the server's voice Claude", async () => {
     const thread = start();
     expect(outbox.queued).toEqual([]);

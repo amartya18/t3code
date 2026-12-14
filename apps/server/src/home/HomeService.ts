@@ -451,7 +451,7 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const home = yield* readHome;
         const current = home.threadId === null ? null : yield* liveShell(home.threadId);
-        if (current === null) return yield* fail("Turn Home on first.");
+        if (current === null) return yield* fail("Add Home first.");
         const id = yield* crypto.uuidV4().pipe(Effect.orDie);
         // No queue.hold: that would hold the fresh run too. The queued message
         // starts once the interrupted run ends.

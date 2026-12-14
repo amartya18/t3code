@@ -4,6 +4,7 @@ import { useContentTopInset } from "../../components/ui/useBarInset";
 import { usePaneRole } from "../../components/ui/Pane";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { useActiveNewTask } from "../../state/active-new-task";
+import { AppText } from "../../components/ui/AppText";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import type { ThreadMoveDestination } from "../threads/threadOrder";
 import type { LegendListRef, LegendListState } from "@legendapp/list/react-native";
@@ -13,12 +14,12 @@ import {
   type EnvironmentProject,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
+import { withoutHomeThreads } from "@t3tools/client-runtime/state/home";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
 import type { ThreadSelectionState } from "@t3tools/client-runtime/state/thread-selection";
 import { type EnvironmentId, type SidebarProjectGroupingMode } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { userHomeThreadRef } from "@t3tools/client-runtime/state/home";
 import {
   use,
   useEffect,
@@ -73,7 +74,7 @@ import { useSearchScrollRestoration } from "../layout/workspace/useSearchScrollR
 import { useThreadJumpShortcuts } from "../keyboard/threadKeyboardShortcuts";
 import { usePendingThreadOrder } from "../../state/thread-order";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
-import { userHomeAtom } from "../../state/home";
+import { homesAtom } from "../../state/home";
 import { threadRowPermissionsAtom } from "../../state/thread-row-permissions-atom";
 import { DEFAULT_THREAD_ROW_PERMISSIONS } from "../../state/thread-row-permissions";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
@@ -487,27 +488,11 @@ export function HomeScreen(props: HomeScreenProps) {
     toggleWorkingShelf,
     toggleProjectFolder,
   } = useThreadListV2ShelfPreferences();
-  const homeThreadRef = userHomeThreadRef(useAtomValue(userHomeAtom));
-  const homeThreadKey =
-    homeThreadRef === null
-      ? null
-      : scopedThreadKey(homeThreadRef.environmentId, homeThreadRef.threadId);
-  // The Home card stands in for its thread, so the list leaves it out.
+  const homes = useAtomValue(homesAtom);
   const listThreads = useMemo(
-    () =>
-      homeThreadKey === null
-        ? props.threads
-        : props.threads.filter(
-            (thread) => scopedThreadKey(thread.environmentId, thread.id) !== homeThreadKey,
-          ),
-    [props.threads, homeThreadKey],
+    () => withoutHomeThreads(props.threads, homes),
+    [props.threads, homes],
   );
-  const homeThread =
-    homeThreadKey === null
-      ? undefined
-      : props.threads.find(
-          (thread) => scopedThreadKey(thread.environmentId, thread.id) === homeThreadKey,
-        );
   const {
     projectFolders,
     scopeByKey: folderScopeByKey,
@@ -1002,11 +987,28 @@ export function HomeScreen(props: HomeScreenProps) {
           />
         </View>
       ) : null}
-      <HomeAgentRow
-        thread={homeThread}
-        environments={props.environments}
-        onOpen={props.onOpenHome}
-      />
+      {homes.length > 0 ? (
+        <AppText
+          accessibilityRole="header"
+          className={cn(
+            "mt-3 text-xs font-t3-medium",
+            sidebarSurface ? "px-3 text-drawer-foreground-muted" : "px-5 text-foreground-muted",
+          )}
+        >
+          {gt`Home`}
+        </AppText>
+      ) : null}
+      {homes.map((home) => (
+        <HomeAgentRow
+          key={`${home.environmentId}:${home.threadId}`}
+          home={home}
+          thread={props.threads.find(
+            (thread) => thread.environmentId === home.environmentId && thread.id === home.threadId,
+          )}
+          environments={props.environments}
+          onOpen={props.onOpenHome}
+        />
+      ))}
     </>
   );
 

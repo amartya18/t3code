@@ -365,6 +365,10 @@
       "types": "./src/state/home.ts",
       "default": "./src/state/home.ts"
     },
+    "./state/home-row": {
+      "types": "./src/state/homeRow.fork.ts",
+      "default": "./src/state/homeRow.fork.ts"
+    },
     "./state/home-children": {
       "types": "./src/state/homeChildren.ts",
       "default": "./src/state/homeChildren.ts"
