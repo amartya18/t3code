@@ -5,14 +5,13 @@ check on them, answer their questions, approve their requests, rename, settle,
 snooze or archive them.
 
 Each environment can run its own Home: the desktop app, or a T3 Code server you
-keep running elsewhere, such as a home server. Turn Home on wherever you want
-one.
+keep running elsewhere, such as a home server. Add Home wherever you want one.
 
 ## Start Home
 
-Open **Settings → Home** in the desktop app, the web app or the mobile app. When
-the app is connected to several environments, each has its own block. Pick a
-model there and turn Home on. Each Home then sits at the top of the sidebar,
+Open **Settings → Home** in the desktop app, the web app or the mobile app, and
+add Home. When the app is connected to several environments, pick which one
+runs it, then pick a model. Each Home then sits at the top of the sidebar,
 labeled with its environment when that is not this device. Open it from there,
 from the command palette, or with its keyboard shortcut, which steps through
 your Homes when you have more than one.
@@ -54,8 +53,8 @@ every 30 seconds.
 
 Each Home is separate: its own thread, model, instructions and notes, on its own
 environment. A thread one Home starts shows under that Home, unless it runs on
-another environment that has its own Home on. To swap where Home runs, turn it
-on in the new place and off in the old one. Ask the old Home to
+another environment that has its own Home. To swap where Home runs, add it in
+the new place and remove it from the old one. Ask the old Home to
 hand over any notes it should keep first.
 
 ## Instructions and fresh starts
@@ -69,5 +68,6 @@ learns. Its folder is scratch space only.
 thread, and the history above stays visible, but Home no longer sees it. Its
 instructions carry over.
 
-Turning Home off stops it from acting and archives its thread. Each environment
-keeps one Home thread: turning Home on there again brings the same thread back.
+Removing Home stops it from acting and archives its thread. Each environment
+keeps one Home thread: adding Home there again brings the same thread back.
+While an environment is offline, its Home can't be changed or removed.
