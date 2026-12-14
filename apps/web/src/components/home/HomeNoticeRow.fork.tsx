@@ -46,7 +46,7 @@ function ThreadName(props: { source: HomeNoticeNotificationSource; failed?: bool
     <button
       type="button"
       className="-ms-1 mb-0.5 inline-flex items-center gap-0.5 rounded-md px-1 text-muted-foreground text-xs hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-      onClick={() => onOpenThread(props.source.threadId, props.source.environmentId)}
+      onClick={() => onOpenThread(props.source.threadId, props.source.environmentId, "panel")}
     >
       <span className="truncate font-medium">{props.source.title}</span>
       {props.failed ? <span className="text-destructive-foreground">{gt`· failed`}</span> : null}
