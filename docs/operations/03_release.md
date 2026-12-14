@@ -36,6 +36,20 @@ Labeling a same-repo PR `relay:preview` deploys stage `pr-<number>` (cleaned up 
 
 `RELAY_TUNNEL_CLEANUP_MODE` and `RELAY_LEGACY_TUNNEL_CLEANUP_MODE` accept `off` (default), `dry-run`, or `enabled` and take effect on the next relay deploy (without `force`). Monitor `relay.managed_endpoint_reaper.sweep` spans in Axiom. To stop cleanup during an incident, set the mode to `off` and redeploy the relay.
 
+## Fork release retries for amartya18/t3code
+
+Each native Mac build checks the signature, designated requirement, Gatekeeper acceptance, and stapled ticket on its staged updater ZIP. Publication requires both ZIPs and their manifest entries to match the verified SHA-512 digests.
+
+For a release dispatched on `main` or pushed as a version tag on `main` history, check **Retry fork release** before intervening. Each failed attempt before publication requests its own Ubuntu check. PR previews and TestFlight failures get no automatic retry.
+
+- The check waits for the run to finish. Every unsuccessful job except skipped jobs must have no runner, no steps, and GitHub's exact hosted-runner acquisition error.
+- After 5, 10, 20, 40, then 60 minutes per subsequent attempt, the check [reruns failed jobs and their dependents](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs) in the original run. Runner queues can add time.
+- To stop a pending retry, cancel **Retry fork release**. A newer attempt, a newer fork release run on the same ref, a moved push tag, or a published release also stops it. If version resolution never got a runner, the automatic version is still unassigned.
+- Checks serialize per run and recheck the attempt before the request. GitHub has no atomic attempt precondition. Cancel the check before a manual rerun. If the check fails or never starts, inspect the original run and use **Re-run failed jobs** there if appropriate.
+- Retries stop after 50 reruns or one day from the first attempt, whichever comes first. The bundle and CLI test artifacts expire after one day.
+
+The release [dispatches the checker](../../.github/workflows/fork-release-retry.yml) on `main` with `GITHUB_TOKEN`. [Explicit dispatch works with this token](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow). Each attempt can request another check without relying on a chain of [workflow_run events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run). Keep the **Check runner timeout for** job name in sync with the checker. It identifies the release tag even when publication was skipped.
+
 ## Mobile releases
 
 - **iOS TestFlight / App Store:** Merges to `main` publish compatible OTAs and build TestFlight prereleases (`testflight` profile at `3.0.0`). To cut an App Store build, dispatch **Mobile EAS Production** (`mode=build`, `profile=production`, `platform=ios`, explicit version). Before shipping `3.0.0` to the App Store, advance `build.testflight.env.T3CODE_MOBILE_VERSION` in `apps/mobile/eas.json` to the next unreleased major.
