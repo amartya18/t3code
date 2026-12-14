@@ -119,6 +119,10 @@ export function launchingHome(
 
 const NO_LINKS: ReadonlySet<EnvironmentId> = new Set();
 
+/** Main: Home's thread while an Orchestrator runs behind it. */
+export const isHomeMain = (home: ServerSettings["home"], threadId: ThreadId | undefined) =>
+  home.orchestratorThreadId !== null && home.threadId === threadId;
+
 export const homeKey = (home: HomeHost) =>
   scopedThreadKey(scopeThreadRef(home.environmentId, home.threadId));
 

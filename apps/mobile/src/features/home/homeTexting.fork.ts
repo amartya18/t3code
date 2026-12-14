@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { isHomeMain } from "@t3tools/client-runtime/state/home";
 import type { ThreadFeedEntry } from "@t3tools/client-runtime/work-log/thread-feed";
 import type {
   EnvironmentId,
@@ -19,7 +20,7 @@ export const isHomeNotice = (item: OrchestrationV2TurnItem | undefined): item is
 /** While an Orchestrator runs, Main shows only the conversation, its notices, errors and request cards. */
 export function useHomeTexting(environmentId: EnvironmentId, threadId: ThreadId) {
   const home = useAtomValue(serverEnvironment.settingsValueAtom(environmentId))?.home;
-  return home !== undefined && home.orchestratorThreadId !== null && home.threadId === threadId;
+  return home !== undefined && isHomeMain(home, threadId);
 }
 
 const TEXTING_ITEMS: ReadonlySet<OrchestrationV2TurnItem["type"]> = new Set([

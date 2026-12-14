@@ -1,3 +1,4 @@
+import { isHomeMain } from "@t3tools/client-runtime/state/home";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
 import { useEnvironmentSettings } from "~/hooks/useSettings";
@@ -6,11 +7,7 @@ import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
 
 /** While an Orchestrator runs, Main shows only the conversation, its notices and errors. */
 export function useHomeTexting(environmentId: EnvironmentId, threadId: ThreadId | undefined) {
-  return useEnvironmentSettings(
-    environmentId,
-    (settings) =>
-      settings.home.orchestratorThreadId !== null && settings.home.threadId === threadId,
-  );
+  return useEnvironmentSettings(environmentId, (settings) => isHomeMain(settings.home, threadId));
 }
 
 const isTextingEntry = (entry: WorkLogEntry) => {
