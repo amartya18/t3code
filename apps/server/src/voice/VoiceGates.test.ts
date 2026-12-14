@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import { VoiceGateError } from "@t3tools/contracts";
+import { ProviderInstanceId, VoiceGateError } from "@t3tools/contracts";
 import type { ProviderInstance, ProviderVoiceGate } from "@t3tools/provider-core/server/driver";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -14,6 +14,7 @@ const ASK = { callId: "call-1", heard: "Okay, wait.", agentSaid: "One more thing
 
 function fakeClaude(answer: string, broken: ProviderVoiceGate["broken"] = Effect.never) {
   const questions: string[] = [];
+  const instances: string[] = [];
   const openVoiceGate: ProviderInstance["openVoiceGate"] = () =>
     Effect.succeed({
       ask: (question) =>
@@ -23,9 +24,12 @@ function fakeClaude(answer: string, broken: ProviderVoiceGate["broken"] = Effect
       broken,
     });
   const layer = Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
-    getInstance: () => Effect.succeed({ openVoiceGate } as ProviderInstance),
+    getInstance: (instanceId) =>
+      Effect.sync(() => instances.push(instanceId)).pipe(
+        Effect.as({ openVoiceGate } as ProviderInstance),
+      ),
   });
-  return { questions, layer };
+  return { questions, instances, layer };
 }
 
 it.effect("answers only while the call's subscription lives", () =>
@@ -44,6 +48,17 @@ it.effect("answers only while the call's subscription lives", () =>
     expect((yield* Effect.flip(gates.ask(ASK))).message).toBe("No gate for this call.");
   }).pipe(Effect.provide(fakeClaude(" Go.").layer)),
 );
+
+it.effect("opens the gate on the Claude account the phone names, else on main Claude", () => {
+  const claude = fakeClaude("go");
+  return Effect.gen(function* () {
+    const gates = yield* makeVoiceGates();
+    const mmp = ProviderInstanceId.make("claudeAgent_claude_mmp");
+    yield* gates.open({ ...ASK, instanceId: mmp }).pipe(Stream.take(1), Stream.runDrain);
+    yield* gates.open(ASK).pipe(Stream.take(1), Stream.runDrain);
+    expect(claude.instances).toEqual(["claudeAgent_claude_mmp", "claudeAgent"]);
+  }).pipe(Effect.provide(claude.layer));
+});
 
 it.effect("fails an answer that is neither stop nor go, so the phone falls back", () =>
   Effect.gen(function* () {

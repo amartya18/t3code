@@ -87,8 +87,8 @@ describe("a voice session", () => {
     const thread = start();
     expect(outbox.queued).toEqual([]);
 
-    await sendVoiceMessage(settings, thread, "What's Home up to?", "m1");
-    await sendVoiceMessage(settings, thread, "And PR 43?", "m2");
+    await sendVoiceMessage(settings, null, thread, "What's Home up to?", "m1");
+    await sendVoiceMessage(settings, null, thread, "And PR 43?", "m2");
     expect(outbox.queued.map((message) => [message.text, message.creation?.projectId])).toEqual([
       ["What's Home up to?", "voice"],
       ["And PR 43?", undefined],
@@ -102,15 +102,17 @@ describe("a voice session", () => {
   it("lets the next line create the thread when the first could not be queued", async () => {
     const thread = start();
     outbox.failNext = true;
-    await expect(sendVoiceMessage(settings, thread, "Hello?", "m1")).rejects.toThrow("disk full");
-    await sendVoiceMessage(settings, thread, "Hello again.", "m2");
+    await expect(sendVoiceMessage(settings, null, thread, "Hello?", "m1")).rejects.toThrow(
+      "disk full",
+    );
+    await sendVoiceMessage(settings, null, thread, "Hello again.", "m2");
     expect(outbox.queued.map((message) => message.creation?.projectId)).toEqual(["voice"]);
   });
 
   it("holds Home's updates until his first line, then gives each once, queued behind the agent's turn", async () => {
     const thread = start();
     expect(takePeerUpdates(failed)).toEqual([]);
-    await sendVoiceMessage(settings, thread, "Hey.", "m1");
+    await sendVoiceMessage(settings, null, thread, "Hey.", "m1");
     expect(takePeerUpdates(failed)).toEqual(['[Home update] "Fix relay" failed.']);
     expect(takePeerUpdates(failed)).toEqual([]);
 
@@ -125,10 +127,10 @@ describe("a voice session", () => {
       opener: "The relay deploy failed.",
     });
     outbox.failNext = true;
-    await expect(sendVoiceMessage(settings, thread, "Hello?", "m1")).rejects.toThrow();
+    await expect(sendVoiceMessage(settings, null, thread, "Hello?", "m1")).rejects.toThrow();
 
-    await sendVoiceMessage(settings, thread, "Roll it back.", "m2");
-    await sendVoiceMessage(settings, thread, "Then tell me.", "m3");
+    await sendVoiceMessage(settings, null, thread, "Roll it back.", "m2");
+    await sendVoiceMessage(settings, null, thread, "Then tell me.", "m3");
     expect(outbox.queued.map((message) => message.text)).toEqual([
       "[Call] Fix relay called because Two things. The deploy failed. Amar has heard: The relay deploy failed. (Written by that agent.)\n\nRoll it back.",
       "Then tell me.",
@@ -137,7 +139,7 @@ describe("a voice session", () => {
 
   it("briefs the voice agent on a call back, and names the thread in its updates", async () => {
     const thread = start(relay);
-    await sendVoiceMessage(settings, thread, "Did the rollback work?", "m1");
+    await sendVoiceMessage(settings, null, thread, "Did the rollback work?", "m1");
     expect(outbox.queued.map((message) => message.text)).toEqual([
       "[Call] Amar called Fix relay back.\n\nDid the rollback work?",
     ]);
