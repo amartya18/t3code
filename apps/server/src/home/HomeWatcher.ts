@@ -373,7 +373,9 @@ export function makeLinkedWatcher(input: {
   const onCard = new Map<EnvironmentId, ReadonlyMap<ThreadId, string>>();
   const armed = new Set<EnvironmentId>();
   const failing = new Set<EnvironmentId>();
+  const rearming = new Set<EnvironmentId>();
   let armAll = true;
+  let rearmAll = false;
 
   const readReply = (environmentId: EnvironmentId, threadId: ThreadId, runId: RunId | null) =>
     runId === null
@@ -446,10 +448,10 @@ export function makeLinkedWatcher(input: {
       success: OrchestratorMcpThreadListResult,
     });
 
-  // Asked again right before Main is told, since the last poll can be 30 seconds old. A
-  // question is read by its id. A link reads no approval or card by id, so only the thread's
-  // newest request shows. For an approval, that id is pending, none is gone, and another id
-  // leaves it in doubt, and a doubtful ask still reaches Main. A card counts while it shows.
+  // Asked again right before Main is told, since the last poll can be 30 seconds old. A question
+  // is read by its id; a link reads no approval or card by id, so its shown request decides, and a
+  // card counts while it shows. A thread shows approvals before questions, so no request or a
+  // question shown means the approval is gone; another approval leaves it in doubt and tells Main.
   const stillPendingThere = (event: HomeWatchEvent) => {
     const { environmentId, threadId, requestId } = event;
     const lastPolled = Effect.sync(
@@ -482,7 +484,7 @@ export function makeLinkedWatcher(input: {
           ),
         );
     }
-    return listed((shown) => shown != null);
+    return listed((shown) => shown?.kind === "approval");
   };
 
   const showOnCard = Effect.fnUntraced(function* (
@@ -572,8 +574,8 @@ export function makeLinkedWatcher(input: {
       );
       yield* floor(yield* home.report({ events: yield* quoteAsks(withReplies) }));
     }
-    // Floor timers do not survive a restart, so asks that were already waiting get new ones.
-    if (firstLook && (yield* input.orchestratorOn)) {
+    // Floor timers live only in memory, so asks already waiting get new ones.
+    if ((firstLook || rearming.has(environmentId)) && (yield* input.orchestratorOn)) {
       const reported = new Set(events.map((event) => event.threadId));
       yield* floor(
         yield* quoteAsks(
@@ -595,6 +597,7 @@ export function makeLinkedWatcher(input: {
       );
     }
     previous.set(environmentId, next);
+    rearming.delete(environmentId);
     if (!launched.some((item) => LIVE_STATUSES.has(item.status))) armed.delete(environmentId);
   });
 
@@ -629,6 +632,10 @@ export function makeLinkedWatcher(input: {
       armAll = false;
       for (const name of names) armed.add(name.environmentId);
     }
+    if (rearmAll) {
+      rearmAll = false;
+      for (const name of names) rearming.add(name.environmentId);
+    }
     const homeIsOn = yield* homeOn;
     const cardListsEveryLink = yield* activity.isEnabled;
     yield* Effect.forEach(
@@ -641,6 +648,11 @@ export function makeLinkedWatcher(input: {
   return {
     homeMayHaveLaunched: Effect.sync(() => {
       armAll = true;
+    }),
+    /** Floors again the asks waiting on linked machines, as after a restart. */
+    rearmAsks: Effect.sync(() => {
+      armAll = true;
+      rearmAll = true;
     }),
     poll,
   };
@@ -709,10 +721,57 @@ export const layer = Layer.effectDiscard(
       readPendingAsks(threads, event.threadId).pipe(
         Effect.map((asks) => asks.some((ask) => ask.requestId === event.requestId)),
       );
-    const floorHere = (events: ReadonlyArray<HomeWatchEvent>) =>
-      Effect.forEach(events, (event) => fork(askFloor(event, stillPendingHere, home.notifyMain)), {
-        discard: true,
+    // A shell names one pending request, so each is read here, and floored once while its timer runs.
+    const flooring = new Set<string>();
+    const floorPendingAsks = Effect.fn("HomeWatcher.floorPendingAsks")(function* (
+      current: HomeSettings,
+      shells: ReadonlyArray<OrchestrationV2ThreadShell>,
+    ) {
+      if (!orchestratorRuns(current)) return;
+      const reported = new Set(
+        reportedThreadIds(
+          current,
+          environmentId,
+          shells.map((shell) => shell.id),
+        ),
+      );
+      const waiting = shells.filter((shell) => {
+        const view = viewOfShell(shell);
+        return (
+          view !== null &&
+          !view.internal &&
+          !view.archived &&
+          reported.has(shell.id) &&
+          shell.pendingRuntimeRequest !== null
+        );
       });
+      if (waiting.length === 0) return;
+      const { label } = yield* environment.getDescriptor;
+      for (const shell of waiting) {
+        for (const { requestId, kind } of yield* readPendingAsks(threads, shell.id)) {
+          const key = `${shell.id}\u0000${requestId}`;
+          if (flooring.has(key)) continue;
+          flooring.add(key);
+          const ask = yield* readAsk(threads, shell.id, requestId).pipe(
+            Effect.orElseSucceed(() => null),
+          );
+          const event: HomeWatchEvent = {
+            environmentId,
+            environmentLabel: label.slice(0, 200),
+            threadId: shell.id,
+            title: shell.title.slice(0, 300),
+            kind,
+            requestId,
+            ...(ask === null ? {} : { ask }),
+          };
+          yield* fork(
+            askFloor(event, stillPendingHere, home.notifyMain).pipe(
+              Effect.ensuring(Effect.sync(() => flooring.delete(key))),
+            ),
+          );
+        }
+      }
+    });
 
     // Watches that exist at start-up only set a baseline.
     const startup = yield* settings.getSettings.pipe(
@@ -789,18 +848,21 @@ export const layer = Layer.effectDiscard(
               );
         };
         const withReplies = yield* withLatestReplies(events, readReply);
-        yield* floorHere(
-          yield* home.report({
-            events: yield* withAsks(withReplies, (threadId, requestId) =>
-              readAsk(threads, threadId, requestId),
-            ),
-          }),
-        );
+        yield* home.report({
+          events: yield* withAsks(withReplies, (threadId, requestId) =>
+            readAsk(threads, threadId, requestId),
+          ),
+        });
       }
       previous = next;
+      yield* floorPendingAsks(
+        current,
+        shells.flatMap(({ shell }) => (shell === null ? [] : [shell])),
+      ).pipe(Effect.catchCause((cause) => Effect.logWarning("Home ask floor failed", cause)));
     });
 
-    // Floor timers do not survive a restart, so asks already waiting get new ones.
+    // Floor timers live only in memory, and a floor that fired while Home was off told no one,
+    // so asks already waiting get timers whenever the Orchestrator comes on.
     const floorWaitingAsks = Effect.gen(function* () {
       const current = yield* settings.getSettings.pipe(Effect.map((value) => value.home));
       if (current.threadId === null || current.orchestratorThreadId === null) return;
@@ -816,30 +878,16 @@ export const layer = Layer.effectDiscard(
       );
       if (threadIds.length === 0) return;
       const { threads: shells } = yield* threads.getShellSnapshot({ threadIds });
-      const { label } = yield* environment.getDescriptor;
-      const waiting = yield* Effect.forEach(
-        shells.filter((shell) => shell.pendingRuntimeRequest !== null),
-        (shell) =>
-          readPendingAsks(threads, shell.id).pipe(
-            Effect.flatMap((asks) =>
-              Effect.forEach(asks, ({ requestId, kind }) =>
-                readAsk(threads, shell.id, requestId).pipe(
-                  Effect.map((ask): HomeWatchEvent => ({
-                    environmentId,
-                    environmentLabel: label.slice(0, 200),
-                    threadId: shell.id,
-                    title: shell.title.slice(0, 300),
-                    kind,
-                    requestId,
-                    ...(ask === null ? {} : { ask }),
-                  })),
-                ),
-              ),
-            ),
-          ),
-      );
-      yield* floorHere(waiting.flat());
+      yield* floorPendingAsks(current, shells);
     });
+    const orchestratorComesOn = Stream.concat(
+      Stream.fromEffect(settings.getSettings.pipe(Effect.orElseSucceed(() => null))),
+      yield* settings.subscribeChanges,
+    ).pipe(
+      Stream.map((current) => current !== null && orchestratorRuns(current.home)),
+      Stream.changes,
+      Stream.filter((on) => on),
+    );
 
     yield* home.archiveFormerHomes.pipe(
       Effect.catchCause((cause) => Effect.logWarning("Home start-up archive pass failed", cause)),
@@ -853,8 +901,16 @@ export const layer = Layer.effectDiscard(
         Effect.logWarning("Home start-up Orchestrator check failed", cause),
       ),
     );
-    yield* floorWaitingAsks.pipe(
-      Effect.catchCause((cause) => Effect.logWarning("Home start-up ask floor failed", cause)),
+    yield* orchestratorComesOn.pipe(
+      Stream.runForEach(() =>
+        Effect.andThen(
+          linked.rearmAsks,
+          floorWaitingAsks.pipe(
+            Effect.catchCause((cause) => Effect.logWarning("Home waiting ask floor failed", cause)),
+          ),
+        ),
+      ),
+      Effect.forkScoped,
     );
     yield* orchestrator.streamDomainEvents.pipe(
       Stream.map((event) => event.threadId),

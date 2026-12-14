@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
+  HomeUnavailableError,
   type HomeSettings,
   type HomeWatchEvent,
   type OrchestrationV2ThreadShell,
@@ -15,15 +16,26 @@ import * as DateTime from "effect/DateTime";
 import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
-import type * as PeerMcpClient from "../peer/PeerMcpClient.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as PeerLinks from "../peer/PeerLinks.ts";
+import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
+import * as DirectAgentActivity from "../relay/DirectAgentActivity.ts";
+import * as ServerSettings from "../serverSettings.ts";
 
 import { readAsk, readLatestReply } from "./agentStatus.ts";
-import type * as HomeService from "./HomeService.ts";
+import * as HomeService from "./HomeService.ts";
 import {
   askFloor,
   diffWatchedThreads,
+  layer as HomeWatcherLayer,
   makeLinkedWatcher,
   orchestratorAsks,
   orchestratorFailure,
@@ -431,28 +443,34 @@ describe("makeLinkedWatcher", () => {
     }),
   );
 
-  it.effect("repeats nothing after a restart, but floors the asks still waiting", () =>
-    Effect.gen(function* () {
-      const { remote, reports, watcher, notices, runFloors } = setup();
-      remote.orchestratorOn = true;
-      const before = { createdAt: DateTime.formatIso(DateTime.makeUnsafe(500)) };
-      remote.listed = [
-        item("home-launched:a", { ...before, status: "completed" }),
-        item("home-launched:b", { ...before, ...waitingOn("question") }),
-      ];
-      yield* watcher.poll;
-      yield* watcher.poll;
-      yield* runFloors;
-      expect(reports).toEqual([]);
-      expect(notices).toEqual([
-        expect.objectContaining({
+  it.effect(
+    "repeats nothing after a restart or Home coming back, but floors the asks still waiting",
+    () =>
+      Effect.gen(function* () {
+        const { remote, reports, watcher, notices, runFloors } = setup();
+        remote.orchestratorOn = true;
+        const before = { createdAt: DateTime.formatIso(DateTime.makeUnsafe(500)) };
+        remote.listed = [
+          item("home-launched:a", { ...before, status: "completed" }),
+          item("home-launched:b", { ...before, ...waitingOn("question") }),
+        ];
+        yield* watcher.poll;
+        yield* watcher.poll;
+        yield* runFloors;
+        const floored = expect.objectContaining({
           kind: "ask",
           threadId: "home-launched:b",
           requestId: "request-question",
           text: "Ship it?",
-        }),
-      ]);
-    }),
+        });
+        expect(notices).toEqual([floored]);
+
+        yield* watcher.rearmAsks;
+        yield* watcher.poll;
+        yield* runFloors;
+        expect(reports).toEqual([]);
+        expect(notices).toEqual([floored, floored]);
+      }),
   );
 
   it.effect("asks the linked machine again before the floor hands Main an ask", () =>
@@ -478,11 +496,18 @@ describe("makeLinkedWatcher", () => {
         });
       remote.listed = [pendingOn("deploy", "approval")];
       yield* watcher.poll;
-      // A newer request hides whether the approval is still pending, so Main is told.
+      // The listing shows an approval before any question, so a question there means it is gone.
       remote.listed = [pendingOn("later", "question")];
       yield* runFloors;
+      expect(notices).toEqual([]);
+
+      remote.listed = [pendingOn("release", "approval")];
+      yield* watcher.poll;
+      // A newer approval hides whether this one is still pending, so Main is told.
+      remote.listed = [pendingOn("newer", "approval")];
+      yield* runFloors;
       expect(notices).toEqual([
-        expect.objectContaining({ threadId: "home-launched:b", requestId: "deploy" }),
+        expect.objectContaining({ threadId: "home-launched:b", requestId: "release" }),
       ]);
     }),
   );
@@ -739,6 +764,114 @@ describe("asks", () => {
       yield* Fiber.join(answered);
       expect(notices).toHaveLength(1);
     }),
+  );
+});
+
+describe("layer", () => {
+  const ask = (id: string, kind: string) => ({ id, kind, status: "pending" });
+
+  const setup = Effect.gen(function* () {
+    const home = {
+      value: { ...watching(), orchestratorThreadId: ThreadId.make("home-orchestrator:o") },
+    };
+    const requests = new Map<string, Array<ReturnType<typeof ask>>>();
+    const notices: Array<HomeService.MainNotice> = [];
+    const domainEvents = yield* Queue.unbounded<{ readonly threadId: ThreadId }>();
+    const settingsChanges = yield* PubSub.unbounded<unknown>();
+    const shellOf = (id: ThreadId) => {
+      const [first] = requests.get(id) ?? [];
+      return id.startsWith("home-launched:")
+        ? shell(id, {
+            createdAt: DateTime.makeUnsafe(1),
+            pendingRuntimeRequest:
+              first === undefined
+                ? null
+                : { id: first.id, kind: first.kind === "user_input" ? "user_input" : "command" },
+          } as Partial<OrchestrationV2ThreadShell>)
+        : null;
+    };
+    const layer = HomeWatcherLayer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.succeed(Orchestrator.OrchestratorV2, {
+            streamDomainEvents: Stream.fromQueue(domainEvents),
+          } as unknown as Orchestrator.OrchestratorV2["Service"]),
+          Layer.succeed(ThreadManagementService.ThreadManagementService, {
+            getThreadShell: (id: ThreadId) => Effect.succeed(shellOf(id)),
+            listProjectThreads: () => Effect.succeed([...requests.keys()].map((id) => ({ id }))),
+            getShellSnapshot: (options: { readonly threadIds: ReadonlyArray<ThreadId> }) =>
+              Effect.succeed({
+                threads: options.threadIds.flatMap((id) => {
+                  const found = shellOf(id);
+                  return found === null ? [] : [found];
+                }),
+              }),
+            getThreadRecords: (id: ThreadId) =>
+              Effect.succeed({ runtimeRequests: requests.get(id) ?? [], turnItems: [] }),
+          } as unknown as ThreadManagementService.ThreadManagementService["Service"]),
+          Layer.succeed(ServerSettings.ServerSettingsService, {
+            getSettings: Effect.sync(() => ({ home: home.value })),
+            subscribeChanges: PubSub.subscribe(settingsChanges).pipe(
+              Effect.map(Stream.fromSubscription),
+            ),
+          } as unknown as ServerSettings.ServerSettingsService["Service"]),
+          Layer.succeed(HomeService.HomeService, {
+            archiveFormerHomes: Effect.void,
+            dropGoneOrchestrator: Effect.void,
+            report: ({ events }) => Effect.succeed(events),
+            notifyMain: (notice) =>
+              home.value.threadId === null
+                ? Effect.fail(new HomeUnavailableError({ message: "Main is off." }))
+                : Effect.sync(() => (notices.push(notice), true)),
+          } as Partial<HomeService.HomeService["Service"]> as HomeService.HomeService["Service"]),
+          Layer.succeed(ServerEnvironment.ServerEnvironment, {
+            getEnvironmentId: Effect.succeed(hub),
+            getDescriptor: Effect.succeed({ label: "Laptop" }),
+          } as unknown as ServerEnvironment.ServerEnvironment["Service"]),
+          Layer.succeed(PeerMcpClient.PeerMcpClient, {} as PeerMcpClient.PeerMcpClient["Service"]),
+          Layer.succeed(PeerLinks.PeerLinks, {
+            names: Effect.succeed([]),
+          } as unknown as PeerLinks.PeerLinks["Service"]),
+          Layer.succeed(DirectAgentActivity.DirectAgentActivity, {
+            isEnabled: Effect.succeed(false),
+          } as unknown as DirectAgentActivity.DirectAgentActivity["Service"]),
+        ),
+      ),
+    );
+    const change = (threadId: string) =>
+      Queue.offer(domainEvents, { threadId: ThreadId.make(threadId) });
+    const setHome = (threadId: string | null) =>
+      Effect.suspend(() => {
+        home.value = {
+          ...home.value,
+          threadId: threadId === null ? null : ThreadId.make(threadId),
+        };
+        return PubSub.publish(settingsChanges, { home: home.value });
+      });
+    return { layer, requests, notices, change, setHome };
+  });
+
+  it.effect("floors every ask a thread waits on, and again when Home comes back on", () =>
+    Effect.gen(function* () {
+      const { layer, requests, notices, change, setHome } = yield* setup;
+      yield* Layer.build(layer);
+      // The shell names only the approval, but the question waits too.
+      requests.set("home-launched:a", [ask("deploy", "command"), ask("pick", "user_input")]);
+      yield* change("home-launched:a");
+      yield* TestClock.adjust("2 seconds");
+      yield* TestClock.adjust("3 minutes");
+      expect(notices.map((notice) => notice.requestId).toSorted()).toEqual(["deploy", "pick"]);
+
+      requests.set("home-launched:a", [ask("later", "user_input")]);
+      yield* change("home-launched:a");
+      yield* TestClock.adjust("2 seconds");
+      // Its floor fires while Home is off, so it tells no one.
+      yield* setHome(null);
+      yield* TestClock.adjust("3 minutes");
+      yield* setHome("home:current");
+      yield* TestClock.adjust("3 minutes");
+      expect(notices.slice(2).map((notice) => notice.requestId)).toEqual(["later"]);
+    }).pipe(Effect.scoped),
   );
 });
 
