@@ -320,7 +320,14 @@ const makeHarness = (options: HarnessOptions = {}) => {
           find: () => Effect.succeed(null),
         }),
         Layer.mock(WorkspaceFolders.WorkspaceFolders)({
-          forThread: () => Effect.succeed({ folders: options.threadFolders ?? [], extraRoots: [] }),
+          forThread: (input) =>
+            Effect.succeed({
+              folders:
+                input.projectId === projectId && input.worktreePath === null
+                  ? (options.threadFolders ?? [])
+                  : [],
+              extraRoots: [],
+            }),
         }),
         Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({
           refreshStatus,
