@@ -151,7 +151,6 @@ function recordedSpeech(
   return { own: null, playback };
 }
 
-/** Home's answers come from Home's own thread: those that land after hang-up never reach the call. */
 export function callTranscript(
   call: {
     readonly threadId: ThreadId;

@@ -14,12 +14,10 @@ export interface VoiceCallCard {
   readonly voiceThreadId: ThreadId;
   readonly requests: number;
   readonly relayTimes: ReadonlyArray<number>;
-  /** When the call's newest line landed: the card sits there in Home's feed. */
   readonly at: string;
   readonly preview: { readonly home: boolean; readonly text: string };
 }
 
-// The card rides on its first relay's message: Home's feed presentation only passes feed entries through.
 const cards = new WeakMap<ThreadFeedMessage, VoiceCallCard>();
 
 export function voiceCallCard(message: ThreadFeedMessage): VoiceCallCard | undefined {
@@ -37,7 +35,6 @@ export function relaySender(message: {
   return fromAgent ? message.senderThreadId : undefined;
 }
 
-/** The voice thread's own span, so the card and the call's page agree; relays or messages stand in without it. */
 export function callSpan(shell: EnvironmentThreadShell | null, fallbackMs: ReadonlyArray<number>) {
   const latest = shell?.source.latestVisibleMessage;
   const times =
@@ -71,7 +68,6 @@ const entryRunId = (entry: ThreadFeedEntry): RunId | null =>
 const isOrdinaryWork = ({ toolLike, prominent, projectedItem: { item } }: ThreadFeedActivity) =>
   toolLike && !prominent && item.type !== "approval_request" && item.type !== "user_input_request";
 
-/** What a relay-only run may hide: Home's replies and plain tool work. Anything else stays in Home's feed. */
 function hideable(entry: ThreadFeedEntry): boolean {
   if (entry.type === "message") return entry.message.role === "assistant";
   return entry.type === "activity-group" && entry.activities.every(isOrdinaryWork);
@@ -85,10 +81,6 @@ function isOtherInput(entry: ThreadFeedEntry): boolean {
   );
 }
 
-/**
- * Runs that a voice relay starts in the loaded feed and only relays feed, keyed to their call.
- * A run whose start is outside the loaded feed stays visible.
- */
 function relayRuns(
   feed: ReadonlyArray<ThreadFeedEntry>,
   voiceSender: (entry: ThreadFeedEntry) => ThreadId | undefined,
