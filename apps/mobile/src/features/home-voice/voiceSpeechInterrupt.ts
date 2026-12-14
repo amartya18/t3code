@@ -5,11 +5,22 @@ import { canRecall, recall } from "./voiceSpeechLine";
 import { goodbyeReply, isSpeaking, replyOf, stopSpeaking } from "./voiceSpeechReplies";
 import type { Call, Interrupt, VadEvent } from "./voiceSpeechTypes";
 
-export const DUCK_LEVEL = 0.25;
+const DUCK_LEVEL = 0.25;
+const OPENER_DIP = 0.8;
 const CONFIRM_MS = 250;
 const THINKING_CAP_MS = 3_000;
 const GATE_WAIT_MS = 1_500;
 const AGENT_SAID_WORDS = 25;
+
+export function playbackVolume({ interrupt, queue }: Call["state"]): number {
+  if (interrupt === null) return 1;
+  const item = queue.sent[0];
+  if (!item || replyOf(item.id) !== "opener") return DUCK_LEVEL;
+  if (!interrupt.latest.speaking) return 1;
+  const { heard, heardBeforeSegment } = interrupt;
+  const hasCurrentWords = heard !== heardBeforeSegment && wordCount(heard) > 0;
+  return hasCurrentWords ? DUCK_LEVEL : OPENER_DIP;
+}
 
 export function onVoice(call: Call, event: VadEvent) {
   const { state } = call;
@@ -23,13 +34,19 @@ export function onVoice(call: Call, event: VadEvent) {
       over: thinking ? "thinking" : "reply",
       started: event,
       latest: event,
+      heardBeforeSegment: "",
       probeToMs: null,
       heard: "",
       ask: null,
       passed: null,
     };
   } else if (event.speaking !== interrupt.latest.speaking) {
-    state.interrupt = { ...interrupt, latest: event, probeToMs: null };
+    state.interrupt = {
+      ...interrupt,
+      latest: event,
+      heardBeforeSegment: interrupt.heard,
+      probeToMs: null,
+    };
     if (!event.speaking) probe(call, state.interrupt, event.speechMs);
   }
 }
