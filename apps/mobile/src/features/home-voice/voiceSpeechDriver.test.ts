@@ -338,6 +338,7 @@ it("never sends a voice heard only inside a chime, and sends speech that runs on
   await vi.advanceTimersByTimeAsync(3_100);
   expect(waiting.chime).toHaveBeenCalledTimes(3);
   call.hear("vad", { speaking: true, atMs: 50_000 });
+  call.hear("micLevel", { level: 0.3, atMs: 50_000 });
   await vi.advanceTimersByTimeAsync(300);
   waiting.end();
   await vi.advanceTimersByTimeAsync(1_500);

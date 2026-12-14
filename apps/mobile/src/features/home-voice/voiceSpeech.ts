@@ -159,7 +159,7 @@ function onEvent(call: Call, event: VoiceSpeechEvent) {
     case "vad":
       return onVoice(call, event);
     case "segment":
-      if (event.chimeEcho || (event.verdict.kind === "judged" && event.verdict.nearSilent)) {
+      if (event.chimeEcho || event.verdict.nearSilent) {
         dropSegment(call, event.fromMs);
       }
       return;
