@@ -7312,21 +7312,8 @@
   "6268469827bc3657": "计划已就绪",
   "1afc6188772d29dd": "无法将会话设为稍后处理",
   "feb74aaaa671c005": "所选时间已过，请选择其他时间。",
-  "d62427548b0fb923": "Preparing",
-  "a64bf8a49e0b84ca": "工作中",
-  "9842880493c5d4b3": "等待中",
-  "efe2bbd413d7506e": "Approval",
-  "6e1d559a3856612e": "Input",
-  "ba2a66e7577e404d": "Request",
-  "b84aec628386fb22": "Limited",
-  "f2c2d92538d121a6": "失败",
-  "3289313a9cc92802": "完成",
-  "5916070cf859eb06": "Runs on this device",
-  "6222c0ef4db245a1": ["Runs on ", ["environment"]],
-  "03f60bfa49fac05f": [["environment"], " 已离线"],
   "9fc9c45ad6a9bd17": "无法执行会话操作",
   "c09ae2eda0c0bdb5": "此连接无法修改选中的部分会话。",
-  "6091e0fc8b143816": "another environment",
   "7f1ecb85ce32596b": "复制分支名失败",
   "373e4ba119612e4e": "复制会话 ID 失败",
   "98fc8937fe327596": "会话标题不能为空",
@@ -7401,11 +7388,6 @@
   "663f4b255cfd45d7": "已搞定",
   "3fa8f2db539948b2": "加载中",
   "b655b62eded46c1a": "无法加载更早的会话，点击重试",
-  "d25e63a931f2e473": {
-    "t": "span",
-    "i": 1,
-    "c": "Offline"
-  },
   "6392f9e0f61ae70c": "暂无项目",
   "19df05d390e2c3ae": "显示所有项目",
   "84fa7d3765db7e84": "暂无会话",
@@ -11040,6 +11022,7 @@
   "d64269d2c1506700": "隐藏这个服务器的会话。可在“环境”设置中重新开启。",
   "b06850d51cab5711": [["environment"], " 正在等待批准此设备"],
   "a6528cf818473317": [["environment"], " 正在重新连接"],
+  "03f60bfa49fac05f": [["environment"], " 已离线"],
   "231ebd12f91c2ba1": "立即重试",
   "79be67c8885af022": "重新连接",
   "48ce6c77a1a4c1a7": ["无法更新 ", ["environment"], " 服务器"],
@@ -12093,7 +12076,11 @@
   "c82c2e3732669c2f": "每条消息的附件总大小不能超过 10 MB。",
   "b8fa79bd3694a4d5": "无法附加此文件。图片必须是 PNG、JPEG、GIF 或 WebP 格式。",
   "4ac4425e9c5460e8": "无法加载此项。",
+  "efe2bbd413d7506e": "Approval",
   "cff58aac3d247c1b": "问题",
+  "a64bf8a49e0b84ca": "工作中",
+  "3289313a9cc92802": "完成",
+  "f2c2d92538d121a6": "失败",
   "4b4347a583a51a97": "需要你处理",
   "0e9eced709acdd60": "PR",
   "0c03164f7ad43ad4": "最小化",
@@ -12106,6 +12093,7 @@
       }
     ]
   ],
+  "6091e0fc8b143816": "another environment",
   "77b072c232cf7402": [
     [
       "count",
@@ -16372,8 +16360,8 @@
   "208e0c3899fc3a40": "Run Home on another environment.",
   "54a91ff60df73f67": "运行环境",
   "5e9c49e283685fa2": "The environment that hosts Home. Keep it running so Home stays reachable.",
-  "7244f96c2b818e8a": "No providers available.",
   "c64ab020a8d1c210": "模型",
+  "7244f96c2b818e8a": "No providers available.",
   "3bbc04e8191c1a1e": "Home always runs in full access. Choose a model you trust with that.",
   "87786e84135fb7d3": [["environment"], " is offline. Reconnect to manage this Home."],
   "f414a262d92484df": "Start fresh",
@@ -20527,6 +20515,24 @@
   "975137f883225ea8": "只能将文件夹添加为项目",
   "b1334089f58d4000": "将文件拖入会话即可添加附件。",
   "ba96aa0a018ba351": "拖入文件夹以添加项目",
+  "d62427548b0fb923": "Preparing",
+  "9842880493c5d4b3": "等待中",
+  "6e1d559a3856612e": "Input",
+  "ba2a66e7577e404d": "Request",
+  "b84aec628386fb22": "Limited",
+  "46e9b9d94058e68f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["已启动 ", ["count"], " 个会话"],
+        "other": ["已启动 ", ["count"], " 个会话"]
+      }
+    ]
+  ],
+  "baf3a04b29a5da55": "未启动任何会话",
+  "1fe8515d8a6eddc3": ["离线 · 上次活跃于 ", ["age"], "前"],
+  "611930a7fbc501b2": [["environment"], " 上的主页"],
   "48fd5559566d388a": "关闭通知",
   "8331636ba4228be0": [["agent"], "（共享）"],
   "c153f5c952ec25fd": [["count"], " 台机器需要处理"],
@@ -20813,6 +20819,39 @@
   "3d9a2f6b9c114039": "智能体提供方",
   "f4baf8deafbb227d": "已跳过",
   "f938bb483eb3d189": "最后重启",
+  "ef53ba600559cc05": ["上次活跃于 ", ["age"], "前"],
+  "196eb7b6838b4e7b": "主页已提问",
+  "a4808ea0b0420407": ["主页于 ", ["age"], "前提问"],
+  "2266c42281ce991d": "主页等待审批",
+  "10aff80ca609737f": [["age"], "前提问"],
+  "9668116b5e6ab9c9": ["提问 ", ["age"]],
+  "915a467fb8233424": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["另有 ", ["count"], " 项待处理"],
+        "other": ["另有 ", ["count"], " 项待处理"]
+      }
+    ]
+  ],
+  "eb61a3b5f74c6a29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " 项待处理"],
+        "other": [["count"], " 项待处理"]
+      }
+    ]
+  ],
+  "c9d0cf55942f6033": ["最早于 ", ["age"], "前"],
+  "1e71a49cde6dd565": ["最早 ", ["age"]],
+  "fcec2af28d2309e2": [["count"], " 个运行中"],
+  "82c284fcc8b3ffcb": [["count"], " 项已完成"],
+  "01ce33d469ac51b4": [["age"], "前开始"],
+  "1d586ba63a2587a4": [["age"], "前完成"],
+  "bd34bb06956a4c5f": ["空闲 ", ["age"]],
   "c7a96a282279387e": "请在该机器上更新 T3 Code",
   "4a537961b4c9ed6d": "未连接",
   "b65827a0bb2842d9": "需要手动更新",
@@ -21614,7 +21653,6 @@
   "16001dc86b606203": "经过",
   "7ac83c5d3de4625e": [["names"], " 等另外 ", ["count"], " 个"],
   "2b2b26d531b9208f": [["count"], " 个并行"],
-  "fcec2af28d2309e2": [["count"], " 个运行中"],
   "d705a8ecb8581a52": "向你提问",
   "59242bf7656eda70": "已暂停",
   "8abb35a2b7c99f0a": "目前的步骤",

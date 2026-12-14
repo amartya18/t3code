@@ -9,15 +9,17 @@ keep running elsewhere, such as a home server. Add Home wherever you want one.
 
 ## Start Home
 
-Open **Settings → Home** in the desktop app, the web app or the mobile app, and
-add Home. When the app is connected to several environments, pick which one
-runs it, then pick a model. Each Home then sits at the top of the sidebar,
-labeled with its environment when that is not this device. Open it from there,
-from the command palette, or with its keyboard shortcut, which steps through
-your Homes when you have more than one.
+Open **Settings → Home**. On desktop and web, select **Add Home** and choose
+an environment, even if only one is available. Pick a model and select
+**Add Home** to confirm. On mobile, tap **Turn on Home** for the environment
+you want. Home starts with that environment's default model.
 
 Home always runs in full access. It can approve requests in your other threads,
 so choose a model you trust with that.
+
+On desktop and web, the sidebar lists each Home by environment. Hover over
+a Home to see which threads need you. Open a Home from the sidebar or the
+command palette. The Home keyboard shortcut steps through your Homes.
 
 ## What Home does on its own
 

@@ -23,7 +23,7 @@ export const homesAtom = createHomesAtom({
   primaryEnvironmentIdAtom,
 });
 
-export const { homeChildrenAtom, homeChildAttentionAtom } = createHomeChildAtoms({
+export const { homeChildrenAtom } = createHomeChildAtoms({
   label: "web-home",
   homesAtom,
   threadShellsAtom: environmentThreadShells.threadShellsAtom,

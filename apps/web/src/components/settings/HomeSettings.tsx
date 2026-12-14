@@ -142,27 +142,15 @@ function HomeList(props: {
     const home = homeOn(environment.environmentId);
     return home === null ? [] : [{ environment, home }];
   });
-  const missing = environments.filter(
-    (environment) =>
-      homeOn(environment.environmentId) === null && environment.environmentId !== draft,
-  );
+  const missing = environments.filter((environment) => homeOn(environment.environmentId) === null);
   const draftEnvironment =
-    environments.find(
-      (environment) =>
-        environment.environmentId === draft && homeOn(environment.environmentId) === null,
-    ) ?? null;
+    missing.find((environment) => environment.environmentId === draft) ?? null;
   const open =
     expanded === undefined
       ? added.length === 1
         ? added[0]!.environment.environmentId
         : null
       : expanded;
-  const startAdd = () => {
-    const [first, ...rest] = missing;
-    if (first === undefined) return;
-    if (rest.length === 0) setDraft(first.environmentId);
-    else setMenuOpen(true);
-  };
   const addControl =
     draftEnvironment !== null || missing.length === 0 ? null : (
       <AddHomeButton
@@ -178,7 +166,6 @@ function HomeList(props: {
       <HomeAddRow
         key={draftEnvironment.environmentId}
         environment={draftEnvironment}
-        named={environments.length > 1}
         onCancel={() => setDraft(null)}
       />
     );
@@ -216,7 +203,7 @@ function HomeList(props: {
           description={gt`Run Home on another environment.`}
           className="cursor-pointer hover:bg-accent/50"
           onClick={(event) => {
-            if (isRowClick(event)) startAdd();
+            if (isRowClick(event)) setMenuOpen(true);
           }}
           control={addControl}
         />
@@ -234,15 +221,6 @@ function AddHomeButton(props: {
 }) {
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const { missing, variant, onPick } = props;
-  const [first, ...rest] = missing;
-  if (first === undefined) return null;
-  if (rest.length === 0) {
-    return (
-      <Button size="sm" variant={variant} onClick={() => onPick(first.environmentId)}>
-        <T>Add Home</T>
-      </Button>
-    );
-  }
   return (
     <Menu open={props.menuOpen} onOpenChange={props.onMenuOpenChange}>
       <MenuTrigger render={<Button size="sm" variant={variant} />}>
@@ -447,13 +425,9 @@ function useHomeModel(environmentId: EnvironmentId) {
   return { selection, picker };
 }
 
-function HomeAddRow(props: {
-  environment: EnvironmentPresentation;
-  named: boolean;
-  onCancel: () => void;
-}) {
+function HomeAddRow(props: { environment: EnvironmentPresentation; onCancel: () => void }) {
   const gt = useGT();
-  const { environment, named, onCancel } = props;
+  const { environment, onCancel } = props;
   const { environmentId } = environment;
   const { selection, picker } = useHomeModel(environmentId);
   const enable = useAtomCommand(homeEnvironment.enable, { reportFailure: false });
@@ -477,7 +451,7 @@ function HomeAddRow(props: {
 
   return (
     <SettingsRow
-      title={named ? <EnvironmentTitle environment={environment} /> : gt`Model`}
+      title={<EnvironmentTitle environment={environment} />}
       description={gt`Home always runs in full access. Choose a model you trust with that.`}
       control={
         <div className="flex flex-wrap items-center justify-end gap-1.5">
