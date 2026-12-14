@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - a plain script around the Claude Agent SDK, which is promise-based.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- a plain script around the Claude Agent SDK, which is promise-based.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeModule from "node:module";
 import * as NodeFSP from "node:fs/promises";
