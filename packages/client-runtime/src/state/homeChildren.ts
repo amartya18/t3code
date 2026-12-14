@@ -104,13 +104,22 @@ function presentHomeChild(shell: HomeChildShell, homeRef: ScopedThreadRef): Home
 
 const oldestFirst = (left: HomeChild, right: HomeChild) => left.since.localeCompare(right.since);
 
+/** The Orchestrator, only while it waits on the user: its question is Main's to show. */
+export const orchestratorAsking = (shell: HomeChildShell | undefined): Array<HomeChildShell> => {
+  if (shell === undefined) return [];
+  const attention = homeChildAttention(shell);
+  return attention === "approval" || attention === "question" ? [shell] : [];
+};
+
 export function selectHomeChildren(
   shells: ReadonlyArray<HomeChildShell>,
   homeRef: ScopedThreadRef,
+  orchestrator?: HomeChildShell,
 ): HomeChildren {
   const launched = shells.filter(isHomeChild);
-  if (launched.length === 0) return EMPTY_HOME_CHILDREN;
-  const children = launched.map((shell) => presentHomeChild(shell, homeRef));
+  const asking = orchestratorAsking(orchestrator);
+  if (launched.length === 0 && asking.length === 0) return EMPTY_HOME_CHILDREN;
+  const children = [...asking, ...launched].map((shell) => presentHomeChild(shell, homeRef));
   const openPullRequests = new Map<string, HomePullRequest & { readonly at: number }>();
   for (const shell of launched) {
     for (const link of shell.pullRequests) {

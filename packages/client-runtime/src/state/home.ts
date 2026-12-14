@@ -19,6 +19,7 @@ import {
   type HomeChildShell,
   homeChildAttention,
   isHomeChild,
+  orchestratorAsking,
   rollUpHomeAttention,
   sameHomeChildren,
   selectHomeChildren,
@@ -65,6 +66,7 @@ export function createHomeEnvironmentAtoms<R, E>(
 export interface HomeHost {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
+  readonly orchestratorThreadId: ThreadId | null;
 }
 
 const sameHomes = (left: ReadonlyArray<HomeHost>, right: ReadonlyArray<HomeHost>) =>
@@ -72,7 +74,8 @@ const sameHomes = (left: ReadonlyArray<HomeHost>, right: ReadonlyArray<HomeHost>
   left.every(
     (home, index) =>
       home.environmentId === right[index]!.environmentId &&
-      home.threadId === right[index]!.threadId,
+      home.threadId === right[index]!.threadId &&
+      home.orchestratorThreadId === right[index]!.orchestratorThreadId,
   );
 
 /**
@@ -90,10 +93,15 @@ export function createHomesAtom(input: {
       input.primaryEnvironmentIdAtom === undefined ? null : get(input.primaryEnvironmentIdAtom);
     const next: Array<HomeHost> = [];
     for (const environmentId of enabledEnvironmentIds(get(input.catalogValueAtom))) {
-      const threadId = get(input.settingsValueAtom(environmentId))?.home.threadId ?? null;
-      if (threadId === null) continue;
-      if (environmentId === primary) next.unshift({ environmentId, threadId });
-      else next.push({ environmentId, threadId });
+      const settings = get(input.settingsValueAtom(environmentId))?.home;
+      if (settings === undefined || settings.threadId === null) continue;
+      const home = {
+        environmentId,
+        threadId: settings.threadId,
+        orchestratorThreadId: settings.orchestratorThreadId,
+      };
+      if (environmentId === primary) next.unshift(home);
+      else next.push(home);
     }
     if (!sameHomes(previous, next)) previous = next;
     return previous;
@@ -123,7 +131,7 @@ const NO_LINKS: ReadonlySet<EnvironmentId> = new Set();
 export const isHomeMain = (home: ServerSettings["home"], threadId: ThreadId | undefined) =>
   home.orchestratorThreadId !== null && home.threadId === threadId;
 
-export const homeKey = (home: HomeHost) =>
+export const homeKey = (home: Pick<HomeHost, "environmentId" | "threadId">) =>
   scopedThreadKey(scopeThreadRef(home.environmentId, home.threadId));
 
 /** Each Home's launched threads and what they need, keyed by `homeKey`. */
@@ -148,7 +156,7 @@ export function createHomeChildAtoms<E>(input: {
   const launchedBy = (get: Atom.AtomContext, key: string) => {
     const homes = get(input.homesAtom);
     const home = homes.find((candidate) => homeKey(candidate) === key);
-    if (home === undefined) return { home: null, launched: [] };
+    if (home === undefined) return { home: null, launched: [], orchestrator: undefined };
     const launched = get(input.threadShellsAtom).filter(
       (shell) =>
         isHomeChild(shell) &&
@@ -156,25 +164,36 @@ export function createHomeChildAtoms<E>(input: {
           get(linkedFromAtom(environmentId)),
         ) === home,
     );
-    return { home, launched };
+    const orchestrator = get(input.threadShellsAtom).find(
+      (shell) =>
+        shell.environmentId === home.environmentId && shell.id === home.orchestratorThreadId,
+    );
+    return { home, launched, orchestrator };
   };
   return {
     homeChildrenAtom: Atom.family((key: string) => {
       let previous = EMPTY_HOME_CHILDREN;
       return Atom.make((get) => {
-        const { home, launched } = launchedBy(get, key);
+        const { home, launched, orchestrator } = launchedBy(get, key);
         const next =
           home === null
             ? EMPTY_HOME_CHILDREN
-            : selectHomeChildren(launched, scopeThreadRef(home.environmentId, home.threadId));
+            : selectHomeChildren(
+                launched,
+                scopeThreadRef(home.environmentId, home.threadId),
+                orchestrator,
+              );
         if (!sameHomeChildren(previous, next)) previous = next;
         return previous;
       }).pipe(Atom.withLabel(`${input.label}:children:${key}`));
     }),
     homeChildAttentionAtom: Atom.family((key: string) =>
-      Atom.make((get) =>
-        rollUpHomeAttention(launchedBy(get, key).launched.map(homeChildAttention)),
-      ).pipe(Atom.withLabel(`${input.label}:child-attention:${key}`)),
+      Atom.make((get) => {
+        const { launched, orchestrator } = launchedBy(get, key);
+        return rollUpHomeAttention(
+          [...orchestratorAsking(orchestrator), ...launched].map(homeChildAttention),
+        );
+      }).pipe(Atom.withLabel(`${input.label}:child-attention:${key}`)),
     ),
   };
 }

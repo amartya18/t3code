@@ -14,6 +14,7 @@ const unknown = EnvironmentId.make("unknown");
 const home = (environmentId: EnvironmentId): HomeHost => ({
   environmentId,
   threadId: ThreadId.make(`home:${environmentId}`),
+  orchestratorThreadId: null,
 });
 
 const noLinks = () => new Set<EnvironmentId>();
@@ -47,7 +48,9 @@ describe("launchingHome", () => {
 
 describe("createHomesAtom", () => {
   const settingsWithHome = (environmentId: EnvironmentId) =>
-    Atom.make({ home: { threadId: home(environmentId).threadId } } as ServerSettings);
+    Atom.make({
+      home: { threadId: home(environmentId).threadId, orchestratorThreadId: null },
+    } as ServerSettings);
   const catalog = (ids: ReadonlyArray<EnvironmentId>): EnvironmentCatalogState => ({
     isReady: true,
     entries: new Map(ids.map((id) => [id, { enabled: true } as ConnectionCatalogEntry])),

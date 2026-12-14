@@ -99,6 +99,15 @@ describe("selectHomeChildren", () => {
   });
 
   it.each([
+    ["asking a question", { hasPendingUserInput: true }, 1],
+    ["waiting on an approval", { hasPendingApprovals: true }, 1],
+    ["working", { runtime: runtime("running"), latestRun: run("running") }, 0],
+  ])("lists the Orchestrator %s as needing you", (_case, overrides, needsYou) => {
+    const orchestrator = shell("home-orchestrator:1", overrides);
+    expect(selectHomeChildren([], homeRef, orchestrator).needsYou).toHaveLength(needsYou);
+  });
+
+  it.each([
     ["a pending approval", { hasPendingApprovals: true }, "needs-you", "approval"],
     [
       "a subagent approval",
