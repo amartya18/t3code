@@ -24,6 +24,7 @@ import {
   voiceSessionAtom,
   type VoiceSession,
 } from "./voiceSession";
+import { recordPlayback, type PlaybackRecorder } from "./voicePlayback";
 import { voiceIdAtom, voiceModeSettingsAtom } from "./voiceSettings";
 import {
   createVoiceSpeechDriver,
@@ -91,16 +92,18 @@ export function useVoiceSpeech(session: VoiceSession, homeWorking: boolean) {
   useEffect(() => {
     if (voiceEngine === null) return;
     const closeLog = openCallLog(thread);
+    const recorder = recordPlayback(thread);
     const opened = createVoiceSpeechDriver({
       ...start,
       engine: voiceEngine,
       vocabulary: VOICE_VOCABULARY,
-      ports: voicePorts(voiceEngine, thread),
+      ports: voicePorts(voiceEngine, thread, recorder),
     });
     driver = opened;
     return () => {
       driver = null;
       appAtomRegistry.set(voiceSpeechAtom, null);
+      recorder.flush();
       void opened.dispose().then(closeLog);
     };
   }, [thread, start]);
@@ -127,7 +130,11 @@ export function useVoiceSpeech(session: VoiceSession, homeWorking: boolean) {
   );
 }
 
-function voicePorts(engine: VoiceEngine, thread: ScopedThreadRef): VoiceSpeechPorts {
+function voicePorts(
+  engine: VoiceEngine,
+  thread: ScopedThreadRef,
+  recorder: PlaybackRecorder,
+): VoiceSpeechPorts {
   return {
     send: async (text, messageId) => {
       const settings = appAtomRegistry.get(voiceModeSettingsAtom);
@@ -152,6 +159,7 @@ function voicePorts(engine: VoiceEngine, thread: ScopedThreadRef): VoiceSpeechPo
     onSpeaker: (on) => updateVoiceSession(() => ({ speaker: on })),
     onHangUp: endVoiceSession,
     onChange: ({ engine: status, own, playback }) => {
+      recorder.update(playback);
       const shown = appAtomRegistry.get(voiceSpeechAtom);
       if (shown?.engine === status && shown.own === own && shown.playback === playback) return;
       appAtomRegistry.set(voiceSpeechAtom, { engine: status, own, playback });
