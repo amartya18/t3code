@@ -562,6 +562,7 @@ describe("makeLinkedWatcher", () => {
       });
       remote.listed = [
         item("home:there"),
+        item("home-orchestrator:there"),
         item("delegated", delegatedFrom(hub)),
         item("delegated-asks", { ...delegatedFrom(hub), ...waitingOn("question") }),
         item("from-elsewhere", delegatedFrom(EnvironmentId.make("other"))),

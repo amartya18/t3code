@@ -91,7 +91,7 @@ function viewOfListItem(item: OrchestratorMcpThreadListItem): WatchedThreadView 
     threadId: item.threadId,
     title: item.title,
     createdAtMs: Date.parse(item.createdAt),
-    internal: isHomeThreadId(item.threadId) || item.relationshipToParent === "subagent",
+    internal: isHomeAgentThreadId(item.threadId) || item.relationshipToParent === "subagent",
     attention: attentionFrom(item),
     completedRunId: item.status === "completed" ? item.latestRunId : null,
     archived: false,
@@ -146,7 +146,7 @@ function cardStateOfListItem(
 }
 
 const alreadyShownHere = (localEnvironmentId: EnvironmentId, item: OrchestratorMcpThreadListItem) =>
-  isHomeThreadId(item.threadId) ||
+  isHomeAgentThreadId(item.threadId) ||
   (item.delegatedFrom?.environmentId === localEnvironmentId && item.pendingRequest === undefined);
 
 const LinkedProjects = Schema.Struct({
