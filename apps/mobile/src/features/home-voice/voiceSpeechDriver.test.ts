@@ -255,6 +255,26 @@ it("ignores a voice no louder than the room", async () => {
   expect(call.calls.filter((line) => line.startsWith("send"))).toEqual([]);
 });
 
+it("turns an agent's opener back up after a near-silent blip, but not after a soft word, before the room is learned", async () => {
+  const askGate = vi.fn<VoiceSpeechPorts["askGate"]>(() => new Promise(() => {}));
+  const call = open(
+    { askGate },
+    { transcribe: async () => ({ text: "Thank you." }) },
+    { opener: "Hi Amar, can I deploy?" },
+  );
+  call.driver.dispatch({ type: "gate", ready: true });
+  await settle();
+  const volume = () => call.calls.filter((line) => line.startsWith("duck")).at(-1);
+
+  await call.voice(0.00002, 300);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(volume()).toBe("duck 1.00");
+
+  await call.voice(0.003, 300);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(volume()).toBe("duck 0.25");
+});
+
 it("shows a reply the engine couldn't voice as cut", async () => {
   const call = open({}, { speak: () => Promise.reject(new Error("synth_failed")) });
   await settle();
