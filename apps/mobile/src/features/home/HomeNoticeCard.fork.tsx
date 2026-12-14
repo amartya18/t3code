@@ -15,11 +15,13 @@ import { Pressable, View } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
+import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
 import { useOpenThreadLink } from "../threads/useOpenThreadLink";
 import type { HomeNotice } from "./homeTexting.fork";
 
@@ -30,6 +32,7 @@ export function HomeNoticeCard(props: {
 }) {
   const { source } = props.item;
   const text = source.text ?? props.item.summary;
+  const markdownStyles = useMarkdownPreviewStyles();
   if (source.notice !== "ask") {
     return (
       <View className="mb-3 px-1">
@@ -38,9 +41,7 @@ export function HomeNoticeCard(props: {
           failed={source.notice === "failure"}
           mainEnvironmentId={props.mainEnvironmentId}
         />
-        <Text selectable className="font-sans text-base leading-6 text-foreground">
-          {text}
-        </Text>
+        <SelectableMarkdownText markdown={text} textStyle={markdownStyles.nativeTextStyle} />
       </View>
     );
   }

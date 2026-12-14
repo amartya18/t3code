@@ -14,6 +14,7 @@ import { useTurnItemDetail } from "~/state/queries";
 import { threadEnvironment } from "~/state/threads";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { cn } from "~/lib/utils";
+import ChatMarkdown from "../ChatMarkdown";
 import { TimelineRowCtx } from "../chat/timelineRowContext";
 import { Button } from "../ui/button";
 
@@ -31,7 +32,7 @@ export function HomeNoticeRow({ item, createdAt }: { item: HomeNotice; createdAt
     return (
       <div className="py-1">
         <ThreadName source={source} failed={source.notice === "failure"} />
-        <p className="whitespace-pre-wrap text-sm">{text}</p>
+        <ChatMarkdown text={text} cwd={undefined} parseRawHtml={false} lineBreaks />
       </div>
     );
   }
