@@ -11829,7 +11829,7 @@
   "ecff7f0e12c370b8": "None found",
   "3a7cd28bb7fa0518": "Agenten dürfen mich anrufen",
   "2b8b2340c8b0e12f": "Agenten können dieses Telefon klingeln lassen, wenn sie dich brauchen; wenn du annimmst, beginnt ein Sprachanruf.",
-  "c96a1090543495dd": "Sendet nach jedem Sprachanruf, was das Telefon gehört und getan hat, an deinen T3-Server, damit Sprachprobleme behoben werden können. Dazu gehören auch Wörter, die es gehört, aber nicht gesendet hat. Der Server bewahrt sie eine begrenzte Zeit auf, und nichts geht anderswohin.",
+  "82ae298871bb3135": "Sendet nach jedem Sprachanruf, was das Telefon gehört und getan hat, an deinen T3-Server, damit Sprachprobleme behoben werden können. Dazu gehören auch Wörter, die es gehört, aber nicht gesendet hat. Der Server bewahrt sie auf, bis du sie löschst, und nichts geht anderswohin.",
   "ee87199c7e1c5938": "Sprachdiagnose",
   "1fac95be187dc72e": "Anrufaudio einschließen",
   "d22de4107d96935c": "Sendet außerdem eine Aufnahme deiner Seite des Anrufs.",
@@ -11841,6 +11841,23 @@
   "4ce3dd040c2c5a93": "Sprach-Download konnte nicht gelöscht werden",
   "3071bc6959f83193": "Start voice mode",
   "27dd800a39875572": "Voice mode, no Voice project found",
+  "46f23a116143b7d8": [
+    [
+      "requests",
+      "plural",
+      {
+        "one": [["requests"], " Anfrage"],
+        "other": [["requests"], " Anfragen"]
+      }
+    ],
+    " · ",
+    ["minutes"],
+    " Min."
+  ],
+  "8ad0cf5c2c5841ed": "Sprachanruf",
+  "8dafbf3088972fde": ["Home: ", ["text"]],
+  "770b30fb7cf12961": ["Sprachanruf, ", ["summary"], ". ", ["preview"]],
+  "367df7b04ec1d5f0": "Öffnet den ganzen Anruf.",
   "fa081cfca6657e83": "Stummschaltung aufheben",
   "fdacfa462e6fa207": "Stummschalten",
   "c1b6407c43948b9d": "Lautsprecher",
@@ -11856,7 +11873,11 @@
   "d13581aef2078121": "Die Stimme funktioniert nicht mehr",
   "6808bd46f027ba71": "Mikrofonzugriff ist aus",
   "8a3dac2c46142432": "Pausiert, während eine andere App Audio nutzt",
+  "4ffa5229db57fdf1": [["time"], " · ", ["minutes"], " Min."],
+  "9fa62876d366cb6b": "Dieser Anruf konnte nicht geladen werden.",
+  "9b1faa0866a0ef8b": "In diesem Anruf wurde nichts gesagt.",
   "d668bdb80a1cd0d3": [["name"], " hat geantwortet"],
+  "b6280a0138934f4a": "Nicht gehört",
   "cd7cadbc32dfe625": "Sprache ist ab iOS 26.4 vorerst aus, weil sie dort abstürzt",
   "82c4c0a06e4c3242": "Kein Voice-Projekt",
   "dbe95231ca0df745": "Der Sprachmodus braucht ein Projekt namens Voice auf dem Rechner des Threads, mit dem du sprichst. Füge eines hinzu oder wähle in den Voice-Einstellungen ein anderes Projekt.",
@@ -11869,19 +11890,6 @@
     "Der Sprachanruf braucht ",
     ["machine"],
     ". Versuche es erneut, sobald er online ist."
-  ],
-  "46f23a116143b7d8": [
-    [
-      "requests",
-      "plural",
-      {
-        "one": [["requests"], " Anfrage"],
-        "other": [["requests"], " Anfragen"]
-      }
-    ],
-    " · ",
-    ["minutes"],
-    " Min."
   ],
   "6a66deb361123960": "Kommentar wird gepostet",
   "75a44bdd14d5f8f2": "Kommentieren",

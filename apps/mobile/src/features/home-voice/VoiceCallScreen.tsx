@@ -1,38 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
-import type { EnvironmentId } from "@t3tools/contracts";
-import * as DateTime from "effect/DateTime";
-import { useGT, useLocale, useMessages } from "gt-react-native";
-import { memo, useEffect, useRef, useState } from "react";
-import {
-  Linking,
-  ScrollView,
-  StyleSheet,
-  View,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-} from "react-native";
-import Animated, {
-  FadeIn,
-  LayoutAnimationConfig,
-  LinearTransition,
-  useAnimatedStyle,
-} from "react-native-reanimated";
+import { useGT } from "gt-react-native";
+import { useEffect } from "react";
+import { Linking, StyleSheet, View } from "react-native";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
-import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import { cn } from "../../lib/cn";
-import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
-import {
-  buildThreadFeed,
-  createThreadFeedCache,
-  type ThreadFeedActivity,
-} from "@t3tools/client-runtime/work-log/thread-feed";
-import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
-import { ThreadWorkLogRow } from "../threads/thread-work-log";
 import { useRetryEnvironment } from "../connection/useRetryEnvironment";
 import { CALL_WAVE, callGlow } from "./callWave";
 import {
@@ -55,7 +31,8 @@ import {
   type VoiceWave,
 } from "./VoiceCallControls";
 import { voiceSessionAtom, type VoiceSession } from "./voiceSession";
-import { voiceToolCalls, voiceTranscript, type TranscriptLine } from "./voiceTranscript";
+import { useCallLog, VoiceTranscriptList } from "./VoiceTranscriptList";
+import { voiceTranscript } from "./voiceTranscript";
 
 export function VoiceCallScreen() {
   const session = useAtomValue(voiceSessionAtom);
@@ -137,62 +114,10 @@ function CallGlow(props: { readonly wave: VoiceWave }) {
   );
 }
 
-const ROW_ENTERING = FadeIn.duration(180);
-const ROW_LAYOUT = LinearTransition.duration(180);
-const FOLLOW_SLACK = 24;
-
-function useFollowNewest() {
-  const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const following = useRef(true);
-  const laidOut = useRef(false);
-  const release = () => {
-    following.current = false;
-  };
-  const settle = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-    following.current =
-      contentSize.height - contentOffset.y - layoutMeasurement.height <= FOLLOW_SLACK;
-  };
-  return {
-    ref,
-    onScrollBeginDrag: release,
-    onMomentumScrollBegin: release,
-    onScrollEndDrag: settle,
-    onMomentumScrollEnd: settle,
-    onContentSizeChange: () => {
-      if (!following.current) return;
-      ref.current?.scrollToEnd({ animated: laidOut.current });
-      laidOut.current = true;
-    },
-  };
-}
-
 function VoiceTranscript(props: { readonly session: VoiceSession }) {
   const { thread, call } = props.session;
-  const data = useVoiceThread(props.session);
+  const { messages, tools } = useCallLog(useVoiceThread(props.session));
   const speech = useAtomValue(voiceSpeechAtom);
-  const follow = useFollowNewest();
-  const m = useMessages();
-  const locale = useLocale();
-  const [cache] = useState(createThreadFeedCache);
-  const messages =
-    data?.messages.flatMap(({ id, role, text, createdAt, notification }) =>
-      notification === undefined
-        ? { id, role, text, createdAtMs: DateTime.toEpochMillis(createdAt) }
-        : [],
-    ) ?? [];
-  const tools =
-    data === null
-      ? []
-      : voiceToolCalls(
-          buildThreadFeed(data.visibleTurnItems, {
-            attempts: data.attempts,
-            nodes: data.nodes,
-            cache,
-            resolve: m,
-            locale,
-          }),
-        );
   const opener = { id: "opener", kind: "agent" as const, text: call?.opener ?? "", unheard: "" };
   const lines = [
     ...(call === null ? [] : [opener]),
@@ -201,24 +126,7 @@ function VoiceTranscript(props: { readonly session: VoiceSession }) {
 
   return (
     <>
-      <ScrollView
-        {...follow}
-        className="flex-1"
-        contentContainerClassName="grow justify-end gap-3 px-6 pb-3 pt-4"
-        accessibilityLiveRegion="polite"
-      >
-        <LayoutAnimationConfig skipEntering>
-          {lines.map((line, index) => (
-            <Animated.View key={line.id} entering={ROW_ENTERING} layout={ROW_LAYOUT}>
-              {line.kind === "tool" ? (
-                <VoiceToolRow activity={line.activity} environmentId={thread.environmentId} />
-              ) : (
-                <TranscriptRow line={line} newest={index === lines.length - 1} />
-              )}
-            </Animated.View>
-          ))}
-        </LayoutAnimationConfig>
-      </ScrollView>
+      <VoiceTranscriptList lines={lines} environmentId={thread.environmentId} />
       <View className="gap-1 px-6">
         {speech === null ? null : <EngineNote engine={speech.engine} />}
         <OfflineNote thread={thread} />
@@ -319,80 +227,4 @@ function LoadingNote(props: { readonly title: string; readonly detail: string })
       </View>
     </View>
   );
-}
-
-const VoiceToolRow = memo(function VoiceToolRow(props: {
-  readonly activity: ThreadFeedActivity;
-  readonly environmentId: EnvironmentId;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const iconSubtleColor = useThemeColor("text-icon-subtle");
-  const { themeAppearance } = useAppearancePreferences();
-  return (
-    <ThreadWorkLogRow
-      row={props.activity}
-      anchorKey={props.activity.id}
-      copied={false}
-      expanded={expanded}
-      environmentId={props.environmentId}
-      iconSubtleColor={iconSubtleColor}
-      themeAppearance={themeAppearance}
-      onCopyRow={({ row }) =>
-        copyTextWithHaptic(row.getCopyText(), { target: "voice-tool-row", feedback: "selection" })
-      }
-      onToggleRow={() => setExpanded((open) => !open)}
-      renderImage={() => null}
-      renderReasoning={(text) => <Text className="text-sm text-foreground-muted">{text}</Text>}
-      onPressPreview={() => {}}
-    />
-  );
-});
-
-function TranscriptRow(props: {
-  readonly line: Exclude<TranscriptLine, { kind: "tool" }>;
-  readonly newest: boolean;
-}) {
-  const gt = useGT();
-  const { line, newest } = props;
-  switch (line.kind) {
-    case "peerReply":
-    case "peerNote":
-      return (
-        <View className="flex-row items-center gap-1.5">
-          <SymbolView
-            name={line.name === "Home" ? "house" : "bubble.left"}
-            size={12}
-            tintColorClassName="accent-icon-muted"
-            type="monochrome"
-          />
-          <Text numberOfLines={2} className="shrink text-xs text-foreground-muted">
-            {line.kind === "peerReply" ? gt`${{ name: line.name }} replied` : line.text}
-          </Text>
-        </View>
-      );
-    case "agent":
-      return (
-        <Text
-          className={cn("text-base", newest ? "text-foreground" : "text-foreground-muted")}
-          style={{ maxWidth: "88%" }}
-        >
-          {line.text}
-          <Text className="text-foreground-muted opacity-50">
-            {line.text === "" ? line.unheard : ` ${line.unheard}`}
-          </Text>
-        </Text>
-      );
-    case "user":
-      return (
-        <Text
-          className={cn(
-            "self-end text-right text-base text-foreground-muted",
-            !newest && "opacity-70",
-          )}
-          style={{ maxWidth: "80%" }}
-        >
-          {line.text}
-        </Text>
-      );
-  }
 }

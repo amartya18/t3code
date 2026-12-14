@@ -19,7 +19,8 @@ import { homesAtom } from "../../state/home";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { engineConfig, VOICE_SUPPORT } from "./voiceEngine";
 import { setVoiceDiagnostics } from "./voiceDiagnostics";
-import { useVoiceModelOptions, voiceReasoning, withLowEffort } from "./voiceModels";
+import { withLowEffort } from "./voiceInstances";
+import { useVoiceModelOptions, voiceReasoning } from "./voiceModels";
 import { voiceSessionAtom } from "./voiceSession";
 import {
   agentCallsSettingAtom,
@@ -109,7 +110,10 @@ function VoiceRows() {
         }))}
         onPressAction={({ nativeEvent }) => {
           const picked = options.find((option) => option.key === nativeEvent.event);
-          if (picked) void saveVoiceSettings({ modelSelection: withLowEffort(picked) });
+          if (picked)
+            void saveVoiceSettings({
+              modelSelection: withLowEffort(picked.selection, picked.capabilities),
+            });
         }}
       >
         <MenuRowButton
@@ -199,7 +203,7 @@ export function VoiceDiagnosticsSection() {
   return (
     <SettingsSection
       title={gt`Diagnostics`}
-      footer={gt`After each voice call, sends what the phone heard and did to your T3 server, to help fix voice problems. This includes words it heard but didn't send. The server keeps it for a limited time, and nothing goes anywhere else.`}
+      footer={gt`After each voice call, sends what the phone heard and did to your T3 server, to help fix voice problems. This includes words it heard but didn't send. The server keeps it until you delete it, and nothing goes anywhere else.`}
     >
       <ListToggleRow
         icon="stethoscope"

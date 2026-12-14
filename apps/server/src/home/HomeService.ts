@@ -9,9 +9,14 @@ import {
   HOME_REPORT_MESSAGE_ID_PREFIX,
   HOME_THREAD_ID_PREFIX,
   type HomeEnableInput,
+  type HomeMessage,
   type HomeReadInput,
   type HomeReadResult,
+  type HomeSearchInput,
+  type HomeSearchResult,
   type HomeSettings,
+  type HomeThreadReadInput,
+  type HomeThreadReadResult,
   type HomeThreadResult,
   HomeUnavailableError,
   isHomeLaunchedThreadId,
@@ -25,6 +30,7 @@ import {
   type OrchestrationV2ServerCommand,
   type OrchestrationV2ThreadShell,
   ThreadId,
+  type TurnItemId,
 } from "@t3tools/contracts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
@@ -37,6 +43,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import { readThreadPage } from "../mcp/OrchestratorMcpService.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
+import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -46,6 +53,13 @@ import {
   readLatestReply,
   type ThreadLinker,
 } from "./agentStatus.ts";
+import {
+  HOME_SEARCH_CANDIDATES,
+  HOME_SEARCH_DEFAULT_LIMIT,
+  homeSearchStems,
+  type HomeSearchDoc,
+  rankHomeSearch,
+} from "./homeSearch.ts";
 
 export class HomeService extends Context.Service<
   HomeService,
@@ -78,8 +92,19 @@ export class HomeService extends Context.Service<
     readonly read: (
       options: HomeReadInput & { readonly link: ThreadLinker },
     ) => Effect.Effect<HomeReadResult, HomeUnavailableError>;
+    readonly readThread: (
+      input: HomeThreadReadInput,
+    ) => Effect.Effect<HomeThreadReadResult, HomeUnavailableError>;
+    readonly search: (
+      input: HomeSearchInput,
+    ) => Effect.Effect<HomeSearchResult, HomeUnavailableError>;
     /** Wakes Home with the watched events in one message. */
     readonly report: (report: HomeWatchReport) => Effect.Effect<void, HomeUnavailableError>;
+    /** Wakes Home with a server notice. Does nothing while Home is off. */
+    readonly notify: (notice: {
+      readonly text: string;
+      readonly summary: string;
+    }) => Effect.Effect<void, HomeUnavailableError>;
   }
 >()("t3/home/HomeService") {}
 
@@ -159,6 +184,7 @@ const make = Effect.gen(function* () {
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const launches = yield* ThreadLaunchService.ThreadLaunchService;
   const crypto = yield* SecureRandom.SecureRandom;
+  const threadSearch = yield* ThreadSearch.ThreadSearch;
   const environment = yield* ServerEnvironment.ServerEnvironment;
   const lock = yield* Semaphore.make(1);
   const fail = (message: string) => new HomeUnavailableError({ message });
@@ -294,14 +320,14 @@ const make = Effect.gen(function* () {
   // keeps its ended watches. A Home thread that is gone has nothing to wake.
   const deliver = Effect.fn("HomeService.deliver")(function* (
     homeThreadId: ThreadId,
-    events: ReadonlyArray<HomeWatchEvent>,
+    text: string,
+    notification: OrchestrationV2Notification,
   ) {
     const shell = yield* threads
       .getThreadShell(homeThreadId)
       .pipe(Effect.mapError(() => fail("Home could not be read.")));
     if (shell === null || shell.deletedAt !== null || shell.archivedAt !== null) return;
     const id = yield* crypto.uuidV4().pipe(Effect.orDie);
-    const text = formatWatchReport(events);
     // A notification shows as a status row, not a chat message, and the
     // orchestrator accepts one only as a queued, agent-created message.
     yield* threads
@@ -311,7 +337,7 @@ const make = Effect.gen(function* () {
         threadId: homeThreadId,
         messageId: MessageId.make(`${HOME_REPORT_MESSAGE_ID_PREFIX}${id}`),
         text,
-        notification: watchReportNotification(events, text),
+        notification,
         attachments: [],
         dispatchMode: { type: "queue_after_active" },
         createdBy: "agent",
@@ -325,6 +351,46 @@ const make = Effect.gen(function* () {
   );
 
   const readFailure = () => fail("Home's threads could not be read.");
+
+  const readMessages = Effect.fn("HomeService.readMessages")(function* (
+    shell: OrchestrationV2ThreadShell,
+    page: {
+      readonly limit: number;
+      readonly beforePosition: number | undefined;
+      readonly afterPosition?: number | undefined;
+    },
+    agent: "home" | "thread",
+  ) {
+    const environmentId = yield* environment.getEnvironmentId;
+    const target = yield* threads
+      .getThreadRecords(shell.id, ["runs", "runtimeRequests", "contextTransfers", "providerTurns"])
+      .pipe(Effect.mapError(readFailure));
+    const { result } = yield* readThreadPage(
+      threads,
+      target,
+      {
+        threadId: shell.id,
+        view: "messages",
+        limit: page.limit,
+        maxCharsPerItem: 20_000,
+        runLimit: 1,
+        ...(page.beforePosition === undefined ? {} : { beforePosition: page.beforePosition }),
+        ...(page.afterPosition === undefined ? {} : { afterPosition: page.afterPosition }),
+      },
+      environmentId,
+      { shell },
+    ).pipe(Effect.mapError((error) => fail(error.message)));
+    return {
+      messages: result.items.map((item): HomeMessage => ({
+        position: item.position,
+        from: item.type === "user_message" ? "user" : agent,
+        at: item.updatedAt,
+        text: item.text ?? "",
+        streaming: item.status === "running" || undefined,
+      })),
+      earlierPosition: result.earlierPosition ?? null,
+    };
+  });
 
   /** Unsettled threads Home launched here, and the newest settled ones. */
   const launchedThreadIds = threads.listProjectThreads({ includeSubagents: true }).pipe(
@@ -464,28 +530,7 @@ const make = Effect.gen(function* () {
         return { environmentId, environmentLabel: label, agent: null, note };
       }
       const { label } = yield* environment.getDescriptor;
-      const target = yield* threads
-        .getThreadRecords(shell.id, [
-          "runs",
-          "runtimeRequests",
-          "contextTransfers",
-          "providerTurns",
-        ])
-        .pipe(Effect.mapError(readFailure));
-      const { result: page } = yield* readThreadPage(
-        threads,
-        target,
-        {
-          threadId: shell.id,
-          view: "messages",
-          limit,
-          maxCharsPerItem: 20_000,
-          runLimit: 1,
-          ...(beforePosition === undefined ? {} : { beforePosition }),
-        },
-        environmentId,
-        { shell },
-      ).pipe(Effect.mapError((error) => fail(error.message)));
+      const page = yield* readMessages(shell, { limit, beforePosition }, "home");
       const ids = yield* launchedThreadIds;
       const shells =
         ids.length === 0
@@ -512,17 +557,80 @@ const make = Effect.gen(function* () {
           link: link({ environmentId, threadId: shell.id }, shell.title),
           status: shell.status,
           attention: attention === "question" || attention === "approval" ? attention : null,
-          messages: page.items.map((item) => ({
-            position: item.position,
-            from: item.type === "user_message" ? ("user" as const) : ("home" as const),
-            at: item.updatedAt,
-            text: item.text ?? "",
-            streaming: item.status === "running" || undefined,
-          })),
-          earlierPosition: page.earlierPosition ?? null,
+          ...page,
           children: groupAgentChildren({ environmentId, shells, replies, subagents, link, full }),
         },
       };
+    }),
+
+    readThread: Effect.fn("HomeService.readThread")(function* ({
+      threadId,
+      limit = 10,
+      beforePosition,
+      afterPosition,
+    }) {
+      const { threadId: homeThreadId } = yield* readHome;
+      const shell =
+        threadId === homeThreadId || isHomeLaunchedThreadId(threadId)
+          ? yield* threads.getThreadShell(threadId).pipe(Effect.mapError(readFailure))
+          : null;
+      if (shell === null || shell.deletedAt !== null) {
+        return yield* fail(`Thread "${threadId}" is not one of Home's threads.`);
+      }
+      const page = yield* readMessages(
+        shell,
+        { limit, beforePosition, afterPosition },
+        threadId === homeThreadId ? "home" : "thread",
+      );
+      return { threadId, title: shell.title, status: shell.status, ...page };
+    }),
+
+    search: Effect.fn("HomeService.search")(function* ({
+      query,
+      limit = HOME_SEARCH_DEFAULT_LIMIT,
+      oldest = false,
+    }) {
+      const { threadId: homeThreadId } = yield* readHome;
+      const listed = yield* threads
+        .listProjectThreads({ includeSubagents: true })
+        .pipe(Effect.mapError(readFailure));
+      const threadIds = [
+        ...(homeThreadId === null ? [] : [homeThreadId]),
+        ...listed.flatMap((thread) => (isHomeLaunchedThreadId(thread.id) ? thread.id : [])),
+      ];
+      const held = yield* threadSearch
+        .messagesHolding({
+          threadIds,
+          terms: homeSearchStems(query),
+          limit: HOME_SEARCH_CANDIDATES,
+          oldest,
+        })
+        .pipe(Effect.mapError(readFailure));
+      const shown = held.flatMap(
+        ({ role, itemId, ...message }): Array<HomeSearchDoc & { readonly itemId: TurnItemId }> =>
+          itemId === null
+            ? []
+            : [
+                {
+                  ...message,
+                  itemId,
+                  from:
+                    role === "user"
+                      ? "user"
+                      : message.threadId === homeThreadId
+                        ? "home"
+                        : "thread",
+                },
+              ],
+      );
+      const matches = yield* Effect.forEach(
+        rankHomeSearch(shown, query, limit, oldest),
+        ({ itemId, ...hit }) =>
+          threads
+            .getTimelinePage(hit.threadId, { itemId, limit: 1, view: "messages" })
+            .pipe(Effect.map(({ items }) => items.map(({ position }) => ({ ...hit, position })))),
+      ).pipe(Effect.mapError(readFailure));
+      return { matches: matches.flat() };
     }),
 
     // Under the lock, so turning Home off cannot slip in between choosing the
@@ -541,7 +649,10 @@ const make = Effect.gen(function* () {
                 isHomeLaunchedThreadId(event.threadId) ||
                 watched.has(watchKey(event))),
           );
-          if (wake.length > 0) yield* deliver(home.threadId, wake);
+          if (wake.length > 0) {
+            const text = formatWatchReport(wake);
+            yield* deliver(home.threadId, text, watchReportNotification(wake, text));
+          }
           // Watches end only after delivery, so a retried batch is still eligible.
           const ended = new Set(
             events.filter((event) => event.kind === "ended").map((event) => watchKey(event)),
@@ -553,6 +664,21 @@ const make = Effect.gen(function* () {
             ...home,
             watches: home.watches.filter((watch) => !ended.has(watchKey(watch))),
           }).pipe(Effect.ignore);
+        }),
+      ),
+    ),
+
+    notify: Effect.fn("HomeService.notify")(({ text, summary }) =>
+      withLock(
+        Effect.gen(function* () {
+          const home = yield* readHome;
+          if (home.threadId === null) return;
+          yield* deliver(home.threadId, text, {
+            source: { kind: "system" },
+            outcome: "updated",
+            summary,
+            detail: text,
+          });
         }),
       ),
     ),

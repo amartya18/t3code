@@ -36,6 +36,7 @@ import {
   threadPullRequestsOf,
 } from "../sourceControl/threadPullRequests.ts";
 import * as Orchestrator from "./Orchestrator.ts";
+import { pullRequestRepositoryPaths } from "./repositoryCheckouts.fork.ts";
 
 class ThreadPullRequestServiceV2 extends Context.Service<
   ThreadPullRequestServiceV2,
@@ -161,16 +162,20 @@ export const make = Effect.gen(function* () {
     >,
     project: OrchestrationProjectShell,
     refresh: boolean,
+    projects: ReadonlyArray<OrchestrationProjectShell>,
   ) {
-    const tracked = project.trackedFolders ?? [];
-    if (tracked.length === 0 || thread.archivedAt !== null) return;
+    const repositories = pullRequestRepositoryPaths(
+      project,
+      projects,
+      thread.worktreePath !== null,
+    );
+    if (repositories.size === 0 || thread.archivedAt !== null) return;
     const { checkpointScopes } = yield* orchestrator.getThreadRecords(thread.id, [
       "checkpointScopes",
     ]);
     const cwds = new Set(
       checkpointScopes.flatMap((scope) =>
-        typeof scope.repositoryPath === "string" &&
-        tracked.some((folder) => folder.path === scope.repositoryPath)
+        typeof scope.repositoryPath === "string" && repositories.has(scope.repositoryPath)
           ? [scope.cwd]
           : [],
       ),
@@ -510,7 +515,12 @@ export const make = Effect.gen(function* () {
     const requestedProject =
       requested === undefined ? undefined : projects.get(requested.projectId);
     if (requested !== undefined && requestedProject !== undefined) {
-      yield* linkRepositoryPullRequests(requested, requestedProject, request.refresh).pipe(
+      yield* linkRepositoryPullRequests(
+        requested,
+        requestedProject,
+        request.refresh,
+        projectShells,
+      ).pipe(
         Effect.catchCauseIf(
           (cause) => !Cause.hasInterruptsOnly(cause),
           (cause) =>

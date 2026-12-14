@@ -26,6 +26,7 @@ import {
   type Block,
   type Sample,
   type ToolCall,
+  type Usage,
 } from "./grade.ts";
 
 // The phone's code imports without extensions, as Metro allows; Node needs the `.ts`.
@@ -112,17 +113,33 @@ async function relayToolOf(cwd: string): Promise<RelayTool> {
 }
 
 function homeServer(calls: ToolCall[], homeRead: string, relayTool: RelayTool) {
-  const stub = (name: RelayTool | "t3_home_read", reply: string) => {
+  const stub = (
+    name: RelayTool | "t3_home_read" | "t3_home_search" | "t3_home_thread_read",
+    reply: (input: Record<string, unknown>) => string,
+  ) => {
     const real = HomeToolkit.tools[name];
     const schema = z.fromJSONSchema(advertisedJsonSchema(real)) as z.ZodObject;
     return tool(name, real.description ?? "", schema.shape, async (input) => {
       calls.push({ name: name === relayTool ? "relay" : name, input });
-      return { content: [{ type: "text", text: reply }] };
+      return { content: [{ type: "text", text: reply(input) }] };
     });
   };
   return createSdkMcpServer({
     name: "t3-code",
-    tools: [stub(relayTool, SEND_RESULT), stub("t3_home_read", homeRead)],
+    tools: [
+      stub(relayTool, () => SEND_RESULT),
+      stub("t3_home_read", () => homeRead),
+      stub("t3_home_search", () => JSON.stringify({ matches: [] })),
+      stub("t3_home_thread_read", ({ threadId }) =>
+        JSON.stringify({
+          threadId,
+          title: "Home",
+          status: "idle",
+          messages: [],
+          earlierPosition: null,
+        }),
+      ),
+    ],
   });
 }
 
@@ -199,6 +216,7 @@ async function runSample(voiceCase: VoiceCase, cwd: string): Promise<Sample> {
   let offset = 0;
   let model = "";
   let turns = 0;
+  let usage: Usage | undefined;
   for await (const message of session) {
     if (message.type === "system" && message.subtype === "init") {
       model = message.model;
@@ -209,7 +227,15 @@ async function runSample(voiceCase: VoiceCase, cwd: string): Promise<Sample> {
     }
     if (message.type === "result") {
       turns += 1;
-      if (turns === lines.length) break;
+      if (turns === lines.length) {
+        usage = {
+          input: message.usage.input_tokens,
+          output: message.usage.output_tokens,
+          cacheRead: message.usage.cache_read_input_tokens ?? 0,
+          cacheCreation: message.usage.cache_creation_input_tokens ?? 0,
+        };
+        break;
+      }
       replies.push(spokenText({ model, blocks, calls }));
       release();
       continue;
@@ -244,7 +270,7 @@ async function runSample(voiceCase: VoiceCase, cwd: string): Promise<Sample> {
     }
   }
   session.close();
-  return { model, blocks: blocks.filter(Boolean), calls };
+  return { model, blocks: blocks.filter(Boolean), calls, usage };
 }
 
 const median = (xs: ReadonlyArray<number | undefined>) => {

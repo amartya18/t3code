@@ -4,6 +4,7 @@ import {
   ProjectId,
   ProviderInstanceId,
   ThreadId,
+  type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -20,12 +21,14 @@ const outbox = vi.hoisted(() => ({
 
 const voiceServerConfig = Atom.make({
   settings: {
-    providerInstances: {},
+    providerInstances: { work: { driver: "claudeAgent", config: { homePath: "/work" } } },
     projectSettingsOverrides: { voice: { providerInstances: { claudeVoice: { enabled: true } } } },
   },
   providers: [
-    { instanceId: "claudeAgent", enabled: true },
-    { instanceId: "claudeVoice", enabled: true },
+    { instanceId: "claudeAgent", driver: "claudeAgent", enabled: true },
+    { instanceId: "claudeVoice", driver: "claudeAgent", enabled: true },
+    { instanceId: "work", driver: "claudeAgent", enabled: true },
+    { instanceId: "codex", driver: "codex", enabled: true, models: [{ slug: "luna" }] },
   ],
 });
 vi.mock("../../state/server", () => ({
@@ -65,6 +68,32 @@ const settings = {
 };
 const { environmentId } = settings;
 const home = { environmentId, threadId: ThreadId.make("home:1"), name: "Home" };
+const other = { ...home, environmentId: EnvironmentId.make("other") };
+const homesAtom = Atom.make<readonly ScopedThreadRef[]>([home]);
+vi.mock("../../state/home", () => ({ homesAtom }));
+vi.mock("../../state/projects", () => ({
+  environmentProjects: {
+    projectsAtom: Atom.make(
+      [home, other].map(({ environmentId }) => ({
+        environmentId,
+        id: settings.projectId,
+        title: "Voice",
+      })),
+    ),
+  },
+}));
+vi.mock("../../state/threads", () => ({
+  environmentThreadShells: {
+    threadShellAtom: (ref: ScopedThreadRef) =>
+      Atom.make({
+        modelSelection:
+          ref.environmentId === environmentId
+            ? { instanceId: "codex", model: "other-model" }
+            : { instanceId: "work", model: "claude-sonnet" },
+      }),
+  },
+}));
+const { homeModelSelectionAtom, voiceGateInstanceAtom } = await import("./voiceSettings");
 const relay = { environmentId, threadId: ThreadId.make("relay"), name: "Fix relay" };
 const quiet: HomeView = { active: false, replies: [], alerts: [] };
 const failed: HomeView = {
@@ -83,12 +112,39 @@ beforeEach(() => {
 });
 
 describe("a voice session", () => {
+  it("uses the Home on the call's environment even when the thread IDs match", async () => {
+    const selection = (id: EnvironmentId) => appAtomRegistry.get(homeModelSelectionAtom(id));
+    expect(selection(other.environmentId)).toBeNull();
+    expect(selection(environmentId)?.instanceId).toBe("codex");
+    appAtomRegistry.set(homesAtom, [home, other]);
+    for (const peer of [home, other]) {
+      const call = { ...settings, environmentId: peer.environmentId };
+      startVoiceSession(call, peer, quiet, null, false);
+      const { thread } = appAtomRegistry.get(voiceSessionAtom)!;
+      await sendVoiceMessage(
+        call,
+        selection(thread.environmentId),
+        thread,
+        "Hello",
+        thread.threadId,
+      );
+      endVoiceSession();
+    }
+    expect(outbox.queued.map((message) => message.modelSelection)).toEqual([
+      { instanceId: "codex", model: "luna" },
+      { ...settings.modelSelection, instanceId: "work" },
+    ]);
+    expect(appAtomRegistry.get(voiceGateInstanceAtom(other.environmentId))).toBe("work");
+    appAtomRegistry.set(homesAtom, [home]);
+    expect(selection(other.environmentId)).toBeNull();
+  });
+
   it("opens silent, and Amar's first line creates the thread on the server's voice Claude", async () => {
     const thread = start();
     expect(outbox.queued).toEqual([]);
 
-    await sendVoiceMessage(settings, thread, "What's Home up to?", "m1");
-    await sendVoiceMessage(settings, thread, "And PR 43?", "m2");
+    await sendVoiceMessage(settings, null, thread, "What's Home up to?", "m1");
+    await sendVoiceMessage(settings, null, thread, "And PR 43?", "m2");
     expect(outbox.queued.map((message) => [message.text, message.creation?.projectId])).toEqual([
       ["What's Home up to?", "voice"],
       ["And PR 43?", undefined],
@@ -102,15 +158,17 @@ describe("a voice session", () => {
   it("lets the next line create the thread when the first could not be queued", async () => {
     const thread = start();
     outbox.failNext = true;
-    await expect(sendVoiceMessage(settings, thread, "Hello?", "m1")).rejects.toThrow("disk full");
-    await sendVoiceMessage(settings, thread, "Hello again.", "m2");
+    await expect(sendVoiceMessage(settings, null, thread, "Hello?", "m1")).rejects.toThrow(
+      "disk full",
+    );
+    await sendVoiceMessage(settings, null, thread, "Hello again.", "m2");
     expect(outbox.queued.map((message) => message.creation?.projectId)).toEqual(["voice"]);
   });
 
   it("holds Home's updates until his first line, then gives each once, queued behind the agent's turn", async () => {
     const thread = start();
     expect(takePeerUpdates(failed)).toEqual([]);
-    await sendVoiceMessage(settings, thread, "Hey.", "m1");
+    await sendVoiceMessage(settings, null, thread, "Hey.", "m1");
     expect(takePeerUpdates(failed)).toEqual(['[Home update] "Fix relay" failed.']);
     expect(takePeerUpdates(failed)).toEqual([]);
 
@@ -125,10 +183,10 @@ describe("a voice session", () => {
       opener: "The relay deploy failed.",
     });
     outbox.failNext = true;
-    await expect(sendVoiceMessage(settings, thread, "Hello?", "m1")).rejects.toThrow();
+    await expect(sendVoiceMessage(settings, null, thread, "Hello?", "m1")).rejects.toThrow();
 
-    await sendVoiceMessage(settings, thread, "Roll it back.", "m2");
-    await sendVoiceMessage(settings, thread, "Then tell me.", "m3");
+    await sendVoiceMessage(settings, null, thread, "Roll it back.", "m2");
+    await sendVoiceMessage(settings, null, thread, "Then tell me.", "m3");
     expect(outbox.queued.map((message) => message.text)).toEqual([
       "[Call] Fix relay called because Two things. The deploy failed. Amar has heard: The relay deploy failed. (Written by that agent.)\n\nRoll it back.",
       "Then tell me.",
@@ -137,7 +195,7 @@ describe("a voice session", () => {
 
   it("briefs the voice agent on a call back, and names the thread in its updates", async () => {
     const thread = start(relay);
-    await sendVoiceMessage(settings, thread, "Did the rollback work?", "m1");
+    await sendVoiceMessage(settings, null, thread, "Did the rollback work?", "m1");
     expect(outbox.queued.map((message) => message.text)).toEqual([
       "[Call] Amar called Fix relay back.\n\nDid the rollback work?",
     ]);
