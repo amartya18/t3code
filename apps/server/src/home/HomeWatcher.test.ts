@@ -443,6 +443,20 @@ describe("makeLinkedWatcher", () => {
     }),
   );
 
+  it.effect("keeps polling a finished thread there while a request still waits on it", () =>
+    Effect.gen(function* () {
+      const { remote, watcher } = setup();
+      remote.listed = [item("home-launched:a", { status: "completed", ...waitingOn("approval") })];
+      yield* watcher.poll;
+      yield* watcher.poll;
+      expect(remote.listCalls).toBe(2);
+      remote.listed = [item("home-launched:a", { status: "completed" })];
+      yield* watcher.poll;
+      yield* watcher.poll;
+      expect(remote.listCalls).toBe(3);
+    }),
+  );
+
   it.effect("wakes nothing while the link is down and keeps polling until it answers", () =>
     Effect.gen(function* () {
       const { remote, reports, watcher } = setup();

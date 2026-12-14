@@ -78,7 +78,7 @@ const HomeSendTool = Tool.make("t3_home_send", {
     ...homeRoutingDependencies,
   ],
   description:
-    "Message Home, the user's coordinator agent that starts and tracks work across their projects. Finds Home's thread for you. If Home is idle, the message starts a turn. If Home is working, it joins that turn at Home's next tool call, without cutting off its reply or its planned tool calls. Read the reply with t3_home_read.",
+    "Message Home, the user's coordinator agent that starts and tracks work across their projects. Finds Home's thread for you. If Home is idle, the message starts a turn. If Home is working, it joins that turn at Home's next tool call, without cutting off its reply or its planned tool calls. Read the reply with t3_home_read. A thread Home launched reaches Home's Orchestrator instead while one runs, and it answers by messaging that thread.",
   parameters: HomeSendInput,
   success: HomeSendResult,
 })

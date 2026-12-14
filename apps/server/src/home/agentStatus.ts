@@ -254,6 +254,8 @@ export const readAskChoices = Effect.fn("agentStatus.readAskChoices")(function* 
   const text = (itemAskLines(item) ?? []).join("\n").trim();
   if (text === "" || text.length > ASK_LENGTH) return { requestItemId: item.id };
   if (item.type === "approval_request") {
+    // Without the provider's own prompt the card can't show what Approve allows.
+    if ((item.prompt ?? "").trim() === "") return { requestItemId: item.id };
     // Approve and Decline send these two; a provider's own choices may take neither.
     const takes = (decision: ProviderApprovalDecision) =>
       item.options === undefined || item.options.some((option) => option.decision === decision);

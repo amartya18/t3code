@@ -287,6 +287,8 @@ describe("readAskChoices", () => {
                   { decision: "cancel", label: "Cancel" },
                 ]),
                 { ...approval("long"), prompt: long },
+                { ...approval("no-prompt"), prompt: undefined },
+                { ...approval("blank-prompt"), prompt: "  " },
                 question("pick", "Ship it?"),
                 question("long-question", long),
               ],
@@ -295,7 +297,15 @@ describe("readAskChoices", () => {
         const threadId = ThreadId.make("thread-a");
         const choices = (id: string) =>
           readAskChoices(threads, threadId, RuntimeRequestId.make(id));
-        for (const card of ["card-1", "card-2", "always-only", "long", "long-question"]) {
+        for (const card of [
+          "card-1",
+          "card-2",
+          "always-only",
+          "long",
+          "no-prompt",
+          "blank-prompt",
+          "long-question",
+        ]) {
           expect(yield* choices(card)).toEqual({ requestItemId: card });
         }
         for (const id of ["plain", "both"]) {

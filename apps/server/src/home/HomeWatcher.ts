@@ -636,7 +636,9 @@ export function makeLinkedWatcher(input: {
       yield* home.report({ events: yield* quoteAsks(withReplies) });
     }
     previous.set(environmentId, next);
-    if (!launched.some((item) => LIVE_STATUSES.has(item.status))) armed.delete(environmentId);
+    // A waiting request keeps the machine polled, so a floor a failed recheck dropped comes back.
+    if (!launched.some((item) => LIVE_STATUSES.has(item.status) || item.pendingRequest != null))
+      armed.delete(environmentId);
   });
 
   const checkOrLog = Effect.fn("HomeWatcher.checkLinkedOrLog")(function* (
