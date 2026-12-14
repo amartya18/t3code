@@ -335,7 +335,7 @@ describe("callTranscript", () => {
   });
 
   it("leaves out the voice agent's thinking that Claude saved as a message", () => {
-    const native = (block: string) => `message:provider:claudeVoice:native-item:msg_01A%3A${block}`;
+    const native = (block: string) => `message:provider:claudeAgent:native-item:msg_01A%3A${block}`;
     const lines = callTranscript(
       {
         threadId: CALL,
