@@ -461,19 +461,23 @@ it.effect("with an Orchestrator on, it gets the reports and Main gets each ask o
     // The floor finds the ask already with Main.
     expect(yield* home.notifyMain({ ...ask, why: undefined })).toBe(false);
     expect(yield* home.notifyMain({ ...ask, kind: "result", text: "Shipped." })).toBe(true);
-    // An ask passed on without its id is the thread's one pending request, so the floor repeats it.
+    // An ask without an id is prose, even beside the thread's one pending approval.
     requests.set("home-launched:b", [{ id: "r2", kind: "command", status: "pending" }]);
-    const unnamed = { ...ask, threadId: ThreadId.make("home-launched:b"), requestId: undefined };
-    expect(yield* home.notifyMain(unnamed)).toBe(true);
-    const floored = { ...unnamed, requestId: RuntimeRequestId.make("r2"), why: undefined };
+    const prose = {
+      ...ask,
+      threadId: ThreadId.make("home-launched:b"),
+      requestId: undefined,
+      text: "Should I run the tests?",
+    };
+    expect(yield* home.notifyMain(prose)).toBe(true);
+    const proseNotice = dispatched.at(-1);
+    if (proseNotice?.type !== "message.dispatch") throw new Error("The prose ask was lost.");
+    expect(proseNotice.text).not.toContain("requestId r2");
+    expect(proseNotice.notification?.source).not.toHaveProperty("requestId");
+    expect(proseNotice.notification?.source).not.toHaveProperty("approval");
+    const floored = { ...prose, requestId: RuntimeRequestId.make("r2"), why: undefined };
+    expect(yield* home.notifyMain(floored)).toBe(true);
     expect(yield* home.notifyMain(floored)).toBe(false);
-    // Main already has r2, so a different ask without an id is not taken for it.
-    const other = { ...unnamed, text: "Which branch?" };
-    expect(yield* home.notifyMain(other)).toBe(true);
-    const otherNotice = dispatched.at(-1);
-    if (otherNotice?.type !== "message.dispatch") throw new Error("The other ask was lost.");
-    expect(otherNotice.text).not.toContain("requestId r2");
-    expect(otherNotice.notification?.source).not.toHaveProperty("requestId");
     dispatched.splice(2);
     const [notice] = dispatched;
     if (notice?.type !== "message.dispatch") throw new Error("Main was not woken.");

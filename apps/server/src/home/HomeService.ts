@@ -60,7 +60,6 @@ import {
   groupAgentChildren,
   readAskChoices,
   readLatestReply,
-  readPendingAsks,
   type ThreadLinker,
 } from "./agentStatus.ts";
 import {
@@ -969,18 +968,8 @@ const make = Effect.gen(function* () {
           if (isHere && (shell === null || shell.deletedAt !== null))
             return yield* fail("No thread here has that threadId.");
           const title = (shell?.title ?? input.title ?? "").trim() || "A thread";
-          // An ask passed on without its id still gets one when it can only be that request,
-          // so the floor's later delivery of it is a repeat.
-          const adoptedId =
-            input.requestId === undefined && input.kind === "ask" && isHere
-              ? yield* readPendingAsks(threads, input.threadId).pipe(
-                  Effect.map((asks) => (asks.length === 1 ? asks[0]?.requestId : undefined)),
-                  Effect.orElseSucceed(() => undefined),
-                )
-              : undefined;
           const notice: ResolvedNotice = {
             ...input,
-            ...(adoptedId === undefined ? {} : { requestId: adoptedId }),
             environmentId,
             environmentLabel:
               input.environmentLabel ??
@@ -1001,50 +990,42 @@ const make = Effect.gen(function* () {
             return true;
           }
           const quiet = [...unseenQuiet];
-          const mainId = home.threadId;
-          const send = Effect.fn("HomeService.sendMainNotice")(function* (
-            requestId: typeof notice.requestId,
-          ) {
-            const text = formatMainNotice(
-              { ...notice, kind, requestId },
-              quiet,
-              isHere && notice.threadId === home.orchestratorThreadId,
-            );
-            const choices =
-              kind === "ask" && isHere && requestId !== undefined
-                ? yield* readAskChoices(threads, notice.threadId, requestId).pipe(
-                    Effect.orElseSucceed(() => ({})),
-                  )
-                : {};
-            return yield* deliver(
-              mainId,
-              text,
-              {
-                source: {
-                  kind: "home",
-                  notice: kind,
-                  environmentId,
-                  threadId: notice.threadId,
-                  title,
-                  text: notice.text,
-                  ...(requestId === undefined ? {} : { requestId }),
-                  ...choices,
-                },
-                outcome: kind === "failure" ? "failed" : "updated",
-                summary: `"${title}" ${NOTICE_SUMMARIES[kind]}: ${clip(oneLine(notice.text), NOTICE_SUMMARY_LENGTH)}`,
-                detail: text,
+          const { requestId } = notice;
+          const text = formatMainNotice(
+            { ...notice, kind },
+            quiet,
+            isHere && notice.threadId === home.orchestratorThreadId,
+          );
+          const choices =
+            kind === "ask" && isHere && requestId !== undefined
+              ? yield* readAskChoices(threads, notice.threadId, requestId).pipe(
+                  Effect.orElseSucceed(() => ({})),
+                )
+              : {};
+          const delivered = yield* deliver(
+            home.threadId,
+            text,
+            {
+              source: {
+                kind: "home",
+                notice: kind,
+                environmentId,
+                threadId: notice.threadId,
+                title,
+                text: notice.text,
+                ...(requestId === undefined ? {} : { requestId }),
+                ...choices,
               },
-              kind === "ask" && requestId !== undefined
-                ? `ask:${mainId}:${environmentId}:${notice.threadId}:${requestId}`
-                : notice.runId === undefined
-                  ? undefined
-                  : `run:${mainId}:${environmentId}:${notice.threadId}:${notice.runId}`,
-            );
-          });
-          // Main already holding the adopted request means this is a different ask, so it goes alone.
-          const delivered =
-            (yield* send(notice.requestId)) ||
-            (adoptedId !== undefined && (yield* send(undefined)));
+              outcome: kind === "failure" ? "failed" : "updated",
+              summary: `"${title}" ${NOTICE_SUMMARIES[kind]}: ${clip(oneLine(notice.text), NOTICE_SUMMARY_LENGTH)}`,
+              detail: text,
+            },
+            kind === "ask" && requestId !== undefined
+              ? `ask:${home.threadId}:${environmentId}:${notice.threadId}:${requestId}`
+              : notice.runId === undefined
+                ? undefined
+                : `run:${home.threadId}:${environmentId}:${notice.threadId}:${notice.runId}`,
+          );
           if (delivered) unseenQuiet.splice(0, quiet.length);
           return delivered;
         }),
