@@ -78,6 +78,7 @@ import {
   historicalMessage,
   latestNativeContextUsage,
 } from "@t3tools/provider-core/server/handoffBudget";
+import { withHomeWatchInstructions } from "./homeWatchInstructions.ts";
 import {
   deliverContextHandoffs,
   isSlashCommandMessage,
@@ -1745,7 +1746,7 @@ export const layer: Layer.Layer<
       });
       let effectiveHandoffs = handoffs;
       let resumeFellBack = false;
-      const messageText = withMessageSenderNote(
+      const senderText = withMessageSenderNote(
         providerMessage,
         projectComposerContextForProvider({
           text: providerMessage.text,
@@ -1753,6 +1754,13 @@ export const layer: Layer.Layer<
         }),
       );
       const slashCommand = isSlashCommandMessage(providerMessage);
+      const sendsPrompt =
+        !slashCommand &&
+        attempt.reason !== "steering_restart" &&
+        (!manualResume || unsentResumeMessage !== undefined);
+      const messageText = sendsPrompt
+        ? withHomeWatchInstructions(providerMessage, senderText)
+        : senderText;
       const goalDriver =
         session.driver === "codex" ||
         session.driver === "claudeAgent" ||
@@ -1814,15 +1822,13 @@ export const layer: Layer.Layer<
         .join("\n\n");
       // Only a turn that sends the user's own prompt carries mode text.
       const customModeText = renderCustomModeTurn(
-        slashCommand ||
-          attempt.reason === "steering_restart" ||
-          (manualResume && unsentResumeMessage === undefined)
-          ? { kind: "none" }
-          : customModeTurnForRun({
+        sendsPrompt
+          ? customModeTurnForRun({
               customMode: projection.thread.customMode,
               run,
               runs: projection.runs,
-            }),
+            })
+          : { kind: "none" },
       );
       const tokenCap = yield* handoffTokenCapConfig.pipe(
         Effect.orElseSucceed(() => DEFAULT_HANDOFF_TOKEN_CAP),
