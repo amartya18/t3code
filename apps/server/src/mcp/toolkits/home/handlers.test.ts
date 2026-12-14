@@ -260,6 +260,10 @@ it.effect(
         ...homeScope,
         thread: { ...homeScope.thread!, threadId: orchestrator },
       };
+      const asMain = { ...homeScope, mainOfOrchestrator: true };
+      expect(
+        declaredFailure(yield* call("create_threads", { threads: [{ prompt: "Go." }] }, asMain)),
+      ).toMatchObject({ message: expect.stringContaining("t3_orchestrator_send") });
       const merged = { kind: "log", threadId: launched.thread.threadId, text: "PR #7 merged." };
       expect((yield* call("t3_main_notify", merged, orchestratorScope)).isError).toBe(false);
       expect(notices).toEqual([{ ...merged, why: "" }]);
