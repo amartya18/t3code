@@ -321,11 +321,18 @@ describe("makeLinkedWatcher", () => {
       call: (input: Parameters<PeerMcpClient.PeerMcpClient["Service"]["call"]>[0]) => {
         if (input.tool === "t3_thread_read") {
           return Effect.succeed({
-            items: [{ type: "assistant_message", runId: "run-1", text: "All  tests pass." }],
+            items: [
+              {
+                itemId: "card-1",
+                type: "secret_request",
+                text: "Asked the user for GitHub token: pending.",
+              },
+              { type: "assistant_message", runId: "run-1", text: "All  tests pass." },
+            ],
           });
         }
         if (input.tool === "t3_pending_request") {
-          return remote.questionOpen
+          return remote.questionOpen && input.arguments.requestId !== "card-1"
             ? Effect.succeed({
                 requestId: RuntimeRequestId.make("request-question"),
                 questions: [{ id: "q", header: "Pick", question: "Ship it?", options: [] }],
@@ -622,20 +629,33 @@ describe("makeLinkedWatcher", () => {
     }),
   );
 
-  it.effect("wakes Home with a question for a secret card", () =>
+  it.effect("hands Main a secret card there, which has no request to read by id", () =>
     Effect.gen(function* () {
-      const { remote, reports, watcher } = setup();
-      remote.listed = [item("home-launched:a", waitingOn("question"))];
+      const { remote, reports, watcher, notices, runFloors } = setup();
+      remote.orchestratorOn = true;
+      remote.listed = [item("home-launched:a")];
       yield* watcher.poll;
+      const card = item("home-launched:a", {
+        pendingRequest: { requestId: RuntimeRequestId.make("card-1"), kind: "question" },
+      });
+      remote.listed = [card];
+      yield* watcher.poll;
+      const ask = "Asked the user for GitHub token: pending.";
       expect(reports).toEqual([
-        [
-          expect.objectContaining({
-            kind: "question",
-            requestId: "request-question",
-            ask: "Ship it?",
-          }),
-        ],
+        [expect.objectContaining({ kind: "question", requestId: "card-1", ask })],
       ]);
+      yield* runFloors;
+      expect(notices).toEqual([
+        expect.objectContaining({ kind: "ask", requestId: "card-1", text: ask }),
+      ]);
+
+      remote.listed = [item("home-launched:a")];
+      yield* watcher.poll;
+      remote.listed = [card];
+      yield* watcher.poll;
+      remote.listed = [item("home-launched:a")];
+      yield* runFloors;
+      expect(notices).toHaveLength(1);
     }),
   );
 });
@@ -745,7 +765,7 @@ describe("orchestratorFailure", () => {
     }),
   );
 
-  it.effect("hands Main each question or approval the Orchestrator itself waits on", () =>
+  it.effect("hands Main each question, approval or card the Orchestrator itself waits on", () =>
     Effect.gen(function* () {
       const threads = {
         getThreadRecords: () =>
@@ -763,6 +783,7 @@ describe("orchestratorFailure", () => {
               },
             ],
           }),
+        getThreadShell: () => Effect.succeed(asking("home-orchestrator:o", "user_input")),
       } as unknown as Parameters<typeof orchestratorAsks>[1];
       const waiting = asking("home-orchestrator:o", "user_input");
 
@@ -776,6 +797,40 @@ describe("orchestratorFailure", () => {
         },
       ]);
       expect(yield* orchestratorAsks(shell("home-orchestrator:o"), threads)).toEqual([]);
+
+      const secret = shell("home-orchestrator:o", {
+        pendingRuntimeRequest: {
+          id: RuntimeRequestId.make("card-1"),
+          kind: "user_input",
+          createdAt: DateTime.makeUnsafe(0),
+          blocking: true,
+          userOnly: true,
+        },
+      });
+      const cardThreads = {
+        getThreadRecords: () =>
+          Effect.succeed({
+            runtimeRequests: [],
+            turnItems: [
+              {
+                type: "secret_request",
+                id: "card-1",
+                label: "GitHub token",
+                reason: "To push the release branch.",
+                secretStatus: "pending",
+              },
+            ],
+          }),
+        getThreadShell: () => Effect.succeed(secret),
+      } as unknown as Parameters<typeof orchestratorAsks>[1];
+      expect(yield* orchestratorAsks(secret, cardThreads)).toEqual([
+        {
+          kind: "ask",
+          threadId: "home-orchestrator:o",
+          requestId: "card-1",
+          text: "Asks for GitHub token.\nTo push the release branch.",
+        },
+      ]);
       expect(
         yield* orchestratorAsks(
           { ...waiting, archivedAt: DateTime.makeUnsafe(0) } as OrchestrationV2ThreadShell,

@@ -301,7 +301,7 @@ export const orchestratorFailure = Effect.fn("HomeWatcher.orchestratorFailure")(
   } satisfies HomeService.MainNotice;
 });
 
-/** Asks on the Orchestrator's own thread reach Main at once, since no one else can pass them on. */
+/** Asks and cards on the Orchestrator's own thread reach Main at once, since no one else can pass them on. */
 export const orchestratorAsks = Effect.fn("HomeWatcher.orchestratorAsks")(function* (
   shell: OrchestrationV2ThreadShell,
   threads: Parameters<typeof readPendingAsks>[0],
@@ -403,6 +403,18 @@ export function makeLinkedWatcher(input: {
             }),
           );
 
+  // A secret or link card has no request to read by id, so its line in the thread speaks for it.
+  const readLinkedCard = (environmentId: EnvironmentId, threadId: ThreadId, itemId: string) =>
+    peers
+      .call({
+        environmentId,
+        tool: "t3_thread_read",
+        arguments: { threadId, limit: 20, beforePosition: Number.MAX_SAFE_INTEGER },
+        limits: READ_LIMITS,
+        success: OrchestratorMcpThreadReadResult,
+      })
+      .pipe(Effect.map(({ items }) => items.find((item) => item.itemId === itemId)?.text ?? null));
+
   // Approvals there are the user's to read, so only questions come with their text.
   const readLinkedAsk = (
     environmentId: EnvironmentId,
@@ -417,7 +429,13 @@ export function makeLinkedWatcher(input: {
         limits: READ_LIMITS,
         success: FleetRequestReadResult,
       })
-      .pipe(Effect.map(askText));
+      .pipe(
+        Effect.map(askText),
+        Effect.catchIf(
+          (error) => error.code === "invalid_request",
+          () => readLinkedCard(environmentId, threadId, requestId),
+        ),
+      );
 
   const listThere = (environmentId: EnvironmentId) =>
     peers.call({
@@ -429,14 +447,23 @@ export function makeLinkedWatcher(input: {
     });
 
   // Asked again right before Main is told, since the last poll can be 30 seconds old. A
-  // question is read by its id. A link reads no approval by id, so only the thread's newest
-  // request shows: that id is pending, none is gone, and another id leaves it in doubt, and
-  // a doubtful ask still reaches Main.
+  // question is read by its id. A link reads no approval or card by id, so only the thread's
+  // newest request shows. For an approval, that id is pending, none is gone, and another id
+  // leaves it in doubt, and a doubtful ask still reaches Main. A card counts while it shows.
   const stillPendingThere = (event: HomeWatchEvent) => {
     const { environmentId, threadId, requestId } = event;
     const lastPolled = Effect.sync(
       () => previous.get(environmentId)?.get(threadId)?.attention === `request:${requestId}`,
     );
+    const listed = (
+      isPending: (shown: OrchestratorMcpThreadListItem["pendingRequest"]) => boolean,
+    ) =>
+      listThere(environmentId).pipe(
+        Effect.map(({ threads }) =>
+          isPending(threads.find((item) => item.threadId === threadId)?.pendingRequest),
+        ),
+        Effect.catch(() => lastPolled),
+      );
     if (event.kind === "question") {
       return peers
         .call({
@@ -449,17 +476,13 @@ export function makeLinkedWatcher(input: {
         .pipe(
           Effect.as(true),
           Effect.catch((error) =>
-            error.code === "invalid_request" ? Effect.succeed(false) : lastPolled,
+            error.code === "invalid_request"
+              ? listed((shown) => shown?.requestId === requestId)
+              : lastPolled,
           ),
         );
     }
-    return listThere(environmentId).pipe(
-      Effect.map(({ threads }) => {
-        const pending = threads.find((item) => item.threadId === threadId)?.pendingRequest;
-        return pending !== undefined && pending !== null;
-      }),
-      Effect.catch(() => lastPolled),
-    );
+    return listed((shown) => shown != null);
   };
 
   const showOnCard = Effect.fnUntraced(function* (

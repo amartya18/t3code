@@ -164,7 +164,7 @@ describe("groupAgentChildren", () => {
 });
 
 describe("readPendingAsks", () => {
-  it.effect("lists every question and approval still pending, not only the newest", () =>
+  it.effect("lists every question and approval still pending, and the card the shell shows", () =>
     Effect.gen(function* () {
       const request = (id: string, kind: string, status: string) => ({
         id: RuntimeRequestId.make(id),
@@ -182,10 +182,19 @@ describe("readPendingAsks", () => {
               request("second", "user_input", "pending"),
             ],
           }),
+        getThreadShell: () =>
+          Effect.succeed({
+            pendingRuntimeRequest: {
+              id: RuntimeRequestId.make("secret-card"),
+              kind: "user_input",
+              userOnly: true,
+            },
+          }),
       } as unknown as Parameters<typeof readPendingAsks>[0];
       expect(yield* readPendingAsks(threads, ThreadId.make("a"))).toEqual([
         { requestId: "first", kind: "approval" },
         { requestId: "second", kind: "question" },
+        { requestId: "secret-card", kind: "question" },
       ]);
     }),
   );

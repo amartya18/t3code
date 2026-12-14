@@ -12,7 +12,7 @@ import {
   type OrchestratorMcpThreadListItem,
   ProviderRequestKind,
   type RunId,
-  type RuntimeRequestId,
+  RuntimeRequestId,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -66,17 +66,24 @@ export const attentionOf = (shell: OrchestrationV2ThreadShell) =>
 
 const isApprovalKind = Schema.is(ProviderRequestKind);
 
-/** Every question and approval a thread here waits on. Its shell shows only the newest. */
+/** Every question and approval a thread here waits on, and the `userOnly` card its shell shows by turn item id. */
 export const readPendingAsks = Effect.fn("agentStatus.readPendingAsks")(function* (
-  threads: Pick<ThreadManagementService.ThreadManagementService["Service"], "getThreadRecords">,
+  threads: Pick<
+    ThreadManagementService.ThreadManagementService["Service"],
+    "getThreadRecords" | "getThreadShell"
+  >,
   threadId: ThreadId,
 ) {
   const { runtimeRequests } = yield* threads.getThreadRecords(threadId, ["runtimeRequests"]);
-  return runtimeRequests.flatMap((request): Array<PendingRequest> => {
+  const card = (yield* threads.getThreadShell(threadId))?.pendingRuntimeRequest;
+  const requests = runtimeRequests.flatMap((request): Array<PendingRequest> => {
     if (request.status !== "pending") return [];
     if (request.kind === "user_input") return [{ requestId: request.id, kind: "question" }];
     return isApprovalKind(request.kind) ? [{ requestId: request.id, kind: "approval" }] : [];
   });
+  return card?.userOnly === true
+    ? [...requests, { requestId: card.id, kind: "question" as const }]
+    : requests;
 });
 
 /** One line of at most 300 characters, or with `full` the reply as written. */
@@ -92,6 +99,11 @@ export function reportPreview(text: string): string {
   if (line.length <= REPORT_REPLY_LENGTH) return line;
   return `${line.slice(0, REPORT_REPLY_HEAD).trimEnd()} … ${line.slice(-REPORT_REPLY_TAIL).trimStart()}`;
 }
+
+const clipAsk = (lines: ReadonlyArray<string>) => {
+  const text = lines.join("\n").trim();
+  return text.length <= ASK_LENGTH ? text : `${text.slice(0, ASK_LENGTH - 1).trimEnd()}…`;
+};
 
 /** A pending request as the thread put it: its questions and their options, or what an approval asks to do. */
 export function askText(request: Pick<FleetRequestReadResult, "questions" | "approval">): string {
@@ -109,8 +121,7 @@ export function askText(request: Pick<FleetRequestReadResult, "questions" | "app
           request.approval.prompt ?? `Approve ${request.approval.requestKind}`,
           ...(request.approval.appName === null ? [] : [`App: ${request.approval.appName}`]),
         ];
-  const text = lines.join("\n").trim();
-  return text.length <= ASK_LENGTH ? text : `${text.slice(0, ASK_LENGTH - 1).trimEnd()}…`;
+  return clipAsk(lines);
 }
 
 const readRequestItem = Effect.fn("agentStatus.readRequestItem")(function* (
@@ -119,12 +130,13 @@ const readRequestItem = Effect.fn("agentStatus.readRequestItem")(function* (
   requestId: RuntimeRequestId,
 ) {
   const { turnItems } = yield* threads.getThreadRecords(threadId, ["turnItems"], {
-    turnItemTypes: ["user_input_request", "approval_request"],
+    turnItemTypes: ["user_input_request", "approval_request", "secret_request", "link_request"],
   });
-  return turnItems.find(
-    (candidate) =>
-      (candidate.type === "user_input_request" || candidate.type === "approval_request") &&
-      candidate.requestId === requestId,
+  return turnItems.find((candidate) =>
+    candidate.type === "user_input_request" || candidate.type === "approval_request"
+      ? candidate.requestId === requestId
+      : (candidate.type === "secret_request" || candidate.type === "link_request") &&
+        RuntimeRequestId.make(candidate.id) === requestId,
   );
 });
 
@@ -150,7 +162,7 @@ export const readAskChoices = Effect.fn("agentStatus.readAskChoices")(function* 
   };
 });
 
-/** The text of a request in a thread here, or null when it has none by that id. */
+/** The text of a request or card in a thread here, or null when it has none by that id. */
 export const readAsk = Effect.fn("agentStatus.readAsk")(function* (
   threads: Pick<ThreadManagementService.ThreadManagementService["Service"], "getThreadRecords">,
   threadId: ThreadId,
@@ -168,6 +180,10 @@ export const readAsk = Effect.fn("agentStatus.readAsk")(function* (
         options: item.options ?? [],
       },
     });
+  }
+  if (item?.type === "secret_request") return clipAsk([`Asks for ${item.label}.`, item.reason]);
+  if (item?.type === "link_request") {
+    return clipAsk([`Asks to link ${item.url ?? item.label ?? "another machine"}.`, item.reason]);
   }
   return null;
 });

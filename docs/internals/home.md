@@ -87,7 +87,10 @@ the thread does.
 
 An optional second thread, `home.orchestratorThreadId`, takes the noisy half of
 Home's job so the thread the user talks to (Main, still `home.threadId`) stays
-quiet. Clients keep keying on `home.threadId`, so they need no change.
+quiet. Clients keep keying on `home.threadId` for Main. They read
+`home.orchestratorThreadId` to show Main as a text chat, open the Orchestrator
+from Activity, count its own asks in the status line, and keep its finished
+turns from notifying.
 
 - Its id starts with `home-orchestrator:`, not `home:`, because the clean-up
   pass archives every other `home:` thread. It has its own folder and
@@ -123,5 +126,10 @@ quiet. Clients keep keying on `home.threadId`, so they need no change.
   leaves it in doubt and it still reaches Main. Timers do not survive a
   restart: waiting asks are re-armed at start-up here and on the first poll of
   each linked machine.
-- The Orchestrator cannot report its own failure, so when its run fails T3
-  Code tells Main once, with the last error or reply.
+- A secret or link card counts as a question. It is no runtime request: the
+  shell shows it as a `userOnly` request named by its turn item id, so locally
+  it is pending while the shell shows it, and a link, which cannot read it by
+  id, checks that its thread still lists that id. Its text is what it asks for.
+- The Orchestrator cannot report its own failure or ask anyone but Main, so
+  when its run fails, or it waits on a question, approval or card itself, T3
+  Code tells Main at once, once per run or request.
