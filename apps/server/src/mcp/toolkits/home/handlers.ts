@@ -131,7 +131,10 @@ const notifyMain = Effect.fn("t3_main_notify")(function* (input: MainNotifyInput
       code: "capability_denied",
       message: "Only the Orchestrator notifies Main.",
     });
-  const delivered = yield* home.notifyMain(input).pipe(Effect.mapError(orchestratorUnavailable));
+  // A notice without `why` is T3 Code's own, so the Orchestrator's always carries one.
+  const delivered = yield* home
+    .notifyMain({ ...input, why: input.why ?? "" })
+    .pipe(Effect.mapError(orchestratorUnavailable));
   return { delivered };
 });
 

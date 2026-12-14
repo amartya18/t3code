@@ -105,6 +105,7 @@ const setup = (options: {
   }>;
 }) => {
   const sent = new Map<string, ThreadManagement.ThreadManagementSendInput>();
+  const notices: Array<HomeService.MainNotice> = [];
   const fleet: Array<FleetInvokeInput> = [];
   const shell = McpToolAccessTestkit.liveThreadShell(homeThreadId);
   const layer = Layer.mergeAll(
@@ -120,7 +121,8 @@ const setup = (options: {
           options.home === "on"
             ? Effect.succeed(homeThreadId)
             : Effect.fail(new HomeUnavailableError({ message: offNote })),
-        isOrchestrator: () => Effect.succeed(false),
+        isOrchestrator: (threadId) => Effect.succeed(threadId === options.orchestrator),
+        notifyMain: (notice) => Effect.sync(() => (notices.push(notice), true)),
         liveOrchestratorThreadId:
           options.orchestrator === undefined
             ? Effect.fail(new HomeUnavailableError({ message: "The Orchestrator is off." }))
@@ -188,7 +190,7 @@ const setup = (options: {
     Layer.provide(HandoffTestkit.layerUnused),
     Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
   );
-  return { layer, sent, fleet };
+  return { layer, sent, fleet, notices };
 };
 
 const call = (name: string, args: Record<string, unknown>, scope = clientScope()) =>
@@ -248,12 +250,19 @@ it.effect(
   "while an Orchestrator runs, Main's handovers and launched threads' notes reach it",
   () => {
     const orchestrator = ThreadId.make("home-orchestrator:1");
-    const { layer, sent } = setup({ home: "on", orchestrator });
+    const { layer, sent, notices } = setup({ home: "on", orchestrator });
     return Effect.gen(function* () {
       const launched = {
         ...homeScope,
         thread: { ...homeScope.thread!, threadId: ThreadId.make("home-launched:a") },
       };
+      const orchestratorScope = {
+        ...homeScope,
+        thread: { ...homeScope.thread!, threadId: orchestrator },
+      };
+      const merged = { kind: "log", threadId: launched.thread.threadId, text: "PR #7 merged." };
+      expect((yield* call("t3_main_notify", merged, orchestratorScope)).isError).toBe(false);
+      expect(notices).toEqual([{ ...merged, why: "" }]);
       const handover = { message: "Go.", wantsBack: "Tell me when it merges." };
       expect((yield* call("t3_orchestrator_send", handover, homeScope)).isError).toBe(false);
       expect((yield* send({ message: "Blocked." }, launched)).isError).toBe(false);

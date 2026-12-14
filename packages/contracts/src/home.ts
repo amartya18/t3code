@@ -490,8 +490,8 @@ export const MainNotifyInput = Schema.Struct({
   text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(8_000)).annotate({
     description: "The ask, verbatim from the thread, or a short line.",
   }),
-  why: Schema.String.check(Schema.isMaxLength(300)).annotate({
-    description: "One line on why it matters to the user.",
+  why: Schema.optional(Schema.String.check(Schema.isMaxLength(300))).annotate({
+    description: "One line on why it matters to the user. Not needed for a log.",
   }),
 });
 export type MainNotifyInput = typeof MainNotifyInput.Type;
