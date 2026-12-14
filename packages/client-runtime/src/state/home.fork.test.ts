@@ -126,7 +126,12 @@ describe("createHomeChildAtoms", () => {
         shell("watched", "asked"),
         shell("answered", null),
         shell("home-launched:a", "launched"),
-        shell("newer", "approval"),
+        {
+          ...shell("newer", "approval"),
+          hasPendingUserInput: false,
+          hasPendingApprovals: true,
+          pendingUserInputAt: "2026-12-14T15:00:00.000Z",
+        },
       ]),
       threadStructureAtom: () =>
         Atom.make({
@@ -149,6 +154,11 @@ describe("createHomeChildAtoms", () => {
       "watched",
     ]);
     expect(children.total).toBe(3);
+    // Its old question was answered; the thread now waits on a newer approval.
+    expect(children.needsYou.find((child) => child.title === "newer")).toMatchObject({
+      need: "approval",
+      since: "2026-12-14T15:00:00.000Z",
+    });
   });
 });
 

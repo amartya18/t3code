@@ -22,6 +22,7 @@ import {
   EMPTY_HOME_CHILDREN,
   type HomeChildShell,
   type HomeOpenAsk,
+  homeChildAttention,
   isHomeChild,
   sameHomeChildren,
   selectHomeChildren,
@@ -193,8 +194,18 @@ function openMainAsks(
   const mainSpokeAt = shellByKey.get(mainKey)?.latestUserAuthoredMessageAt ?? null;
   return asks.flatMap(({ requestId, ...ask }) => {
     const shell = shellByKey.get(scopedThreadKey(ask.ref));
-    // A shell names one pending request, which may hide this one; either way the thread waits.
-    if (requestId !== undefined) return shell?.source.pendingRuntimeRequest ? [ask] : [];
+    // A shell names one pending request, which may hide this one; either way the thread waits on it.
+    if (requestId !== undefined) {
+      if (!shell?.source.pendingRuntimeRequest) return [];
+      const need = homeChildAttention(shell);
+      return [
+        {
+          ...ask,
+          since: shell.pendingUserInputAt ?? ask.since,
+          ...(need === "approval" ? { need } : {}),
+        },
+      ];
+    }
     const state = homeAskState({
       requestId,
       noticeAt: ask.since,

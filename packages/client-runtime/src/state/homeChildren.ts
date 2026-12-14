@@ -42,6 +42,7 @@ export interface HomeOpenAsk {
   readonly ref: ScopedThreadRef;
   readonly title: string;
   readonly since: string;
+  readonly need?: "approval";
 }
 
 export interface HomePullRequest {
@@ -122,6 +123,16 @@ export const orchestratorAsking = (shell: HomeChildShell | undefined): Array<Hom
   return attention === "approval" || attention === "question" ? [shell] : [];
 };
 
+const asNeed = (ask: HomeOpenAsk) =>
+  ask.need === "approval"
+    ? { state: "needs-you" as const, need: "approval" as const, since: ask.since }
+    : {
+        state: "needs-you" as const,
+        need: "question" as const,
+        since: ask.since,
+        askedAt: ask.since,
+      };
+
 /** Each thread with an open ask needs you, so the count matches the cards and its list. */
 function withOpenAsks(
   children: ReadonlyArray<HomeChild>,
@@ -138,24 +149,13 @@ function withOpenAsks(
     const ask = asks.get(scopedThreadKey(child.ref));
     if (ask === undefined) return child;
     asks.delete(scopedThreadKey(child.ref));
-    return child.state === "needs-you"
-      ? child
-      : {
-          ...child,
-          state: "needs-you" as const,
-          need: "question" as const,
-          since: ask.since,
-          askedAt: ask.since,
-        };
+    return child.state === "needs-you" ? child : { ...child, ...asNeed(ask) };
   });
   for (const ask of asks.values()) {
     merged.push({
       ref: ask.ref,
       title: ask.title,
-      state: "needs-you",
-      need: "question",
-      since: ask.since,
-      askedAt: ask.since,
+      ...asNeed(ask),
       remote: ask.ref.environmentId !== homeRef.environmentId,
     });
   }
