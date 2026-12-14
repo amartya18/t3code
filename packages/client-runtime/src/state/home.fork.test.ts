@@ -1,10 +1,20 @@
 import { EnvironmentId, RuntimeRequestId, type ServerSettings, ThreadId } from "@t3tools/contracts";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import * as DateTime from "effect/DateTime";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
 import type { EnvironmentCatalogState } from "./connections.ts";
-import { createHomesAtom, homeAskState, type HomeHost, launchingHome } from "./home.ts";
+import {
+  createHomeChildAtoms,
+  createHomesAtom,
+  homeAskState,
+  type HomeHost,
+  homeKey,
+  type HomeThreadShell,
+  launchingHome,
+} from "./home.ts";
+import type { EnvironmentThreadStructure } from "./models.ts";
 
 const laptop = EnvironmentId.make("laptop");
 const server = EnvironmentId.make("server");
@@ -64,6 +74,78 @@ describe("createHomesAtom", () => {
     });
     const homes = AtomRegistry.make().get(homesAtom);
     expect(homes.map((host) => host.environmentId)).toEqual([laptop, server]);
+  });
+});
+
+describe("createHomeChildAtoms", () => {
+  it("counts every open ask card in Main once per thread, launched or not", () => {
+    const main: HomeHost = {
+      environmentId: laptop,
+      threadId: ThreadId.make("home:main"),
+      orchestratorThreadId: ThreadId.make("home-orchestrator:main"),
+    };
+    const shell = (id: string, pending: string | null) =>
+      ({
+        environmentId: laptop,
+        id: ThreadId.make(id),
+        title: id,
+        archivedAt: null,
+        hasActionableProposedPlan: false,
+        hasPendingApprovals: false,
+        hasPendingUserInput: pending !== null,
+        interactionMode: "default",
+        pendingSubagentRequest: null,
+        pendingUserInputAt: pending === null ? null : "2026-12-14T09:00:00.000Z",
+        latestUserMessageAt: null,
+        runtime: null,
+        latestRun: null,
+        updatedAt: "2026-12-14T09:00:00.000Z",
+        pullRequests: [],
+        source: {
+          pendingRuntimeRequest: pending === null ? null : { id: RuntimeRequestId.make(pending) },
+        },
+      }) as HomeThreadShell;
+    const ask = (threadId: string, requestId: string) => ({
+      type: "notification",
+      startedAt: DateTime.makeUnsafe("2026-12-14T10:00:00.000Z"),
+      updatedAt: DateTime.makeUnsafe("2026-12-14T10:00:00.000Z"),
+      source: {
+        kind: "home",
+        notice: "ask",
+        environmentId: laptop,
+        threadId: ThreadId.make(threadId),
+        title: threadId,
+        requestId: RuntimeRequestId.make(requestId),
+      },
+    });
+    const { homeChildrenAtom } = createHomeChildAtoms({
+      label: "test",
+      homesAtom: Atom.make([main]),
+      threadShellsAtom: Atom.make([
+        shell("home:main", null),
+        shell("watched", "asked"),
+        shell("answered", null),
+        shell("home-launched:a", "launched"),
+      ]),
+      threadStructureAtom: () =>
+        Atom.make({
+          projection: {
+            turnItems: [
+              ask("watched", "asked"),
+              ask("answered", "gone"),
+              ask("home-launched:a", "launched"),
+            ],
+          },
+        } as unknown as EnvironmentThreadStructure),
+      configValueAtom: () => Atom.make(null),
+      linkNamesAtom: () => Atom.make(AsyncResult.success({ links: [] })),
+    });
+    const children = AtomRegistry.make().get(homeChildrenAtom(homeKey(main)));
+    expect(children.needsYou.map((child) => child.title).sort()).toEqual([
+      "home-launched:a",
+      "watched",
+    ]);
+    expect(children.total).toBe(2);
   });
 });
 

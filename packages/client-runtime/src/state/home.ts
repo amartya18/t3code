@@ -138,49 +138,55 @@ export const isHomeMain = (home: ServerSettings["home"], threadId: ThreadId | un
 export const homeKey = (home: Pick<HomeHost, "environmentId" | "threadId">) =>
   scopedThreadKey(scopeThreadRef(home.environmentId, home.threadId));
 
-// An ask with a request id counts through its thread's pending request instead.
-const replyAsks = (turnItems: ReadonlyArray<ThreadStructureTurnItem>): Array<HomeOpenAsk> =>
+type MainAsk = HomeOpenAsk & { readonly requestId: RuntimeRequestId | undefined };
+
+/** The shell a Home reads: its pending request says whether an ask with a request id is open. */
+export type HomeThreadShell = HomeChildShell & {
+  readonly source: { readonly pendingRuntimeRequest: { readonly id: RuntimeRequestId } | null };
+};
+
+const mainAsks = (turnItems: ReadonlyArray<ThreadStructureTurnItem>): Array<MainAsk> =>
   turnItems.flatMap((item) =>
-    item.type === "notification" &&
-    item.source.kind === "home" &&
-    item.source.notice === "ask" &&
-    item.source.requestId === undefined
+    item.type === "notification" && item.source.kind === "home" && item.source.notice === "ask"
       ? [
           {
             ref: scopeThreadRef(item.source.environmentId, item.source.threadId),
             title: item.source.title,
             since: DateTime.formatIso(item.startedAt ?? item.updatedAt),
+            requestId: item.source.requestId,
           },
         ]
       : [],
   );
 
-/** Main's asks made in a thread's reply that are still open. */
-function openReplyAsks(
-  asks: ReadonlyArray<HomeOpenAsk>,
-  shells: ReadonlyArray<HomeChildShell>,
+/** Main's ask cards that are still open. */
+function openMainAsks(
+  asks: ReadonlyArray<MainAsk>,
+  shells: ReadonlyArray<HomeThreadShell>,
   home: HomeHost,
 ): Array<HomeOpenAsk> {
   if (asks.length === 0) return [];
   const mainKey = homeKey(home);
   const wanted = new Set([mainKey, ...asks.map((ask) => scopedThreadKey(ask.ref))]);
-  const shellByKey = new Map<string, HomeChildShell>();
+  const shellByKey = new Map<string, HomeThreadShell>();
   for (const shell of shells) {
     const key = scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id));
     if (wanted.has(key)) shellByKey.set(key, shell);
   }
   const mainSpokeAt = shellByKey.get(mainKey)?.latestUserAuthoredMessageAt ?? null;
-  return asks.filter((ask) => {
+  return asks.flatMap(({ requestId, ...ask }) => {
     const shell = shellByKey.get(scopedThreadKey(ask.ref));
-    return (
-      homeAskState({
-        requestId: undefined,
-        noticeAt: ask.since,
-        shell: shell === undefined ? null : { pendingRequestId: null, ...shell },
-        mainSpokeAt,
-        requestCardStatus: null,
-      }) === "open"
-    );
+    const state = homeAskState({
+      requestId,
+      noticeAt: ask.since,
+      shell:
+        shell === undefined
+          ? null
+          : { ...shell, pendingRequestId: shell.source.pendingRuntimeRequest?.id ?? null },
+      mainSpokeAt,
+      requestCardStatus: null,
+    });
+    return state === "open" ? [ask] : [];
   });
 }
 
@@ -188,7 +194,7 @@ function openReplyAsks(
 export function createHomeChildAtoms<E>(input: {
   readonly label: string;
   readonly homesAtom: Atom.Atom<ReadonlyArray<HomeHost>>;
-  readonly threadShellsAtom: Atom.Atom<ReadonlyArray<HomeChildShell>>;
+  readonly threadShellsAtom: Atom.Atom<ReadonlyArray<HomeThreadShell>>;
   /** Main's timeline, which Main's own view already loads. */
   readonly threadStructureAtom: (
     ref: ScopedThreadRef,
@@ -224,12 +230,12 @@ export function createHomeChildAtoms<E>(input: {
     );
     return { home, launched, orchestrator };
   };
-  const replyAsksAtom = Atom.family((key: string) =>
+  const mainAsksAtom = Atom.family((key: string) =>
     Atom.make((get) => {
       const ref = parseScopedThreadKey(key);
       const structure = ref === null ? null : get(input.threadStructureAtom(ref));
-      return structure === null ? [] : replyAsks(structure.projection.turnItems);
-    }).pipe(Atom.withLabel(`${input.label}:reply-asks:${key}`)),
+      return structure === null ? [] : mainAsks(structure.projection.turnItems);
+    }).pipe(Atom.withLabel(`${input.label}:asks:${key}`)),
   );
   return {
     homeChildrenAtom: Atom.family((key: string) => {
@@ -245,7 +251,7 @@ export function createHomeChildAtoms<E>(input: {
                 orchestrator,
                 home.orchestratorThreadId === null
                   ? []
-                  : openReplyAsks(get(replyAsksAtom(key)), get(input.threadShellsAtom), home),
+                  : openMainAsks(get(mainAsksAtom(key)), get(input.threadShellsAtom), home),
               );
         if (!sameHomeChildren(previous, next)) previous = next;
         return previous;
