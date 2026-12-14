@@ -11694,7 +11694,7 @@
   "ecff7f0e12c370b8": "None found",
   "3a7cd28bb7fa0518": "Låt agenter ringa mig",
   "2b8b2340c8b0e12f": "Agenter kan ringa den här telefonen när de behöver dig; svarar du startar ett röstsamtal.",
-  "c96a1090543495dd": "Efter varje röstsamtal skickas det telefonen hörde och gjorde till din T3-server, för att hjälpa till att åtgärda röstproblem. Det inkluderar ord den hörde men inte skickade. Servern sparar det under en begränsad tid, och inget skickas någon annanstans.",
+  "82ae298871bb3135": "Efter varje röstsamtal skickas det telefonen hörde och gjorde till din T3-server, för att hjälpa till att åtgärda röstproblem. Det inkluderar ord den hörde men inte skickade. Servern sparar det tills du raderar det, och inget skickas någon annanstans.",
   "ee87199c7e1c5938": "Röstdiagnostik",
   "1fac95be187dc72e": "Inkludera samtalsljud",
   "d22de4107d96935c": "Skickar också en inspelning av din sida av samtalet.",
