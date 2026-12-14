@@ -209,7 +209,8 @@ it("ducks in steps, tells the gate how loud he was, and lets the agent go on whe
   await settle();
   await call.voice(0.2);
   call.agentSays("Home is working through the queue.");
-  await call.voice(0.1);
+  call.hear("micLevel", { atMs: 1_500, level: 0.1 });
+  await call.voice(0.00002);
   expect(call.calls.filter((line) => line.startsWith("duck"))).toEqual([
     "duck 0.81",
     "duck 0.63",
@@ -255,24 +256,125 @@ it("ignores a voice no louder than the room", async () => {
   expect(call.calls.filter((line) => line.startsWith("send"))).toEqual([]);
 });
 
-it("turns an agent's opener back up after a near-silent blip, but not after a soft word, before the room is learned", async () => {
+it("keeps the opener audible through repeated sounds while the gate is pending", async () => {
   const askGate = vi.fn<VoiceSpeechPorts["askGate"]>(() => new Promise(() => {}));
+  const duck = vi.fn<VoiceEngine["duck"]>();
+  let text = "";
   const call = open(
     { askGate },
-    { transcribe: async () => ({ text: "Thank you." }) },
-    { opener: "Hi Amar, can I deploy?" },
+    { duck, transcribe: async () => ({ text }) },
+    { opener: "Hi Amar." },
   );
   call.driver.dispatch({ type: "gate", ready: true });
   await settle();
-  const volume = () => call.calls.filter((line) => line.startsWith("duck")).at(-1);
 
-  await call.voice(0.00002, 300);
+  call.hear("micLevel", { atMs: 2_500, level: 0.0041 });
+  await vi.advanceTimersByTimeAsync(750);
+  call.hear("vad", { speaking: true, atMs: 2_760 });
+  call.hear("micLevel", { atMs: 2_880, level: 0.00002 });
+  await vi.advanceTimersByTimeAsync(300);
+  text = "Thank you.";
+  call.hear("vad", { speaking: false, atMs: 3_060 });
   await vi.advanceTimersByTimeAsync(100);
-  expect(volume()).toBe("duck 1.00");
+  expect(askGate).toHaveBeenCalledWith(expect.objectContaining({ heard: text }));
+  expect(duck).toHaveBeenLastCalledWith(1);
 
-  await call.voice(0.003, 300);
+  text = "";
+  call.hear("vad", { speaking: true, atMs: 3_768 });
+  await vi.advanceTimersByTimeAsync(400);
+  text = "Thank you.";
+  await vi.advanceTimersByTimeAsync(300);
+  expect(duck).toHaveBeenLastCalledWith(0.8);
+  expect(Math.min(...duck.mock.calls.map(([level]) => level))).toBe(0.8);
+  call.hear("vad", { speaking: false, atMs: 4_468 });
   await vi.advanceTimersByTimeAsync(100);
-  expect(volume()).toBe("duck 0.25");
+  expect(duck).toHaveBeenLastCalledWith(1);
+  expect(call.calls).not.toContain("stopSpeech 80");
+});
+
+it("ducks immediately for a soft No just before the opener finishes and sends it", async () => {
+  const call = open({}, { transcribe: async () => ({ text: "No" }) }, { opener: "Can I deploy?" });
+  await settle();
+  call.hear("micLevel", { atMs: 800, level: 0.003 });
+  call.hear("vad", { speaking: true, atMs: 1_000 });
+  expect(call.calls.at(-1)).toMatch(/^duck 0\./);
+  await vi.advanceTimersByTimeAsync(32);
+  call.hear("playback", { id: "opener:0", state: "finished" });
+  call.hear("micLevel", { atMs: 1_128, level: 0.00002 });
+  call.hear("vad", { speaking: false, atMs: 1_250 });
+  await settle();
+  expect(call.calls).toContain("send No m1");
+});
+
+it("still honors a stop after restoring the opener for a quiet Yep", async () => {
+  const gate = Promise.withResolvers<{ verdict: "stop" }>();
+  const askGate = vi.fn(() => gate.promise);
+  const call = open({ askGate }, { transcribe: async () => ({ text: "Yep" }) }, { opener: "Go?" });
+  call.driver.dispatch({ type: "gate", ready: true });
+  await settle();
+  await call.voice(0.0005, 200);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(askGate).toHaveBeenCalledOnce();
+  expect(call.calls.at(-1)).toBe("duck 1.00");
+  gate.resolve({ verdict: "stop" });
+  await settle();
+  expect(call.calls).toContain("stopSpeech 80");
+  expect(call.calls).toContain("send Yep m1");
+});
+
+it("measures the onset before VAD, excluding the previous segment and audio past the end", async () => {
+  const log = vi.fn<VoiceSpeechPorts["log"]>();
+  const call = open({ log }, { transcribe: async () => ({ text: "Hello?" }) });
+  await settle();
+  for (let atMs = 0; atMs < 3_200; atMs += 32) call.hear("micLevel", { atMs, level: 0.002 });
+  call.hear("micLevel", { atMs: 3_500, level: 0.5 });
+  call.hear("micLevel", { atMs: 3_740, level: 0.195 });
+  call.hear("micLevel", { atMs: 4_096, level: 0.002 });
+  call.hear("vad", { speaking: true, atMs: 4_000 });
+  call.hear("micLevel", { atMs: 4_128, level: 0.002 });
+  call.hear("vad", { speaking: false, atMs: 4_300 });
+  await settle();
+  expect(call.calls).toContain("send Hello? m1");
+  expect(log).toHaveBeenCalledWith(expect.stringContaining('"peak":0.195'));
+  call.hear("micLevel", { atMs: 4_750, level: 0.4 });
+  call.hear("vad", { speaking: true, atMs: 4_600 });
+  call.hear("micLevel", { atMs: 4_820, level: 0.7 });
+  call.hear("vad", { speaking: false, atMs: 4_800 });
+  expect(log).toHaveBeenCalledWith(expect.stringContaining('"peak":0.4'));
+  call.hear("vad", { speaking: true, atMs: 4_960 });
+  call.hear("vad", { speaking: false, atMs: 5_100 });
+  expect(log).toHaveBeenCalledWith(expect.stringContaining('"peak":0.7,'));
+  call.hear("vad", { speaking: true, atMs: 5_200 });
+  call.hear("micLevel", { atMs: 5_300, level: 0.002 });
+  call.hear("vad", { speaking: false, atMs: 5_500 });
+  expect(log).toHaveBeenCalledWith(expect.stringContaining('"peak":0.002,'));
+});
+
+it("leaves old mic levels behind on mute and route changes", async () => {
+  const log = vi.fn<VoiceSpeechPorts["log"]>();
+  const call = open({ log });
+  await settle();
+  call.hear("micLevel", { atMs: 700, level: 0.6 });
+  call.driver.dispatch({ type: "muted", muted: true });
+  call.driver.dispatch({ type: "muted", muted: false });
+  await call.voice(0.1);
+  expect(log).toHaveBeenCalledWith(expect.stringContaining('"peak":0.1,'));
+  call.hear("micLevel", { atMs: 1_500, level: 0.5 });
+  call.hear("route", { output: "Speaker" });
+  await call.voice(0.2);
+  expect(log).toHaveBeenCalledWith(expect.stringContaining('"peak":0.2,'));
+});
+
+it("does not learn the start of a word as room noise", async () => {
+  const call = open();
+  await settle();
+  for (let atMs = 0; atMs < 1_920; atMs += 32) call.hear("micLevel", { atMs, level: 0.002 });
+  for (let atMs = 2_000; atMs < 2_400; atMs += 32) call.hear("micLevel", { atMs, level: 0.004 });
+  call.hear("vad", { speaking: true, atMs: 2_300 });
+  call.hear("micLevel", { atMs: 2_432, level: 0.002 });
+  call.hear("vad", { speaking: false, atMs: 2_500 });
+  await settle();
+  expect(call.calls).toContain("send Wait, stop. m1");
 });
 
 it("shows a reply the engine couldn't voice as cut", async () => {
@@ -338,7 +440,6 @@ it("never sends a voice heard only inside a chime, and sends speech that runs on
   await vi.advanceTimersByTimeAsync(3_100);
   expect(waiting.chime).toHaveBeenCalledTimes(3);
   call.hear("vad", { speaking: true, atMs: 50_000 });
-  call.hear("micLevel", { level: 0.3, atMs: 50_000 });
   await vi.advanceTimersByTimeAsync(300);
   waiting.end();
   await vi.advanceTimersByTimeAsync(1_500);
