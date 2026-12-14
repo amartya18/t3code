@@ -10,7 +10,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import { liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
-import { groupAgentChildren, readPendingAsks } from "./agentStatus.ts";
+import { groupAgentChildren, readAskChoices, readPendingAsks } from "./agentStatus.ts";
 
 const hub = EnvironmentId.make("hub");
 const box = EnvironmentId.make("box");
@@ -196,6 +196,28 @@ describe("readPendingAsks", () => {
         { requestId: "second", kind: "question" },
         { requestId: "secret-card", kind: "question" },
       ]);
+    }),
+  );
+});
+
+describe("readAskChoices", () => {
+  it.effect("names a secret or link card, so Main can tell when it is answered", () =>
+    Effect.gen(function* () {
+      const threads = {
+        getThreadRecords: () =>
+          Effect.succeed({
+            turnItems: [
+              { type: "secret_request", id: "card-1", label: "GitHub token", reason: null },
+              { type: "link_request", id: "card-2", label: "Laptop", url: null, reason: null },
+            ],
+          }),
+      } as unknown as Parameters<typeof readAskChoices>[0];
+      const threadId = ThreadId.make("thread-a");
+      for (const card of ["card-1", "card-2"]) {
+        expect(yield* readAskChoices(threads, threadId, RuntimeRequestId.make(card))).toEqual({
+          requestItemId: card,
+        });
+      }
     }),
   );
 });

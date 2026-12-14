@@ -148,6 +148,9 @@ export const readAskChoices = Effect.fn("agentStatus.readAskChoices")(function* 
 ) {
   const item = yield* readRequestItem(threads, threadId, requestId);
   if (item?.type === "approval_request") return { requestItemId: item.id, approval: true };
+  if (item?.type === "secret_request" || item?.type === "link_request") {
+    return { requestItemId: item.id };
+  }
   if (item?.type !== "user_input_request") return {};
   if (item.questions.some((q) => q.multiSelect)) return { requestItemId: item.id };
   return {
