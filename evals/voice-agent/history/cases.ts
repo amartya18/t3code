@@ -2,7 +2,6 @@ import { homeStatusWorld, type HistoryWorld } from "./world.ts";
 import { FIRST_FEEDBACK_WORLD, R4_WORLD } from "./world-r4.ts";
 
 export type CaseGroup = "depth" | "controls" | "mislead" | "regression";
-/** How far back in Home's thread the fact sits: near is within 20 messages, mid 21 to 60, far 100 or more. */
 export type CaseBand = "near" | "mid" | "far" | "none";
 
 export interface HistoryCase {

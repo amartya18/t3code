@@ -6,7 +6,6 @@ export interface Block {
   readonly firstCharAt?: number;
   readonly text: string;
   readonly tool?: string | undefined;
-  /** Which API message of the turn the block came in. */
   readonly message?: number | undefined;
 }
 
@@ -56,10 +55,6 @@ export const spokenText = (sample: Sample) =>
     .join(" ")
     .trim();
 
-/**
- * `thinkingIsUpdate` in apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts: on a voice
- * thread, non-empty thinking right before a tool call in the same API message becomes a reply.
- */
 export const thinkingIsReply = (blocks: ReadonlyArray<Block>, index: number) => {
   const block = blocks[index];
   const next = blocks[index + 1];

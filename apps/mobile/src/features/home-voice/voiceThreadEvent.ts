@@ -31,12 +31,6 @@ export function threadEvent(thread: Thread): Extract<VoiceSpeechEvent, { type: "
   };
 }
 
-/**
- * Replies written after a tool call that Amar must not hear yet or ever. Such a reply
- * is said only before a relay, or as the answer once its run completes; one before another
- * look, or in a run Amar stopped, is dropped. Left out of the replies, a reply is never
- * spoken or reported unheard.
- */
 function unspokenReplies(
   items: Thread["turnItems"],
   runs: ReadonlyArray<VoiceRun>,

@@ -1,9 +1,7 @@
 import type { HomeSearchMatch } from "@t3tools/contracts";
 
-/** A hit longer than this is cut to it and marked truncated. */
 export const HOME_SEARCH_TEXT_MAX = 4_000;
 export const HOME_SEARCH_DEFAULT_LIMIT = 5;
-/** Best-matching messages read from the database per search, before exact ranking. */
 export const HOME_SEARCH_CANDIDATES = 200;
 
 export type HomeSearchDoc = Omit<HomeSearchMatch, "truncated" | "position">;
@@ -18,12 +16,10 @@ function stem(word: string): string {
   return word;
 }
 
-/** The query's distinct word stems, lowercase. A message matches a stem when one of its words starts with it. */
 export function homeSearchStems(query: string): ReadonlyArray<string> {
   return [...new Set(words(query).map(stem))];
 }
 
-/** Ranks by how many query stems a message and its thread's title hold, ties newest first unless `oldest`. */
 export function rankHomeSearch<Doc extends HomeSearchDoc>(
   docs: ReadonlyArray<Doc>,
   query: string,

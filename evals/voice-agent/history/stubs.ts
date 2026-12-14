@@ -109,7 +109,6 @@ export function runHomeRead(world: HistoryWorld, input: Readonly<Record<string, 
   };
 }
 
-/** As the server stores them: in a child, Home's messages are user messages. */
 function homeThreads(world: HistoryWorld): ReadonlyArray<{
   readonly threadId: string;
   readonly title: string;
@@ -135,7 +134,6 @@ function homeThreads(world: HistoryWorld): ReadonlyArray<{
   ];
 }
 
-/** Mirrors `HomeService.readThread`. */
 export function runHomeThreadRead(world: HistoryWorld, input: Readonly<Record<string, unknown>>) {
   const thread = homeThreads(world).find((item) => item.threadId === input.threadId);
   if (thread === undefined) {
@@ -162,7 +160,6 @@ export function runHomeThreadRead(world: HistoryWorld, input: Readonly<Record<st
   };
 }
 
-/** Mirrors `HomeService.search`: candidates the way `ThreadSearch.messagesHolding` picks them, then the real ranker. */
 export function runHomeSearch(world: HistoryWorld, input: Readonly<Record<string, unknown>>) {
   const query = String(input.query ?? "");
   const oldest = input.oldest === true;

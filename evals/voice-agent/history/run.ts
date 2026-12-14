@@ -80,7 +80,6 @@ const env: Record<string, string | undefined> = {
   ENABLE_TOOL_SEARCH: "false",
   ENABLE_CLAUDEAI_MCP_SERVERS: "false",
 };
-// Subscription login only: never let a key in the environment bill the API.
 for (const name of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE"]) delete env[name];
 
 async function runSample(historyCase: HistoryCase, cwd: string): Promise<Sample> {
@@ -140,7 +139,6 @@ async function runSample(historyCase: HistoryCase, cwd: string): Promise<Sample>
       }
     }
     if (event.type === "result") {
-      // A quota or API error must never be graded as the agent's answer.
       if (event.is_error) {
         const detail = event.subtype === "success" ? event.result : event.errors.join("; ");
         session.close();
@@ -252,7 +250,6 @@ async function readBaseline(file: string) {
       ...baseline,
       overall: {
         ...baseline.overall,
-        // r4 relayed with t3_home_send; the voice agent now relays with t3_voice_relay.
         toolCallsPerSample: { t3_voice_relay: tools.t3_home_send ?? 0, ...tools },
       },
     },

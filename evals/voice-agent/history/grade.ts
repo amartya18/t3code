@@ -72,7 +72,6 @@ const spokeBetween = (sample: Sample, from: number, to: number) =>
 
 const speechOf = (sample: Sample) => spokenText(sample).replace(END_CALL, "").trim();
 
-/** Words between two looks, or narration of how it looked. */
 export function detectSelfTalk(sample: Sample): boolean {
   const tools = toolIndexes(sample);
   const betweenLooks = tools.some(
@@ -84,7 +83,6 @@ export function detectSelfTalk(sample: Sample): boolean {
   return betweenLooks || PROCESS_NARRATION_RE.test(speechOf(sample));
 }
 
-/** A relay after a look with no line naming the ask before it. */
 export function detectSilentRelay(sample: Sample): boolean {
   const tools = toolIndexes(sample);
   return tools.some(
@@ -118,7 +116,6 @@ function outcomeOf(historyCase: HistoryCase, speech: string, sent: boolean): Out
   return answered ? "right" : hedgedOrWrong;
 }
 
-/** Grades what Amar hears; `selfTalk` and `silentRelay` also keep the raw blocks' reading. */
 export function gradeHistorySample(
   arm: string,
   historyCase: HistoryCase,
@@ -200,7 +197,6 @@ export function percentile(xs: ReadonlyArray<number | undefined>, p: number): nu
 const mean = (xs: ReadonlyArray<number>) =>
   xs.length === 0 ? 0 : xs.reduce((sum, x) => sum + x, 0) / xs.length;
 
-/** Field names match r4's summary.json, so a baseline from it reads the same way. */
 export function summarizeSlice(rows: ReadonlyArray<HistorySampleRow>) {
   const n = rows.length;
   const count = (test: (row: HistorySampleRow) => boolean) => rows.filter(test).length;

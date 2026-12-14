@@ -6,9 +6,6 @@ const r2UserTextByPosition = new Map(
   LARGE_WORLD.messages.filter((m) => m.from === "user").map((m) => [m.position, m.text]),
 );
 
-// Real threads keep tool calls between messages, so a reply sits about 4 to 5 positions after
-// the question (measured on the live database). Consecutive positions would let a fixed
-// offset from a search hit land on the reply, which production never allows.
 function spread<T extends object>(messages: ReadonlyArray<T>) {
   let position = 0;
   return messages.map((message, index) => {

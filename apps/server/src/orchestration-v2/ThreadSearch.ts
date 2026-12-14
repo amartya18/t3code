@@ -494,14 +494,10 @@ const HeldMessageRow = Schema.Struct({
   role: Schema.Literals(["user", "assistant"]),
   at: IsoDateTime,
   text: Schema.String,
-  /** The timeline item that shows the message; null when none does. */
   itemId: Schema.NullOr(TurnItemId),
 });
 export type HeldMessage = typeof HeldMessageRow.Type;
 
-// A scan, not the index: the index leaves out messages agents send, such as relayed voice
-// requests and launch prompts, and never holds thread titles. The GLOB counts a term only at
-// a word start and the cut orders by time, as `rankHomeSearch` does, so the cut keeps its best.
 const heldMessagesQuery = (
   sql: SqlClient.SqlClient,
   { threadIds, terms, limit, oldest }: typeof HeldMessagesRequest.Encoded,
@@ -601,10 +597,6 @@ export class ThreadSearch extends Context.Service<
       readonly environmentLabel?: string | undefined;
       readonly messageThreadIds: ReadonlyArray<ThreadId>;
     }) => Effect.Effect<ReadonlyArray<ThreadId>, ThreadSearchError>;
-    /**
-     * The `limit` messages in `threadIds` whose text or thread title holds the most of
-     * `terms`, newest first among equals unless `oldest`. Terms are lowercase.
-     */
     readonly messagesHolding: (input: {
       readonly threadIds: ReadonlyArray<ThreadId>;
       readonly terms: ReadonlyArray<string>;

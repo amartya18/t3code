@@ -57,7 +57,6 @@ const { threadEvent } = (await import(phoneModule)) as {
 
 const RUN = "run-1";
 
-/** The turn as Amar hears it: replies the phone speaks once the run ends, and the tool calls. */
 export function heard(sample: Sample): Sample {
   const { blocks } = sample;
   const isReply = (block: Block, index: number) =>

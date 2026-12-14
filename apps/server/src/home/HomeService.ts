@@ -92,11 +92,9 @@ export class HomeService extends Context.Service<
     readonly read: (
       options: HomeReadInput & { readonly link: ThreadLinker },
     ) => Effect.Effect<HomeReadResult, HomeUnavailableError>;
-    /** Messages of Home's thread or a thread Home started here, newest page first. */
     readonly readThread: (
       input: HomeThreadReadInput,
     ) => Effect.Effect<HomeThreadReadResult, HomeUnavailableError>;
-    /** Messages in Home's thread and the threads it started here, best keyword match first. */
     readonly search: (
       input: HomeSearchInput,
     ) => Effect.Effect<HomeSearchResult, HomeUnavailableError>;
