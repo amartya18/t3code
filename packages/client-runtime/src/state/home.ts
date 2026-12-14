@@ -209,7 +209,14 @@ function openMainAsks(
     const state = homeAskState({
       requestId,
       noticeAt: ask.since,
-      shell: shell === undefined ? null : { ...shell, pendingRequestId: null },
+      shell:
+        shell === undefined
+          ? null
+          : {
+              ...shell,
+              pendingRequestId: null,
+              latestRunCompletedAt: shell.latestRun?.completedAt ?? null,
+            },
       mainSpokeAt,
       requestCardStatus: null,
     });
@@ -221,7 +228,7 @@ export function createHomeChildAtoms<E>(input: {
   readonly label: string;
   readonly homesAtom: Atom.Atom<ReadonlyArray<HomeHost>>;
   readonly threadShellsAtom: Atom.Atom<ReadonlyArray<HomeThreadShell>>;
-  /** Main's timeline, which Main's own view already loads. */
+  /** Main's timeline, read only by `homeStatusAtom`. */
   readonly threadStructureAtom: (
     ref: ScopedThreadRef,
   ) => Atom.Atom<EnvironmentThreadStructure | null>;
@@ -263,8 +270,9 @@ export function createHomeChildAtoms<E>(input: {
       return structure === null ? [] : mainAsks(structure.projection.turnItems);
     }).pipe(Atom.withLabel(`${input.label}:asks:${key}`)),
   );
-  return {
-    homeChildrenAtom: Atom.family((key: string) => {
+  // Main's ask cards need Main's whole timeline, so only Main's own view, which loads it, counts them.
+  const childrenFamily = (withMainAsks: boolean) =>
+    Atom.family((key: string) => {
       let previous = EMPTY_HOME_CHILDREN;
       return Atom.make((get) => {
         const { home, launched, orchestrator } = launchedBy(get, key);
@@ -275,15 +283,15 @@ export function createHomeChildAtoms<E>(input: {
                 launched,
                 scopeThreadRef(home.environmentId, home.threadId),
                 orchestrator,
-                home.orchestratorThreadId === null
-                  ? []
-                  : openMainAsks(get(mainAsksAtom(key)), get(input.threadShellsAtom), home),
+                withMainAsks && home.orchestratorThreadId !== null
+                  ? openMainAsks(get(mainAsksAtom(key)), get(input.threadShellsAtom), home)
+                  : [],
               );
         if (!sameHomeChildren(previous, next)) previous = next;
         return previous;
-      }).pipe(Atom.withLabel(`${input.label}:children:${key}`));
-    }),
-  };
+      }).pipe(Atom.withLabel(`${input.label}:${withMainAsks ? "status" : "children"}:${key}`));
+    });
+  return { homeChildrenAtom: childrenFamily(false), homeStatusAtom: childrenFamily(true) };
 }
 
 const OPEN_REQUEST_CARD: ReadonlySet<OrchestrationV2TurnItemStatus> = new Set([
@@ -304,6 +312,7 @@ export function homeAskState(input: {
     readonly pendingRequestId: RuntimeRequestId | null;
     readonly latestUserMessageAt: string | null;
     readonly latestUserAuthoredMessageAt?: string | null | undefined;
+    readonly latestRunCompletedAt?: string | null | undefined;
   } | null;
   /** When the user last wrote in Main. */
   readonly mainSpokeAt: string | null;
@@ -313,7 +322,9 @@ export function homeAskState(input: {
   if (requestId === undefined) {
     if (shell === null) return "unknown";
     const lastIn = shell.latestUserMessageAt ?? "";
-    if (lastIn <= noticeAt) return "open";
+    // A question answered by tap is no message, but its run then finishes.
+    if (lastIn <= noticeAt)
+      return (shell.latestRunCompletedAt ?? "") > noticeAt ? "unknown" : "open";
     return (shell.latestUserAuthoredMessageAt ?? "") > noticeAt ||
       (input.mainSpokeAt ?? "") > noticeAt
       ? "answered"

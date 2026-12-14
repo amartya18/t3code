@@ -17,7 +17,7 @@ export const homesAtom = createHomesAtom({
   settingsValueAtom: serverEnvironment.settingsValueAtom,
 });
 
-export const { homeChildrenAtom } = createHomeChildAtoms({
+export const { homeChildrenAtom, homeStatusAtom } = createHomeChildAtoms({
   label: "mobile-home",
   homesAtom,
   threadShellsAtom: environmentThreadShells.threadShellsAtom,

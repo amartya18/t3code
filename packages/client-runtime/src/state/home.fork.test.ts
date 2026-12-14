@@ -118,7 +118,8 @@ describe("createHomeChildAtoms", () => {
         requestId: RuntimeRequestId.make(requestId),
       },
     });
-    const { homeChildrenAtom } = createHomeChildAtoms({
+    const readsOfMain: Array<string> = [];
+    const { homeChildrenAtom, homeStatusAtom } = createHomeChildAtoms({
       label: "test",
       homesAtom: Atom.make([main]),
       threadShellsAtom: Atom.make([
@@ -133,21 +134,28 @@ describe("createHomeChildAtoms", () => {
           pendingUserInputAt: "2026-12-14T15:00:00.000Z",
         },
       ]),
-      threadStructureAtom: () =>
-        Atom.make({
-          projection: {
-            turnItems: [
-              ask("watched", "asked"),
-              ask("answered", "gone"),
-              ask("home-launched:a", "launched"),
-              ask("newer", "question"),
-            ],
-          },
-        } as unknown as EnvironmentThreadStructure),
+      threadStructureAtom: (ref) =>
+        Atom.make((): EnvironmentThreadStructure => {
+          readsOfMain.push(ref.threadId);
+          return {
+            projection: {
+              turnItems: [
+                ask("watched", "asked"),
+                ask("answered", "gone"),
+                ask("home-launched:a", "launched"),
+                ask("newer", "question"),
+              ],
+            },
+          } as unknown as EnvironmentThreadStructure;
+        }),
       configValueAtom: () => Atom.make(null),
       linkNamesAtom: () => Atom.make(AsyncResult.success({ links: [] })),
     });
-    const children = AtomRegistry.make().get(homeChildrenAtom(homeKey(main)));
+    const registry = AtomRegistry.make();
+    // The sidebar's count leaves Main's timeline unread, so it never subscribes to Main.
+    expect(registry.get(homeChildrenAtom(homeKey(main))).total).toBe(1);
+    expect(readsOfMain).toEqual([]);
+    const children = registry.get(homeStatusAtom(homeKey(main)));
     expect(children.needsYou.map((child) => child.title).sort()).toEqual([
       "home-launched:a",
       "newer",
@@ -199,7 +207,11 @@ describe("homeAskState", () => {
 
   it("judges a question in a reply by who wrote to its thread since the notice", () => {
     const prose = (
-      thread: { latestUserMessageAt: string | null; latestUserAuthoredMessageAt: string | null },
+      thread: {
+        latestUserMessageAt: string | null;
+        latestUserAuthoredMessageAt: string | null;
+        latestRunCompletedAt?: string;
+      },
       mainSpokeAt: string | null = null,
     ) =>
       homeAskState({
@@ -220,6 +232,8 @@ describe("homeAskState", () => {
     const sent = { latestUserMessageAt: "2026-12-14T11:00:00Z", latestUserAuthoredMessageAt: null };
     expect(prose(quiet)).toBe("open");
     expect(prose(quiet, "2026-12-14T10:30:00Z")).toBe("open");
+    // Its question was relayed without its request id and answered by tap, so the run went on.
+    expect(prose({ ...quiet, latestRunCompletedAt: "2026-12-14T10:05:00Z" })).toBe("unknown");
     expect(prose(typed)).toBe("answered");
     // Main passing on what the user told it.
     expect(prose(sent, "2026-12-14T10:30:00Z")).toBe("answered");

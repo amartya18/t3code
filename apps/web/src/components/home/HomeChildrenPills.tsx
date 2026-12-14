@@ -23,7 +23,7 @@ import { useNowMinute } from "~/hooks/useNowMinute";
 import { useOpenPrLink } from "~/lib/openPullRequestLink";
 import { cn } from "~/lib/utils";
 import { useEnvironment } from "~/state/environments";
-import { homeChildrenAtom } from "~/state/home";
+import { homeStatusAtom } from "~/state/home";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { formatElapsedDurationLabel } from "~/timestampFormat";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
@@ -75,7 +75,7 @@ const STATUS_LOOK: Record<
 };
 
 export function HomeChildrenPills(props: { threadRef: ScopedThreadRef }) {
-  const home = useAtomValue(homeChildrenAtom(scopedThreadKey(props.threadRef)));
+  const home = useAtomValue(homeStatusAtom(scopedThreadKey(props.threadRef)));
   const gt = useGT();
   const anchorRef = useRef<HTMLDivElement>(null);
   const texting = useHomeTexting(props.threadRef.environmentId, props.threadRef.threadId);
