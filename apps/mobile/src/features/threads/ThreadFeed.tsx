@@ -2364,7 +2364,13 @@ function renderFeedEntry(
 
   const homeNotice = entry.type === "activity-group" ? entry.activities[0] : undefined;
   if (homeNotice !== undefined && isHomeNotice(homeNotice.projectedItem.item)) {
-    return <HomeNoticeCard item={homeNotice.projectedItem.item} createdAt={homeNotice.createdAt} />;
+    return (
+      <HomeNoticeCard
+        item={homeNotice.projectedItem.item}
+        createdAt={homeNotice.createdAt}
+        mainEnvironmentId={props.environmentId}
+      />
+    );
   }
 
   if (entry.type === "activity-group" && isSecretRequestActivityGroup(entry)) {

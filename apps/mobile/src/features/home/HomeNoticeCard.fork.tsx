@@ -3,6 +3,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { homeAskState } from "@t3tools/client-runtime/state/home";
 import {
   AuthOrchestrationOperateScope,
+  type EnvironmentId,
   type HomeNoticeNotificationSource,
   type ProviderApprovalDecision,
 } from "@t3tools/contracts";
@@ -19,38 +20,55 @@ import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { useOpenLinkedThread } from "../threads/useOpenLinkedThread";
+import { useOpenThreadLink } from "../threads/useOpenThreadLink";
 import type { HomeNotice } from "./homeTexting.fork";
 
-export function HomeNoticeCard({ item, createdAt }: { item: HomeNotice; createdAt: string }) {
-  const { source } = item;
-  const text = source.text ?? item.summary;
+export function HomeNoticeCard(props: {
+  item: HomeNotice;
+  createdAt: string;
+  mainEnvironmentId: EnvironmentId;
+}) {
+  const { source } = props.item;
+  const text = source.text ?? props.item.summary;
   if (source.notice !== "ask") {
     return (
       <View className="mb-3 px-1">
-        <ThreadName source={source} failed={source.notice === "failure"} />
+        <ThreadName
+          source={source}
+          failed={source.notice === "failure"}
+          mainEnvironmentId={props.mainEnvironmentId}
+        />
         <Text selectable className="font-sans text-base leading-6 text-foreground">
           {text}
         </Text>
       </View>
     );
   }
-  return <HomeAsk source={source} text={text} createdAt={createdAt} />;
+  return (
+    <HomeAsk
+      source={source}
+      text={text}
+      createdAt={props.createdAt}
+      mainEnvironmentId={props.mainEnvironmentId}
+    />
+  );
 }
 
-function ThreadName(props: { source: HomeNoticeNotificationSource; failed?: boolean }) {
+// Through Main's environment, so a linked thread opens even when the phone isn't paired with its machine.
+function ThreadName(props: {
+  source: HomeNoticeNotificationSource;
+  failed?: boolean;
+  mainEnvironmentId: EnvironmentId;
+}) {
   const gt = useGT();
-  const openThread = useOpenLinkedThread();
+  const openThread = useOpenThreadLink(props.mainEnvironmentId);
   return (
     <Pressable
       accessibilityRole="link"
       hitSlop={{ top: 6, bottom: 6 }}
       onPress={() => {
         void Haptics.selectionAsync();
-        openThread({
-          environmentId: props.source.environmentId,
-          threadId: props.source.threadId,
-        });
+        openThread(props.source, props.source.title);
       }}
       className="mb-1 flex-row items-center gap-1 self-start active:opacity-60"
     >
@@ -71,7 +89,12 @@ function ThreadName(props: { source: HomeNoticeNotificationSource; failed?: bool
   );
 }
 
-function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; createdAt: string }) {
+function HomeAsk(props: {
+  source: HomeNoticeNotificationSource;
+  text: string;
+  createdAt: string;
+  mainEnvironmentId: EnvironmentId;
+}) {
   const { source, text } = props;
   const gt = useGT();
   const canOperate = useEnvironmentScope(source.environmentId, AuthOrchestrationOperateScope);
@@ -157,7 +180,7 @@ function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; cr
         answered ? "px-1" : "gap-1 rounded-[20px] border border-border bg-card-alt p-4",
       )}
     >
-      <ThreadName source={source} />
+      <ThreadName source={source} mainEnvironmentId={props.mainEnvironmentId} />
       <Text
         selectable
         className={cn(
