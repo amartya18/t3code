@@ -1187,7 +1187,7 @@ function SidebarHomeRowView(props: {
   const { place, topStatus, isActive, onActivate } = props;
   const messages = useMessages();
   return (
-    <li className="list-none">
+    <li className="list-none py-0.5">
       <div
         role="treeitem"
         tabIndex={-1}
