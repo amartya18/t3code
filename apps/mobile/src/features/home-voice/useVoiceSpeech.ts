@@ -25,7 +25,12 @@ import {
   type VoiceSession,
 } from "./voiceSession";
 import { recordPlayback, type PlaybackRecorder } from "./voicePlayback";
-import { voiceIdAtom, voiceModeSettingsAtom } from "./voiceSettings";
+import {
+  homeModelSelectionAtom,
+  voiceGateInstanceAtom,
+  voiceIdAtom,
+  voiceModeSettingsAtom,
+} from "./voiceSettings";
 import {
   createVoiceSpeechDriver,
   type VoiceSpeechDriver,
@@ -77,8 +82,16 @@ export function useVoiceSpeech(session: VoiceSession, homeWorking: boolean) {
   const voiceId = useAtomValue(voiceIdAtom);
   const { messages, runs, turnItems } = useVoiceThread(session) ?? NO_THREAD;
   const online = !useVoiceOffline(thread);
+  const gateInstance = useAtomValue(voiceGateInstanceAtom(environmentId));
   const gate = useAtomValue(
-    voiceGateAtom({ environmentId, input: { callId: threadId, peer: peer.threadId } }),
+    voiceGateAtom({
+      environmentId,
+      input: {
+        callId: threadId,
+        peer: peer.threadId,
+        ...(gateInstance === undefined ? {} : { instanceId: gateInstance }),
+      },
+    }),
   );
   const gateReady = AsyncResult.isSuccess(gate) && gate.value.ready;
 
@@ -139,7 +152,8 @@ function voicePorts(
     send: async (text, messageId) => {
       const settings = appAtomRegistry.get(voiceModeSettingsAtom);
       if (settings === null) throw new Error("No voice project");
-      await sendVoiceMessage(settings, thread, text, messageId);
+      const home = appAtomRegistry.get(homeModelSelectionAtom(thread.environmentId));
+      await sendVoiceMessage(settings, home, thread, text, messageId);
     },
     news: (text) => sendPeerNews(thread, text),
     askGate: (question) => askVoiceGate(thread, question),
