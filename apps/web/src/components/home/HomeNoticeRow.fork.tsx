@@ -86,7 +86,7 @@ function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; cr
             : { pendingRequestId, latestUserMessageAt: shell.latestUserMessageAt },
         requestCardStatus: card.data?.item?.status ?? null,
       });
-  const answered = state !== "open";
+  const answered = state === "answered";
   const question = source.questions?.length === 1 ? source.questions[0] : undefined;
   const target = { environmentId: source.environmentId, threadId: source.threadId };
 
@@ -117,7 +117,7 @@ function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; cr
     );
 
   const choices =
-    answered || !canOperateThread || requestId === undefined
+    state !== "open" || !canOperateThread || requestId === undefined
       ? []
       : source.approval
         ? [
@@ -138,7 +138,7 @@ function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; cr
     >
       <ThreadName source={source} />
       <p className="whitespace-pre-wrap text-sm">{text}</p>
-      {state === "answered" ? <p className="mt-0.5 text-xs">{gt`Answered`}</p> : null}
+      {answered ? <p className="mt-0.5 text-xs">{gt`Answered`}</p> : null}
       {choices.length > 0 ? (
         <div className="mt-2.5 flex flex-wrap gap-2">
           {choices.map((choice) => (

@@ -186,9 +186,9 @@ const OPEN_REQUEST_CARD: ReadonlySet<OrchestrationV2TurnItemStatus> = new Set([
 ]);
 
 /**
- * Whether an ask Main shows is open, answered, or no longer known to be open. A shell names only
- * its thread's newest pending request, so another one is judged by its own card's status, and an
- * ask with neither stays closed rather than offering answers that may no longer land.
+ * Whether an ask Main shows is open, answered, or unknown. A shell names only its thread's newest
+ * pending request, so another one is judged by its own card's status. An ask with neither, such as
+ * one from a linked machine, is unknown: still shown as waiting, without answers that may not land.
  */
 export function homeAskState(input: {
   readonly requestId: RuntimeRequestId | undefined;
@@ -198,7 +198,7 @@ export function homeAskState(input: {
     readonly latestUserMessageAt: string | null;
   } | null;
   readonly requestCardStatus: OrchestrationV2TurnItemStatus | null;
-}): "open" | "answered" | "closed" {
+}): "open" | "answered" | "unknown" {
   const { requestId, shell } = input;
   if (requestId === undefined) {
     return shell !== null && (shell.latestUserMessageAt ?? "") > input.noticeAt
@@ -206,6 +206,6 @@ export function homeAskState(input: {
       : "open";
   }
   if (shell?.pendingRequestId === requestId) return "open";
-  if (input.requestCardStatus === null) return "closed";
+  if (input.requestCardStatus === null) return "unknown";
   return OPEN_REQUEST_CARD.has(input.requestCardStatus) ? "open" : "answered";
 }

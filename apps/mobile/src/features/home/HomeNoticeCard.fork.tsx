@@ -134,7 +134,7 @@ function HomeAsk(props: {
             : { pendingRequestId, latestUserMessageAt: shell.latestUserMessageAt },
         requestCardStatus: card.data?.item?.status ?? null,
       });
-  const answered = state !== "open";
+  const answered = state === "answered";
   const question = source.questions?.length === 1 ? source.questions[0] : undefined;
   const target = { environmentId: source.environmentId, threadId: source.threadId };
 
@@ -162,7 +162,7 @@ function HomeAsk(props: {
     );
 
   const choices =
-    answered || !canOperate || requestId === undefined
+    state !== "open" || !canOperate || requestId === undefined
       ? []
       : source.approval
         ? [
@@ -191,7 +191,7 @@ function HomeAsk(props: {
       >
         {text}
       </Text>
-      {state === "answered" ? (
+      {answered ? (
         <Text className="font-sans text-xs text-foreground-muted">{gt`Answered`}</Text>
       ) : null}
       {choices.length > 0 ? (

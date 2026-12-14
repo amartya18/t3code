@@ -86,10 +86,11 @@ describe("homeAskState", () => {
     expect(state(null, "cancelled")).toBe("answered");
   });
 
-  it("is closed, not answered and not open, when neither the shell nor its card says", () => {
-    expect(state({ pendingRequestId: later, latestUserMessageAt: null })).toBe("closed");
-    expect(state({ pendingRequestId: null, latestUserMessageAt: null })).toBe("closed");
-    expect(state(null)).toBe("closed");
+  it("is unknown, neither open nor answered, when neither the shell nor its card says", () => {
+    expect(state({ pendingRequestId: later, latestUserMessageAt: null })).toBe("unknown");
+    expect(state({ pendingRequestId: null, latestUserMessageAt: null })).toBe("unknown");
+    // A linked machine's ask: no shell here and no card to read.
+    expect(state(null)).toBe("unknown");
   });
 
   it("judges a question in a reply by the user's messages since the notice", () => {
