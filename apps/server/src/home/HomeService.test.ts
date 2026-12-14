@@ -449,6 +449,35 @@ it.effect("watching everything never wakes Home for its own thread", () => {
   }).pipe(Effect.provide(layer));
 });
 
+it.effect("a server notice wakes Home with a status row, and nothing while Home is off", () => {
+  const { layer, dispatched } = makeHome();
+  return Effect.gen(function* () {
+    const home = yield* HomeService.HomeService;
+    const notice = {
+      text: "Host pressure report from laptop13.",
+      summary: "laptop13 is overloaded",
+    };
+    yield* home.notify(notice);
+    expect(dispatched).toHaveLength(0);
+    const { threadId } = yield* home.enable({ modelSelection });
+    yield* home.notify(notice);
+    expect(dispatched).toMatchObject([
+      {
+        type: "message.dispatch",
+        threadId,
+        text: notice.text,
+        dispatchMode: { type: "queue_after_active" },
+        notification: {
+          source: { kind: "system" },
+          outcome: "updated",
+          summary: notice.summary,
+          detail: notice.text,
+        },
+      },
+    ]);
+  }).pipe(Effect.provide(layer));
+});
+
 it.effect("starting fresh stops Home's run and starts a new session in the same thread", () => {
   const { layer, launched, dispatched, sent, running } = makeHome();
   return Effect.gen(function* () {
