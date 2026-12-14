@@ -35,7 +35,7 @@ const REQUEST_CARDS: ReadonlySet<string> = new Set([
   "handoff_request",
 ]);
 
-export function homeTextingRows(rows: MessagesTimelineRow[]): MessagesTimelineRow[] {
+function homeTextingRows(rows: MessagesTimelineRow[]): MessagesTimelineRow[] {
   return rows.flatMap((row): Array<MessagesTimelineRow> => {
     if (row.kind === "work") {
       const kept = row.groupedEntries.filter(isTextingEntry);
@@ -48,4 +48,14 @@ export function homeTextingRows(rows: MessagesTimelineRow[]): MessagesTimelineRo
     if (row.kind === "event" && REQUEST_CARDS.has(row.projectedItem.item.type)) return [row];
     return TEXTING_ROWS.has(row.kind) ? [row] : [];
   });
+}
+
+/** A hook so React Compiler memoizes the filter, which its caller's component cannot. */
+export function useHomeTextingRows(
+  environmentId: EnvironmentId,
+  threadId: ThreadId | undefined,
+  rows: MessagesTimelineRow[],
+) {
+  const texting = useHomeTexting(environmentId, threadId);
+  return texting ? homeTextingRows(rows) : rows;
 }
