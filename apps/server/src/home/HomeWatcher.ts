@@ -374,7 +374,6 @@ export function makeLinkedWatcher(input: {
   const onCard = new Map<EnvironmentId, ReadonlyMap<ThreadId, string>>();
   const armed = new Set<EnvironmentId>();
   const failing = new Set<EnvironmentId>();
-  const rearming = new Set<EnvironmentId>();
   const flooring = new Set<string>();
   const floorKey = (
     environmentId: EnvironmentId,
@@ -382,7 +381,6 @@ export function makeLinkedWatcher(input: {
     requestId?: RuntimeRequestId,
   ) => `${environmentId}\u0000${threadId}\u0000${requestId}`;
   let armAll = true;
-  let rearmAll = false;
 
   const readReply = (environmentId: EnvironmentId, threadId: ThreadId, runId: RunId | null) =>
     runId === null
@@ -459,7 +457,8 @@ export function makeLinkedWatcher(input: {
   // is read by its id; a link reads no approval or card by id, so its shown request decides, and a
   // card counts while it shows. A thread shows approvals before questions, so no request or a
   // question shown means the approval is gone; another approval leaves it in doubt and tells Main.
-  const stillPendingThere = (event: HomeWatchEvent) => {
+  const stillPendingThere = Effect.fnUntraced(function* (event: HomeWatchEvent) {
+    if (!(yield* input.orchestratorOn)) return false;
     const { environmentId, threadId, requestId } = event;
     const lastPolled = Effect.sync(
       () => previous.get(environmentId)?.get(threadId)?.attention === `request:${requestId}`,
@@ -474,7 +473,7 @@ export function makeLinkedWatcher(input: {
         Effect.catch(() => lastPolled),
       );
     if (event.kind === "question") {
-      return peers
+      return yield* peers
         .call({
           environmentId,
           tool: "t3_pending_request",
@@ -491,8 +490,8 @@ export function makeLinkedWatcher(input: {
           ),
         );
     }
-    return listed((shown) => shown?.kind === "approval");
-  };
+    return yield* listed((shown) => shown?.kind === "approval");
+  });
 
   const showOnCard = Effect.fnUntraced(function* (
     environmentId: EnvironmentId,
@@ -556,7 +555,6 @@ export function makeLinkedWatcher(input: {
     );
     if (!homeIsOn) return;
     const launched = listed.threads.filter((item) => isHomeLaunchedThreadId(item.threadId));
-    const firstLook = !previous.has(environmentId);
     const { next, events } = diffWatchedThreads({
       environmentId,
       environmentLabel: link.label,
@@ -568,8 +566,8 @@ export function makeLinkedWatcher(input: {
     });
     const quoteAsks = (asks: ReadonlyArray<HomeWatchEvent>) =>
       withAsks(asks, (threadId, requestId) => readLinkedAsk(environmentId, threadId, requestId));
-    // A listing shows one request per thread, so its questions are listed by id too. A link lists
-    // no approvals there, so of those only the one shown gets a floor.
+    // A listing shows one request per thread, so each poll lists a waiting thread's questions by id
+    // too. A link lists no approvals there, so of those only the one shown gets a floor.
     const floor = Effect.fn("HomeWatcher.floorLinkedAsks")(function* (
       items: ReadonlyArray<OrchestratorMcpThreadListItem>,
     ) {
@@ -612,21 +610,15 @@ export function makeLinkedWatcher(input: {
         }
       }
     });
+    if (yield* input.orchestratorOn) yield* floor(launched);
     if (events.length > 0) {
       const runIds = new Map(launched.map((item) => [item.threadId, item.latestRunId]));
       const withReplies = yield* withLatestReplies(events, (threadId) =>
         readReply(environmentId, threadId, runIds.get(threadId) ?? null),
       );
-      const told = yield* home.report({ events: yield* quoteAsks(withReplies) });
-      const asked = new Set(told.flatMap((event) => (event.requestId ? [event.threadId] : [])));
-      yield* floor(launched.filter((item) => asked.has(item.threadId)));
-    }
-    // Floor timers live only in memory, so asks already waiting get new ones.
-    if ((firstLook || rearming.has(environmentId)) && (yield* input.orchestratorOn)) {
-      yield* floor(launched);
+      yield* home.report({ events: yield* quoteAsks(withReplies) });
     }
     previous.set(environmentId, next);
-    rearming.delete(environmentId);
     if (!launched.some((item) => LIVE_STATUSES.has(item.status))) armed.delete(environmentId);
   });
 
@@ -661,10 +653,6 @@ export function makeLinkedWatcher(input: {
       armAll = false;
       for (const name of names) armed.add(name.environmentId);
     }
-    if (rearmAll) {
-      rearmAll = false;
-      for (const name of names) rearming.add(name.environmentId);
-    }
     const homeIsOn = yield* homeOn;
     const cardListsEveryLink = yield* activity.isEnabled;
     yield* Effect.forEach(
@@ -677,11 +665,6 @@ export function makeLinkedWatcher(input: {
   return {
     homeMayHaveLaunched: Effect.sync(() => {
       armAll = true;
-    }),
-    /** Floors again the asks waiting on linked machines, as after a restart. */
-    rearmAsks: Effect.sync(() => {
-      armAll = true;
-      rearmAll = true;
     }),
     poll,
   };
@@ -746,11 +729,12 @@ export const layer = Layer.effectDiscard(
       fork,
     });
 
-    // An ask counts only while its thread's news still goes to Home.
+    // An ask counts only while the Orchestrator runs and its thread's news still goes to Home.
     const stillPendingHere = Effect.fn("HomeWatcher.stillPendingHere")(function* (
       event: HomeWatchEvent,
     ) {
       const current = yield* settings.getSettings.pipe(Effect.map((value) => value.home));
+      if (!orchestratorRuns(current)) return false;
       if (reportedThreadIds(current, environmentId, [event.threadId]).length === 0) return false;
       const asks = yield* readPendingAsks(threads, event.threadId);
       return asks.some((ask) => ask.requestId === event.requestId);
@@ -871,6 +855,10 @@ export const layer = Layer.effectDiscard(
         knownWatchKeys,
         startedAtMs,
       });
+      yield* floorPendingAsks(
+        current,
+        shells.flatMap(({ shell }) => (shell === null ? [] : [shell])),
+      ).pipe(Effect.catchCause((cause) => Effect.logWarning("Home ask floor failed", cause)));
       // A failed report leaves the last state, so the next change retries it.
       if (events.length > 0) {
         const readReply = (threadId: ThreadId) => {
@@ -889,10 +877,6 @@ export const layer = Layer.effectDiscard(
         });
       }
       previous = next;
-      yield* floorPendingAsks(
-        current,
-        shells.flatMap(({ shell }) => (shell === null ? [] : [shell])),
-      ).pipe(Effect.catchCause((cause) => Effect.logWarning("Home ask floor failed", cause)));
     });
 
     const floorReportedAsks = Effect.gen(function* () {
@@ -957,7 +941,7 @@ export const layer = Layer.effectDiscard(
         if (watched === null) return Effect.void;
         const comesOn = Option.isNone(before) || before.value === null;
         return (
-          comesOn ? Effect.andThen(linked.rearmAsks, floorWaitingAsks) : floorReportedAsks
+          comesOn ? Effect.andThen(linked.homeMayHaveLaunched, floorWaitingAsks) : floorReportedAsks
         ).pipe(
           Effect.catchCause((cause) => Effect.logWarning("Home waiting ask floor failed", cause)),
         );

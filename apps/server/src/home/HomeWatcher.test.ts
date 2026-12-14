@@ -324,6 +324,7 @@ describe("makeLinkedWatcher", () => {
       cardOn: false,
       questionOpen: true,
       questionIds: [] as Array<RuntimeRequestId>,
+      questionListFails: false,
     };
     const floors: Array<Effect.Effect<void>> = [];
     const notices: Array<HomeService.MainNotice> = [];
@@ -345,7 +346,11 @@ describe("makeLinkedWatcher", () => {
           });
         }
         if (input.tool === "t3_pending_request" && input.arguments.action === "list") {
-          return Effect.succeed({ requestIds: remote.questionIds });
+          return remote.questionListFails
+            ? Effect.fail(
+                new OrchestratorMcpFailure({ code: "orchestration_error", message: "Link down." }),
+              )
+            : Effect.succeed({ requestIds: remote.questionIds });
         }
         if (input.tool === "t3_pending_request") {
           return remote.questionOpen && input.arguments.requestId !== "card-1"
@@ -469,7 +474,7 @@ describe("makeLinkedWatcher", () => {
         });
         expect(notices).toEqual([floored]);
 
-        yield* watcher.rearmAsks;
+        yield* watcher.homeMayHaveLaunched;
         yield* watcher.poll;
         yield* runFloors;
         expect(reports).toEqual([]);
@@ -513,6 +518,13 @@ describe("makeLinkedWatcher", () => {
       expect(notices).toEqual([
         expect.objectContaining({ threadId: "home-launched:b", requestId: "release" }),
       ]);
+
+      remote.listed = [pendingOn("final", "approval")];
+      yield* watcher.poll;
+      // With the Orchestrator off, Main is not told that it left an ask untouched.
+      remote.orchestratorOn = false;
+      yield* runFloors;
+      expect(notices).toHaveLength(1);
     }),
   );
 
@@ -532,6 +544,19 @@ describe("makeLinkedWatcher", () => {
         "request-approval",
         "request-question",
       ]);
+
+      // Another question arrives while the approval stays shown, so the listing does not change;
+      // listing its questions fails once and is tried again.
+      remote.questionIds = [
+        RuntimeRequestId.make("request-question"),
+        RuntimeRequestId.make("later"),
+      ];
+      remote.questionListFails = true;
+      yield* watcher.poll;
+      remote.questionListFails = false;
+      yield* watcher.poll;
+      yield* runFloors;
+      expect(notices.slice(2).map((notice) => notice.requestId)).toContain("later");
     }),
   );
 
@@ -794,11 +819,12 @@ describe("layer", () => {
   const ask = (id: string, kind: string) => ({ id, kind, status: "pending" });
 
   const setup = Effect.gen(function* () {
-    const home = {
+    const home: { value: HomeSettings } = {
       value: { ...watching(), orchestratorThreadId: ThreadId.make("home-orchestrator:o") },
     };
     const requests = new Map<string, Array<ReturnType<typeof ask>>>();
     const notices: Array<HomeService.MainNotice> = [];
+    const reporting = { fails: false };
     const domainEvents = yield* Queue.unbounded<{ readonly threadId: ThreadId }>();
     const settingsChanges = yield* PubSub.unbounded<unknown>();
     const shellOf = (id: ThreadId) => {
@@ -841,7 +867,10 @@ describe("layer", () => {
           Layer.succeed(HomeService.HomeService, {
             archiveFormerHomes: Effect.void,
             dropGoneOrchestrator: Effect.void,
-            report: ({ events }) => Effect.succeed(events),
+            report: ({ events }) =>
+              reporting.fails
+                ? Effect.fail(new HomeUnavailableError({ message: "Home could not be woken." }))
+                : Effect.succeed(events),
             notifyMain: (notice) =>
               home.value.threadId === null
                 ? Effect.fail(new HomeUnavailableError({ message: "Main is off." }))
@@ -879,30 +908,52 @@ describe("layer", () => {
         };
         return PubSub.publish(settingsChanges, { home: home.value });
       });
-    return { layer, requests, notices, change, setHome, setWatches };
+    const setOrchestrator = (threadId: string | null) =>
+      Effect.suspend(() => {
+        home.value = {
+          ...home.value,
+          orchestratorThreadId: threadId === null ? null : ThreadId.make(threadId),
+        };
+        return PubSub.publish(settingsChanges, { home: home.value });
+      });
+    return { layer, requests, notices, reporting, change, setHome, setWatches, setOrchestrator };
   });
 
-  it.effect("floors every ask a thread waits on, and again when Home comes back on", () =>
-    Effect.gen(function* () {
-      const { layer, requests, notices, change, setHome } = yield* setup;
-      yield* Layer.build(layer);
-      // The shell names only the approval, but the question waits too.
-      requests.set("home-launched:a", [ask("deploy", "command"), ask("pick", "user_input")]);
-      yield* change("home-launched:a");
-      yield* TestClock.adjust("2 seconds");
-      yield* TestClock.adjust("3 minutes");
-      expect(notices.map((notice) => notice.requestId).toSorted()).toEqual(["deploy", "pick"]);
+  it.effect(
+    "floors every ask a thread waits on, though its report fails, and again when Home is back",
+    () =>
+      Effect.gen(function* () {
+        const { layer, requests, notices, reporting, change, setHome, setOrchestrator } =
+          yield* setup;
+        yield* Layer.build(layer);
+        yield* TestClock.adjust("2 seconds");
+        // The shell names only the approval, but the question waits too.
+        requests.set("home-launched:a", [ask("deploy", "command"), ask("pick", "user_input")]);
+        reporting.fails = true;
+        yield* change("home-launched:a");
+        yield* TestClock.adjust("2 seconds");
+        reporting.fails = false;
+        yield* TestClock.adjust("3 minutes");
+        expect(notices.map((notice) => notice.requestId).toSorted()).toEqual(["deploy", "pick"]);
 
-      requests.set("home-launched:a", [ask("later", "user_input")]);
-      yield* change("home-launched:a");
-      yield* TestClock.adjust("2 seconds");
-      // Its floor fires while Home is off, so it tells no one.
-      yield* setHome(null);
-      yield* TestClock.adjust("3 minutes");
-      yield* setHome("home:current");
-      yield* TestClock.adjust("3 minutes");
-      expect(notices.slice(2).map((notice) => notice.requestId)).toEqual(["later"]);
-    }).pipe(Effect.scoped),
+        requests.set("home-launched:a", [ask("later", "user_input")]);
+        yield* change("home-launched:a");
+        yield* TestClock.adjust("2 seconds");
+        // Its floor fires while Home is off, so it tells no one.
+        yield* setHome(null);
+        yield* TestClock.adjust("3 minutes");
+        yield* setHome("home:current");
+        yield* TestClock.adjust("3 minutes");
+        expect(notices.slice(2).map((notice) => notice.requestId)).toEqual(["later"]);
+
+        // Its floor is still running when the Orchestrator is turned off, so Main is not told.
+        requests.set("home-launched:a", [ask("solo", "user_input")]);
+        yield* change("home-launched:a");
+        yield* TestClock.adjust("2 seconds");
+        yield* setOrchestrator(null);
+        yield* TestClock.adjust("3 minutes");
+        expect(notices).toHaveLength(3);
+      }).pipe(Effect.scoped),
   );
 
   it.effect(
