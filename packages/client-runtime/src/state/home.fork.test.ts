@@ -78,7 +78,7 @@ describe("createHomesAtom", () => {
 });
 
 describe("createHomeChildAtoms", () => {
-  it("counts every open ask card in Main once per thread, launched or not", () => {
+  it("counts every ask card in Main whose thread still waits, once per thread, launched or not", () => {
     const main: HomeHost = {
       environmentId: laptop,
       threadId: ThreadId.make("home:main"),
@@ -126,6 +126,7 @@ describe("createHomeChildAtoms", () => {
         shell("watched", "asked"),
         shell("answered", null),
         shell("home-launched:a", "launched"),
+        shell("newer", "approval"),
       ]),
       threadStructureAtom: () =>
         Atom.make({
@@ -134,6 +135,7 @@ describe("createHomeChildAtoms", () => {
               ask("watched", "asked"),
               ask("answered", "gone"),
               ask("home-launched:a", "launched"),
+              ask("newer", "question"),
             ],
           },
         } as unknown as EnvironmentThreadStructure),
@@ -143,9 +145,10 @@ describe("createHomeChildAtoms", () => {
     const children = AtomRegistry.make().get(homeChildrenAtom(homeKey(main)));
     expect(children.needsYou.map((child) => child.title).sort()).toEqual([
       "home-launched:a",
+      "newer",
       "watched",
     ]);
-    expect(children.total).toBe(2);
+    expect(children.total).toBe(3);
   });
 });
 

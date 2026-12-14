@@ -176,7 +176,7 @@ const mainAsks = (turnItems: ReadonlyArray<ThreadStructureTurnItem>): Array<Main
       : [],
   );
 
-/** Main's ask cards that are still open. */
+/** Main's ask cards whose thread still waits on the user. */
 function openMainAsks(
   asks: ReadonlyArray<MainAsk>,
   shells: ReadonlyArray<HomeThreadShell>,
@@ -193,13 +193,12 @@ function openMainAsks(
   const mainSpokeAt = shellByKey.get(mainKey)?.latestUserAuthoredMessageAt ?? null;
   return asks.flatMap(({ requestId, ...ask }) => {
     const shell = shellByKey.get(scopedThreadKey(ask.ref));
+    // A shell names one pending request, which may hide this one; either way the thread waits.
+    if (requestId !== undefined) return shell?.source.pendingRuntimeRequest ? [ask] : [];
     const state = homeAskState({
       requestId,
       noticeAt: ask.since,
-      shell:
-        shell === undefined
-          ? null
-          : { ...shell, pendingRequestId: shell.source.pendingRuntimeRequest?.id ?? null },
+      shell: shell === undefined ? null : { ...shell, pendingRequestId: null },
       mainSpokeAt,
       requestCardStatus: null,
     });
