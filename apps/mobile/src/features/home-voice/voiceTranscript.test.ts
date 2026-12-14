@@ -334,6 +334,28 @@ describe("callTranscript", () => {
     expect(kinds(lines)).toEqual(["home:reply"]);
   });
 
+  it("leaves out the voice agent's thinking that Claude saved as a message", () => {
+    const native = (block: string) => `message:provider:claudeVoice:native-item:msg_01A%3A${block}`;
+    const lines = callTranscript(
+      {
+        threadId: CALL,
+        messages: [
+          user("u", "Is PR 43 merged?", AT + 100),
+          agent(
+            native("thinking%3A1"),
+            "I'm going to load the t3_voice_relay tool schema.",
+            AT + 200,
+          ),
+          agent(native("text%3A0"), "Asking Home.", AT + 300),
+        ],
+        tools: [],
+      },
+      [],
+      null,
+    );
+    expect(kinds(lines)).toEqual(["user:u", `agent:${native("text%3A0")}`]);
+  });
+
   it("shows what Amar heard: replies that never played and the rest of a cut one dimmed", () => {
     const answer = "PR 43 merged an hour ago. CI is green on main. Nothing else needs you.";
     const [heard, ...rest] = speechChunks(answer);
