@@ -339,11 +339,13 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       agentFeedback: settings.agentFeedback.mode,
       workflows: settings.workflowsEnabled,
       threadGroups: settings.threadGroupsEnabled,
+      main: settings.home.orchestratorThreadId === null ? null : settings.home.threadId,
     })),
     Effect.orElseSucceed(() => ({
       agentFeedback: "off" as const,
       workflows: false,
       threadGroups: false,
+      main: null,
     })),
   );
   const pullRequests = yield* Effect.serviceOption(PullRequestService.PullRequestService);
@@ -422,7 +424,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     );
     if (asked === undefined) return invalidModeLimit;
     const limited = McpInvocationContext.withRuntimeModeCeiling(asked, runtimeModeCeiling);
-    const { agentFeedback, workflows, threadGroups } = yield* settingsFlags;
+    const { agentFeedback, workflows, threadGroups, main } = yield* settingsFlags;
     if (limited.client?.linked === true && linksDisabled !== undefined) {
       return linkedEnvironmentsOff;
     }
@@ -448,6 +450,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       origin,
       ...(forge === undefined ? {} : { forge }),
       ...(toolExposure === undefined ? {} : { toolExposure }),
+      ...(main !== null && limited.thread?.threadId === main ? { mainOfOrchestrator: true } : {}),
     };
   });
   // Untraced: a span here would wrap the tool call; the HTTP server span already covers it.

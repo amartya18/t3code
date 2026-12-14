@@ -40,7 +40,10 @@ const ThreadWatchTool = Tool.make("t3_thread_watch", {
   success: Schema.Struct({ watchAll: Schema.Boolean, watches: Schema.Array(HomeWatch) }),
 })
   .annotate(Tool.Destructive, false)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+  .annotate(
+    McpSchema.EnabledWhen,
+    () => McpInvocationContext.hiddenFromOutsideClients() && McpInvocationContext.hiddenFromMain(),
+  );
 
 const HomeReadTool = Tool.make("t3_home_read", {
   failure: OrchestratorMcpFailure,
