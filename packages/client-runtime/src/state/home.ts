@@ -1,6 +1,7 @@
 import {
   type EnvironmentId,
   isHomeOrchestratorThreadId,
+  type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItemStatus,
   type PeerLinkName,
   type RuntimeRequestId,
@@ -160,7 +161,7 @@ type MainAsk = HomeOpenAsk & { readonly requestId: RuntimeRequestId | undefined 
 
 /** The shell a Home reads: its pending request says whether an ask with a request id is open. */
 export type HomeThreadShell = HomeChildShell & {
-  readonly source: { readonly pendingRuntimeRequest: { readonly id: RuntimeRequestId } | null };
+  readonly source: Pick<OrchestrationV2ThreadShell, "pendingRuntimeRequest">;
 };
 
 const mainAsks = (turnItems: ReadonlyArray<ThreadStructureTurnItem>): Array<MainAsk> =>
@@ -201,7 +202,7 @@ function openMainAsks(
       return [
         {
           ...ask,
-          since: shell.pendingUserInputAt ?? ask.since,
+          since: DateTime.formatIso(shell.source.pendingRuntimeRequest.createdAt),
           ...(need === "approval" ? { need } : {}),
         },
       ];
@@ -209,14 +210,7 @@ function openMainAsks(
     const state = homeAskState({
       requestId,
       noticeAt: ask.since,
-      shell:
-        shell === undefined
-          ? null
-          : {
-              ...shell,
-              pendingRequestId: null,
-              latestRunCompletedAt: shell.latestRun?.completedAt ?? null,
-            },
+      shell: shell === undefined ? null : { ...shell, pendingRequestId: null },
       mainSpokeAt,
       requestCardStatus: null,
     });
@@ -312,7 +306,6 @@ export function homeAskState(input: {
     readonly pendingRequestId: RuntimeRequestId | null;
     readonly latestUserMessageAt: string | null;
     readonly latestUserAuthoredMessageAt?: string | null | undefined;
-    readonly latestRunCompletedAt?: string | null | undefined;
   } | null;
   /** When the user last wrote in Main. */
   readonly mainSpokeAt: string | null;
@@ -322,9 +315,7 @@ export function homeAskState(input: {
   if (requestId === undefined) {
     if (shell === null) return "unknown";
     const lastIn = shell.latestUserMessageAt ?? "";
-    // A question answered by tap is no message, but its run then finishes.
-    if (lastIn <= noticeAt)
-      return (shell.latestRunCompletedAt ?? "") > noticeAt ? "unknown" : "open";
+    if (lastIn <= noticeAt) return "open";
     return (shell.latestUserAuthoredMessageAt ?? "") > noticeAt ||
       (input.mainSpokeAt ?? "") > noticeAt
       ? "answered"

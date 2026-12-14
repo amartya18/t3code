@@ -5,18 +5,21 @@ import type {
   OrchestrationV2TurnItem,
   ProviderApprovalDecision,
 } from "@t3tools/contracts";
+import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import { use, useState } from "react";
 
+import { openLinkedThreadRead } from "~/lib/sideChatPane";
+import { cn } from "~/lib/utils";
 import { useQuietThreadShell } from "~/state/entities";
 import { useTurnItemDetail } from "~/state/queries";
 import { threadEnvironment } from "~/state/threads";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
-import { cn } from "~/lib/utils";
 import ChatMarkdown from "../ChatMarkdown";
 import { TimelineRowCtx } from "../chat/timelineRowContext";
 import { Button } from "../ui/button";
+import { useWorkflowThreadOpen } from "../workflows/useWorkflowThreadOpen";
 
 type HomeNotice = Extract<OrchestrationV2TurnItem, { type: "notification" }> & {
   source: HomeNoticeNotificationSource;
@@ -41,16 +44,35 @@ export function HomeNoticeRow({ item, createdAt }: { item: HomeNotice; createdAt
 
 function ThreadName(props: { source: HomeNoticeNotificationSource; failed?: boolean }) {
   const gt = useGT();
-  const { onOpenThread } = use(TimelineRowCtx);
+  const navigate = useNavigate();
+  const {
+    activeThreadEnvironmentId: viaEnvironmentId,
+    threadRef,
+    onOpenThread,
+  } = use(TimelineRowCtx);
+  const { environmentId, threadId, title } = props.source;
+  const { open, label } = useWorkflowThreadOpen(viaEnvironmentId, environmentId);
+  const openThread = () => {
+    if (open === "direct") return onOpenThread(threadId, environmentId, "panel");
+    if (open === "linked" && label !== null) {
+      openLinkedThreadRead({
+        panelRef: threadRef,
+        target: { viaEnvironmentId, environmentId, threadId, label, title },
+        intent: "panel",
+        navigate,
+      });
+    }
+  };
   return (
     <button
       type="button"
-      className="-ms-1 mb-0.5 inline-flex items-center gap-0.5 rounded-md px-1 text-muted-foreground text-xs hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-      onClick={() => onOpenThread(props.source.threadId, props.source.environmentId, "panel")}
+      disabled={open === "unavailable"}
+      className="-ms-1 mb-0.5 inline-flex items-center gap-0.5 rounded-md px-1 text-muted-foreground text-xs enabled:hover:bg-accent enabled:hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      onClick={openThread}
     >
-      <span className="truncate font-medium">{props.source.title}</span>
+      <span className="truncate font-medium">{title}</span>
       {props.failed ? <span className="text-destructive-foreground">{gt`· failed`}</span> : null}
-      <ChevronRightIcon className="size-3 shrink-0" aria-hidden />
+      {open !== "unavailable" ? <ChevronRightIcon className="size-3 shrink-0" aria-hidden /> : null}
     </button>
   );
 }
@@ -88,7 +110,6 @@ function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; cr
                 pendingRequestId,
                 latestUserMessageAt: shell.latestUserMessageAt,
                 latestUserAuthoredMessageAt: shell.latestUserAuthoredMessageAt,
-                latestRunCompletedAt: shell.latestRun?.completedAt ?? null,
               },
         mainSpokeAt: main?.latestUserAuthoredMessageAt ?? null,
         requestCardStatus: card.data?.item?.status ?? null,

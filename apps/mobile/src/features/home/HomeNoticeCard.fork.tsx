@@ -137,7 +137,6 @@ function HomeAsk(props: {
                 pendingRequestId,
                 latestUserMessageAt: shell.latestUserMessageAt,
                 latestUserAuthoredMessageAt: shell.latestUserAuthoredMessageAt,
-                latestRunCompletedAt: shell.latestRun?.completedAt ?? null,
               },
         mainSpokeAt: main?.latestUserAuthoredMessageAt ?? null,
         requestCardStatus: card.data?.item?.status ?? null,

@@ -11,10 +11,10 @@ import {
   homeAskState,
   type HomeHost,
   homeKey,
-  type HomeThreadShell,
   launchingHome,
 } from "./home.ts";
-import type { EnvironmentThreadStructure } from "./models.ts";
+import { type EnvironmentThreadStructure, presentThreadShell } from "./models.ts";
+import { v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 
 const laptop = EnvironmentId.make("laptop");
 const server = EnvironmentId.make("server");
@@ -84,27 +84,19 @@ describe("createHomeChildAtoms", () => {
       threadId: ThreadId.make("home:main"),
       orchestratorThreadId: ThreadId.make("home-orchestrator:main"),
     };
-    const shell = (id: string, pending: string | null) =>
-      ({
-        environmentId: laptop,
+    const shell = (id: string, pendingRuntimeRequest: typeof v2ThreadShell.pendingRuntimeRequest) =>
+      presentThreadShell(laptop, {
+        ...v2ThreadShell,
         id: ThreadId.make(id),
         title: id,
-        archivedAt: null,
-        hasActionableProposedPlan: false,
-        hasPendingApprovals: false,
-        hasPendingUserInput: pending !== null,
-        interactionMode: "default",
-        pendingSubagentRequest: null,
-        pendingUserInputAt: pending === null ? null : "2026-12-14T09:00:00.000Z",
-        latestUserMessageAt: null,
-        runtime: null,
-        latestRun: null,
-        updatedAt: "2026-12-14T09:00:00.000Z",
-        pullRequests: [],
-        source: {
-          pendingRuntimeRequest: pending === null ? null : { id: RuntimeRequestId.make(pending) },
-        },
-      }) as HomeThreadShell;
+        pendingRuntimeRequest,
+        updatedAt: DateTime.makeUnsafe("2026-12-14T16:00:00.000Z"),
+      });
+    const question = (id: string) => ({
+      id: RuntimeRequestId.make(id),
+      kind: "user_input" as const,
+      createdAt: DateTime.makeUnsafe("2026-12-14T09:00:00.000Z"),
+    });
     const ask = (threadId: string, requestId: string) => ({
       type: "notification",
       startedAt: DateTime.makeUnsafe("2026-12-14T10:00:00.000Z"),
@@ -124,15 +116,14 @@ describe("createHomeChildAtoms", () => {
       homesAtom: Atom.make([main]),
       threadShellsAtom: Atom.make([
         shell("home:main", null),
-        shell("watched", "asked"),
+        shell("watched", question("asked")),
         shell("answered", null),
-        shell("home-launched:a", "launched"),
-        {
-          ...shell("newer", "approval"),
-          hasPendingUserInput: false,
-          hasPendingApprovals: true,
-          pendingUserInputAt: "2026-12-14T15:00:00.000Z",
-        },
+        shell("home-launched:a", question("launched")),
+        shell("newer", {
+          id: RuntimeRequestId.make("approval"),
+          kind: "command",
+          createdAt: DateTime.makeUnsafe("2026-12-14T15:00:00.000Z"),
+        }),
       ]),
       threadStructureAtom: (ref) =>
         Atom.make((): EnvironmentThreadStructure => {
@@ -210,7 +201,6 @@ describe("homeAskState", () => {
       thread: {
         latestUserMessageAt: string | null;
         latestUserAuthoredMessageAt: string | null;
-        latestRunCompletedAt?: string;
       },
       mainSpokeAt: string | null = null,
     ) =>
@@ -232,8 +222,6 @@ describe("homeAskState", () => {
     const sent = { latestUserMessageAt: "2026-12-14T11:00:00Z", latestUserAuthoredMessageAt: null };
     expect(prose(quiet)).toBe("open");
     expect(prose(quiet, "2026-12-14T10:30:00Z")).toBe("open");
-    // Its question was relayed without its request id and answered by tap, so the run went on.
-    expect(prose({ ...quiet, latestRunCompletedAt: "2026-12-14T10:05:00Z" })).toBe("unknown");
     expect(prose(typed)).toBe("answered");
     // Main passing on what the user told it.
     expect(prose(sent, "2026-12-14T10:30:00Z")).toBe("answered");
