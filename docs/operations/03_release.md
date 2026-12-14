@@ -41,6 +41,25 @@ Labeling a same-repo PR `relay:preview` deploys stage `pr-<number>` (cleaned up 
 - **iOS TestFlight / App Store:** Merges to `main` publish compatible OTAs and build TestFlight prereleases (`testflight` profile at `3.0.0`). To cut an App Store build, dispatch **Mobile EAS Production** (`mode=build`, `profile=production`, `platform=ios`, explicit version). Before shipping `3.0.0` to the App Store, advance `build.testflight.env.T3CODE_MOBILE_VERSION` in `apps/mobile/eas.json` to the next unreleased major.
 - **Android APK mirror:** `.github/workflows/mobile-android-apk.yml` polls Google Play Alpha hourly and mirrors new Play-signed universal APKs to `android-beta-<build-number>` prereleases (`GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`). Nightlies attach the latest internal-testing APK when available.
 
+### Internal TestFlight for amartya18/t3code
+
+After a stable fork release publishes, **Internal TestFlight** builds the tagged commit on `main`. Each new release commit uses one build from the monthly EAS iOS quota, even for JavaScript changes. A failed iOS job leaves the desktop and CLI release published. The [ad hoc Preview script](../../.github/scripts/fork-ios-preview.sh) remains available for manual use.
+
+Before the first release, check the following in a private terminal from `apps/mobile`.
+
+1. Export the four `T3CODE_*` identity values and `APP_VARIANT` from [the fork workflow](../../.github/workflows/fork-release.yml). Use the same identity and CLI version for every command below. Confirm the repository's `EXPO_TOKEN` has build and submit access.
+2. Run `npx --yes eas-cli@27.11.0 config --platform ios --profile testflight`. Check that EAS loads all four identity variables, the relay URL, the Clerk publishable key and the JWT template from `production`. Confirm store distribution for `com.amartya18.t3code` on team `C59T73GS6H` in `@amartya18/t3-code`.
+3. Run `npx --yes eas-cli@27.11.0 credentials --platform ios`. Choose `testflight`, then **App Store Connect**. [Assign a key for Expo Submit](https://docs.expo.dev/submit/ios/) with upload access to Apple app `6843566923`. Keep the key in EAS. The job checks for the assignment before building.
+4. Confirm the existing internal group has automatic distribution. [Expo Submit](https://docs.expo.dev/build/automate-submissions/) uploads to TestFlight. Apple still has to process the build. Verify the build is available to the internal group in App Store Connect. Leave testers and external distribution unchanged.
+
+#### Recover a failed iOS job
+
+Check the commit, build and submission in the private Expo dashboard and App Store Connect first. Keep IDs, links and tool output out of public logs and issues.
+
+- If the build or submission is pending, wait. If Apple received the upload, check processing and compliance there.
+- If there is no build or it failed or was canceled, fix the cause and rerun **only Internal TestFlight** on the original run. Do not dispatch another release.
+- If the build finished and submission failed or never started, reuse that exact iOS `testflight` build. In a disposable checkout of the release tag, install the mobile dependencies and repeat the identity setup above. From `apps/mobile`, replace the local `submit` section of `eas.json` with `{"fork":{"ios":{"ascAppId":"6843566923"}}}`. The checked-in submit profiles target upstream. Run `npx --yes eas-cli@27.11.0 submit --platform ios --profile fork --id "$BUILD_ID" --no-auto-testflight-setup --non-interactive --wait` with the verified ID. Discard the local edit.
+
 ## Windows payload topology and update validation
 
 Windows packages the bundled server and its unpacked native modules in `resources/server.asar` (+ `server.asar.unpacked`) and embeds the matching-architecture Linux CLI archive as `resources/wsl-runtime.tar.gz` + SHA-256 sidecar (passed via `--wsl-runtime`). Avoid whole-package smart unpacking (keeps unpacked file counts and NSIS differential blockmaps bounded). `scripts/build-desktop-artifact.ts` enforces all structural, native-load, and WSL archive checks at build time.
