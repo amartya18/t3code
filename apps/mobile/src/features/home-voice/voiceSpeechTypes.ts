@@ -50,6 +50,7 @@ export interface Interrupt {
   readonly over: "reply" | "thinking";
   readonly started: VadEvent;
   readonly latest: VadEvent;
+  readonly heardBeforeSegment: string;
   readonly probeToMs: number | null;
   readonly heard: string;
   readonly ask: { readonly id: string; readonly heard: string; readonly atMs: number } | null;
