@@ -25,6 +25,7 @@ import {
   askFloor,
   diffWatchedThreads,
   makeLinkedWatcher,
+  orchestratorAsks,
   orchestratorFailure,
   reportedThreadIds,
   viewOfShell,
@@ -741,6 +742,46 @@ describe("orchestratorFailure", () => {
       );
       expect(yield* orchestratorFailure(orchestrator({ status: "running" }), reply)).toBeNull();
       expect(yield* failed({ archivedAt: DateTime.makeUnsafe(0) })).toBeNull();
+    }),
+  );
+
+  it.effect("hands Main each question or approval the Orchestrator itself waits on", () =>
+    Effect.gen(function* () {
+      const threads = {
+        getThreadRecords: () =>
+          Effect.succeed({
+            runtimeRequests: [
+              { id: "q1", kind: "user_input", status: "pending" },
+              { id: "a1", kind: "command", status: "pending" },
+              { id: "old", kind: "user_input", status: "resolved" },
+            ],
+            turnItems: [
+              {
+                type: "user_input_request",
+                requestId: "q1",
+                questions: [{ id: "q", header: "Repo", question: "Which repo?", options: [] }],
+              },
+            ],
+          }),
+      } as unknown as Parameters<typeof orchestratorAsks>[1];
+      const waiting = asking("home-orchestrator:o", "user_input");
+
+      expect(yield* orchestratorAsks(waiting, threads)).toEqual([
+        { kind: "ask", threadId: "home-orchestrator:o", requestId: "q1", text: "Which repo?" },
+        {
+          kind: "ask",
+          threadId: "home-orchestrator:o",
+          requestId: "a1",
+          text: "Needs an approval.",
+        },
+      ]);
+      expect(yield* orchestratorAsks(shell("home-orchestrator:o"), threads)).toEqual([]);
+      expect(
+        yield* orchestratorAsks(
+          { ...waiting, archivedAt: DateTime.makeUnsafe(0) } as OrchestrationV2ThreadShell,
+          threads,
+        ),
+      ).toEqual([]);
     }),
   );
 });

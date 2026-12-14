@@ -501,6 +501,19 @@ it.effect("with an Orchestrator on, it gets the reports and Main gets each ask o
       text: expect.stringContaining("Failure from T3 Code"),
     });
     expect(yield* home.notifyMain({ ...failed, runId: RunId.make("run-10") })).toBe(true);
+    const ownAsk = {
+      kind: "ask",
+      threadId: orchestrator,
+      requestId: RuntimeRequestId.make("r3"),
+      text: "Which repo?",
+    } as const;
+    expect(yield* home.notifyMain(ownAsk)).toBe(true);
+    expect(yield* home.notifyMain(ownAsk)).toBe(false);
+    const ownNotice = dispatched.at(-1);
+    if (ownNotice?.type !== "message.dispatch") throw new Error("The ask did not reach Main.");
+    expect(ownNotice.threadId).toBe(main);
+    expect(ownNotice.text).toContain("the Orchestrator itself waits on this");
+    expect(ownNotice.text).not.toContain("has waited");
 
     yield* home.disable;
     expect(homeThreads.get(orchestrator)).toBe("archived");

@@ -301,6 +301,30 @@ export const orchestratorFailure = Effect.fn("HomeWatcher.orchestratorFailure")(
   } satisfies HomeService.MainNotice;
 });
 
+/** Asks on the Orchestrator's own thread reach Main at once, since no one else can pass them on. */
+export const orchestratorAsks = Effect.fn("HomeWatcher.orchestratorAsks")(function* (
+  shell: OrchestrationV2ThreadShell,
+  threads: Parameters<typeof readPendingAsks>[0],
+) {
+  if (shell.archivedAt !== null || shell.deletedAt !== null) return [];
+  if (shell.pendingRuntimeRequest === null) return [];
+  const pending = yield* readPendingAsks(threads, shell.id);
+  return yield* Effect.forEach(pending, ({ requestId, kind }) =>
+    readAsk(threads, shell.id, requestId).pipe(
+      Effect.orElseSucceed(() => null),
+      Effect.map(
+        (ask) =>
+          ({
+            kind: "ask",
+            threadId: shell.id,
+            requestId,
+            text: ask || (kind === "approval" ? "Needs an approval." : "Asks a question."),
+          }) satisfies HomeService.MainNotice,
+      ),
+    ),
+  );
+});
+
 /** Quotes a finished or failed thread's last reply, so Home needn't read the thread. */
 export const withLatestReplies = Effect.fn("HomeWatcher.withLatestReplies")(function* <E>(
   events: ReadonlyArray<HomeWatchEvent>,
@@ -675,6 +699,25 @@ export const layer = Layer.effectDiscard(
     const knownWatchKeys = new Set(startup?.watches.map((watch) => watch.threadId) ?? []);
     let previous: ReadonlyMap<ThreadId, WatchedThreadState> = new Map();
 
+    const tellMainOfOrchestrator = Effect.fn("HomeWatcher.tellMainOfOrchestrator")(
+      function* (shell: OrchestrationV2ThreadShell) {
+        const failure = yield* orchestratorFailure(shell, (failed) =>
+          readLatestReply(threads, failed),
+        );
+        const asks = yield* orchestratorAsks(shell, threads);
+        yield* Effect.forEach(
+          failure === null ? asks : [failure, ...asks],
+          (notice) => home.notifyMain(notice),
+          {
+            discard: true,
+          },
+        );
+      },
+      Effect.catchCause((cause) =>
+        Effect.logWarning("Main could not be told of the Orchestrator", cause),
+      ),
+    );
+
     const evaluate = Effect.fn("HomeWatcher.evaluate")(function* (
       threadIds: ReadonlySet<ThreadId>,
     ) {
@@ -701,20 +744,7 @@ export const layer = Layer.effectDiscard(
       const orchestratorShell = shells.find(
         ({ threadId }) => threadId === current.orchestratorThreadId,
       )?.shell;
-      if (orchestratorShell != null) {
-        const failure = yield* orchestratorFailure(orchestratorShell, (shell) =>
-          readLatestReply(threads, shell),
-        );
-        if (failure !== null) {
-          yield* home
-            .notifyMain(failure)
-            .pipe(
-              Effect.catchCause((cause) =>
-                Effect.logWarning("Main could not be told the Orchestrator failed", cause),
-              ),
-            );
-        }
-      }
+      if (orchestratorShell != null) yield* tellMainOfOrchestrator(orchestratorShell);
       const { label } = yield* environment.getDescriptor;
       const { next, events } = diffWatchedThreads({
         environmentId,
@@ -750,7 +780,11 @@ export const layer = Layer.effectDiscard(
     // Floor timers do not survive a restart, so asks already waiting get new ones.
     const floorWaitingAsks = Effect.gen(function* () {
       const current = yield* settings.getSettings.pipe(Effect.map((value) => value.home));
-      if (!orchestratorRuns(current)) return;
+      if (current.threadId === null || current.orchestratorThreadId === null) return;
+      const orchestratorShell = yield* threads
+        .getThreadShell(current.orchestratorThreadId)
+        .pipe(Effect.orElseSucceed(() => null));
+      if (orchestratorShell !== null) yield* tellMainOfOrchestrator(orchestratorShell);
       const listed = yield* threads.listProjectThreads({ includeSubagents: false });
       const threadIds = reportedThreadIds(
         current,
