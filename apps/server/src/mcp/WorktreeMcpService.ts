@@ -542,10 +542,31 @@ const make = Effect.gen(function* () {
         yield* vcsStatusBroadcaster.refreshAfterCheckout(worktreePath);
       }
 
+      const taskFolder =
+        worktreePath === null
+          ? null
+          : yield* taskFolders
+              .find(worktreePath)
+              .pipe(asOperationFailed("Unable to read the thread's task folder"));
+      const repositories = yield* Effect.forEach(
+        taskFolder?.repositories ?? [],
+        (repository) =>
+          gitWorkflow.currentBranch(repository.worktreePath).pipe(
+            Effect.orElseSucceed(() => null),
+            Effect.map((branch) => ({
+              name: repository.name,
+              worktreePath: repository.worktreePath,
+              branch,
+            })),
+          ),
+        { concurrency: "unbounded" },
+      );
+
       const result: WorktreeMcpStatusResult = {
         attached: worktreePath !== null,
         worktreePath,
         branch: checkedOutBranch ?? recordedBranch,
+        repositories,
         projectWorkspaceRoot: project.workspaceRoot,
         defaultStartFromOrigin,
       };

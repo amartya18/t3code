@@ -78,6 +78,13 @@ export const WorktreeMcpStatusResult = Schema.Struct({
   attached: Schema.Boolean,
   worktreePath: Schema.NullOr(TrimmedNonEmptyString),
   branch: Schema.NullOr(GitRefName),
+  repositories: Schema.Array(
+    Schema.Struct({
+      name: TrimmedNonEmptyString,
+      worktreePath: TrimmedNonEmptyString,
+      branch: Schema.NullOr(GitRefName),
+    }),
+  ),
   projectWorkspaceRoot: TrimmedNonEmptyString,
   defaultStartFromOrigin: Schema.Boolean.annotate({
     description: "`startFromOrigin` default for `t3_worktree_handoff`.",
