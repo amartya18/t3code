@@ -540,7 +540,7 @@ it("keeps the user's Home instructions while refreshing T3's section", () => {
     .replace("You are Home", "You were Home")
     .concat("\nAlways answer in French.\n");
   const refreshed = ManagedProjectFolders.refreshHomeAgents(edited);
-  assert.include(refreshed!, "You are Home");
+  assert.include(refreshed!, "You are Home, the user's orchestrator");
   assert.include(refreshed!, "Always answer in French.");
   assert.isNull(ManagedProjectFolders.refreshHomeAgents(refreshed));
   assert.isNull(ManagedProjectFolders.refreshHomeAgents("# My own file\n"));
