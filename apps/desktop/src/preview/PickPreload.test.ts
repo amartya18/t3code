@@ -1,7 +1,11 @@
 import type { PreviewAnnotationPayload } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
-import { ELEMENT_PICKED_CHANNEL, START_PICK_CHANNEL } from "./GuestProtocol.ts";
+import {
+  CANCEL_PICK_CHANNEL,
+  ELEMENT_PICKED_CHANNEL,
+  START_PICK_CHANNEL,
+} from "./GuestProtocol.ts";
 import "./PickPreload.ts";
 
 const ipcListeners = vi.hoisted(() => new Map<string, Array<(...args: unknown[]) => void>>());
@@ -73,6 +77,29 @@ const pickAndAttach = async (element: Element) => {
     ipcSend.calls.find(([channel]) => channel === ELEMENT_PICKED_CHANNEL) ?? [];
   return (annotation as PreviewAnnotationPayload | undefined)?.elements[0]?.element;
 };
+
+it("restores an edited element's inline !important style when the annotation is cancelled", () => {
+  const element = document.createElement("div");
+  element.style.cssText = "opacity: 0.5 !important; color: red";
+  document.body.append(element);
+  document.elementsFromPoint = () => [element];
+  const shadowRoot = startAnnotation();
+  element.dispatchEvent(
+    new PointerEvent("pointerdown", { button: 0, clientX: 100, clientY: 100, bubbles: true }),
+  );
+  const opacity = shadowRoot.querySelector<HTMLInputElement>('input[type="range"]');
+  if (!opacity) throw new Error("opacity input not found");
+
+  opacity.value = "0.2";
+  opacity.dispatchEvent(new Event("input"));
+  expect(element.style.getPropertyValue("opacity")).toBe("0.2");
+  for (const listener of ipcListeners.get(CANCEL_PICK_CHANNEL) ?? []) listener({});
+
+  expect(element.style.getPropertyValue("opacity")).toBe("0.5");
+  expect(element.style.getPropertyPriority("opacity")).toBe("important");
+  expect(element.style.getPropertyValue("color")).toBe("red");
+  element.remove();
+});
 
 it("starts on pages that require Trusted Types", () => {
   using _innerHTML = vi.spyOn(Element.prototype, "innerHTML", "set").mockImplementation(() => {
@@ -178,4 +205,72 @@ it("records a picked selector without the asset token CSS.escape wrote into it",
   expect((await pickAndAttach(card))?.selector).toBe(
     `#${CSS.escape(id("logo.png"))} > [alt="${CSS.escape("/api/assets/a")}"]`,
   );
+});
+
+it("keeps the hover outline on the element under the pointer when the page scrolls", () => {
+  using _width = vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(800);
+  using _height = vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(600);
+  const element = document.body.appendChild(document.createElement("div"));
+  let top = 200;
+  element.getBoundingClientRect = () => new DOMRect(10, top, 100, 50);
+  document.elementsFromPoint = () => [element];
+  const shadowRoot = startAnnotation();
+  element.dispatchEvent(
+    new PointerEvent("pointermove", { clientX: 20, clientY: 210, bubbles: true }),
+  );
+  const outline = Array.from(shadowRoot.querySelectorAll<HTMLElement>("div")).find(
+    (box) => box.style.transform === "translate(10px, 200px)",
+  );
+  if (!outline) throw new Error("hover outline not found");
+
+  top = 80;
+  window.dispatchEvent(new Event("scroll"));
+
+  expect(outline.style.transform).toBe("translate(10px, 80px)");
+  for (const listener of ipcListeners.get(CANCEL_PICK_CHANNEL) ?? []) listener({});
+  element.remove();
+});
+
+it("keeps presses on the annotation toolbar from closing the page's open menus", () => {
+  const shadowRoot = startAnnotation();
+  const draw = Array.from(shadowRoot.querySelectorAll("button")).find(
+    (button) => button.textContent === "Draw",
+  );
+  if (!draw) throw new Error("Draw button not found");
+  // jsdom has no hit testing.
+  shadowRoot.elementFromPoint = () => draw;
+  const pageSaw: string[] = [];
+  const record = (event: Event) => pageSaw.push(event.type);
+  window.addEventListener("pointerdown", record, true);
+  window.addEventListener("mousedown", record, true);
+  document.addEventListener("click", record);
+  const overlaySaw = vi.fn();
+  draw.addEventListener("pointerdown", overlaySaw);
+
+  const press = { bubbles: true, cancelable: true, composed: true, button: 0 };
+  draw.dispatchEvent(new PointerEvent("pointerdown", press));
+  draw.dispatchEvent(new MouseEvent("mousedown", press));
+  draw.dispatchEvent(new MouseEvent("click", press));
+  window.removeEventListener("pointerdown", record, true);
+  window.removeEventListener("mousedown", record, true);
+  document.removeEventListener("click", record);
+
+  expect(pageSaw).toEqual([]);
+  expect(overlaySaw).toHaveBeenCalledOnce();
+  expect(document.documentElement.getAttribute("data-t3code-annotation-tool")).toBe("draw");
+  for (const listener of ipcListeners.get(CANCEL_PICK_CHANNEL) ?? []) listener({});
+});
+
+it("keeps a paste into the annotation comment from reaching the page's paste handler", () => {
+  const shadowRoot = startAnnotation();
+  const comment = shadowRoot.querySelector("textarea");
+  if (!comment) throw new Error("comment textarea not found");
+  const pageSaw = vi.fn();
+  window.addEventListener("paste", pageSaw, true);
+
+  comment.dispatchEvent(new Event("paste", { bubbles: true, cancelable: true, composed: true }));
+  window.removeEventListener("paste", pageSaw, true);
+
+  expect(pageSaw).not.toHaveBeenCalled();
+  for (const listener of ipcListeners.get(CANCEL_PICK_CHANNEL) ?? []) listener({});
 });

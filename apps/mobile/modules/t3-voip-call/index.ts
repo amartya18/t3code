@@ -36,6 +36,7 @@ export type VoipCallEvent =
   | { readonly type: "audioDeactivated" }
   | { readonly type: "voipToken"; readonly token: string }
   | { readonly type: "voipTokenInvalidated" }
+  | { readonly type: "startHomeVoiceCall" }
   | {
       readonly type: "startCallFromRecents";
       readonly threadId: string;

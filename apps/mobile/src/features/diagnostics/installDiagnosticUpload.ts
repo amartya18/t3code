@@ -1,11 +1,10 @@
-import { userHomeThreadRef } from "@t3tools/client-runtime/state/home";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { requireOptionalNativeModule } from "expo";
 import { Atom, AsyncResult } from "effect/reactivity";
 
 import { environmentCatalog } from "../../connection/catalog";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { userHomeAtom } from "../../state/home";
+import { homesAtom } from "../../state/home";
 import { serverEnvironment } from "../../state/server";
 
 interface DiagnosticStore {
@@ -14,7 +13,7 @@ interface DiagnosticStore {
 }
 
 const homeSessionAtom = Atom.make((get) => {
-  const environmentId = userHomeThreadRef(get(userHomeAtom))?.environmentId;
+  const environmentId = get(homesAtom)[0]?.environmentId;
   if (environmentId === undefined) return null;
   const generation = get(environmentCatalog.sessionGenerationAtom(environmentId));
   return generation === 0 ? null : { environmentId, generation };

@@ -25,6 +25,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Result from "effect/Result";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 
 import * as ServerConfig from "../config.ts";
@@ -117,6 +118,8 @@ export class ManagedProjectFolders extends Context.Service<
   ManagedProjectFolders,
   {
     readonly scratchRoot: Effect.Effect<Option.Option<string>>;
+    /** Like scratchRoot, but waits out failed Git checks until Git answers. */
+    readonly settledScratchRoot: Effect.Effect<Option.Option<string>>;
     readonly ensureScratchProject: Effect.Effect<{ readonly projectId: ProjectId }, ScratchError>;
     readonly isScratchProject: (projectId: ProjectId) => Effect.Effect<boolean>;
     readonly folderForThread: (input: {
@@ -236,6 +239,7 @@ You are Home, the user's agent for their whole T3 Code fleet. The user talks to 
 
 - \`t3_environment_links\` lists the linked environments you can reach. Pass \`environmentId\` to \`orchestrator_capabilities\`, \`t3_project_list\`, \`t3_thread_list\`, \`t3_thread_read\`, \`t3_thread_launch\`, \`t3_thread_send\`, \`t3_thread_interrupt\`, \`t3_thread_organize\`, \`t3_thread_update\` (rename only) and the \`t3_pending_request_*\` tools to act in one. Omit it to act in this one. In a linked environment you act as a linked agent: you can answer questions there, but only the user can approve requests there.
 - To start work, launch a normal thread with \`t3_thread_launch\` and pass a \`projectId\` from \`t3_project_list\`, or \`scratch:true\`. It shows in the user's sidebar and they can steer it. Use \`delegate_task\` only for short helper work of your own.
+- Ask for results in the thread's final reply. Don't ask for direct progress updates or summaries unless the user requests them.
 - End every brief you write for a thread you launch by asking for an optional "Worth remembering" section in its final reply: decisions, gotchas and status changes. It adds the section only when there is something new since its last one, and never writes memory itself.
 - Link every thread you mention. Thread tools and watch reports give each thread a ready \`link\`, like \`[Fix the build](t3-thread://v2/...)\`. Paste it as is, so the user can click to open the thread. Never name a thread without its link, and never show raw ids in place of one.
 - Threads you launch are watched for you, here and in linked environments (those are checked about every 30 seconds). When a watched thread completes, fails, asks a question or needs an approval, you get a short report in this thread. Use \`t3_thread_watch\` to watch other threads here or every thread here. Rely on these reports instead of polling.
@@ -282,6 +286,12 @@ function describeCommitFailure(stderr: string): string {
     .filter(Boolean);
   return lines.at(-1) ?? "Git could not make the first commit.";
 }
+
+const settledProbeRetry = Schedule.exponential("1 second").pipe(
+  Schedule.modifyDelay(({ duration }) =>
+    Effect.succeed(Duration.min(duration, Duration.minutes(1))),
+  ),
+);
 
 const isVcsProcessSpawnError = Schema.is(VcsProcessSpawnError);
 
@@ -360,12 +370,19 @@ const make = Effect.gen(function* () {
       ),
       Effect.orElseSucceed(() => root),
     );
-  const scratchRoot = scratchProbe.pipe(
-    Effect.flatMap((probed) =>
-      Result.isSuccess(probed)
-        ? scratchProjectRoot(probed.success).pipe(Effect.asSome)
-        : Effect.succeedNone,
+  const rootFromProbe = (probed: Result.Result<string, ScratchUnavailableError>) =>
+    Result.isSuccess(probed)
+      ? scratchProjectRoot(probed.success).pipe(Effect.asSome)
+      : Effect.succeedNone;
+  const scratchRoot = scratchProbe.pipe(Effect.flatMap(rootFromProbe));
+  const settledScratchRoot = probe.pipe(
+    // oxlint-disable-next-line t3code/no-unbounded-retry -- the scratch folder can appear at any time; backs off to a minute until the scope closes
+    Effect.retry({ schedule: settledProbeRetry }),
+    Effect.orElseSucceed(() =>
+      Result.fail(new ScratchUnavailableError({ baseDir: config.baseDir })),
     ),
+    Effect.onInterrupt(() => invalidate),
+    Effect.flatMap(rootFromProbe),
   );
 
   const makeScratchFolder = (folder: string) =>
@@ -550,7 +567,7 @@ const make = Effect.gen(function* () {
       random
         .uuidV4()
         .pipe(Effect.mapError((cause) => new NamedProjectCreateError({ workspaceRoot, cause }))),
-    ]).pipe(Effect.onExit((exit) => (Exit.isSuccess(exit) ? Effect.void : removeFolder)));
+    ]).pipe(Effect.onError(() => removeFolder));
     const [commitError, id] = prepared;
     const project = yield* projects
       .create({
@@ -665,6 +682,7 @@ const make = Effect.gen(function* () {
 
   return ManagedProjectFolders.of({
     scratchRoot,
+    settledScratchRoot,
     ensureScratchProject,
     isScratchProject,
     folderForThread,

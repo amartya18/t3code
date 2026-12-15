@@ -1,12 +1,25 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { RunId, ThreadId, TurnItemId, type OrchestrationV2TurnItem } from "@t3tools/contracts";
+import {
+  MessageId,
+  RunId,
+  ThreadId,
+  TurnItemId,
+  type OrchestrationV2TurnItem,
+} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
 import { buildThreadFeed } from "@t3tools/client-runtime/work-log/thread-feed";
 import { speechChunks } from "./speakable";
 import { calledBackBrief } from "./voiceNote";
-import { voiceToolCalls, voiceTranscript, type TranscriptMessage } from "./voiceTranscript";
+import {
+  callTranscript,
+  voiceMessages,
+  voiceToolCalls,
+  voiceTranscript,
+  type HomeMessage,
+  type TranscriptMessage,
+} from "./voiceTranscript";
 
 const AT = Date.parse("2026-11-30T15:12:00.000Z");
 let clock = 0;
@@ -28,6 +41,7 @@ function turnItem(
   atMs: number,
   item:
     | { readonly type: "dynamic_tool"; readonly toolName: string }
+    | { readonly type: "assistant_message"; readonly messageId: MessageId; readonly text: string }
     | { readonly type: "reasoning"; readonly text: string }
     | { readonly type: "command_execution"; readonly input: string },
 ): OrchestrationV2TurnItem {
@@ -58,6 +72,8 @@ function turnItem(
       };
     case "command_execution":
       return { ...base, ...item, output: "Workspace preparation completed.", exitCode: 0 };
+    case "assistant_message":
+      return { ...base, ...item, streaming: false };
     case "reasoning":
       return { ...base, ...item, streaming: false } as OrchestrationV2TurnItem;
   }
@@ -93,7 +109,7 @@ describe("voiceTranscript", () => {
     ).toEqual([
       { id: "u", kind: "user", text: "Ask Home about PR 43." },
       { id: "g", kind: "agent", text: "I've asked Home.", unheard: "" },
-      { id: "h", kind: "peerReply", name: "Home" },
+      { id: "h", kind: "peerReply", name: "Home", text: "PR 43 merged." },
       { id: "f", kind: "peerNote", name: "Home", text: '"Fix relay" failed.' },
       { id: "s", kind: "agent", text: "Home says PR 43 merged.", unheard: "" },
     ]);
@@ -110,7 +126,7 @@ describe("voiceTranscript", () => {
     );
     expect(lines).toEqual([
       { id: "u", kind: "user", text: "Did it work?" },
-      { id: "h", kind: "peerReply", name: "Fix relay" },
+      { id: "h", kind: "peerReply", name: "Fix relay", text: "Rolled back." },
     ]);
   });
 
@@ -142,7 +158,7 @@ describe("voiceTranscript", () => {
       '[Voice note] Amar heard your reply only up to "…Home is idle."; the rest didn\'t play.';
     const news = "[Home update] Home replied: PR 43 merged.";
     expect(voiceTranscript([user("h", `${note}\n\n${news}`)], [], null)).toEqual([
-      { id: "h", kind: "peerReply", name: "Home" },
+      { id: "h", kind: "peerReply", name: "Home", text: "PR 43 merged." },
     ]);
   });
 
@@ -217,5 +233,179 @@ describe("voiceTranscript", () => {
       "playing",
       "queued",
     ]);
+  });
+});
+
+describe("callTranscript", () => {
+  const CALL = ThreadId.make("voice-1");
+  const OTHER_CALL = ThreadId.make("voice-2");
+  const relay = (id: string, run: string, atMs: number, from = CALL): HomeMessage => ({
+    id,
+    role: "user",
+    text: `Amar (voice): ${id}`,
+    runId: RunId.make(run),
+    createdAtMs: atMs,
+    createdBy: "agent",
+    senderThreadId: from,
+  });
+  const answer = (id: string, run: string, atMs: number, text = id): HomeMessage => ({
+    id,
+    role: "assistant",
+    text,
+    runId: RunId.make(run),
+    createdAtMs: atMs,
+  });
+  const kinds = (lines: ReturnType<typeof callTranscript>) =>
+    lines.map((line) => `${line.kind}:${line.id}`);
+
+  it("puts Home's answers in the call where they happened, even after hang-up", () => {
+    const lines = callTranscript(
+      {
+        threadId: CALL,
+        messages: [
+          user("u", "Ask Home whether PR 43 merged.", AT + 100),
+          agent("a", "I've asked Home.", AT + 300),
+          agent("bye", "Bye, Amar.", AT + 500),
+        ],
+        tools: [],
+      },
+      [
+        relay("ask", "r1", AT + 200),
+        answer("merged", "r1", AT + 400),
+        answer("late", "r1", AT + 900),
+      ],
+      null,
+    );
+    expect(kinds(lines)).toEqual(["user:u", "agent:a", "home:merged", "agent:bye", "home:late"]);
+  });
+
+  it("shows Home's answer once, and the call's copy of one Home's thread doesn't hold", () => {
+    const lines = callTranscript(
+      {
+        threadId: CALL,
+        messages: [
+          user("u", "Is PR 43 merged?", AT + 100),
+          user("copy", "[Home update] Home replied: PR 43 merged.", AT + 400),
+          user("note", '[Home update] "Fix relay" failed.', AT + 500),
+          user("unmatched", "[Home update] Home replied: The worker finished.", AT + 600),
+        ],
+        tools: [],
+      },
+      [relay("ask", "r1", AT + 200), answer("merged", "r1", AT + 300, "PR 43 merged.")],
+      null,
+    );
+    expect(lines).toEqual([
+      { id: "u", kind: "user", text: "Is PR 43 merged?" },
+      { id: "merged", kind: "home", name: "Home", text: "PR 43 merged." },
+      { id: "note", kind: "peerNote", name: "Home", text: '"Fix relay" failed.' },
+      { id: "unmatched", kind: "home", name: "Home", text: "The worker finished." },
+    ]);
+  });
+
+  it("reads updates the phone sent together as separate replies", () => {
+    const lines = callTranscript(
+      {
+        threadId: CALL,
+        messages: [
+          user(
+            "joined",
+            '[Home update] Home replied: Let me check.\n\n[Home update] Home replied: PR 43 merged.\n\n[Home update] "Fix relay" failed.',
+            AT + 400,
+          ),
+        ],
+        tools: [],
+      },
+      [
+        relay("ask", "r1", AT + 100),
+        answer("check", "r1", AT + 200, "Let me check."),
+        answer("merged", "r1", AT + 300, "PR 43 merged."),
+      ],
+      null,
+    );
+    expect(kinds(lines)).toEqual(["home:check", "home:merged", "peerNote:joined:2"]);
+  });
+
+  it("leaves out Home's other work: another call's answers, Amar's own runs, and notices", () => {
+    const lines = callTranscript(
+      { threadId: CALL, messages: [], tools: [] },
+      [
+        relay("other", "r2", AT + 100, OTHER_CALL),
+        answer("for-other-call", "r2", AT + 200),
+        { ...relay("typed", "r3", AT + 300), createdBy: "user", senderThreadId: undefined },
+        answer("for-amar", "r3", AT + 400),
+        relay("ask", "r4", AT + 500),
+        answer("before-ask", "r4", AT + 450),
+        { ...answer("notice", "r4", AT + 600), notification: {} },
+        answer("blank", "r4", AT + 700, "  "),
+        answer("reply", "r4", AT + 800),
+      ],
+      null,
+    );
+    expect(kinds(lines)).toEqual(["home:reply"]);
+  });
+
+  it("hides Claude's tool lookup thinking but keeps the spoken relay saved as thinking", () => {
+    const lookup = MessageId.make(
+      "message:provider:claudeAgent:native-item:msg_01A%3Athinking%3A1",
+    );
+    const relay = MessageId.make("message:provider:claudeAgent:native-item:msg_01B%3Athinking%3A0");
+    const messages = [lookup, relay].map((id) => ({
+      id,
+      threadId: CALL,
+      runId: RunId.make("run-1"),
+      nodeId: null,
+      createdBy: "agent" as const,
+      creationSource: "provider" as const,
+      role: "assistant" as const,
+      text: id === lookup ? "Loading the tool schema." : "Asking Home.",
+      attachments: [],
+      streaming: false,
+      createdAt: DateTime.makeUnsafe(AT),
+      updatedAt: DateTime.makeUnsafe(AT),
+    }));
+    const turnItems = messages.flatMap(({ id, text }) => [
+      turnItem(id, AT, { type: "assistant_message", messageId: id, text }),
+      turnItem("tool-" + id, AT, {
+        type: "dynamic_tool",
+        toolName: id === lookup ? "ToolSearch" : "mcp__t3-code__t3_voice_relay",
+      }),
+    ]);
+    const call = {
+      threadId: CALL,
+      messages: voiceMessages({ messages, turnItems }),
+      tools: toolCalls(turnItems),
+    };
+    expect(
+      callTranscript(call, [], null)
+        .filter((line) => line.kind === "agent")
+        .map((line) => line.text),
+    ).toEqual(["Asking Home."]);
+  });
+
+  it("shows what Amar heard: replies that never played and the rest of a cut one dimmed", () => {
+    const answer = "PR 43 merged an hour ago. CI is green on main. Nothing else needs you.";
+    const [heard, ...rest] = speechChunks(answer);
+    const call = {
+      threadId: CALL,
+      messages: [
+        agent("dropped", "Here's where things stand.", AT + 100),
+        user("u", "Is PR 43 merged?", AT + 200),
+        agent("cut", answer, AT + 300),
+        agent("whole", "Bye, Amar.", AT + 400),
+      ],
+      tools: [],
+    };
+    const record = { replies: { cut: 1, whole: "whole" as const } };
+
+    expect(rest.length).toBeGreaterThan(0);
+    expect(callTranscript(call, [], record)).toEqual([
+      { id: "dropped", kind: "agent", text: "", unheard: "Here's where things stand." },
+      { id: "u", kind: "user", text: "Is PR 43 merged?" },
+      { id: "cut", kind: "agent", text: heard, unheard: rest.join(" ") },
+      { id: "whole", kind: "agent", text: "Bye, Amar.", unheard: "" },
+    ]);
+    expect(
+      callTranscript(call, [], null).flatMap((line) => (line.kind === "agent" ? line.unheard : [])),
+    ).toEqual(["", "", ""]);
   });
 });

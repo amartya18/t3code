@@ -28,8 +28,10 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsStatusBroadcaster from "../vcs/VcsStatusBroadcaster.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
+import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import type { McpInvocationScope, McpThreadInvocationScope } from "./McpInvocationContext.ts";
 
 export class WorktreeMcpService extends Context.Service<
@@ -78,6 +80,7 @@ const make = Effect.gen(function* () {
   const setupScriptRunner = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
   const vcsStatusBroadcaster = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
   const taskFolders = yield* TaskFolders.TaskFolders;
+  const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
   // The administrator's limit, fixed for the server's life as it is where turns start.
   const maxRuntimeMode = serverSettings.managedPolicy?.limits?.maxRuntimeMode;
 
@@ -190,6 +193,15 @@ const make = Effect.gen(function* () {
       // A thread that cannot be read might be below Full access.
       Effect.orElseSucceed((): TaskFolders.ProjectCommands => "agent-below-full-access"),
     );
+    // The repository's hooks are its own code: below Full access, Git starts none of them.
+    const withRepositoryHooksNow = Effect.provideServiceEffect(
+      GitVcsDriver.RepositoryHooks,
+      projectCommandsNow.pipe(
+        Effect.map((policy): GitVcsDriver.RepositoryHooksPolicy =>
+          policy === "permitted" ? { _tag: "all" } : { _tag: "none" },
+        ),
+      ),
+    );
 
     // A project that tracks repositories moves into a task folder: its own folder, which need
     // not be a repository, and a worktree of each tracked one.
@@ -255,10 +267,15 @@ const make = Effect.gen(function* () {
     let worktreeBaseRef = baseRef;
     let baseRefName = baseRef;
     let startedFromOrigin = false;
+    // Set when a repository the project only contains could not get its worktree.
+    let leftOutDetail: string | undefined;
     if (startFromOrigin && projectIsRepository) {
       const resolvedRemoteBase = yield* gitWorkflow
         .fetchWorktreeBaseCommit({ cwd: projectCwd, refName: baseRef })
-        .pipe(asOperationFailed(`Unable to fetch the remote base of '${baseRef}'`));
+        .pipe(
+          withRepositoryHooksNow,
+          asOperationFailed(`Unable to fetch the remote base of '${baseRef}'`),
+        );
       if (resolvedRemoteBase !== null) {
         worktreeBaseRef = resolvedRemoteBase.commitSha;
         baseRefName = `refs/remotes/${resolvedRemoteBase.remoteRefName}`;
@@ -306,6 +323,9 @@ const make = Effect.gen(function* () {
                         startedFromOrigin =
                           !created.laidOutByProject &&
                           (startedFromOrigin || created.repositoriesStartedFromOrigin);
+                        leftOutDetail = TaskFolders.leftOutRepositoriesDetail(
+                          created.skippedRepositories,
+                        );
                         return {
                           path: created.taskFolder.projectPath,
                           refName: created.branch,
@@ -313,7 +333,7 @@ const make = Effect.gen(function* () {
                         };
                       }),
                     ),
-          ).pipe(asOperationFailed("Unable to create the worktree")),
+          ).pipe(withRepositoryHooksNow, asOperationFailed("Unable to create the worktree")),
         );
         const worktreePath = worktree.path;
 
@@ -351,7 +371,7 @@ const make = Effect.gen(function* () {
                   projectCommands: projectCommandsNow,
                   deleteBranch: worktree.refName,
                 }),
-        ).pipe(Effect.ignoreCause({ log: true }));
+        ).pipe(withRepositoryHooksNow, Effect.ignoreCause({ log: true }));
 
         const recheckAndBind = Effect.gen(function* () {
           // A concurrent UI binding may have landed during git work; do not orphan a second worktree.
@@ -468,7 +488,7 @@ const make = Effect.gen(function* () {
             setupPermission === "agent-below-full-access"
               ? " Project setup scripts do not run for a handoff from a thread below Full access."
               : ""
-          }`,
+          }${leftOutDetail === undefined ? "" : ` ${leftOutDetail}`}`,
         };
         return result;
       }),
@@ -509,11 +529,39 @@ const make = Effect.gen(function* () {
       const project = yield* loadProject(scope, projection.thread.projectId);
 
       const defaultStartFromOrigin = yield* readDefaultStartFromOrigin(project.id);
+      const { worktreePath, branch: recordedBranch } = projection.thread;
+      // The record follows HEAD only while a client watches it or at turn end; ask Git instead.
+      const checkedOutBranch =
+        worktreePath === null
+          ? null
+          : yield* gitWorkflow.currentBranch(worktreePath).pipe(Effect.orElseSucceed(() => null));
+      if (
+        worktreePath !== null &&
+        checkedOutBranch !== null &&
+        checkedOutBranch !== recordedBranch
+      ) {
+        // Publishing the branch lets WorktreeBranchSync update every thread on this worktree.
+        yield* vcsStatusBroadcaster.refreshAfterCheckout(worktreePath);
+      }
+
+      const { folders } = yield* workspaceFolders
+        .forThread({ projectId: project.id, worktreePath })
+        .pipe(asOperationFailed("Unable to read the thread's repositories"));
+      const repositories = yield* Effect.forEach(
+        folders.filter((folder) => folder.isGitRepository),
+        (folder) =>
+          gitWorkflow.currentBranch(folder.path).pipe(
+            Effect.orElseSucceed(() => null),
+            Effect.map((branch) => ({ name: folder.name, path: folder.path, branch })),
+          ),
+        { concurrency: 4 },
+      );
 
       const result: WorktreeMcpStatusResult = {
-        attached: projection.thread.worktreePath !== null,
-        worktreePath: projection.thread.worktreePath,
-        branch: projection.thread.branch,
+        attached: worktreePath !== null,
+        worktreePath,
+        branch: checkedOutBranch ?? recordedBranch,
+        repositories,
         projectWorkspaceRoot: project.workspaceRoot,
         defaultStartFromOrigin,
       };
@@ -547,4 +595,5 @@ export const layer: Layer.Layer<
   | ProjectSetupScriptRunner.ProjectSetupScriptRunner
   | VcsStatusBroadcaster.VcsStatusBroadcaster
   | TaskFolders.TaskFolders
+  | WorkspaceFolders.WorkspaceFolders
 > = Layer.effect(WorktreeMcpService, make);

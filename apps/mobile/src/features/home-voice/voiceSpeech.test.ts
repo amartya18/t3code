@@ -623,6 +623,20 @@ describe("an agent's call", () => {
     expect(voice.played).toEqual([...speechChunks(opener), ONE]);
   });
 
+  it("ducks the opener fully for ongoing words and restores it before the gate answers", () => {
+    const voice = call({ opener, gate: true });
+    voice.startNext();
+    voice.startTalking("Wait a moment.");
+    expect(voice.engine.volume).toBeGreaterThan(0.25);
+    expect(voice.engine.volume).toBeLessThan(1);
+    voice.wait(300);
+    expect(voice.engine.volume).toBe(0.25);
+    voice.stopTalking();
+    expect(voice.engine.volume).toBe(1);
+    voice.verdict("stop");
+    expect(voice.sent).toEqual(["Wait a moment."]);
+  });
+
   it("stops the opener when Amar talks over it", () => {
     const voice = call({ opener });
     voice.startNext();

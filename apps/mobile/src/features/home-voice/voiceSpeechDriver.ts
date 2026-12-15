@@ -1,8 +1,8 @@
 import type { VoiceGateAskInput, VoiceGateAnswer } from "@t3tools/contracts";
 
 import type { VoiceEngine, VoiceVocabularyTerm } from "../../../modules/t3-voice-mode";
-import { isTurnOpen } from "./endOfTurn";
-import { createNoiseFloor, median } from "./noiseFloor";
+import { isTurnOpen, PRE_ROLL_MS } from "./endOfTurn";
+import { createNoiseFloor, median, MIC_WINDOW_MS } from "./noiseFloor";
 import type { VoiceChime } from "./voiceChime";
 import { engineConfig, TURN_CONFIG } from "./voiceEngine";
 import type { ParadeeVoiceId } from "./voiceSettings";
@@ -19,6 +19,7 @@ const TICK_MS = 100;
 const DUCK_STEPS = 4;
 const DUCK_STEP_MS = 20;
 const ECHO_TAIL_MS = 500;
+const MIC_HISTORY_WINDOWS = Math.ceil(1_000 / MIC_WINDOW_MS);
 const USUAL_PEAKS_KEPT = 10;
 const STOP_RETRY_MS = 500;
 const MAX_STOP_ASKS = 8;
@@ -192,6 +193,7 @@ export function createVoiceSpeechDriver(options: {
       case "stop":
         return engineStep(() => engine.stop().catch(log("engine stop")));
       case "setMuted":
+        mic.resetSegment();
         return engine.setMuted(effect.muted);
       case "scoreTurn":
         engine
@@ -266,15 +268,20 @@ export function createVoiceSpeechDriver(options: {
   };
 
   const subscriptions = [
-    engine.addListener("micLevel", ({ level }) => mic.hear(level)),
+    engine.addListener("micLevel", ({ level, atMs }) => mic.hear(level, atMs)),
     engine.addListener("vad", ({ speaking, atMs: speechMs }) => {
       const { minSpeechMs, minSilenceMs } = TURN_CONFIG.vad;
       if (speaking) {
-        mic.startSegment();
+        mic.startSegment(speechMs);
         segmentInChime = inChimeEcho(minSpeechMs);
       } else {
         const chimeEcho = segmentInChime && inChimeEcho(minSilenceMs);
-        dispatch({ type: "segment", fromMs: segmentFromMs, ...mic.endSegment(), chimeEcho });
+        dispatch({
+          type: "segment",
+          fromMs: segmentFromMs,
+          ...mic.endSegment(speechMs),
+          chimeEcho,
+        });
       }
       segmentFromMs = speechMs;
       dispatch({ type: "vad", speaking, speechMs, atMs: Date.now() });
@@ -321,35 +328,59 @@ export function createVoiceSpeechDriver(options: {
 
 function followMic(state: () => VoiceSpeechState, chiming: () => boolean) {
   const room = createNoiseFloor();
-  let segment: { peak: number; readonly overAgent: boolean } = { peak: 0, overAgent: false };
-  let voiceOn = false;
+  const recent: Array<{ atMs: number; level: number; quiet: boolean }> = [];
+  let peak = 0;
+  let segment: "alone" | "overAgent" | null = null;
   let agentSoundAtMs = Number.NEGATIVE_INFINITY;
   let usualPeaks: ReadonlyArray<number> = [];
+
+  function assignPendingLevels(beforeMs = Number.NEGATIVE_INFINITY) {
+    while (recent.length > MIC_HISTORY_WINDOWS || (recent[0] && recent[0].atMs < beforeMs)) {
+      const sample = recent.shift()!;
+      if (segment !== null) peak = Math.max(peak, sample.level);
+      else if (sample.quiet) room.hear(sample.level);
+    }
+  }
+
   return {
-    resetRoom: room.reset,
-    hear(level: number) {
-      if (voiceOn) segment.peak = Math.max(segment.peak, level);
-      if (isSpeaking(state()) || chiming()) agentSoundAtMs = Date.now();
-      const quiet = !voiceOn && state().interrupt === null && !isTurnOpen(state());
-      const echo = Date.now() - agentSoundAtMs < ECHO_TAIL_MS;
-      if (quiet && !echo && level > 0) room.hear(level);
+    resetRoom() {
+      recent.length = 0;
+      peak = 0;
+      room.reset();
     },
-    startSegment() {
-      voiceOn = true;
-      segment = { peak: 0, overAgent: isSpeaking(state()) };
+    resetSegment() {
+      recent.length = 0;
+      peak = 0;
+      segment = null;
     },
-    endSegment() {
-      voiceOn = false;
-      const verdict = room.judge(segment.peak);
+    hear(level: number, atMs: number) {
+      if (state().mic.kind === "muted") return;
+      if (isSpeaking(state()) || chiming()) agentSoundAtMs = atMs;
+      const quiet = segment === null && state().interrupt === null && !isTurnOpen(state());
+      const echo = atMs - agentSoundAtMs < ECHO_TAIL_MS;
+      recent.push({ level, atMs, quiet: quiet && !echo && level > 0 });
+      assignPendingLevels();
+    },
+    startSegment(atMs: number) {
+      assignPendingLevels(atMs - PRE_ROLL_MS);
+      peak = 0;
+      segment = isSpeaking(state()) ? "overAgent" : "alone";
+    },
+    endSegment(atMs: number) {
+      assignPendingLevels(atMs);
+      const verdict = room.judge(peak);
       const roomNoise = verdict.kind === "judged" && verdict.roomNoise;
-      if (!segment.overAgent && !roomNoise) {
-        usualPeaks = [...usualPeaks.slice(1 - USUAL_PEAKS_KEPT), segment.peak];
+      if (segment === "alone" && !roomNoise) {
+        usualPeaks = [...usualPeaks.slice(1 - USUAL_PEAKS_KEPT), peak];
       }
-      return { peak: segment.peak, verdict };
+      segment = null;
+      return { peak, verdict };
     },
     loudness() {
       const usual = median(usualPeaks);
-      return usual > 0 ? { loudness: segment.peak / usual } : {};
+      const current =
+        segment !== null ? recent.reduce((max, sample) => Math.max(max, sample.level), peak) : peak;
+      return usual > 0 ? { loudness: current / usual } : {};
     },
   };
 }

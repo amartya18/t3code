@@ -1,16 +1,15 @@
 # Home
 
-Home is one agent thread per user that acts with the user's reach across every
-project on its host environment and the environments that host links to. User
-guide: [Home](../user/home.md).
+Home is one agent thread per environment that acts with the user's reach across
+every project on that environment and the environments it links to. User guide:
+[Home](../user/home.md).
 
 ## Where it runs and who may act
 
-- Any server can host Home. A server's Home is on when `ServerSettings.home`
-  has a `threadId`. Servers cannot see each other, so "one per user" is a
-  client rule: clients derive the user's Home from every enabled environment's
-  settings (`client-runtime/src/state/home.ts`), move it off before on, and show
-  a conflict when two hosts are on instead of picking one.
+- Any server can run Home. A server's Home is on when `ServerSettings.home`
+  has a `threadId`. Each server's Home is independent, and clients list one
+  Home per connected environment that has it on
+  (`client-runtime/src/state/home.ts`).
 - Its state lives in `ServerSettings.home` so every client gets it with the
   settings stream. Clients cannot patch it: the WebSocket settings update drops
   `home`, and only the Home RPCs and Home's own tools write it.
@@ -83,12 +82,3 @@ prefix, and saves the launch watch before the launch starts. While its host has
 Home on, clients skip notifications for prefixed threads. The prefix travels
 with the thread, so this does not depend on settings reaching the client before
 the thread does.
-
-## Moving
-
-A move is client-driven because servers cannot talk to each other. The client
-reads Home's folder from the old host (`projects.listEntries` and
-`projects.readFile`), turns Home off there, turns it on at the new host, then
-writes the files with `projects.writeFile`. Off comes before on, so a failure
-leaves Home off rather than on twice. Git history in the Home folder, which only
-holds checkpoints, stays behind.

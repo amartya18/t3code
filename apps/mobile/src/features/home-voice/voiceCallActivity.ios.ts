@@ -32,7 +32,6 @@ const propsFor = ({ peer, liveAtMs }: Card): VoiceCallActivityProps => ({
   endLabel: m(msg({ context: "hang up a call" })`End`),
 });
 
-// iOS starts a Live Activity only while the app is in the foreground, so this runs at the tap.
 function start(card: Card) {
   try {
     return VoiceCallActivity.start(propsFor(card));

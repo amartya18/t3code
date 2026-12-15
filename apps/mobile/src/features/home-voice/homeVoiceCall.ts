@@ -3,7 +3,6 @@ import {
   type SupervisorConnectionState,
 } from "@t3tools/client-runtime/connection";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
-import { userHomeThreadRef } from "@t3tools/client-runtime/state/home";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { EMPTY_ENVIRONMENT_THREAD_STATE } from "@t3tools/client-runtime/state/threads";
@@ -25,7 +24,7 @@ import { findLinkedRoute } from "../../lib/appLinking";
 import { rootNavigationRef, whenRootNavigationReady } from "../../lib/rootNavigation";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { firstAtomValue } from "../../state/first-atom-value";
-import { userHomeAtom } from "../../state/home";
+import { homesAtom } from "../../state/home";
 import { environmentShell } from "../../state/shell";
 import { environmentThreads, environmentThreadShells } from "../../state/threads";
 import { readHomeView } from "./homeView";
@@ -48,6 +47,12 @@ export const VOICE_CALL_LINK_WAIT_MS = 20_000;
 interface PeerTarget {
   readonly environmentId?: EnvironmentId;
   readonly threadId: ThreadId;
+}
+
+interface PeerAddress {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly shell: EnvironmentThreadShell | null;
 }
 
 export type AgentCallWanted = () => { readonly muted: boolean } | null;
@@ -114,26 +119,39 @@ const findShell = (
       (peer.environmentId ?? shell.environmentId) === shell.environmentId,
   ) ?? null;
 
-function peerShell(
+const addressOf = (shell: EnvironmentThreadShell | null): PeerAddress | null =>
+  shell && { environmentId: shell.environmentId, threadId: shell.id, shell };
+
+function locatePeer(
   get: Read,
   target: PeerTarget | undefined,
   staleFailures: ReadonlySet<SupervisorConnectionState>,
-) {
+): PeerAddress | null {
   const shells = get(environmentThreadShells.threadShellsAtom);
-  const home = userHomeThreadRef(get(userHomeAtom));
-  if (target === undefined) return findShell(shells, home);
-  if (target.environmentId !== undefined) return findShell(shells, target);
-  if (isHomeThreadId(target.threadId)) return findShell(shells, home);
+  if (target?.environmentId !== undefined) {
+    const { environmentId, threadId } = target;
+    return { environmentId, threadId, shell: findShell(shells, target) };
+  }
+  const homes = get(homesAtom);
+  const home = homes[0] ?? null;
+  if (target === undefined) return addressOf(findShell(shells, home));
+  if (isHomeThreadId(target.threadId)) {
+    return addressOf(
+      findShell(shells, homes.find((each) => each.threadId === target.threadId) ?? home),
+    );
+  }
   const shell = findShell(shells, target);
   if (shell === null && !threadsKnown(get, staleFailures)) return null;
-  return shell !== null && shell.archivedAt === null && shell.deletedAt === null
-    ? shell
-    : findShell(shells, home);
+  return addressOf(
+    shell !== null && shell.archivedAt === null && shell.deletedAt === null
+      ? shell
+      : findShell(shells, home),
+  );
 }
 
 type CallPlan =
   | { readonly unreachable: EnvironmentId }
-  | { readonly shell: EnvironmentThreadShell; readonly settings: VoiceModeSettings };
+  | { readonly peer: PeerAddress; readonly settings: VoiceModeSettings };
 
 export async function openVoiceCall(options: {
   readonly peer?: PeerTarget;
@@ -150,23 +168,27 @@ export async function openVoiceCall(options: {
   if (appAtomRegistry.get(voiceSessionAtom) === null) {
     const failFast = agentCall === null;
     const staleFailures = failFast ? retryStaleFailures() : new Set<SupervisorConnectionState>();
-    const shellAtom = Atom.make((get) => peerShell(get, options.peer, staleFailures));
+    const peerAtom = Atom.make((get) => locatePeer(get, options.peer, staleFailures));
     const plan = await firstAtomValue(
       Atom.make((get): CallPlan | null => {
-        const shell = get(shellAtom);
-        if (shell === null) return null;
-        if (failFast && reach(get, shell.environmentId, staleFailures) === "down") {
-          return { unreachable: shell.environmentId };
+        const peer = get(peerAtom);
+        if (peer === null) return null;
+        if (failFast && reach(get, peer.environmentId, staleFailures) === "down") {
+          return { unreachable: peer.environmentId };
         }
-        const settings = get(voiceSettingsOnAtom(shell.environmentId));
-        return settings === null ? null : { shell, settings };
+        const settings = get(voiceSettingsOnAtom(peer.environmentId));
+        return settings === null ? null : { peer, settings };
       }),
       options.waitMs,
     );
     const want = wanted();
     if (want === null) return false;
     if (plan === null) {
-      alertUnavailable(options.peer, appAtomRegistry.get(shellAtom) !== null);
+      const located = appAtomRegistry.get(peerAtom);
+      const live =
+        located !== null &&
+        appAtomRegistry.get(environmentShell.statusAtom(located.environmentId)) === "live";
+      alertUnavailable(options.peer, live);
       return false;
     }
     if ("unreachable" in plan) {
@@ -174,11 +196,17 @@ export async function openVoiceCall(options: {
       return false;
     }
     if (appAtomRegistry.get(voiceSessionAtom) === null) {
-      const { shell, settings } = plan;
-      const name = agentCall?.callerName ?? callerNameFor(shell.id, shell.title);
-      const peer = { environmentId: shell.environmentId, threadId: shell.id, name };
-      startVoiceSession(settings, peer, peerView(shell), agentCall, want.muted);
-      if (failFast) void hangUpIfUnreachable(shell.environmentId, staleFailures, options.waitMs);
+      const { peer, settings } = plan;
+      const { environmentId, threadId } = peer;
+      const name = agentCall?.callerName ?? callerNameFor(threadId, peer.shell?.title);
+      startVoiceSession(
+        settings,
+        { environmentId, threadId, name },
+        peerView(peer),
+        agentCall,
+        want.muted,
+      );
+      if (failFast) void hangUpIfUnreachable(environmentId, staleFailures, options.waitMs);
     }
   }
   if (agentCall !== null && !isOnAgentCall(agentCall.callId)) return false;
@@ -204,22 +232,22 @@ async function hangUpIfUnreachable(
   alertUnreachable(environmentId);
 }
 
-function peerView(shell: EnvironmentThreadShell) {
+function peerView(peer: PeerAddress) {
   const state = AsyncResult.getOrElse(
-    appAtomRegistry.get(environmentThreads.stateAtom(shell.environmentId, shell.id)),
+    appAtomRegistry.get(environmentThreads.stateAtom(peer.environmentId, peer.threadId)),
     () => EMPTY_ENVIRONMENT_THREAD_STATE,
   );
   return readHomeView({
-    homeShell: shell,
+    homeShell: peer.shell,
     homeMessages: Option.getOrNull(state.data)?.messages ?? null,
-    shells: isHomeThreadId(shell.id)
+    shells: isHomeThreadId(peer.threadId)
       ? appAtomRegistry.get(environmentThreadShells.threadShellsAtom)
       : [],
   });
 }
 
-function alertUnavailable(peer: PeerTarget | undefined, connected: boolean) {
-  if (connected) {
+function alertUnavailable(peer: PeerTarget | undefined, live: boolean) {
+  if (live) {
     Dialog.alert(
       m(msg("No Voice project")),
       m(
