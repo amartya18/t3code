@@ -16,8 +16,9 @@ import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "..
 import { type CommandHandler, type CommandScopeOptions, registerCommands } from "./dispatcher";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { userHomeAtom } from "../state/home";
-import { userHomeThreadRef } from "@t3tools/client-runtime/state/home";
+import { homesAtom } from "../state/home";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { homeKey } from "@t3tools/client-runtime/state/home";
 import { buildThreadRouteParams, resolveThreadRouteTarget } from "../threadRoutes";
 
 function consume(event: KeyboardEvent): void {
@@ -51,10 +52,7 @@ export function installCommandPaletteCommands(
   router: AnyRouter,
   options: Pick<CommandScopeOptions, "keybindings"> = {},
 ): () => void {
-  const readRouteThreadRef = () => {
-    const target = resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
-    return target?.kind === "server" ? target.threadRef : null;
-  };
+  const readRouteTarget = () => resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
 
   // A child search (files, contents) goes back to the palette on Escape before
   // its own widgets or the dialog can treat the key as a close.
@@ -119,8 +117,15 @@ export function installCommandPaletteCommands(
         void router.navigate({ to: "/usage" });
       },
       "home.open": (event) => {
-        const homeRef = userHomeThreadRef(appAtomRegistry.get(userHomeAtom));
-        if (homeRef === null) return false;
+        const homes = appAtomRegistry.get(homesAtom);
+        const target = readRouteTarget();
+        const current =
+          target?.kind === "server"
+            ? homes.findIndex((home) => homeKey(home) === scopedThreadKey(target.threadRef))
+            : -1;
+        const home = homes[(current + 1) % homes.length];
+        if (home === undefined) return false;
+        const homeRef = scopeThreadRef(home.environmentId, home.threadId);
         consume(event);
         dispatchCommandPalette({ _tag: "SetOpen", open: false });
         void router.navigate({
@@ -136,7 +141,8 @@ export function installCommandPaletteCommands(
       ...options,
       when: isCommandPaletteShortcutEvent,
       context: () => {
-        const threadRef = readRouteThreadRef();
+        const target = readRouteTarget();
+        const threadRef = target?.kind === "server" ? target.threadRef : null;
         return {
           terminalOpen: threadRef
             ? selectThreadTerminalUiState(
@@ -150,6 +156,7 @@ export function installCommandPaletteCommands(
               "preview"
             : false,
           usagePageOpen: router.state.location.pathname === "/usage",
+          draftThreadRoute: target?.kind === "draft",
         };
       },
     },

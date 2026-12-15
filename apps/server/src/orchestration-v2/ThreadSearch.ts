@@ -5,6 +5,7 @@ import {
   OrchestrationV2AppThreadJson,
   OrchestrationV2ThreadOpens,
   ThreadLinkedPullRequest,
+  ThreadIssueLink,
   ThreadPullRequestLink,
   type OrchestrationSearchThreadsInput,
   type OrchestrationSearchThreadsResult,
@@ -13,6 +14,7 @@ import {
   type OrchestrationV2ThreadShellSnapshot,
   ProjectId,
   ThreadId,
+  TurnItemId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Context from "effect/Context";
@@ -36,11 +38,11 @@ import {
 } from "@t3tools/shared/paletteSearch";
 import { threadSearchPullRequests } from "@t3tools/shared/threadPullRequests";
 import {
+  messageSearchText,
   unaccentedMessageSearchText,
   indexedMessageCondition,
-  MARKDOWN_LINK,
-  messageSearchText,
   nonPlaceholderMessageCondition,
+  plainSearchText,
   searchableThreadCondition,
 } from "./messageSearchIndex.ts";
 import { loadOlderSettledThreadsPage } from "./ShellStream.ts";
@@ -93,7 +95,7 @@ const SearchRequest = Schema.Struct({
       }),
     ),
   ),
-  /** For each short word outside ASCII, the spellings a hit must contain one of. */
+  /** For each short word outside ASCII and folded Latin letters, the spellings a hit must contain one of. */
   shortSpellings: Schema.fromJsonString(Schema.Array(Schema.Array(Schema.String))),
   /** How many of the newest hits to read. */
   hitLimit: Schema.Number,
@@ -145,7 +147,9 @@ function shortTokenSpellings(token: string): ReadonlyArray<string> {
       return index > 0 && index === chars.length - 1 ? ["σ", "ς", "Σ"] : [char, "Σ"];
     }
     const plain = char.normalize("NFD").replace(/\p{M}/gu, "");
-    return [char, char.toUpperCase(), plain, plain.toUpperCase()];
+    // A plain letter also matches its accented forms, as Turkish "İ" for "i".
+    const accented = /^[a-z]$/.test(char) ? (accentedForms.get(char) ?? []) : [];
+    return [char, char.toUpperCase(), plain, plain.toUpperCase(), ...accented];
   };
   const spellings = chars.reduce<ReadonlyArray<string>>(
     (prefixes, char, index) =>
@@ -166,6 +170,8 @@ const accentedForms = Map.groupBy(
   (char) => foldSearchQuery(char),
 );
 const ACCENTED_LATIN = new Set([...accentedForms.values()].flat());
+const isLatinSubstringToken = (token: string) =>
+  Array.from(token).every((char) => !NON_ASCII.test(char) || ACCENTED_LATIN.has(char));
 // Only an accented token, or text that may hold one of those letters (by UTF-8
 // lead byte), needs the GLOB: lower() already folds ASCII case.
 const MESSAGE_HOLDS_ACCENTED_LATIN = [
@@ -200,7 +206,7 @@ function buildMessageSearch(
   if (long.length === 0) return null;
   // Two-character CJK words are too short for trigrams.
   const indexed = hasIndex && long.every((token) => Array.from(token).length >= 3);
-  const narrowing = short.filter((token) => !NON_ASCII.test(token));
+  const narrowing = short.filter(isLatinSubstringToken);
   const phrases = long.map((token) => `"${token.replaceAll('"', '""')}"`).join(" ");
   // An exact query's words sit together, so the index reads only hits that hold them that
   // close. The distance covers the widest phrase the matcher accepts, so it never drops a match.
@@ -218,7 +224,7 @@ function buildMessageSearch(
       accentInsensitive: accentInsensitiveGlob(token),
       accented: Array.from(token).some((char) => ACCENTED_LATIN.has(char)),
     })),
-    shortSpellings: short.filter((token) => NON_ASCII.test(token)).map(shortTokenSpellings),
+    shortSpellings: short.filter((token) => !isLatinSubstringToken(token)).map(shortTokenSpellings),
   };
 }
 
@@ -358,7 +364,7 @@ export function buildSearchSnippet(text: string, matchStart: number): string {
 }
 
 // Filter hidden subagents and side chats before the hit limit; JS checks word starts and ranking.
-// Both paths narrow ASCII tokens with Latin-1 and Extended-A/B/Additional accent variants.
+// Both paths narrow Latin tokens with Latin-1 and Extended-A/B/Additional accent variants.
 // Without FTS5 trigrams, or for two-character CJK words, scan the same eligible messages;
 // accented queries and non-Latin case can still miss: "fermée"/"fermee", "ОШИБКА"/"ошибка".
 export const messageHitsQuery = (
@@ -391,7 +397,7 @@ export const messageHitsQuery = (
             messages.thread_id AS "threadId",
             eligible.project_id AS "projectId",
             messages.role AS source,
-            ${messageSearchText(sql)} AS text,
+            json_extract(messages.payload_json, '$.text') AS text,
             messages.created_at AS "messageCreatedAt"
           FROM orchestration_v2_projection_messages AS messages
           INNER JOIN eligible ON eligible.thread_id = messages.thread_id
@@ -407,7 +413,7 @@ export const messageHitsQuery = (
             messages.thread_id AS "threadId",
             eligible.project_id AS "projectId",
             messages.role AS source,
-            ${messageSearchText(sql)} AS text,
+            json_extract(messages.payload_json, '$.text') AS text,
             messages.created_at AS "messageCreatedAt"
           FROM orchestration_v2_message_search
           INNER JOIN orchestration_v2_projection_messages AS messages
@@ -476,6 +482,73 @@ export const messageHitsQuery = (
     LIMIT ${hitLimit}
   `;
 
+const HeldMessagesRequest = Schema.Struct({
+  threadIds: TokenList,
+  terms: TokenList,
+  limit: Schema.Number,
+  oldest: Schema.Boolean,
+});
+const HeldMessageRow = Schema.Struct({
+  threadId: ThreadId,
+  title: Schema.String,
+  role: Schema.Literals(["user", "assistant"]),
+  at: IsoDateTime,
+  text: Schema.String,
+  itemId: Schema.NullOr(TurnItemId),
+});
+export type HeldMessage = typeof HeldMessageRow.Type;
+
+const heldMessagesQuery = (
+  sql: SqlClient.SqlClient,
+  { threadIds, terms, limit, oldest }: typeof HeldMessagesRequest.Encoded,
+) => sql`
+    SELECT hit."threadId", hit.title, hit.role, hit.at, hit.text, (
+      SELECT items.turn_item_id FROM orchestration_v2_projection_turn_items AS items
+      -- + drops the column's affinity, which would stop the message index's seek.
+      WHERE items.thread_id = hit."threadId"
+        AND items.type IN ('user_message', 'assistant_message')
+        AND json_valid(items.payload_json)
+        AND json_extract(items.payload_json, '$.messageId') = +hit."messageId"
+      ORDER BY items.ordinal
+      LIMIT 1
+    ) AS "itemId"
+    FROM (
+      SELECT *
+      FROM (
+        SELECT
+          *,
+          (
+            SELECT count(*) FROM json_each(${terms}) AS term
+            WHERE instr(haystack, term.value) > 0
+              AND haystack GLOB '*[^a-z0-9]' || term.value || '*'
+          ) AS held
+        FROM (
+          SELECT
+            ' ' || lower(threads.title || ' ' || ${messageSearchText(sql)}) AS haystack,
+            messages.message_id AS "messageId",
+            messages.thread_id AS "threadId",
+            threads.title AS title,
+            messages.role AS role,
+            messages.updated_at AS at,
+            ${messageSearchText(sql)} AS text
+          FROM orchestration_v2_projection_messages AS messages
+          INNER JOIN orchestration_v2_projection_threads AS threads
+            ON threads.thread_id = messages.thread_id
+          WHERE messages.thread_id IN (SELECT value FROM json_each(${threadIds}))
+            AND messages.streaming = 0
+            AND messages.role IN ('user', 'assistant')
+            AND json_valid(messages.payload_json)
+            AND json_extract(messages.payload_json, '$.notification') IS NULL
+            AND ${nonPlaceholderMessageCondition(sql)}
+        )
+      )
+      WHERE held > 0
+      ORDER BY held DESC, CASE WHEN ${oldest ? 1 : 0} = 1 THEN at END, at DESC
+      LIMIT ${limit}
+    ) AS hit
+    ORDER BY hit.held DESC, CASE WHEN ${oldest ? 1 : 0} = 1 THEN hit.at END, hit.at DESC
+  `;
+
 const TitleCandidateRow = Schema.Struct({
   thread: Schema.fromJsonString(OrchestrationV2AppThreadJson),
   projectTitle: Schema.String,
@@ -524,6 +597,12 @@ export class ThreadSearch extends Context.Service<
       readonly environmentLabel?: string | undefined;
       readonly messageThreadIds: ReadonlyArray<ThreadId>;
     }) => Effect.Effect<ReadonlyArray<ThreadId>, ThreadSearchError>;
+    readonly messagesHolding: (input: {
+      readonly threadIds: ReadonlyArray<ThreadId>;
+      readonly terms: ReadonlyArray<string>;
+      readonly limit: number;
+      readonly oldest?: boolean;
+    }) => Effect.Effect<ReadonlyArray<HeldMessage>, ThreadSearchError>;
   }
 >()("t3/orchestration-v2/ThreadSearch") {}
 
@@ -539,6 +618,7 @@ const OlderSettledTitleRow = Schema.Struct({
   pullRequests: Schema.NullOr(Schema.fromJsonString(Schema.Array(ThreadPullRequestLink))),
   linkedPullRequest: Schema.NullOr(Schema.fromJsonString(ThreadLinkedPullRequest)),
   branchPullRequest: Schema.NullOr(Schema.fromJsonString(ThreadLinkedPullRequest)),
+  issues: Schema.NullOr(Schema.fromJsonString(Schema.Array(ThreadIssueLink))),
   opens: Schema.NullOr(Schema.String),
   createdAt: IsoDateTime,
   createdBy: Schema.NullOr(Schema.String),
@@ -628,6 +708,7 @@ export const make = Effect.gen(function* () {
         json_extract(threads.payload_json, '$.pullRequests') AS "pullRequests",
         json_extract(threads.payload_json, '$.linkedPullRequest') AS "linkedPullRequest",
         json_extract(threads.payload_json, '$.branchPullRequest') AS "branchPullRequest",
+        json_extract(threads.payload_json, '$.issues') AS issues,
         json_extract(threads.payload_json, '$.opens') AS opens,
         json_extract(threads.payload_json, '$.createdAt') AS "createdAt",
         json_extract(threads.payload_json, '$.createdBy') AS "createdBy",
@@ -728,7 +809,7 @@ export const make = Effect.gen(function* () {
     for (const row of rows) {
       // A thread shows a link as its text, so messages are matched as they read. Webhook URL
       // tokens are withheld before matching, so a snippet cut inside the URL has none.
-      const text = withoutWebhookUrlToken(row.text.replace(MARKDOWN_LINK, "$2"));
+      const text = withoutWebhookUrlToken(plainSearchText(row.text));
       const match = matchMessage(text);
       if (match === null) continue;
       const hit = { row, text, quality: match.quality, offset: match.offset };
@@ -855,6 +936,7 @@ export const make = Effect.gen(function* () {
           branch: row.thread.branch,
           projectTitle: row.projectTitle,
           pullRequests: threadSearchPullRequests(row.thread),
+          ...(row.thread.issues ? { issues: row.thread.issues } : {}),
           // Like the clients: what the user last wrote, else when the thread began.
           activityAt: Date.parse(
             latest.latestUserMessageAt ?? DateTime.formatIso(row.thread.createdAt),
@@ -929,6 +1011,7 @@ export const make = Effect.gen(function* () {
             linkedPullRequest: row.linkedPullRequest,
             branchPullRequest: row.branchPullRequest,
           }),
+          ...(row.issues ? { issues: row.issues } : {}),
           // Like the clients: what the user last wrote, else when the thread began.
           activityAt: Date.parse(latest.latestUserMessageAt ?? row.createdAt),
           opens,
@@ -964,7 +1047,21 @@ export const make = Effect.gen(function* () {
     return [...titleIds, ...messageCandidates.filter((id) => older.has(id))];
   });
 
-  return ThreadSearch.of({ search, searchThreads, searchOlderSettled });
+  const heldMessages = SqlSchema.findAll({
+    Request: HeldMessagesRequest,
+    Result: HeldMessageRow,
+    execute: (request) => heldMessagesQuery(sql, request),
+  });
+
+  const messagesHolding: ThreadSearch["Service"]["messagesHolding"] = Effect.fn(
+    "ThreadSearch.messagesHolding",
+  )(function* ({ threadIds, terms, limit, oldest = false }) {
+    if (threadIds.length === 0 || terms.length === 0) return [];
+    const rows = yield* read(heldMessages({ threadIds, terms, limit, oldest }));
+    return rows.map((row) => ({ ...row, text: withoutWebhookUrlToken(row.text) }));
+  });
+
+  return ThreadSearch.of({ search, searchThreads, searchOlderSettled, messagesHolding });
 });
 
 export const layer = Layer.effect(ThreadSearch, make);

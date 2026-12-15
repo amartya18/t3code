@@ -3,7 +3,6 @@ import {
   type SupervisorConnectionState,
 } from "@t3tools/client-runtime/connection";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
-import { userHomeThreadRef } from "@t3tools/client-runtime/state/home";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { EMPTY_ENVIRONMENT_THREAD_STATE } from "@t3tools/client-runtime/state/threads";
@@ -25,7 +24,7 @@ import { findLinkedRoute } from "../../lib/appLinking";
 import { rootNavigationRef, whenRootNavigationReady } from "../../lib/rootNavigation";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { firstAtomValue } from "../../state/first-atom-value";
-import { userHomeAtom } from "../../state/home";
+import { homesAtom } from "../../state/home";
 import { environmentShell } from "../../state/shell";
 import { environmentThreads, environmentThreadShells } from "../../state/threads";
 import { readHomeView } from "./homeView";
@@ -50,7 +49,6 @@ interface PeerTarget {
   readonly threadId: ThreadId;
 }
 
-/** The thread a call talks to. Its shell is null while the thread list leaves it out. */
 interface PeerAddress {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
@@ -134,9 +132,13 @@ function locatePeer(
     const { environmentId, threadId } = target;
     return { environmentId, threadId, shell: findShell(shells, target) };
   }
-  const home = userHomeThreadRef(get(userHomeAtom));
-  if (target === undefined || isHomeThreadId(target.threadId)) {
-    return addressOf(findShell(shells, home));
+  const homes = get(homesAtom);
+  const home = homes[0] ?? null;
+  if (target === undefined) return addressOf(findShell(shells, home));
+  if (isHomeThreadId(target.threadId)) {
+    return addressOf(
+      findShell(shells, homes.find((each) => each.threadId === target.threadId) ?? home),
+    );
   }
   const shell = findShell(shells, target);
   if (shell === null && !threadsKnown(get, staleFailures)) return null;

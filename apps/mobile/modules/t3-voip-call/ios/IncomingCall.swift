@@ -74,6 +74,7 @@ enum VoipEvent {
   case audioDeactivated
   case voipToken(String)
   case voipTokenInvalidated
+  case startHomeVoiceCall
   case startCallFromRecents(threadId: String)
 
   var body: [String: Any] {
@@ -94,6 +95,8 @@ enum VoipEvent {
       return ["type": "voipToken", "token": token]
     case .voipTokenInvalidated:
       return ["type": "voipTokenInvalidated"]
+    case .startHomeVoiceCall:
+      return ["type": "startHomeVoiceCall"]
     case .startCallFromRecents(let threadId):
       return ["type": "startCallFromRecents", "threadId": threadId]
     }

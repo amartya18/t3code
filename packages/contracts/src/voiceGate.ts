@@ -1,12 +1,15 @@
 import * as Schema from "effect/Schema";
 
 import { ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { ProviderInstanceId } from "./providerInstance.ts";
 
 /** The call's gate and its held sends live exactly as long as this subscription. */
 export const VoiceGateOpenInput = Schema.Struct({
   callId: TrimmedNonEmptyString,
   /** The thread the voice agent relays to on this server; an older phone names none, meaning Home. */
   peer: Schema.optionalKey(ThreadId),
+  /** The Claude instance the gate runs on; an older phone names none, meaning `claudeAgent`. */
+  instanceId: Schema.optionalKey(ProviderInstanceId),
 });
 export type VoiceGateOpenInput = typeof VoiceGateOpenInput.Type;
 

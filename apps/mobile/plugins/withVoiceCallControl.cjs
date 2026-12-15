@@ -5,12 +5,44 @@
 
 const fs = require("fs");
 const path = require("path");
-const { withDangerousMod } = require("expo/config-plugins");
+const { IOSConfig, withDangerousMod } = require("expo/config-plugins");
 
 const TARGET_NAME = "ExpoWidgetsTarget";
 const BUNDLE_BODY = "struct ExportWidgets0: WidgetBundle {\n  var body: some Widget {";
 
-const controlSwift = (url) => `
+// WidgetKit needs the intent in both targets but runs the foreground action in the app.
+const intentSwift = (target) => `
+@available(iOS 18.0, *)
+struct StartVoiceCallIntent: AppIntent {
+  static let title: LocalizedStringResource = "Start voice call"
+  static let openAppWhenRun = true
+
+  @available(iOS 26.0, *)
+  static var supportedModes: IntentModes { .foreground }
+
+  @MainActor
+  func perform() async throws -> some IntentResult {
+    ${target === "app" ? "T3VoipCallModule.startHomeVoiceCall()\n    return .result()" : ".result()"}
+  }
+}
+`;
+
+const appSwift = String.raw`import AppIntents
+internal import T3VoipCall
+${intentSwift("app")}
+struct VoiceCallShortcuts: AppShortcutsProvider {
+  static var appShortcuts: [AppShortcut] {
+    AppShortcut(
+      intent: StartVoiceCallIntent(),
+      phrases: ["Start a voice call in \(.applicationName)"],
+      shortTitle: "Start voice call",
+      systemImageName: "waveform"
+    )
+  }
+}
+`;
+
+const controlSwift = `
 
 @available(iOS 18.0, *)
 struct StartVoiceCallControl: ControlWidget {
@@ -24,20 +56,10 @@ struct StartVoiceCallControl: ControlWidget {
     .description("Opens T3 Code in a voice call with Home.")
   }
 }
+${intentSwift("widget")}`;
 
-// OpenURLIntent runs from the extension, so the app target needs no copy of this intent.
-@available(iOS 18.0, *)
-struct StartVoiceCallIntent: AppIntent {
-  static let title: LocalizedStringResource = "Start voice call"
-
-  func perform() async throws -> some IntentResult & OpensIntent {
-    .result(opensIntent: OpenURLIntent(URL(string: ${JSON.stringify(url)})!))
-  }
-}
-`;
-
-/** @param {string} indexSwift @param {string} scheme */
-function addVoiceCallControl(indexSwift, scheme) {
+/** @param {string} indexSwift */
+function addVoiceCallControl(indexSwift) {
   if (indexSwift.includes("StartVoiceCallControl")) return indexSwift;
   if (!indexSwift.includes(BUNDLE_BODY) || !indexSwift.includes("import SwiftUI\n")) {
     throw new Error(
@@ -50,21 +72,24 @@ function addVoiceCallControl(indexSwift, scheme) {
       .replace(
         BUNDLE_BODY,
         `${BUNDLE_BODY}\n    if #available(iOS 18.0, *) {\n      StartVoiceCallControl()\n    }`,
-      ) + controlSwift(`${scheme}://voice`)
+      ) + controlSwift
   );
 }
 
 function withVoiceCallControl(config) {
+  config = IOSConfig.XcodeProjectFile.withBuildSourceFile(config, {
+    filePath: "StartVoiceCallIntent.swift",
+    contents: appSwift,
+    overwrite: true,
+  });
   return withDangerousMod(config, [
     "ios",
     (cfg) => {
-      const scheme = Array.isArray(cfg.scheme) ? cfg.scheme[0] : cfg.scheme;
-      if (!scheme) throw new Error("withVoiceCallControl: the app needs a URL scheme.");
       const indexPath = path.join(cfg.modRequest.platformProjectRoot, TARGET_NAME, "index.swift");
-      fs.writeFileSync(indexPath, addVoiceCallControl(fs.readFileSync(indexPath, "utf8"), scheme));
+      fs.writeFileSync(indexPath, addVoiceCallControl(fs.readFileSync(indexPath, "utf8")));
       return cfg;
     },
   ]);
 }
 
-module.exports = Object.assign(withVoiceCallControl, { addVoiceCallControl });
+module.exports = Object.assign(withVoiceCallControl, { addVoiceCallControl, appSwift });

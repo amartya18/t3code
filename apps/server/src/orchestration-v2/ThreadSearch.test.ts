@@ -8,7 +8,10 @@ import {
   RunId,
   ScheduledTaskId,
   ThreadId,
+  TurnItemId,
   type OrchestrationV2DomainEvent,
+  IssueTrackerKind,
+  type ThreadIssueLink,
   type ThreadLinkedPullRequest,
 } from "@t3tools/contracts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -81,6 +84,7 @@ const thread = (
     readonly settledAt?: DateTime.Utc;
     readonly linkedPullRequest?: ThreadLinkedPullRequest;
     readonly branchPullRequest?: ThreadLinkedPullRequest;
+    readonly issues?: ReadonlyArray<ThreadIssueLink>;
   } = {},
 ): OrchestrationV2DomainEvent => ({
   id: EventId.make(`created:${threadId}`),
@@ -102,6 +106,7 @@ const thread = (
     worktreePath: null,
     linkedPullRequest: overrides.linkedPullRequest ?? null,
     branchPullRequest: overrides.branchPullRequest ?? null,
+    ...(overrides.issues === undefined ? {} : { issues: overrides.issues }),
     activeProviderThreadId: null,
     ...(overrides.delegatedFrom === undefined ? {} : { delegatedFrom: overrides.delegatedFrom }),
     ...(overrides.departed === true
@@ -478,6 +483,7 @@ it.layer(layerTest)("ThreadSearch filters before it ranks", (it) => {
       const labeled = ThreadId.make("thread:heron-label");
       const addressOnly = ThreadId.make("thread:heron-address");
       const mention = ThreadId.make("thread:heron-mention");
+      const escaped = ThreadId.make("thread:heron-escaped");
       yield* createProject(project);
       yield* Effect.forEach(
         [
@@ -492,6 +498,44 @@ it.layer(layerTest)("ThreadSearch filters before it ranks", (it) => {
             "user",
             String.raw`Fix [\_\_init\_\_.py](pkg/__init__.py), [\_café\_.py](pkg/_caf%C3%A9_.py), [\~\~draft\~\~.md](./notes/~~draft~~.md), [&#91;TODO&#93;.md](notes/%5BTODO%5D.md), and [\&#91;lit\&#93;.md](./notes/%26%2391;lit%26%2393;.md)`,
           ),
+          thread(escaped, project),
+          message(
+            escaped,
+            "heron-citations",
+            "assistant",
+            String.raw`Updated [posts.\$postId.tsx](<src/routes/posts.$postId.tsx#L12>) and [\[\[...slug\]\].tsx](<src/pages/[[...slug]].tsx#L1>)`,
+          ),
+          message(
+            escaped,
+            "heron-controls",
+            "user",
+            String.raw`See \[kept](https://esc.dev/x), [v1\.2 \#3](https://release.dev/n) and [\[fix\](retention)](t3-thread://v1/t2)`,
+          ),
+          message(
+            escaped,
+            "heron-badge",
+            "user",
+            String.raw`Open [![\_badge\_](https://img.example/badge-artwork.png)](https://docs.example/releases) now`,
+          ),
+          message(
+            escaped,
+            "heron-code",
+            "user",
+            "Open [\\_caption\\_ `[sample](literalneedle)` now](https://example.test/outerneedle).",
+          ),
+          message(
+            escaped,
+            "heron-code-cr",
+            "user",
+            "See [\\_first\\_ `one](https://example.test/firsthidden).\r\rSee [\\_secondparagraph\\_ `two](https://example.test/secondhidden).",
+          ),
+          message(
+            escaped,
+            "heron-nested-tails",
+            "user",
+            String.raw`Inspect [\_\_nested\_\_.py](https://example.test/Foo_(bar_(baz))) and [quoted-plan](https://example.test/double-hidden "say \"v2\"") now`,
+          ),
+          message(escaped, "heron-multiline-tail", "user", "Keep [c](https://x.dev/multi-kept\n)"),
         ],
         projections.apply,
         { discard: true },
@@ -516,6 +560,45 @@ it.layer(layerTest)("ThreadSearch filters before it ranks", (it) => {
         );
       }
       assert.deepEqual((yield* search.search({ query: "[lit" })).matches, []);
+      for (const [query, expectedSnippetPart] of [
+        ["posts.$postId.tsx", "posts.$postId.tsx"],
+        ["[[...slug]].tsx", "[[...slug]].tsx"],
+        ["esc.dev", String.raw`\[kept](https://esc.dev/x)`],
+        ["retention", "[fix](retention)"],
+        ["v1.2 #3", "v1.2 #3"],
+        ["_badge_", "Open _badge_ now"],
+        ["_caption_", "_caption_"],
+        ["literalneedle", "[sample](literalneedle)"],
+        ["_secondparagraph_", "_secondparagraph_"],
+        ["__nested__.py", "Inspect __nested__.py and quoted-plan now"],
+        ["multi-kept", "[c](https://x.dev/multi-kept )"],
+      ] as const) {
+        const hits = (yield* search.search({ query })).matches;
+        assert.deepEqual(
+          hits.map((match) => match.threadId),
+          [escaped],
+          query,
+        );
+        assert.isTrue(
+          hits[0]!.snippet.includes(expectedSnippetPart),
+          `${query}: expected ${hits[0]!.snippet} to include ${expectedSnippetPart}`,
+        );
+      }
+      for (const hidden of [
+        "src/pages",
+        "src/routes",
+        "t3-thread",
+        "release.dev",
+        "badge-artwork",
+        "docs.example",
+        "outerneedle",
+        "firsthidden",
+        "secondhidden",
+        "bar_(baz)",
+        "double-hidden",
+      ]) {
+        assert.deepEqual((yield* search.search({ query: hidden })).matches, [], hidden);
+      }
     }),
   );
 });
@@ -571,6 +654,24 @@ it.layer(layerTest)("ThreadSearch across scripts and without the index", (it) =>
         for (const query of ["résumé 部署", "resume 部署", "résumé"]) {
           assert.include(yield* threadIds(query), resume, query);
         }
+        // A short word's plain letter still finds that letter written as an accented capital.
+        const capitals = ThreadId.make("thread:capitals");
+        yield* Effect.forEach(
+          [thread(capitals, project), message(capitals, "capitals", "user", "Review résumé ÇÀ")],
+          projections.apply,
+          { discard: true },
+        );
+        assert.include(yield* threadIds("résumé ça"), capitals);
+        // A short accented or stroke word finds its plain spelling and sibling accents.
+        const latin = ThreadId.make("thread:latin");
+        yield* Effect.forEach(
+          [thread(latin, project), message(latin, "latin", "user", "Kestrel lo nè")],
+          projections.apply,
+          { discard: true },
+        );
+        for (const query of ["kestrel ło", "kestrel né"]) {
+          assert.include(yield* threadIds(query), latin, query);
+        }
         // A word beats the same letters inside a longer word, even in an older message.
         const trust = ThreadId.make("thread:trust");
         const rust = ThreadId.make("thread:rust");
@@ -597,6 +698,119 @@ it.layer(layerTest)("ThreadSearch across scripts and without the index", (it) =>
         assert.deepEqual(yield* threadIds("検索"), [threadId]);
         assert.deepEqual(yield* threadIds("fts"), [threadId]);
       }),
+  );
+});
+
+it.layer(layerTest)("ThreadSearch.messagesHolding", (it) => {
+  it.effect("reads its threads' messages holding the most terms in text or title", () =>
+    Effect.gen(function* () {
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const search = yield* ThreadSearch.ThreadSearch;
+      const project = ProjectId.make("project:held");
+      const home = ThreadId.make("home:held");
+      const child = ThreadId.make("home-launched:held");
+      const other = ThreadId.make("thread:held-other");
+      yield* createProject(project);
+      yield* Effect.forEach(
+        [
+          thread(home, project, { title: "Home" }),
+          thread(child, project, { title: "Kestrel" }),
+          thread(other, project),
+          message(child, "both", "assistant", "Kestrel moved to port 3104.", { minute: 1 }),
+          message(home, "one", "assistant", "The port is free.", { minute: 2 }),
+          message(home, "writing", "assistant", "Kestrel port", { minute: 3, streaming: true }),
+          message(other, "outside", "assistant", "Kestrel port 3105.", { minute: 4 }),
+          message(home, "pr", "user", "Amar (voice): Did PR 43 merge?", {
+            minute: 5,
+            createdBy: "agent",
+          }),
+          message(child, "titled", "assistant", "Moved it back.", { minute: 6 }),
+          message(home, "inside", "assistant", "Support says it is important.", { minute: 8 }),
+          ...[
+            { toolName: "edit" },
+            { messageId: "both" },
+            { toolName: "push" },
+            { messageId: "titled" },
+          ].map(
+            (item, ordinal) =>
+              ({
+                id: EventId.make(`item:held:${ordinal}`),
+                type: "turn-item.updated",
+                threadId: child,
+                occurredAt: at(7),
+                payload: {
+                  id: TurnItemId.make(`item:held:${ordinal}`),
+                  threadId: child,
+                  runId: null,
+                  nodeId: null,
+                  providerThreadId: null,
+                  providerTurnId: null,
+                  nativeItemRef: null,
+                  parentItemId: null,
+                  ordinal,
+                  status: "completed",
+                  title: null,
+                  startedAt: at(7),
+                  completedAt: at(7),
+                  updatedAt: at(7),
+                  ...("messageId" in item
+                    ? {
+                        type: "assistant_message",
+                        messageId: item.messageId,
+                        text: "",
+                        streaming: false,
+                      }
+                    : { type: "dynamic_tool", toolName: item.toolName, input: {}, output: null }),
+                },
+              }) as OrchestrationV2DomainEvent,
+          ),
+        ],
+        projections.apply,
+        { discard: true },
+      );
+      const position = ({ threadId, itemId }: ThreadSearch.HeldMessage) =>
+        Effect.gen(function* () {
+          if (itemId === null) return null;
+          const { items } = yield* projections.getTimelinePage(threadId, {
+            itemId,
+            view: "messages",
+            limit: 1,
+          });
+          return items[0]?.position;
+        });
+      const held = (terms: ReadonlyArray<string>, { limit = 5, oldest = false } = {}) =>
+        search
+          .messagesHolding({ threadIds: [home, child], terms, limit, oldest })
+          .pipe(
+            Effect.flatMap((rows) =>
+              Effect.forEach(rows, (row) =>
+                position(row).pipe(
+                  Effect.map((shownAt) => [row.title, row.role, row.text, shownAt]),
+                ),
+              ),
+            ),
+          );
+      assert.deepEqual(yield* held(["kestrel", "port"]), [
+        ["Kestrel", "assistant", "Kestrel moved to port 3104.", 1],
+        ["Kestrel", "assistant", "Moved it back.", 3],
+        ["Home", "assistant", "The port is free.", null],
+      ]);
+      assert.deepEqual(yield* held(["kestrel", "port"], { limit: 2, oldest: true }), [
+        ["Kestrel", "assistant", "Kestrel moved to port 3104.", 1],
+        ["Home", "assistant", "The port is free.", null],
+      ]);
+      assert.deepEqual(yield* held(["pr", "43"]), [
+        ["Home", "user", "Amar (voice): Did PR 43 merge?", null],
+      ]);
+      const page = yield* projections.getTimelinePage(child, { view: "messages", limit: 20 });
+      assert.deepEqual(
+        page.items.map((item) => [item.sourceItemId, item.position]),
+        [
+          ["item:held:1", 1],
+          ["item:held:3", 3],
+        ],
+      );
+    }),
   );
 });
 
@@ -659,6 +873,36 @@ it.layer(layerTest)("ThreadSearch.searchOlderSettled", (it) => {
           messageThreadIds: [],
         }),
         id("note"),
+      );
+      // A thread linked to the issue a query names comes before one that only mentions it.
+      yield* Effect.forEach(
+        [
+          thread(id("mentions-issue"), project, { title: "Kestrel 41 notes", settledAt: old }),
+          thread(id("linked-issue"), project, {
+            title: "Weekly notes",
+            settledAt: old,
+            issues: [
+              {
+                tracker: IssueTrackerKind.make("github"),
+                host: "github.com",
+                scope: "pingdotgg/t3code",
+                key: "41",
+                projectId: project,
+                url: "https://github.com/pingdotgg/t3code/issues/41",
+                source: "manual",
+                linkedAt: DateTime.formatIso(old),
+                displayKey: "#41",
+                title: "Crash on start",
+              },
+            ],
+          }),
+        ],
+        projections.apply,
+        { discard: true },
+      );
+      assert.deepEqual(
+        yield* search.searchOlderSettled({ query: "#41", before, messageThreadIds: [] }),
+        [id("linked-issue"), id("mentions-issue")],
       );
     }),
   );
