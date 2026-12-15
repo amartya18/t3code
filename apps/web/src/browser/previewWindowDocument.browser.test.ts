@@ -113,7 +113,7 @@ it("draws the bar once the app's stylesheets load, so no control keeps the brows
   const input = target.createElement("input");
   popup.root.append(input);
   // The window paints before the sheet arrives.
-  view.getComputedStyle(input).backgroundColor;
+  void view.getComputedStyle(input).backgroundColor;
 
   await vi.waitFor(() =>
     expect(view.getComputedStyle(input).backgroundColor).toBe("rgba(0, 0, 0, 0)"),

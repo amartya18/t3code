@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 
 import { previewRuntimeTabId } from "~/browser/previewRuntimeTabId";
-import { PortalContainer } from "~/components/ui/portal-container";
+import { PortalContainerContext } from "~/components/ui/portal-container";
 import { useActivePreviewSessions } from "~/previewStateStore";
 
 import { previewBridge } from "./previewBridge";
@@ -24,9 +24,9 @@ function PreviewWindowBar(props: {
   }, [entry, runtimeTabId]);
   if (!entry) return null;
   return createPortal(
-    <PortalContainer value={entry.overlays}>
+    <PortalContainerContext value={entry.overlays}>
       <PreviewView threadRef={threadRef} tabId={tabId} visible chromeOnly />
-    </PortalContainer>,
+    </PortalContainerContext>,
     entry.root,
   );
 }

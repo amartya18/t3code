@@ -46,7 +46,7 @@ vi.mock("../../state/shell", async () => {
 });
 vi.mock("../../state/home", async () => {
   const { Atom } = await import("effect/reactivity");
-  return { userHomeAtom: Atom.make<unknown>({ kind: "off" }) };
+  return { homesAtom: Atom.make<ReadonlyArray<unknown>>([]) };
 });
 vi.mock("../../state/threads", async () => {
   const { AsyncResult, Atom } = await import("effect/reactivity");
@@ -87,7 +87,7 @@ vi.mock("./voiceSession", async () => {
 const { appAtomRegistry } = await import("../../state/atom-registry");
 const { environmentCatalog } = await import("../../connection/catalog");
 const { environmentShell } = await import("../../state/shell");
-const { userHomeAtom } = await import("../../state/home");
+const { homesAtom } = await import("../../state/home");
 const { environmentThreadShells } = await import("../../state/threads");
 const { voiceSettingsOnAtom } = await import("./voiceSettings");
 const { voiceSessionAtom } = await import("./voiceSession");
@@ -165,7 +165,7 @@ beforeEach(() => {
     reach(machine, connected);
     load(machine, "live");
   }
-  appAtomRegistry.set(writable(userHomeAtom), { kind: "on", ...home });
+  appAtomRegistry.set(writable(homesAtom), [home]);
   appAtomRegistry.set(writable(voiceSessionAtom), null);
   connect([]);
 });
@@ -249,16 +249,20 @@ describe("openVoiceCall with another thread", () => {
   });
 
   it.each([
-    { title: "No Voice project", shells: [callerShell] },
-    { title: "That thread isn't connected", shells: [homeShell] },
-  ])("alerts $title and reports that nothing opened", async ({ title, shells }) => {
-    connect(shells, settings);
-    const opened = openVoiceCall({ peer: caller, waitMs: 1_000, agentCall });
-    await vi.advanceTimersByTimeAsync(1_000);
-    await expect(opened).resolves.toBe(false);
-    expect(appAtomRegistry.get(voiceSessionAtom)).toBeNull();
-    expect(spies.alert).toHaveBeenCalledWith(title, expect.any(String));
-  });
+    { title: "No Voice project", shells: [homeShell], status: "live" },
+    { title: "That thread isn't connected", shells: [callerShell], status: "cached" },
+  ] as const)(
+    "alerts $title and reports that nothing opened",
+    async ({ title, shells, status }) => {
+      connect(shells, settings);
+      load(laptop, status);
+      const opened = openVoiceCall({ peer: caller, waitMs: 1_000, agentCall });
+      await vi.advanceTimersByTimeAsync(1_000);
+      await expect(opened).resolves.toBe(false);
+      expect(appAtomRegistry.get(voiceSessionAtom)).toBeNull();
+      expect(spies.alert).toHaveBeenCalledWith(title, expect.any(String));
+    },
+  );
 
   it.each([
     { name: "came online", shells: [callerShell] },
@@ -388,6 +392,20 @@ describe("a call Amar places", () => {
 });
 
 describe("a call Amar answers", () => {
+  it("connects at once to a caller the thread list leaves out, such as an idle helper", async () => {
+    connect([homeShell], settings, laptopSettings);
+    const opened = openVoiceCall({ peer: caller, waitMs: VOICE_CALL_LINK_WAIT_MS, agentCall });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(appAtomRegistry.get(voiceSessionAtom)).toEqual({
+      settings: laptopSettings,
+      peer: { ...caller, name: "Fix relay" },
+      call: agentCall,
+      muted: false,
+    });
+    await expect(opened).resolves.toBe(true);
+    expect(spies.alert).not.toHaveBeenCalled();
+  });
+
   it("waits through a failed attempt for the caller's machine", async () => {
     connect([homeShell, callerShell], settings, laptopSettings);
     reach(laptop, failed());

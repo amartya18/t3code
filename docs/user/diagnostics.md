@@ -7,7 +7,7 @@ Control how aggressively T3 Code runs background checks, keep your computer awak
 Configure under **Settings → Maintenance** (per environment):
 
 - **Background activity**: Choose **Balanced**, **Performance**, or **Battery saver**—or expand **Advanced** to customize pausing on host lock / low-power / battery, **Git fetch interval**, and provider health check intervals.
-- **Keep awake while agents work**: Prevents the host OS from sleeping while an agent turn is running.
+- **Keep awake while agents work**: Prevents the host OS from sleeping while an agent turn is running, or while a pull request watch waits on running checks to resume its thread.
 - **Continue threads after restarts**: Automatically resumes supported active threads after an update, crash, or reboot ([details](./updating.md#continue-threads-after-restarts)).
 - **Provider update checks**: Enables checking for newer provider CLIs and updated model catalogs.
 - **Artifacts and logs / Delete now**: Manage disk cleanup ([Storage cleanup](./project-settings.md#storage-cleanup)) and database compaction ([Reclaim database space](./background-service.md#reclaim-database-space)).
@@ -41,4 +41,4 @@ To help fix voice call problems, the mobile app can send each call's log, and op
 
 - The log covers what the phone heard and did during the call, including words it heard but did not send. The recording is your side of the call, after echo cancellation. A recording longer than about two and a half hours is not sent.
 - The phone sends them when the call ends, and keeps trying for up to 30 days until the server has them. Turning the setting off deletes anything still waiting on the phone.
-- The server keeps them for 30 days, in a folder per call under `voice-diagnostics` in its data directory (for example `~/.t3/userdata/voice-diagnostics`). Delete a folder to delete that call's diagnostics. Nothing is sent anywhere else.
+- The server keeps them until you delete them, in a folder per call under `voice-diagnostics` in its data directory (for example `~/.t3/userdata/voice-diagnostics`). Delete a folder to delete that call's diagnostics. Nothing is sent anywhere else.

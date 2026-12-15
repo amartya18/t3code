@@ -1,13 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
-import { userHomeThreadRef } from "@t3tools/client-runtime/state/home";
-import { EnvironmentId, ModelSelection, ProjectId, ProviderInstanceId } from "@t3tools/contracts";
+import { EnvironmentId, ModelSelection, ProjectId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
 
 import { writeFileAtomically } from "../../lib/atomic-file";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentProjects } from "../../state/projects";
-import { userHomeAtom } from "../../state/home";
+import { homesAtom } from "../../state/home";
+import { serverEnvironment } from "../../state/server";
+import { environmentThreadShells } from "../../state/threads";
+import { DEFAULT_VOICE_MODEL, voiceCallInstances } from "./voiceInstances";
 import { voiceSessionAtom, type VoiceModeSettings } from "./voiceSession";
 
 export type { VoiceModeSettings };
@@ -33,12 +35,6 @@ type StoredVoiceSettings = typeof StoredVoiceSettings.Type;
 const StoredVoiceSettingsJson = Schema.fromJsonString(StoredVoiceSettings);
 const decodeStored = Schema.decodeSync(StoredVoiceSettingsJson);
 const encodeStored = Schema.encodeSync(StoredVoiceSettingsJson);
-
-const DEFAULT_VOICE_MODEL: ModelSelection = {
-  instanceId: ProviderInstanceId.make("claudeAgent"),
-  model: "claude-opus-5-5",
-  options: [{ id: "effort", value: "low" }],
-};
 
 const storedAtom = Atom.make<StoredVoiceSettings>({}).pipe(
   Atom.keepAlive,
@@ -84,10 +80,30 @@ export const voiceSettingsOnAtom = Atom.family((environmentId: EnvironmentId | u
 );
 
 export const voiceModeSettingsAtom = Atom.make((get) => {
-  const { environmentId } =
-    get(voiceSessionAtom)?.thread ?? userHomeThreadRef(get(userHomeAtom)) ?? {};
+  const { environmentId } = get(voiceSessionAtom)?.thread ?? get(homesAtom)[0] ?? {};
   return get(voiceSettingsOnAtom(environmentId));
 }).pipe(Atom.withLabel("home-voice:mode-settings"));
+
+export const homeModelSelectionAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make((get): ModelSelection | null => {
+    const home = get(homesAtom).find((candidate) => candidate.environmentId === environmentId);
+    if (!home) return null;
+    return get(environmentThreadShells.threadShellAtom(home))?.modelSelection ?? null;
+  }).pipe(Atom.withLabel("home-voice:home-model")),
+);
+
+export const voiceGateInstanceAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make((get) => {
+    const settings = get(voiceSettingsOnAtom(environmentId));
+    if (settings === null) return undefined;
+    return voiceCallInstances(
+      settings.modelSelection,
+      get(homeModelSelectionAtom(environmentId)),
+      get(serverEnvironment.configValueAtom(environmentId)),
+      settings.projectId,
+    ).gate;
+  }).pipe(Atom.withLabel("home-voice:gate-instance")),
+);
 
 export const voiceIdAtom = Atom.make((get): ParadeeVoiceId => {
   const { voiceId } = get(storedAtom);

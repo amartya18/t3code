@@ -34,6 +34,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as VcsStatusBroadcaster from "../vcs/VcsStatusBroadcaster.ts";
 import type * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
+import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as WorktreeMcpService from "./WorktreeMcpService.ts";
 
 const environmentId = EnvironmentId.make("environment-worktree-test");
@@ -118,6 +119,7 @@ interface HarnessOptions {
   readonly deleteLocalBranchFails?: boolean;
   readonly createWorktreeGate?: Effect.Effect<void>;
   readonly existsFails?: boolean;
+  readonly threadFolders?: ReadonlyArray<WorkspaceFolders.ThreadFolder>;
 }
 
 const makeHarness = (options: HarnessOptions = {}) => {
@@ -251,6 +253,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
     }),
   );
   const refreshStatus = vi.fn((_: string) => Effect.die("refreshStatus stub"));
+  const refreshAfterCheckout = vi.fn((_: string) => Effect.void);
   const runForThread = vi.fn((input: { readonly worktreePath: string }) => {
     switch (options.setupScript ?? "started") {
       case "no-script":
@@ -316,8 +319,19 @@ const makeHarness = (options: HarnessOptions = {}) => {
           plan: () => Effect.succeed(null),
           find: () => Effect.succeed(null),
         }),
+        Layer.mock(WorkspaceFolders.WorkspaceFolders)({
+          forThread: (input) =>
+            Effect.succeed({
+              folders:
+                input.projectId === projectId && input.worktreePath === null
+                  ? (options.threadFolders ?? [])
+                  : [],
+              extraRoots: [],
+            }),
+        }),
         Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({
           refreshStatus,
+          refreshAfterCheckout,
         } satisfies Partial<VcsStatusBroadcaster.VcsStatusBroadcaster["Service"]>),
         NodeServices.layer,
         NodeCrypto.layer,
@@ -343,6 +357,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
     scope,
     listRefs,
     dispatch,
+    refreshAfterCheckout,
     fetchWorktreeBaseCommit,
     createWorktree,
     removeWorktree,
@@ -528,5 +543,44 @@ describe("t3_worktree_handoff", () => {
       expect(harness.createWorktree).toHaveBeenCalledWith(expect.objectContaining({ path: null }));
       expect(result.worktreePath).toBe("/worktrees/project/feature/elsewhere");
     });
+  });
+});
+
+describe("t3_worktree_status", () => {
+  // regression: #51676 status returned the recorded branch after the agent switched it in the shell
+  it.effect("reports the branch Git has checked out in the thread's worktree", () => {
+    const harness = makeHarness({
+      thread: { branch: "feature/start", worktreePath: "/worktrees/project/feature/start" },
+      currentBranch: "feature/switched",
+      git: { currentBranch: () => Effect.succeed("feature/switched") },
+    });
+    return Effect.gen(function* () {
+      const service = yield* WorktreeMcpService.WorktreeMcpService;
+      const result = yield* service.status(harness.scope);
+      expect(result.branch).toBe("feature/switched");
+      expect(harness.refreshAfterCheckout).toHaveBeenCalledWith("/worktrees/project/feature/start");
+    }).pipe(Effect.provide(harness.layer));
+  });
+
+  it.effect("reports each other repository the thread works in, with Git's branch", () => {
+    const harness = makeHarness({
+      thread: { branch: null, worktreePath: null },
+      threadFolders: [
+        { name: "api", path: "/repo/shop/api", isGitRepository: true },
+        { name: "notes", path: "/repo/shop/notes", isGitRepository: false },
+        { name: "web", path: "/repo/shop/web", isGitRepository: true },
+      ],
+      git: {
+        currentBranch: (cwd) => Effect.succeed(cwd === "/repo/shop/web" ? "feature/web" : "main"),
+      },
+    });
+    return Effect.gen(function* () {
+      const service = yield* WorktreeMcpService.WorktreeMcpService;
+      const result = yield* service.status(harness.scope);
+      expect(result.repositories).toEqual([
+        { name: "api", path: "/repo/shop/api", branch: "main" },
+        { name: "web", path: "/repo/shop/web", branch: "feature/web" },
+      ]);
+    }).pipe(Effect.provide(harness.layer));
   });
 });

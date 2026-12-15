@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- Hashes client diagnostics with node:crypto at the server boundary.
 import * as NodeCrypto from "node:crypto";
 
 import { ClientDiagnosticSubmitError, type ClientDiagnosticSubmitInput } from "@t3tools/contracts";

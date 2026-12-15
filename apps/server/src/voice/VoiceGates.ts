@@ -40,10 +40,10 @@ export const makeVoiceGates = Effect.fn("VoiceGates.make")(function* () {
   const registry = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
   const gates = new Map<string, ProviderVoiceGate>();
 
-  const open = ({ callId }: VoiceGateOpenInput): Stream.Stream<VoiceGateStatus> =>
+  const open = ({ callId, instanceId }: VoiceGateOpenInput): Stream.Stream<VoiceGateStatus> =>
     Stream.unwrap(
       Effect.gen(function* () {
-        const instance = yield* registry.getInstance(GATE_INSTANCE);
+        const instance = yield* registry.getInstance(instanceId ?? GATE_INSTANCE);
         if (instance?.openVoiceGate === undefined) {
           return yield* new VoiceGateError({
             message: "This server has no Claude instance for the voice gate.",

@@ -1,7 +1,5 @@
 name: Fork release
 
-# Desktop app and CLI release for forks, then the same commit to the fork's iOS
-# preview app (fork-ios-preview.sh).
 # The macOS app must be Developer ID signed and notarized, or Squirrel.Mac
 # refuses to install updates; the release fails rather than ship it unsigned.
 # release.yml only runs in pingdotgg/t3code. X.Y.Z and X.Y.Z-fork.N become the
@@ -11,7 +9,6 @@ name: Fork release
 # With `pr` set it is a dev build instead: that PR's head ships on the Nightly
 # update track as X.Y.Z-nightly.YYYYMMDD.RUN, X.Y.Z being the next fork release
 # it previews, and moves the `update-feed` pointer that nightly installs read.
-# It never becomes the latest release and skips the iOS preview app.
 
 on:
   push:
@@ -290,6 +287,7 @@ jobs:
       label: macOS arm64
       runner: macos-latest
       platform: mac
+      verify_mac_zip: true
       target: dmg
       arch: arm64
       rust_target: aarch64-apple-darwin
@@ -323,11 +321,13 @@ jobs:
       # prepare-server-compile-cache.cjs hits its 120 s timeout (run 46247702662).
       runner: macos-26-intel
       platform: mac
+      verify_mac_zip: true
       target: dmg
       arch: x64
       rust_target: x86_64-apple-darwin
       resource_key: darwin-x64
       cli_archive: true
+      launch_check: true
       # Restoring the pnpm store here is slower than a cold install (run 46250181416).
       save_pnpm_store: false
     secrets:
@@ -398,35 +398,6 @@ jobs:
       - name: Smoke-test CLI archive
         run: node smoke/smoke-cli-archive.mjs --archive release-cli/* --expect-version "${{ needs.resolve.outputs.version }}"
 
-  # Checks the zip the updater downloads, the way Squirrel.Mac and Gatekeeper will.
-  verify_mac_signature:
-    name: Verify macOS ${{ matrix.arch }} signature
-    needs: [desktop_mac_arm64, desktop_mac_x64]
-    if: github.repository != 'pingdotgg/t3code'
-    runs-on: macos-latest
-    timeout-minutes: 10
-    strategy:
-      matrix:
-        arch: [arm64, x64]
-    steps:
-      - name: Download macOS artifacts
-        uses: actions/download-artifact@v8
-        with:
-          name: desktop-mac-${{ matrix.arch }}
-          path: mac
-
-      - name: Verify signature, notarization and staple
-        shell: bash
-        run: |
-          set -euo pipefail
-          zips=(mac/*.zip)
-          ditto -x -k "${zips[0]}" unpacked
-          app=(unpacked/*.app)
-          codesign --verify --deep --strict --verbose=2 "${app[0]}"
-          codesign -d -r- "${app[0]}"
-          spctl -a -vv -t exec "${app[0]}"
-          xcrun stapler validate "${app[0]}"
-
   release:
     name: Publish GitHub Release
     needs:
@@ -436,7 +407,6 @@ jobs:
         desktop_mac_arm64,
         desktop_mac_x64,
         desktop_win_x64,
-        verify_mac_signature,
         smoke_mac_x64_cli,
       ]
     if: github.repository != 'pingdotgg/t3code'
@@ -463,8 +433,19 @@ jobs:
           merge-multiple: true
           path: release-assets
 
+      - name: Download CLI archives
+        uses: actions/download-artifact@v8
+        with:
+          pattern: cli-*
+          merge-multiple: true
+          path: release-assets
+
       # electron-updater reads one <channel>-mac.yml and picks the file named for its arch.
-      - name: Merge macOS updater manifests
+      - name: Check verified ZIPs and merge macOS updater manifests
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+          ARM64_SHA512: ${{ needs.desktop_mac_arm64.outputs.mac_zip_sha512 }}
+          X64_SHA512: ${{ needs.desktop_mac_x64.outputs.mac_zip_sha512 }}
         shell: bash
         run: |
           set -euo pipefail
@@ -477,11 +458,23 @@ jobs:
           fi
           for manifest in "${x64[@]}"; do
             node --input-type=module -e '
-              import { readFileSync, writeFileSync } from "node:fs";
+              import { createHash } from "node:crypto";
+              import { createReadStream, readFileSync, writeFileSync } from "node:fs";
               import { mergeUpdateManifests, parseUpdateManifest, serializeUpdateManifest } from "./scripts/lib/update-manifest.ts";
               const [arm64, x64] = process.argv.slice(1);
               const read = (path) => parseUpdateManifest(readFileSync(path, "utf8"), path, "macOS");
               const merged = mergeUpdateManifests(read(arm64), read(x64), "macOS");
+              const zips = merged.files.filter(file => file.url.endsWith(".zip"));
+              if (merged.version !== process.env.VERSION || zips.length !== 2) throw new Error("Unexpected macOS update manifest");
+              for (const arch of ["arm64", "x64"]) {
+                const name = `T3-Code-Fork-${merged.version}-${arch}.zip`;
+                const expected = process.env[`${arch.toUpperCase()}_SHA512`];
+                const hash = createHash("sha512");
+                for await (const chunk of createReadStream(`release-assets/${name}`)) hash.update(chunk);
+                if (hash.digest("base64") !== expected || zips.find(file => file.url === name)?.sha512 !== expected) {
+                  throw new Error(`Updater ZIP does not match the verified build: ${name}`);
+                }
+              }
               writeFileSync(arm64, serializeUpdateManifest(merged, { platformLabel: "macOS" }));
             ' "${manifest%-x64.yml}.yml" "$manifest"
             rm "$manifest"
@@ -501,13 +494,6 @@ jobs:
           fi
           mv "${manifests[0]}" "${manifests[0]%-win-x64.yml}.yml"
           cat "${manifests[0]%-win-x64.yml}.yml"
-
-      - name: Download CLI archives
-        uses: actions/download-artifact@v8
-        with:
-          pattern: cli-*
-          merge-multiple: true
-          path: release-assets
 
       - name: Download release manifest
         uses: actions/download-artifact@v8
@@ -573,29 +559,111 @@ jobs:
           gh release upload update-feed nightly.json --clobber
           gh release edit update-feed --draft=false --prerelease --latest=false
 
-  # Ships the release to the fork's ad hoc iOS preview app: an OTA update, or a new
-  # build when native code changed. A failure here never fails the release.
-  # Dev builds skip it: the free Expo plan allows 15 builds a month.
-  ios_preview:
-    name: iOS preview app
+  check_runner_timeout:
+    name: Check runner timeout for ${{ needs.resolve.outputs.tag || (github.ref_type == 'tag' && github.ref_name) || inputs.version || 'next' }}
     needs: [resolve, release]
-    if: github.repository != 'pingdotgg/t3code' && needs.resolve.outputs.dev_build != 'true'
-    continue-on-error: true
+    if: >-
+      !cancelled() && needs.release.result != 'success' &&
+      github.repository == 'amartya18/t3code' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.pr) ||
+       (github.event_name == 'push' && github.ref_type == 'tag'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 5
+    permissions:
+      actions: write
     steps:
-      - name: Checkout
+      - name: Request a check after this attempt finishes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run fork-release-retry.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f run_id="$GITHUB_RUN_ID" -f attempt="$GITHUB_RUN_ATTEMPT"
+
+  ios_testflight:
+    name: Internal TestFlight
+    needs: [resolve, release]
+    if: >-
+      github.repository == 'amartya18/t3code' &&
+      needs.resolve.outputs.prerelease == 'false' &&
+      needs.resolve.outputs.dev_build == 'false' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'push' && github.ref == format('refs/tags/{0}', needs.resolve.outputs.tag)))
+    permissions:
+      contents: read
+    concurrency: fork-testflight-${{ needs.resolve.outputs.ref }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout released commit
         uses: actions/checkout@v6
         with:
           ref: ${{ needs.resolve.outputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the published tag points to the released commit on main
+        env:
+          TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$(git rev-parse HEAD)"
 
       - name: Setup dependencies
         uses: ./.github/actions/setup-ci-deps
         with:
           install-args: --filter=@t3tools/mobile...
 
-      - name: Update or build the iOS preview app
+      - name: Build and submit to internal TestFlight
+        working-directory: apps/mobile
+        shell: bash
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EXPO_NO_CAPABILITY_SYNC: "1"
+          T3CODE_APPLE_TEAM_ID: C59T73GS6H
+          T3CODE_IOS_BUNDLE_ID_PREFIX: com.amartya18.t3code
+          T3CODE_EXPO_OWNER: amartya18
+          T3CODE_EAS_PROJECT_ID: 96c0c3a4-8096-4562-a5b4-efafb55415c6
+          APP_VARIANT: production
           TAG: ${{ needs.resolve.outputs.tag }}
-        run: .github/scripts/fork-ios-preview.sh --message "$TAG ($(git rev-parse --short HEAD))"
+        run: |
+          set -euo pipefail
+          exec 2>/dev/null
+          eas() { npx --yes eas-cli@27.11.0 "$@"; }
+          fail() { echo "::error::$1 See the fork TestFlight steps in docs/operations/03_release.md."; exit 1; }
+
+          test -n "$EXPO_TOKEN" || fail "Missing EXPO_TOKEN."
+          eas config --platform ios --profile testflight --non-interactive --json |
+            jq -e '.appConfig.owner == env.T3CODE_EXPO_OWNER and .appConfig.slug == "t3-code" and
+              .appConfig.extra.eas.projectId == env.T3CODE_EAS_PROJECT_ID and
+              .appConfig.ios.appleTeamId == env.T3CODE_APPLE_TEAM_ID and
+              .appConfig.ios.bundleIdentifier == env.T3CODE_IOS_BUNDLE_ID_PREFIX and
+              .appConfig.extra.relay.url != null and .appConfig.extra.clerk.publishableKey != null and
+              .appConfig.extra.clerk.jwtTemplate != null and
+              .buildProfile.distribution == "store" and .buildProfile.environment == "production"' >/dev/null ||
+            fail "Could not verify the fork TestFlight profile and T3 Connect configuration."
+
+          curl -fsS https://api.expo.dev/graphql -H @- -H 'Content-Type: application/json' \
+            --data '{"query":"query { app { byFullName(fullName: \"@amartya18/t3-code\") { id iosAppCredentials { appleAppIdentifier { bundleIdentifier } appStoreConnectApiKeyForSubmissions { __typename } } } } }"}' \
+            <<< "Authorization: Bearer $EXPO_TOKEN" |
+            jq -e '.data.app.byFullName | .id == env.T3CODE_EAS_PROJECT_ID and
+              any(.iosAppCredentials[]; .appleAppIdentifier.bundleIdentifier == env.T3CODE_IOS_BUNDLE_ID_PREFIX and
+                .appStoreConnectApiKeyForSubmissions != null)' >/dev/null ||
+            fail "Could not confirm an Expo Submit key for the fork."
+
+          eas build:list --platform ios --build-profile testflight --git-commit-hash "$GITHUB_SHA" --json --non-interactive |
+            jq -e 'type == "array" and all(.[]; .status == "ERRORED" or .status == "CANCELED")' >/dev/null ||
+            fail "A TestFlight build may already exist for this commit. Check EAS before retrying."
+
+          echo "Building iOS for $TAG."
+          build_id="$(eas build --platform ios --profile testflight --message "$TAG" --freeze-credentials --non-interactive --wait --json |
+            jq -er 'select(length == 1) | .[0] | select(.status == "FINISHED" and .gitCommitHash == env.GITHUB_SHA and
+              .app.id == env.T3CODE_EAS_PROJECT_ID and .appIdentifier == env.T3CODE_IOS_BUNDLE_ID_PREFIX) | .id | strings | select(length > 0)')" ||
+            fail "Could not verify a finished iOS build for the release commit."
+
+          echo "Submitting the verified build to TestFlight."
+          jq '.submit = {fork: {ios: {ascAppId: "6843566923"}}}' eas.json > "$RUNNER_TEMP/eas.json" ||
+            fail "Could not prepare the fork submit profile."
+          mv "$RUNNER_TEMP/eas.json" eas.json || fail "Could not install the fork submit profile."
+          eas submit --platform ios --profile fork --id "$build_id" --no-auto-testflight-setup --non-interactive --wait >/dev/null ||
+            fail "TestFlight submission failed. Recover the existing build without rebuilding."
+          echo "Expo Submit finished. Check Apple processing and internal availability in App Store Connect." >> "$GITHUB_STEP_SUMMARY"

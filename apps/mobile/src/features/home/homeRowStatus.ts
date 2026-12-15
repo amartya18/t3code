@@ -1,15 +1,24 @@
-import type { HomeChildAttention } from "@t3tools/client-runtime/state/home-children";
+import { homeRowParts, type homeRowSummary } from "@t3tools/client-runtime/state/home-row";
+import { formatWorkingDurationLabel } from "@t3tools/client-runtime/state/models";
+import { msg } from "gt-react-native";
 
-import type { ThreadListV2Status } from "../threads/threadListV2";
+import { m, type MessageResolver } from "../../i18n/messages";
+import { relativeTime } from "../../lib/time";
 
-export function resolveHomeRowStatus(
-  own: ThreadListV2Status,
-  child: HomeChildAttention | null,
-): ThreadListV2Status {
-  if (own === "approval" || own === "input") return own;
-  if (child === "approval") return "approval";
-  if (child === "question") return "input";
-  if (own === "request" || own === "working") return own;
-  if (child === "working") return "working";
-  return own;
+export function homeRowDetail(
+  summary: ReturnType<typeof homeRowSummary>,
+  elapsedMs: number,
+  resolve: MessageResolver = m,
+) {
+  const { status, since } = summary;
+  const start = Date.parse(since ?? "");
+  const age =
+    since && Number.isFinite(start)
+      ? elapsedMs < 60_000
+        ? formatWorkingDurationLabel(elapsedMs, resolve)
+        : relativeTime(since, start + elapsedMs, resolve)
+      : "";
+  const parts = homeRowParts(summary, age, resolve);
+  if (parts.length) return parts.map((part) => part.text).join(" · ");
+  return status === "offline" ? resolve(msg("Not connected")) : resolve(msg("Open Home"));
 }

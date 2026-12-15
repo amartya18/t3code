@@ -14,6 +14,7 @@ export function SettingsRow(props: {
   readonly disabled?: boolean;
   readonly icon: ComponentProps<typeof ListRow>["icon"];
   readonly label: string;
+  readonly accessibilityLabel?: string | undefined;
   readonly value?: string;
   readonly valuePosition?: "below" | "trailing";
   readonly target?: SettingsPageTarget;
@@ -50,7 +51,9 @@ export function SettingsRow(props: {
     return (
       <RowPressable
         accessibilityRole="button"
-        accessibilityLabel={[props.label, props.value].filter(Boolean).join(", ")}
+        accessibilityLabel={
+          props.accessibilityLabel ?? [props.label, props.value].filter(Boolean).join(", ")
+        }
         accessibilityState={{ disabled: Boolean(props.disabled), selected }}
         disabled={props.disabled}
         onPress={onPress}
@@ -60,5 +63,5 @@ export function SettingsRow(props: {
       </RowPressable>
     );
   }
-  return <ListRow {...content} onPress={onPress} />;
+  return <ListRow {...content} accessibilityLabel={props.accessibilityLabel} onPress={onPress} />;
 }

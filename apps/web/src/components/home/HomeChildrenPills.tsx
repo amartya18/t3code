@@ -74,7 +74,7 @@ const STATUS_LOOK: Record<
 };
 
 export function HomeChildrenPills(props: { threadRef: ScopedThreadRef }) {
-  const home = useAtomValue(homeChildrenAtom);
+  const home = useAtomValue(homeChildrenAtom(scopedThreadKey(props.threadRef)));
   const gt = useGT();
   const anchorRef = useRef<HTMLDivElement>(null);
   if (home.total === 0) return null;
