@@ -1,4 +1,5 @@
 import { formatModelSlugName } from "@t3tools/shared/model";
+import { homeWorkerQuestionAtom } from "~/state/home";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
@@ -924,7 +925,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     : null;
 
   const isUnread = hasUnseenCompletion({ ...thread, lastVisitedAt });
-  const status = resolveThreadListRowStatus({ ...thread, lastVisitedAt });
+  const question = useAtomValue(homeWorkerQuestionAtom(threadKey));
+  const status = resolveThreadListRowStatus({
+    ...thread,
+    lastVisitedAt,
+    hasPendingUserInput: thread.hasPendingUserInput || question,
+  });
   const lastVisitedDate = lastVisitedAt === undefined ? null : parseTimestampDate(lastVisitedAt);
   const wokeAtDate = props.wokeAt === null ? null : parseTimestampDate(props.wokeAt);
   const isWoke =

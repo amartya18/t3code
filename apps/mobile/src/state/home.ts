@@ -20,6 +20,7 @@ export const homesAtom = createHomesAtom({
 
 export const {
   homeChildrenAtom,
+  homeWorkerQuestionAtom,
   homeStatusAtom,
   homeQuestionsAtom,
   homeComposerReplyAtom,

@@ -1,5 +1,5 @@
 import { homeRequestKey, isHomeMain } from "@t3tools/client-runtime/state/home";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { isHomeThreadId, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
 
 import { useEnvironmentSettings } from "~/hooks/useSettings";
 import type { WorkLogEntry } from "../../session-logic";
@@ -69,5 +69,27 @@ export function useHomeTextingRows(
   rows: MessagesTimelineRow[],
 ) {
   const texting = useHomeTexting(environmentId, threadId);
-  return { texting, shownRows: texting ? homeTextingRows(rows) : rows };
+  if (texting) return { texting, shownRows: homeTextingRows(rows) };
+  if (!threadId || !isHomeThreadId(threadId)) return { texting, shownRows: rows };
+  const notices = new Set<string>();
+  const shownRows = rows.filter((row) => {
+    if (row.kind === "work") {
+      for (const entry of row.groupedEntries) {
+        const item = entry.projectedItem?.item;
+        if (item?.type === "notification" && item.source.kind === "home" && item.runId)
+          notices.add(item.runId);
+      }
+    }
+    if (row.kind !== "message") return true;
+    const { message } = row;
+    return !(
+      message.role === "assistant" &&
+      message.runId &&
+      notices.has(message.runId) &&
+      !message.streaming &&
+      !message.text.trim() &&
+      !message.attachments?.length
+    );
+  });
+  return { texting, shownRows };
 }

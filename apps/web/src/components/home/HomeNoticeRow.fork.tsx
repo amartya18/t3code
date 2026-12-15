@@ -164,13 +164,18 @@ function HomeAsk(props: {
         ? null
         : {
             pendingRequestId,
+            settledOverride: shell.settledOverride,
             latestUserMessageAt: shell.latestUserMessageAt,
             latestUserAuthoredMessageAt: shell.latestUserAuthoredMessageAt,
           },
     mainSentAt: mainSentAt(main, source),
     requestCardStatus: result?.status ?? null,
   });
-  const answerText = props.texting ? (result?.answer ?? sent) : sent;
+  const answerText = result?.approvalDecision
+    ? null
+    : props.texting
+      ? (result?.answer ?? sent)
+      : sent;
   const closed = state === "answered" || state === "closed" || shell?.archivedAt != null || !!sent;
   const submitting = props.texting && sending;
   const showAnswer = props.texting && state !== "closed" && !submitting && !!answerText;
@@ -180,7 +185,9 @@ function HomeAsk(props: {
     source.questions[0]?.options.some((option) => option.label === answerText);
   const status = (() => {
     if (submitting) return null;
-    if (props.texting && state === "closed") {
+    if (result?.approvalDecision === "approved") return gt`Approved`;
+    if (result?.approvalDecision === "declined") return gt`Declined`;
+    if (props.texting && requestId !== undefined && state === "closed") {
       return result?.status === "failed" ? gt`Failed` : gt`Cancelled`;
     }
     if (showAnswer) return gt`Answered`;

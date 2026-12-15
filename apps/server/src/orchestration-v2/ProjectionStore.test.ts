@@ -3513,7 +3513,7 @@ it.effect("SQL snapshot windows keep cards for requests still pending", () =>
             questions: [question],
           },
         );
-        for (const id of ["question:pending", "question:resolved"]) {
+        for (const id of ["question:pending", "question:resolved", "plain"]) {
           items.push({
             ...itemBase(runId, nodeId, `notice:${id}`),
             type: "notification",
@@ -3525,15 +3525,28 @@ it.effect("SQL snapshot windows keep cards for requests still pending", () =>
               environmentId: EnvironmentId.make("test"),
               threadId,
               title: "Paper",
-              requestId: request(id, nodeId, "user_input").id,
+              ...(id === "plain" ? {} : { requestId: request(id, nodeId, "user_input").id }),
             },
           });
         }
-        for (const [id, kind, status] of [
+        for (const [id, kind, status, decision] of [
           ["question:pending", "user_input", "pending"],
           ["approval:pending", "command", "pending"],
           ["question:resolved", "user_input", "resolved"],
+          ["approval:accepted", "command", "resolved", "accept"],
+          ["approval:declined", "command", "resolved", "decline"],
+          ["approval:cancelled", "command", "resolved", "cancel"],
         ] as const) {
+          const runtimeRequest = request(id, nodeId, kind);
+          if (decision) {
+            items.push({
+              ...itemBase(runId, nodeId, id),
+              type: "approval_request",
+              requestId: runtimeRequest.id,
+              requestKind: "command",
+              status: decision === "accept" ? "completed" : "cancelled",
+            });
+          }
           yield* store.apply({
             id: EventId.make(`event:pending-request-window:request:${id}`),
             type: "runtime-request.updated",
@@ -3542,8 +3555,10 @@ it.effect("SQL snapshot windows keep cards for requests still pending", () =>
             driver,
             occurredAt: now,
             payload: {
-              ...request(id, nodeId, kind),
+              ...runtimeRequest,
               status,
+              decision,
+              ...(decision === "decline" ? { feedback: "private feedback" } : {}),
               resolvedAt: status === "pending" ? null : now,
             },
           });
@@ -3568,12 +3583,14 @@ it.effect("SQL snapshot windows keep cards for requests still pending", () =>
       TurnItemId.make("item:pending-request-window:approval:pending"),
       TurnItemId.make("item:pending-request-window:notice:question:pending"),
     ];
+    const plain = TurnItemId.make("item:pending-request-window:notice:plain");
     const { statements, tracer } = traceSqlStatements();
+    const limits = {
+      rowLimit: THREAD_HISTORY_PAGE_POLICY.maxItems + 2,
+      userTurnLimit: THREAD_HISTORY_PAGE_POLICY.maxUserTurns,
+    };
     const snapshot = yield* store
-      .getThreadSnapshotWindow(threadId, {
-        rowLimit: THREAD_HISTORY_PAGE_POLICY.maxItems + 2,
-        userTurnLimit: THREAD_HISTORY_PAGE_POLICY.maxUserTurns,
-      })
+      .getThreadSnapshotWindow(threadId, limits)
       .pipe(Effect.withTracer(tracer));
     const sql = yield* SqlClient.SqlClient;
     const query = statements.find(
@@ -3610,9 +3627,31 @@ it.effect("SQL snapshot windows keep cards for requests still pending", () =>
       assert.notInclude(visibleIds, TurnItemId.make("item:pending-request-window:message:1"));
       assert.includeMembers(
         projection.turnItems.map((item) => item.id),
-        pendingCardIds,
+        [...pendingCardIds, plain],
       );
       for (const id of pendingCardIds) assert.notInclude(visibleIds, id);
+    }
+    yield* store.apply({
+      id: EventId.make("event:pending-request-window:settled"),
+      type: "thread.settled",
+      threadId,
+      occurredAt: now,
+      payload: { ...snapshot.projection.thread, settledOverride: "settled", settledAt: now },
+    });
+    const settled = yield* store.getThreadSnapshotWindow(threadId, limits);
+    const retained = settled.projection.turnItems.map((item) => item.id);
+    assert.notInclude(retained, plain);
+    assert.includeMembers(retained, pendingCardIds);
+    for (const [id, decision] of [
+      ["accepted", "approved"],
+      ["declined", "declined"],
+      ["cancelled", undefined],
+    ] as const) {
+      const itemId = TurnItemId.make(`item:pending-request-window:approval:${id}`);
+      assert.notInclude(retained, itemId);
+      const card = yield* store.getTurnItem({ threadId, itemId });
+      assert.strictEqual(card?.type === "approval_request" && card.approvalDecision, decision);
+      assert.notInclude(JSON.stringify(card), "private feedback");
     }
   }).pipe(Effect.provide(layerTest)),
 );

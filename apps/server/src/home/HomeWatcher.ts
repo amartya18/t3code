@@ -29,6 +29,7 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
@@ -231,7 +232,11 @@ export function diffWatchedThreads(input: {
     }
     if (attention !== null && attention.key !== prior.attention) {
       report(state, attention.kind, attention.requestId);
-    } else if (view.completedRunId !== null && view.completedRunId !== prior.completedRunId) {
+    } else if (
+      attention === null &&
+      view.completedRunId !== null &&
+      view.completedRunId !== prior.completedRunId
+    ) {
       report(state, "completed");
     }
   }
@@ -253,19 +258,15 @@ export const withAsks = Effect.fn("HomeWatcher.withAsks")(function* <E>(
   );
 });
 
-/**
- * The floor under the Orchestrator: a pending question or approval it was told
- * of and has neither answered nor passed on reaches Main once the delay ends.
- * Main gets one ask per request id, so an ask the Orchestrator passed on is not repeated.
- */
 export const askFloor = Effect.fn("HomeWatcher.askFloor")(function* <E>(
   event: HomeWatchEvent,
   stillPending: (event: HomeWatchEvent) => Effect.Effect<boolean, E>,
   notifyMain: HomeService.HomeService["Service"]["notifyMain"],
+  orchestratorStopped: Effect.Effect<void> = Effect.never,
 ) {
   const { requestId } = event;
   if (requestId === undefined || (event.kind !== "question" && event.kind !== "approval")) return;
-  yield* Effect.sleep(Duration.minutes(HomeService.ASK_FLOOR_DELAY_MINUTES));
+  yield* Effect.timeoutOption(orchestratorStopped, Duration.minutes(3));
   if (!(yield* stillPending(event))) return;
   yield* notifyMain({
     kind: "ask",
@@ -360,6 +361,7 @@ export function makeLinkedWatcher(input: {
   readonly home: Pick<HomeService.HomeService["Service"], "report" | "notifyMain">;
   readonly homeOn: Effect.Effect<boolean>;
   readonly orchestratorOn: Effect.Effect<boolean>;
+  readonly orchestratorStopped: Effect.Effect<void>;
   readonly activity: Pick<
     DirectAgentActivity.DirectAgentActivity["Service"],
     "publish" | "isEnabled"
@@ -467,7 +469,7 @@ export function makeLinkedWatcher(input: {
   // too old to list them all reads a question by its id, and lets the shown request decide the rest:
   // a thread shows approvals before questions, so no request or a question shown means it is gone.
   const stillPendingThere = Effect.fnUntraced(function* (event: HomeWatchEvent) {
-    if (!(yield* input.orchestratorOn)) return false;
+    if (!(yield* homeOn)) return false;
     const { environmentId, threadId, requestId } = event;
     if (links.disabled !== undefined) return false;
     const linked = yield* links.names.pipe(Effect.orElseSucceed(() => []));
@@ -620,7 +622,7 @@ export function makeLinkedWatcher(input: {
           const key = floorKey(environmentId, threadId, event.requestId);
           flooring.add(key);
           yield* input.fork(
-            askFloor(event, stillPendingThere, home.notifyMain).pipe(
+            askFloor(event, stillPendingThere, home.notifyMain, input.orchestratorStopped).pipe(
               Effect.ensuring(Effect.sync(() => flooring.delete(key))),
             ),
           );
@@ -730,7 +732,9 @@ export const layer = Layer.effectDiscard(
         Effect.forkIn(scope),
         Effect.asVoid,
       );
+    const orchestratorStopped = yield* Latch.make();
     const linked = makeLinkedWatcher({
+      orchestratorStopped: orchestratorStopped.await,
       peers: yield* PeerMcpClient.PeerMcpClient,
       links: yield* PeerLinks.PeerLinks,
       home,
@@ -748,12 +752,11 @@ export const layer = Layer.effectDiscard(
       fork,
     });
 
-    // An ask counts only while the Orchestrator runs and its thread's news still goes to Home.
     const stillPendingHere = Effect.fn("HomeWatcher.stillPendingHere")(function* (
       event: HomeWatchEvent,
     ) {
       const current = yield* settings.getSettings.pipe(Effect.map((value) => value.home));
-      if (!orchestratorRuns(current)) return false;
+      if (current.threadId === null) return false;
       if (reportedThreadIds(current, environmentId, [event.threadId]).length === 0) return false;
       const asks = yield* readPendingAsks(threads, event.threadId);
       return asks.some((ask) => ask.requestId === event.requestId);
@@ -802,7 +805,7 @@ export const layer = Layer.effectDiscard(
             ...(ask === null ? {} : { ask }),
           };
           yield* fork(
-            askFloor(event, stillPendingHere, home.notifyMain).pipe(
+            askFloor(event, stillPendingHere, home.notifyMain, orchestratorStopped.await).pipe(
               Effect.ensuring(Effect.sync(() => flooring.delete(key))),
             ),
           );
@@ -957,10 +960,15 @@ export const layer = Layer.effectDiscard(
     );
     yield* watchesChange.pipe(
       Stream.runForEach(([before, watched]) => {
-        if (watched === null) return Effect.void;
+        if (watched === null) return orchestratorStopped.open;
         const comesOn = Option.isNone(before) || before.value === null;
         return (
-          comesOn ? Effect.andThen(linked.homeMayHaveLaunched, floorWaitingAsks) : floorReportedAsks
+          comesOn
+            ? orchestratorStopped.close.pipe(
+                Effect.andThen(linked.homeMayHaveLaunched),
+                Effect.andThen(floorWaitingAsks),
+              )
+            : floorReportedAsks
         ).pipe(
           Effect.catchCause((cause) => Effect.logWarning("Home waiting ask floor failed", cause)),
         );

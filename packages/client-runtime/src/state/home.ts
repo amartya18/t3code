@@ -6,6 +6,7 @@ import {
   type OrchestrationV2GetTurnItemInput,
   type OrchestrationV2GetTurnItemResult,
   TurnItemId,
+  isHomeLaunchedThreadId,
   isHomeOrchestratorThreadId,
   type OrchestrationV2TurnItemStatus,
   type PeerLinkName,
@@ -257,8 +258,12 @@ export function homeRequestResult(
   )
     return null;
   const { status } = item;
+  if (item.type === "approval_request") {
+    return source.approval && item.approvalDecision
+      ? { status, approvalDecision: item.approvalDecision }
+      : { status };
+  }
   if (
-    item.type !== "user_input_request" ||
     source.approval ||
     status !== "completed" ||
     item.questionAnswer?.requestId !== source.requestId
@@ -574,11 +579,16 @@ export function createHomeChildAtoms<E>(input: {
       return answer ? { ...reply, answer } : reply;
     }),
   );
-  const childrenFamily = (withMainAsks: boolean) =>
+  const childrenFamily = (sidebar: boolean) =>
     Atom.family((key: string) => {
       let previous = EMPTY_HOME_CHILDREN;
       return Atom.make((get) => {
         const { home, launched, orchestrator } = launchedBy(get, key);
+        const includeAsks =
+          !sidebar ||
+          launched.some(
+            (shell) => shell.settledOverride !== "settled" && !shell.source.pendingRuntimeRequest,
+          );
         const next =
           home === null
             ? EMPTY_HOME_CHILDREN
@@ -586,17 +596,32 @@ export function createHomeChildAtoms<E>(input: {
                 launched,
                 scopeThreadRef(home.environmentId, home.threadId),
                 orchestrator,
-                withMainAsks && home.orchestratorThreadId !== null
+                includeAsks
                   ? openMainAsks(get(mainAsksAtom(key)), get(input.threadShellsAtom))
                   : [],
               );
         if (!sameHomeChildren(previous, next)) previous = next;
         return previous;
-      }).pipe(Atom.withLabel(`${input.label}:${withMainAsks ? "status" : "children"}:${key}`));
+      }).pipe(Atom.withLabel(`${input.label}:${sidebar ? "children" : "status"}:${key}`));
     });
+  const homeChildrenAtom = childrenFamily(true);
+  const homeWorkerQuestionAtom = Atom.family((key: string) =>
+    Atom.make((get) => {
+      const ref = parseScopedThreadKey(key);
+      if (!ref || !isHomeLaunchedThreadId(ref.threadId)) return false;
+      const home = launchingHome(ref.environmentId, get(input.homesAtom), (id) =>
+        get(linkedFromAtom(id)),
+      );
+      if (!home) return false;
+      return get(homeChildrenAtom(homeKey(home))).needsYou.some(
+        (child) => child.need === "question" && scopedThreadKey(child.ref) === key,
+      );
+    }),
+  );
   return {
-    homeChildrenAtom: childrenFamily(false),
-    homeStatusAtom: childrenFamily(true),
+    homeChildrenAtom,
+    homeWorkerQuestionAtom,
+    homeStatusAtom: childrenFamily(false),
     homeQuestionsAtom,
     homeComposerReplyAtom,
     legacyHomeRepliesAtom,
@@ -609,6 +634,7 @@ export function homeAskState(input: {
   readonly noticeAt: string;
   readonly shell: {
     readonly pendingRequestId: RuntimeRequestId | null;
+    readonly settledOverride: HomeChildShell["settledOverride"];
     readonly latestUserMessageAt: string | null;
     readonly latestUserAuthoredMessageAt?: string | null | undefined;
   } | null;
@@ -624,6 +650,7 @@ export function homeAskState(input: {
       return "answered";
     }
     if (shell === null) return "unknown";
+    if (shell.settledOverride === "settled") return "closed";
     return (shell.latestUserMessageAt ?? "") > noticeAt ? "unknown" : "open";
   }
   if (shell?.pendingRequestId === requestId) return "open";

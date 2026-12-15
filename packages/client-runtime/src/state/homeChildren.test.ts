@@ -76,6 +76,7 @@ function shell(id: string, overrides: Partial<HomeChildShell> = {}): HomeChildSh
     id: ThreadId.make(id),
     title: id,
     archivedAt: null,
+    settledOverride: null,
     hasActionableProposedPlan: false,
     hasPendingApprovals: false,
     hasPendingUserInput: false,

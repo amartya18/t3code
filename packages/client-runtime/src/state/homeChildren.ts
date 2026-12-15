@@ -14,6 +14,7 @@ export type HomeChildShell = Pick<
   | "id"
   | "title"
   | "archivedAt"
+  | "settledOverride"
   | "hasActionableProposedPlan"
   | "hasPendingApprovals"
   | "hasPendingUserInput"

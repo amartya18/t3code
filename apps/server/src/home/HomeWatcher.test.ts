@@ -144,6 +144,8 @@ describe("diffWatchedThreads", () => {
         status: "completed",
         latestRunCompletedAt: DateTime.makeUnsafe(1_000),
       });
+      const waiting = { ...doneShell, pendingRuntimeRequest: askedShell.pendingRuntimeRequest };
+      expect(run(asked.next, [waiting], home).events).toEqual([]);
       const done = run(asked.next, [doneShell], home);
       expect(done.events).toMatchObject([{ threadId: "a", kind: "completed" }]);
       const [reported] = yield* withLatestReplies(done.events, () =>
@@ -395,6 +397,9 @@ describe("makeLinkedWatcher", () => {
       },
       homeOn: Effect.sync(() => remote.homeOn),
       orchestratorOn: Effect.sync(() => remote.orchestratorOn),
+      orchestratorStopped: Effect.suspend(() =>
+        remote.orchestratorOn ? Effect.never : Effect.void,
+      ),
       activity: {
         publish: (change) => Effect.sync(() => void card.push(change)),
         isEnabled: Effect.sync(() => remote.cardOn),
@@ -541,10 +546,9 @@ describe("makeLinkedWatcher", () => {
 
       remote.listed = [pendingOn("final", "approval")];
       yield* watcher.poll;
-      // With the Orchestrator off, Main is not told that it left an ask untouched.
       remote.orchestratorOn = false;
       yield* runFloors;
-      expect(notices).toHaveLength(1);
+      expect(notices.map((notice) => notice.requestId)).toEqual(["release", "final"]);
     }),
   );
 
@@ -1038,13 +1042,18 @@ describe("layer", () => {
         yield* TestClock.adjust("3 minutes");
         expect(notices.slice(2).map((notice) => notice.requestId)).toEqual(["later"]);
 
-        // Its floor is still running when the Orchestrator is turned off, so Main is not told.
-        requests.set("home-launched:a", [ask("solo", "user_input")]);
+        const solo = ask("solo", "user_input");
+        requests.set("home-launched:a", [solo, ask("answered", "command")]);
         yield* change("home-launched:a");
         yield* TestClock.adjust("2 seconds");
+        requests.set("home-launched:a", [solo]);
         yield* setOrchestrator(null);
+        yield* TestClock.adjust("1 second");
+        expect(notices.slice(3)).toMatchObject([
+          { threadId: "home-launched:a", requestId: "solo" },
+        ]);
         yield* TestClock.adjust("3 minutes");
-        expect(notices).toHaveLength(3);
+        expect(notices).toHaveLength(4);
       }).pipe(Effect.scoped),
   );
 

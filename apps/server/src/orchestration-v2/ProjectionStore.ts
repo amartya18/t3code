@@ -8261,6 +8261,31 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             : decodeTurnItemPayload(rows[0].payload_json),
         ),
         Effect.flatMap((item) => {
+          if (
+            item?.type === "approval_request" &&
+            (item.status === "completed" || item.status === "cancelled")
+          ) {
+            return sql<{ decision: string | null }>`
+              SELECT json_extract(payload_json, '$.decision') AS decision
+              FROM orchestration_v2_projection_runtime_requests
+              WHERE thread_id = ${threadId} AND runtime_request_id = ${item.requestId}
+                AND node_id = ${item.nodeId} AND kind = ${item.requestKind} AND status = 'resolved'
+            `.pipe(
+              Effect.map(([request]): OrchestrationV2TurnItem => {
+                const decision = request?.decision;
+                if (item.status === "cancelled" && decision === "decline")
+                  return { ...item, approvalDecision: "declined" };
+                if (
+                  item.status === "completed" &&
+                  (decision === "accept" ||
+                    decision === "acceptForSession" ||
+                    decision === "acceptAlways")
+                )
+                  return { ...item, approvalDecision: "approved" };
+                return item;
+              }),
+            );
+          }
           if (item?.type !== "notification" || item.detail?.trim() || item.runId === null) {
             return Effect.succeed(item);
           }
@@ -10456,7 +10481,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                     AND json_extract(item.payload_json, '$.source.notice') = 'ask'
                     AND worker.archived_at IS NULL AND worker.deleted_at IS NULL
                     AND CASE WHEN json_extract(item.payload_json, '$.source.requestId') IS NULL
-                      THEN NOT EXISTS (
+                      THEN json_extract(worker.payload_json, '$.settledOverride') IS NOT 'settled'
+                      AND NOT EXISTS (
                         SELECT 1 FROM orchestration_v2_projection_messages AS message
                         WHERE message.thread_id = worker.thread_id AND message.role = 'user'
                           AND message.updated_at > item.updated_at AND NOT ${isIdleCompactionMessage("message")}

@@ -563,12 +563,20 @@ it.effect("with an Orchestrator on, it gets the reports and Main gets each ask o
     expect(homeThreads.get(orchestrator)).toBe("archived");
     expect(homeFolder.main).toBe(false);
     expect(yield* home.isHome(orchestrator)).toBe(false);
+    const handoff = { ...floored, requestId: RuntimeRequestId.make("handoff") };
+    expect(yield* home.notifyMain(handoff)).toBe(true);
+    expect(dispatched.at(-1)).toMatchObject({
+      threadId: main,
+      text: expect.not.stringContaining("has waited"),
+    });
+    expect(yield* home.notifyMain({ ...ask, why: undefined })).toBe(false);
     dispatched.length = 0;
     yield* home.report({ events: [event("home-launched:c", "completed")] });
     expect(dispatched).toMatchObject([{ threadId: main }]);
 
     const { threadId: again } = yield* home.setOrchestrator(modelSelection);
     if (again === null) throw new Error("The Orchestrator did not start again.");
+    expect(yield* home.notifyMain(handoff)).toBe(false);
     yield* home.dropGoneOrchestrator;
     expect(yield* home.isOrchestrator(again)).toBe(true);
     homeThreads.set(again, "archived");

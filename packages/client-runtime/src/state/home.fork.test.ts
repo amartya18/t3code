@@ -246,7 +246,7 @@ describe("createHomeChildAtoms", () => {
       createdAt: DateTime.makeUnsafe("2026-12-14T09:00:00.000Z"),
     });
     const ask = (threadId: string, requestId?: string) => ({
-      id: `item:${threadId}:${requestId}`,
+      id: `item:${threadId}:${requestId ?? "plain"}`,
       type: "notification",
       startedAt: DateTime.makeUnsafe("2026-12-14T10:00:00.000Z"),
       updatedAt: DateTime.makeUnsafe("2026-12-14T10:00:00.000Z"),
@@ -257,27 +257,33 @@ describe("createHomeChildAtoms", () => {
         threadId: ThreadId.make(threadId),
         title: threadId,
         text: "Which ink?",
-        questions: [{ id: "color", options: [{ label: "Blue", value: "blue-ink" }] }],
+        questions:
+          requestId === undefined
+            ? undefined
+            : [{ id: "color", options: [{ label: "Blue", value: "blue-ink" }] }],
         requestId: requestId === undefined ? undefined : RuntimeRequestId.make(requestId),
       },
     });
     const readsOfMain: Array<string> = [];
-    const { homeChildrenAtom, homeStatusAtom, homeQuestionsAtom } = createHomeChildAtoms({
+    const shells = Atom.make([
+      shell("home:main", null),
+      shell("relayed", null),
+      { ...shell("dropped", null), settledOverride: "settled" as const },
+      { ...shell("archived", null), archivedAt: "2026-12-14T11:00:00.000Z" },
+      shell("watched", question("asked")),
+      shell("answered", null),
+      shell("home-launched:a", question("asked")),
+      shell("newer", {
+        id: RuntimeRequestId.make("approval"),
+        kind: "command",
+        createdAt: DateTime.makeUnsafe("2026-12-14T15:00:00.000Z"),
+      }),
+    ]);
+    const homesAtom = Atom.make([main]);
+    const atoms = createHomeChildAtoms({
       label: "test",
-      homesAtom: Atom.make([main]),
-      threadShellsAtom: Atom.make([
-        shell("home:main", null),
-        shell("relayed", null),
-        { ...shell("archived", null), archivedAt: "2026-12-14T11:00:00.000Z" },
-        shell("watched", question("asked")),
-        shell("answered", null),
-        shell("home-launched:a", question("asked")),
-        shell("newer", {
-          id: RuntimeRequestId.make("approval"),
-          kind: "command",
-          createdAt: DateTime.makeUnsafe("2026-12-14T15:00:00.000Z"),
-        }),
-      ]),
+      homesAtom,
+      threadShellsAtom: shells,
       threadStructureAtom: (ref) =>
         Atom.make((): EnvironmentThreadStructure => {
           readsOfMain.push(ref.threadId);
@@ -299,6 +305,8 @@ describe("createHomeChildAtoms", () => {
                 ask("answered", "gone"),
                 ask("home-launched:a", "asked"),
                 ask("newer", "question"),
+                ask("home-launched:ignored"),
+                ask("dropped"),
               ],
             },
           } as unknown as EnvironmentThreadStructure;
@@ -306,19 +314,46 @@ describe("createHomeChildAtoms", () => {
       configValueAtom: () => Atom.make(null),
       linkNamesAtom: () => Atom.make(AsyncResult.success({ links: [] })),
     });
+    const { homeChildrenAtom, homeStatusAtom, homeQuestionsAtom, homeWorkerQuestionAtom } = atoms;
     const registry = AtomRegistry.make();
-    // The sidebar's count leaves Main's timeline unread, so it never subscribes to Main.
     expect(registry.get(homeChildrenAtom(homeKey(main))).total).toBe(1);
     expect(readsOfMain).toEqual([]);
+    const prose = shell("home-launched:ignored", null);
+    registry.set(shells, [...registry.get(shells), prose]);
+    const workerKey = homeKey({ environmentId: laptop, threadId: prose.id });
+    expect(registry.get(homeWorkerQuestionAtom(workerKey))).toBe(true);
+    expect(
+      registry.get(homeWorkerQuestionAtom(homeKey({ environmentId: server, threadId: prose.id }))),
+    ).toBe(false);
     const children = registry.get(homeStatusAtom(homeKey(main)));
+    expect(registry.get(homeChildrenAtom(homeKey(main)))).toEqual(children);
     expect(children.needsYou.map((child) => child.title).sort()).toEqual([
       "home-launched:a",
+      "home-launched:ignored",
       "newer",
       "watched",
     ]);
-    expect(children.total).toBe(3);
+    expect(children.total).toBe(4);
     const open = registry.get(homeQuestionsAtom(homeKey(main)));
-    expect(open.map((q) => q.itemId)).toEqual(["item:watched:asked", "item:home-launched:a:asked"]);
+    expect(open.map((q) => q.itemId)).toEqual([
+      "item:watched:asked",
+      "item:home-launched:a:asked",
+      "item:home-launched:ignored:plain",
+    ]);
+    registry.set(homesAtom, [{ ...main, orchestratorThreadId: null }]);
+    expect(registry.get(homeWorkerQuestionAtom(workerKey))).toBe(true);
+    expect(registry.get(homeStatusAtom(homeKey(main)))).toEqual(children);
+    registry.set(
+      shells,
+      registry
+        .get(shells)
+        .map((row) => (row === prose ? { ...row, settledOverride: "settled" as const } : row)),
+    );
+    expect(registry.get(homeWorkerQuestionAtom(workerKey))).toBe(false);
+    expect(registry.get(homeQuestionsAtom(homeKey(main))).map((q) => q.itemId)).toEqual([
+      "item:watched:asked",
+      "item:home-launched:a:asked",
+    ]);
     const first = open[0]!.source;
     const second = open[1]!.source;
     expect(first.threadId).not.toBe(second.threadId);
@@ -401,6 +436,27 @@ describe("answers on Main question cards", () => {
     for (const status of ["failed", "cancelled", "waiting"] as const) {
       expect(homeRequestResult(source, { ...item, status })).toEqual({ status });
     }
+  });
+
+  it("shows a matching approval decision without turning it into a quoted answer", () => {
+    const approval = { ...source, approval: true, questions: undefined };
+    const card = {
+      ...row,
+      providerThreadId: null,
+      type: "approval_request" as const,
+      requestKind: "command" as const,
+      requestId,
+      status: "cancelled" as const,
+      approvalDecision: "declined" as const,
+    };
+    expect(homeRequestResult(approval, card)).toEqual({
+      status: "cancelled",
+      approvalDecision: "declined",
+    });
+    expect(homeRequestResult(source, card)).toEqual({ status: "cancelled" });
+    expect(
+      homeRequestResult(approval, { ...card, requestId: RuntimeRequestId.make("other") }),
+    ).toBeNull();
   });
 
   it("shows only a secure request's status, never an answer", () => {
@@ -526,7 +582,7 @@ describe("homeAskState", () => {
     homeAskState({
       requestId: asked,
       noticeAt: "2026-12-14T10:00:00Z",
-      shell,
+      shell: shell && { ...shell, settledOverride: null },
       requestCardStatus,
     });
 
@@ -556,13 +612,14 @@ describe("homeAskState", () => {
       thread: {
         latestUserMessageAt: string | null;
         latestUserAuthoredMessageAt: string | null;
+        settledOverride?: "settled";
       },
       main: EnvironmentThreadStructure | null = null,
     ) =>
       homeAskState({
         requestId: undefined,
         noticeAt: "2026-12-14T10:00:00Z",
-        shell: { pendingRequestId: null, ...thread },
+        shell: { pendingRequestId: null, settledOverride: null, ...thread },
         mainSentAt: mainSentAt(main, { environmentId: laptop, threadId: ThreadId.make("worker") }),
         requestCardStatus: null,
       });
@@ -592,8 +649,10 @@ describe("homeAskState", () => {
       projection: { ...v2Projection, turnItems },
     });
     expect(prose(quiet)).toBe("open");
+    expect(prose({ ...quiet, settledOverride: "settled" })).toBe("closed");
     expect(prose(quiet, timeline(later))).toBe("open");
     expect(prose(typed)).toBe("answered");
+    expect(prose({ ...typed, settledOverride: "settled" })).toBe("answered");
     expect(prose(sent, timeline(later))).toBe("unknown");
     expect(prose(sent, timeline(relay, later))).toBe("answered");
     expect(prose(sent, timeline({ ...relay, status: "failed" }))).toBe("unknown");
