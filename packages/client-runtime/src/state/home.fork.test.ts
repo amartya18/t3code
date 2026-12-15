@@ -4,6 +4,7 @@ import {
   RuntimeRequestId,
   type ServerSettings,
   ThreadId,
+  TurnItemId,
 } from "@t3tools/contracts";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import * as DateTime from "effect/DateTime";
@@ -18,6 +19,7 @@ import {
   createHomesAtom,
   formatHomeReply,
   homeAskState,
+  homePlainAnswerTarget,
   homeRequestResult,
   homeReplyAtom,
   homeAnswerControl,
@@ -417,6 +419,52 @@ describe("answers on Main question cards", () => {
       status: "completed",
     });
     expect(homeRequestResult(source, secure)).toBeNull();
+  });
+
+  it("recovers the exact plain answer in a fresh Main reply even when questions repeat", () => {
+    const key = homeKey(home(laptop));
+    const plain = {
+      kind: "home",
+      notice: "ask",
+      environmentId: linked,
+      threadId: row.threadId,
+      title: "Paper",
+    } as const;
+    const target = { id: "card:1", title: plain.title, source: plain, text: "Which finish?" };
+    const sent = homePlainAnswerTarget(key, target)!;
+    const text = "- Matte\n  - Both sides\n- Recycled stock";
+    const message = v2MessageRow(text, 2).item;
+    if (message.type !== "user_message") throw new Error("Expected user message");
+    const saved = {
+      ...message,
+      messageId: sent.messageId,
+      id: TurnItemId.make(`turn-item:message:${encodeURIComponent(sent.messageId)}`),
+    };
+    const registry = AtomRegistry.make();
+    const { homeComposerReplyAtom } = createHomeChildAtoms({
+      label: "test",
+      homesAtom: Atom.make([home(laptop)]),
+      threadShellsAtom: Atom.make([presentThreadShell(linked, v2ThreadShell)]),
+      threadStructureAtom: () => Atom.make(null),
+      configValueAtom: () => Atom.make(null),
+      linkNamesAtom: () => Atom.make(AsyncResult.success({ links: [] })),
+      turnItem: ({ environmentId, input }) => {
+        expect(environmentId).toBe(linked);
+        expect(input.threadId).toBe(plain.threadId);
+        return Atom.make(AsyncResult.success({ item: input.itemId === saved.id ? saved : null }));
+      },
+    });
+    const active = homeComposerReplyAtom(key);
+    registry.set(homeReplyAtom(key), { ...target, id: "card:2" });
+    expect(registry.get(active)?.answer).toBeUndefined();
+    registry.set(homeReplyAtom(key), target);
+    expect(registry.get(active)?.answer).toBe(text);
+    expect(homeRequestResult(plain, message, sent)).toBeNull();
+    expect(
+      homeRequestResult(plain, { ...saved, threadId: ThreadId.make("other") }, sent),
+    ).toBeNull();
+    expect(homeRequestResult(plain, { ...saved, messageId: message.messageId }, sent)).toBeNull();
+    expect(homePlainAnswerTarget(key, { ...target, source })).toBeNull();
   });
 
   it("includes an answer received mid-draft in the Main follow-up without changing its target", () => {

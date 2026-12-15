@@ -3,7 +3,9 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   homeAnswerAtom,
   homeAnswerControl,
+  homeAnswerItemId,
   homeAskState,
+  homePlainAnswerTarget,
   homeRequestResult,
   homeNoticeText,
   mainSentAt,
@@ -155,21 +157,23 @@ function HomeAsk(props: {
   const respondToUserInput = useAtomCommand(threadEnvironment.respondToUserInput, {
     reportFailure: false,
   });
-  const { requestId, requestItemId } = source;
+  const { requestId } = source;
   const pendingRequestId = shell?.source.pendingRuntimeRequest?.id ?? null;
+  const plainTarget = props.texting ? homePlainAnswerTarget(routeThreadKey, props.target) : null;
+  const detailId = homeAnswerItemId(source, plainTarget, shell, props.createdAt);
   const card = useEnvironmentQuery(
-    requestId === undefined || requestItemId === undefined || pendingRequestId === requestId
+    !detailId
       ? null
       : orchestrationEnvironment.turnItem({
           environmentId: source.environmentId,
           input: {
             threadId: source.threadId,
-            itemId: requestItemId,
+            itemId: detailId,
             revision: shell?.updatedAt ?? "unloaded",
           },
         }),
   );
-  const result = homeRequestResult(source, card.data?.item);
+  const result = homeRequestResult(source, card.data?.item, plainTarget);
   const state = homeAskState({
     requestId,
     noticeAt: props.createdAt,
@@ -186,10 +190,18 @@ function HomeAsk(props: {
   });
   const answerText = props.texting ? (result?.answer ?? sent) : sent;
   const closed = state === "answered" || state === "closed" || shell?.archivedAt != null || !!sent;
+  const submitting = props.texting && sending;
+  const showAnswer = props.texting && state !== "closed" && !submitting && !!answerText;
+  const choiceAnswer =
+    showAnswer &&
+    source.questions?.length === 1 &&
+    source.questions[0]?.options.some((option) => option.label === answerText);
   const status = (() => {
+    if (submitting) return null;
     if (props.texting && state === "closed") {
       return result?.status === "failed" ? gt`Failed` : gt`Cancelled`;
     }
+    if (showAnswer) return gt`Answered`;
     if (answerText) return gt`Answered · ${{ answer: answerText }}`;
     if (state === "answered" && (!props.texting || requestId !== undefined)) return gt`Answered`;
     if (closed) return gt`Closed`;
@@ -198,7 +210,7 @@ function HomeAsk(props: {
     return null;
   })();
   const control =
-    !sending && !closed && number > 0 && state === "open" && canOperate
+    submitting || (!sending && !closed && number > 0 && state === "open" && canOperate)
       ? homeAnswerControl(source)
       : null;
   const { environmentId, threadId } = source;
@@ -251,11 +263,12 @@ function HomeAsk(props: {
         : [];
   const acceptsText =
     control?.kind === "message"
-      ? shell && !pendingRequestId && !shell.hasPendingApprovals && !shell.hasPendingUserInput
+      ? submitting ||
+        (shell && !pendingRequestId && !shell.hasPendingApprovals && !shell.hasPendingUserInput)
       : control?.kind === "question" && !control.options.length;
   const submitText = () => {
-    const value = draft.trim();
-    if (!value || !acceptsText || !shell) return;
+    const value = plainTarget ? draft : draft.trim();
+    if (!value.trim() || !acceptsText || !shell) return;
     if (control?.kind === "question") {
       void answer(value, value);
       return;
@@ -266,9 +279,10 @@ function HomeAsk(props: {
         input: {
           threadId,
           dispatchMode: "start",
+          ...(plainTarget && { commandId: plainTarget.commandId }),
           creationSource: "mobile",
           message: {
-            messageId: MessageId.make(uuidv4()),
+            messageId: plainTarget?.messageId ?? MessageId.make(uuidv4()),
             role: "user",
             text: value,
             attachments: [],
@@ -298,7 +312,7 @@ function HomeAsk(props: {
         "mb-2 max-w-[92%] self-start gap-1 rounded-[20px] rounded-bl-md border px-3.5 py-3",
         closed ? "border-transparent bg-subtle" : "bg-card-alt",
         !closed && (props.texting && !source.approval ? "border-border" : "border-warning-border"),
-        props.texting && acceptsText && "w-[92%]",
+        props.texting && (acceptsText || (showAnswer && !choiceAnswer)) && "w-[92%]",
       )}
     >
       <ThreadName source={source} mainEnvironmentId={props.mainEnvironmentId} number={number} />
@@ -310,22 +324,21 @@ function HomeAsk(props: {
         prompt
       )}
       {status ? (
-        <Text
-          className={cn(
-            "font-sans",
-            props.texting && answerText
-              ? "text-base text-foreground"
-              : "text-xs text-foreground-muted",
-          )}
-        >
-          {status}
-        </Text>
+        <View className={choiceAnswer ? "flex-row flex-wrap items-baseline gap-x-2" : "gap-0.5"}>
+          <Text className="font-sans text-xs text-foreground-muted">{status}</Text>
+          {showAnswer ? (
+            <Text selectable className="font-sans text-base text-foreground">
+              {answerText}
+            </Text>
+          ) : null}
+        </View>
       ) : null}
       {choices.length > 0 ? (
         <View className="mt-2 flex-row flex-wrap gap-2">
           {choices.map((choice) => (
             <Pressable
               key={choice.label}
+              disabled={sending}
               accessibilityRole="button"
               onPress={() =>
                 "decision" in choice ? approve(choice.decision) : answer(choice.label, choice.value)
@@ -348,6 +361,7 @@ function HomeAsk(props: {
         >
           <TextInput
             value={draft}
+            editable={!sending}
             onFocus={props.texting ? answerRow.onFocus : undefined}
             onBlur={props.texting ? answerRow.onBlur : undefined}
             onChangeText={(value) => setAnswer({ draft: value, sent: null })}
@@ -365,7 +379,7 @@ function HomeAsk(props: {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={gt`Send`}
-            disabled={!draft.trim()}
+            disabled={sending || !draft.trim()}
             onPress={submitText}
             className="size-11 items-center justify-center rounded-full active:bg-subtle disabled:opacity-40"
           >

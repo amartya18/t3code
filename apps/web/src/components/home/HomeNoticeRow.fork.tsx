@@ -2,7 +2,9 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   homeAnswerAtom,
   homeAnswerControl,
+  homeAnswerItemId,
   homeAskState,
+  homePlainAnswerTarget,
   homeRequestResult,
   homeNoticeText,
   mainSentAt,
@@ -104,6 +106,23 @@ function ThreadName(props: {
   );
 }
 
+function AnswerText({ text }: { text: string }) {
+  return (
+    <div className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+      {Array.from(text.matchAll(/^([ \t]*(?:[-*•]|\d+[.)])[ \t]+)?(.*\n?)/gm), (match) => {
+        const [line, marker, body] = match;
+        if (!marker) return line;
+        return (
+          <div key={match.index} className="flex">
+            <span>{marker}</span>
+            <span className="min-w-0 flex-1">{body}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function HomeAsk(props: {
   target: { id: string; title: string; source: HomeNoticeNotificationSource; text: string };
   createdAt: string;
@@ -122,19 +141,21 @@ function HomeAsk(props: {
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn);
   const respondToApproval = useOrchestrationCommand(threadEnvironment.respondToApproval);
   const respondToUserInput = useOrchestrationCommand(threadEnvironment.respondToUserInput);
-  const { requestId, requestItemId } = source;
+  const { requestId } = source;
   const pendingRequestId = shell?.source.pendingRuntimeRequest?.id ?? null;
+  const plainTarget = props.texting ? homePlainAnswerTarget(routeThreadKey, props.target) : null;
+  const detailId = homeAnswerItemId(source, plainTarget, shell, props.createdAt);
   const card = useTurnItemDetail(
-    requestId === undefined || requestItemId === undefined || pendingRequestId === requestId
+    !detailId
       ? null
       : {
           environmentId: source.environmentId,
           threadId: source.threadId,
-          itemId: requestItemId,
+          itemId: detailId,
           revision: shell?.updatedAt ?? "unloaded",
         },
   );
-  const result = homeRequestResult(source, card.data?.item);
+  const result = homeRequestResult(source, card.data?.item, plainTarget);
   const state = homeAskState({
     requestId,
     noticeAt: props.createdAt,
@@ -151,10 +172,18 @@ function HomeAsk(props: {
   });
   const answerText = props.texting ? (result?.answer ?? sent) : sent;
   const closed = state === "answered" || state === "closed" || shell?.archivedAt != null || !!sent;
+  const submitting = props.texting && sending;
+  const showAnswer = props.texting && state !== "closed" && !submitting && !!answerText;
+  const choiceAnswer =
+    showAnswer &&
+    source.questions?.length === 1 &&
+    source.questions[0]?.options.some((option) => option.label === answerText);
   const status = (() => {
+    if (submitting) return null;
     if (props.texting && state === "closed") {
       return result?.status === "failed" ? gt`Failed` : gt`Cancelled`;
     }
+    if (showAnswer) return gt`Answered`;
     if (answerText) return gt`Answered · ${{ answer: answerText }}`;
     if (state === "answered" && (!props.texting || requestId !== undefined)) return gt`Answered`;
     if (closed) return gt`Closed`;
@@ -163,7 +192,8 @@ function HomeAsk(props: {
     return null;
   })();
   const control =
-    !sending && !closed && number > 0 && state === "open" && canOperate && canOperateThread
+    submitting ||
+    (!sending && !closed && number > 0 && state === "open" && canOperate && canOperateThread)
       ? homeAnswerControl(source)
       : null;
   const { environmentId, threadId } = source;
@@ -215,11 +245,12 @@ function HomeAsk(props: {
         : [];
   const acceptsText =
     control?.kind === "message"
-      ? shell && !pendingRequestId && !shell.hasPendingApprovals && !shell.hasPendingUserInput
+      ? submitting ||
+        (shell && !pendingRequestId && !shell.hasPendingApprovals && !shell.hasPendingUserInput)
       : control?.kind === "question" && !control.options.length;
   const submitText = () => {
-    const value = draft.trim();
-    if (!value || !acceptsText || !shell) return;
+    const value = plainTarget ? draft : draft.trim();
+    if (!value.trim() || !acceptsText || !shell) return;
     if (control?.kind === "question") {
       void answer(value, value);
       return;
@@ -230,7 +261,13 @@ function HomeAsk(props: {
         input: {
           threadId,
           dispatchMode: "start",
-          message: { messageId: newMessageId(), role: "user", text: value, attachments: [] },
+          ...(plainTarget && { commandId: plainTarget.commandId }),
+          message: {
+            messageId: plainTarget?.messageId ?? newMessageId(),
+            role: "user",
+            text: value,
+            attachments: [],
+          },
           runtimeMode: shell.runtimeMode,
           interactionMode: shell.interactionMode,
         },
@@ -239,6 +276,7 @@ function HomeAsk(props: {
   };
   const field = {
     value: draft,
+    readOnly: sending,
     onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       setAnswer({ draft: event.target.value, sent: null }),
     placeholder: gt`Type your answer`,
@@ -246,7 +284,10 @@ function HomeAsk(props: {
     autoComplete: "off",
   };
   const content = (
-    <div className={cn(props.texting && "wrap-anywhere", closed && "text-muted-foreground")}>
+    <div
+      aria-busy={submitting}
+      className={cn(props.texting && "wrap-anywhere", closed && "text-muted-foreground")}
+    >
       <ThreadName source={source} number={number} />
       <p
         className={cn(
@@ -257,22 +298,27 @@ function HomeAsk(props: {
         {text}
       </p>
       {status ? (
-        <p
+        <div
           role="status"
-          className={cn(
-            "mt-1 whitespace-pre-wrap",
-            props.texting && answerText ? "text-sm leading-relaxed text-foreground" : "text-xs",
-            result?.status === "failed" && "text-destructive-foreground",
-          )}
+          className={cn("mt-1", choiceAnswer && "flex flex-wrap items-baseline gap-x-2")}
         >
-          {status}
-        </p>
+          <span
+            className={cn(
+              "block whitespace-pre-wrap text-xs",
+              result?.status === "failed" && "text-destructive-foreground",
+            )}
+          >
+            {status}
+          </span>
+          {showAnswer ? <AnswerText text={answerText} /> : null}
+        </div>
       ) : null}
       {choices.length > 0 ? (
         <div className="mt-2.5 flex flex-wrap gap-2">
           {choices.map((choice) => (
             <Button
               key={choice.label}
+              disabled={sending}
               variant="outline"
               size="sm-pill"
               onClick={() =>
@@ -299,7 +345,12 @@ function HomeAsk(props: {
           ) : (
             <Input {...field} />
           )}
-          <Button type="submit" size="icon-sm" aria-label={gt`Send`} disabled={!draft.trim()}>
+          <Button
+            type="submit"
+            size="icon-sm"
+            aria-label={gt`Send`}
+            disabled={sending || !draft.trim()}
+          >
             <ArrowUpIcon aria-hidden />
           </Button>
         </form>
@@ -307,7 +358,7 @@ function HomeAsk(props: {
     </div>
   );
   return props.texting ? (
-    <HomeBubble target={props.target} wide={!!acceptsText}>
+    <HomeBubble target={props.target} wide={!!acceptsText || (showAnswer && !choiceAnswer)}>
       {content}
     </HomeBubble>
   ) : (

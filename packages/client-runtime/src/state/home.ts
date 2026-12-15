@@ -1,9 +1,11 @@
 import {
+  CommandId,
   EnvironmentId,
   type HomeNoticeNotificationSource,
+  MessageId,
   type OrchestrationV2GetTurnItemInput,
   type OrchestrationV2GetTurnItemResult,
-  type TurnItemId,
+  TurnItemId,
   isHomeOrchestratorThreadId,
   type OrchestrationV2TurnItemStatus,
   type PeerLinkName,
@@ -202,17 +204,50 @@ export function homeAnswerControl(source: HomeNoticeNotificationSource) {
   };
 }
 
+export function homePlainAnswerTarget(routeThreadKey: string, target: HomeReply) {
+  const { source } = target;
+  if (!source || homeAnswerControl(source)?.kind !== "message") return null;
+  const key = JSON.stringify([routeThreadKey, source.environmentId, source.threadId, target.id]);
+  const messageId = MessageId.make(`home-answer:${key}`);
+  return {
+    commandId: CommandId.make(messageId),
+    messageId,
+    itemId: TurnItemId.make(`turn-item:message:${encodeURIComponent(messageId)}`),
+  };
+}
+
+export function homeAnswerItemId(
+  source: HomeNoticeNotificationSource,
+  plainTarget: ReturnType<typeof homePlainAnswerTarget>,
+  shell: HomeChildShell | null | undefined,
+  noticeAt?: string,
+) {
+  if (plainTarget) {
+    if (noticeAt && shell && (shell.latestUserAuthoredMessageAt ?? "") <= noticeAt) return null;
+    return plainTarget.itemId;
+  }
+  if (!source.requestId || shell?.source.pendingRuntimeRequest?.id === source.requestId)
+    return null;
+  return source.requestItemId;
+}
+
 export function homeRequestResult(
   source: HomeNoticeNotificationSource,
   item: OrchestrationV2GetTurnItemResult["item"] | undefined,
+  plainTarget?: ReturnType<typeof homePlainAnswerTarget>,
 ) {
-  if (
-    source.notice !== "ask" ||
-    !item ||
-    item.threadId !== source.threadId ||
-    item.id !== source.requestItemId
-  )
-    return null;
+  if (source.notice !== "ask" || !item || item.threadId !== source.threadId) return null;
+  if (item.type === "user_message") {
+    return plainTarget &&
+      item.id === plainTarget.itemId &&
+      item.messageId === plainTarget.messageId &&
+      item.createdBy === "user" &&
+      item.status === "completed" &&
+      homeAnswerControl(source)?.kind === "message"
+      ? { status: item.status, answer: item.text }
+      : null;
+  }
+  if (item.id !== source.requestItemId) return null;
   if (item.type === "secret_request" || item.type === "link_request") {
     return RuntimeRequestId.make(item.id) === source.requestId ? { status: item.status } : null;
   }
@@ -515,31 +550,27 @@ export function createHomeChildAtoms<E>(input: {
     Atom.make((get) => {
       const reply = get(homeReplyAtom(key));
       const source = reply?.source;
-      if (
-        !reply ||
-        !source?.requestItemId ||
-        !source.requestId ||
-        source.notice !== "ask" ||
-        source.approval ||
-        !input.turnItem
-      )
+      if (!key || !reply || source?.notice !== "ask" || source.approval || !input.turnItem)
         return reply;
+      const plainTarget = homePlainAnswerTarget(key, reply);
       const shell = get(input.threadShellsAtom).find(
         (thread) => thread.environmentId === source.environmentId && thread.id === source.threadId,
       );
-      if (shell?.source.pendingRuntimeRequest?.id === source.requestId) return reply;
+      const itemId = homeAnswerItemId(source, plainTarget, shell);
+      if (!itemId) return reply;
       const detail = get(
         input.turnItem({
           environmentId: source.environmentId,
           input: {
             threadId: source.threadId,
-            itemId: source.requestItemId,
+            itemId,
             revision: shell?.updatedAt ?? "unloaded",
           },
         }),
       );
       const answer =
-        AsyncResult.isSuccess(detail) && homeRequestResult(source, detail.value.item)?.answer;
+        AsyncResult.isSuccess(detail) &&
+        homeRequestResult(source, detail.value.item, plainTarget)?.answer;
       return answer ? { ...reply, answer } : reply;
     }),
   );
