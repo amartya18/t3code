@@ -77,11 +77,12 @@ server started, so its first state is news, or it already existed, so that
 first state is only a baseline. A watched thread found already settled,
 archived or deleted at start-up ends its watch.
 
-The hub picks the id of every thread Home launches, with the `home-launched:`
-prefix, and saves the launch watch before the launch starts. While its host has
-Home on, clients skip notifications for prefixed threads. The prefix travels
-with the thread, so this does not depend on settings reaching the client before
-the thread does.
+The server that creates the worker gives it a `home-launched:` id. Older peers
+recognize only a `home:` sender, so a linked launch by the Orchestrator carries
+its live Home's sender header. The peer uses that header only to choose the id
+prefix. The Orchestrator keeps its own permissions, retry keys and message
+attribution. The prefix lets the watcher find the worker and clients suppress
+notifications without waiting for a settings update.
 
 ## Orchestrator
 
