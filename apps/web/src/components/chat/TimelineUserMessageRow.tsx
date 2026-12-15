@@ -37,6 +37,8 @@ import {
   isImageAttachment,
   isVideoAttachment,
 } from "../../types";
+import { HomeMessageJump, HomeSentQuote } from "../home/HomeReply.fork";
+import { sentHomeReply } from "@t3tools/client-runtime/state/home";
 import ChatMarkdown from "../ChatMarkdown";
 import {
   ArrowRightIcon,
@@ -325,13 +327,7 @@ function UserVideoAttachment({
   );
 }
 
-export function UserMessageRow({
-  row,
-  main,
-}: {
-  row: Extract<TimelineRow, { kind: "message" }>;
-  main?: boolean | undefined;
-}) {
+export function UserMessageRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
   const item = row.projectedItem?.item;
   const modelSwitch = item?.type === "user_message" ? item.modelSwitch : undefined;
@@ -343,18 +339,12 @@ export function UserMessageRow({
       {modelSwitch ? (
         <ModelSwitchRow environmentId={ctx.activeThreadEnvironmentId} modelSwitch={modelSwitch} />
       ) : null}
-      <UserMessageContent row={row} main={main} />
+      <UserMessageContent row={row} />
     </>
   );
 }
 
-function UserMessageContent({
-  row,
-  main,
-}: {
-  row: Extract<TimelineRow, { kind: "message" }>;
-  main?: boolean | undefined;
-}) {
+function UserMessageContent({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
   return ctx.workflowOpening?.messageId === row.message.id ? (
     <WorkflowOpeningBlock
@@ -372,7 +362,7 @@ function UserMessageContent({
   ) : resolveUserMessagePresentation(row.message).attribution === "automation" ? (
     <AutomationMessageRow row={row} />
   ) : (
-    <UserTimelineRow row={row} main={main} />
+    <UserTimelineRow row={row} />
   );
 }
 
@@ -580,13 +570,7 @@ function UserMessageProjectedStatus({ row }: { row: Extract<TimelineRow, { kind:
   );
 }
 
-function UserTimelineRow({
-  row,
-  main,
-}: {
-  row: Extract<TimelineRow, { kind: "message" }>;
-  main?: boolean | undefined;
-}) {
+function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
   const m = useMessages();
@@ -640,7 +624,15 @@ function UserTimelineRow({
     senderRef !== null &&
     (row.message.linkedSender === undefined || linkedSenderEnvironment !== null);
   const resolvedContext = resolveUserMessageContext({ ...row.message, text: userMessage.text });
-  const body = splitUserMessageFileQuotes(resolvedContext.text, resolvedContext.records);
+  const main = use(HomeMessageJump);
+  const reply =
+    main && ctx.threadRef
+      ? sentHomeReply(row.message, ctx.threadRef.threadId, resolvedContext.text)
+      : null;
+  const body = splitUserMessageFileQuotes(
+    reply?.body ?? resolvedContext.text,
+    resolvedContext.records,
+  );
   const annotationImages = new Map(
     resolvedContext.records.flatMap((candidate) => {
       const record = asKnownContextRecord(candidate);
@@ -1258,6 +1250,15 @@ function UserTimelineRow({
             ) : null}
             {fileCardsOnly || audioOnly ? null : (
               <div onCopyCapture={onBodyCopyCapture}>
+                {reply ? (
+                  <HomeSentQuote id={reply.id}>
+                    <UserMessageBody
+                      text={reply.quote}
+                      skills={ctx.skills}
+                      markdownCwd={ctx.markdownCwd}
+                    />
+                  </HomeSentQuote>
+                ) : null}
                 <CollapsibleUserMessageBody
                   text={body.text}
                   quotes={body.quotes}

@@ -164,6 +164,8 @@ export const isHomeMain = (home: ServerSettings["home"], threadId: ThreadId | un
 export const homeKey = (home: Pick<HomeHost, "environmentId" | "threadId">) =>
   scopedThreadKey(scopeThreadRef(home.environmentId, home.threadId));
 
+export { sentHomeReply, withHomeReply } from "./homeReply.fork.ts";
+
 export interface HomeReply {
   readonly id: string;
   readonly title: string;

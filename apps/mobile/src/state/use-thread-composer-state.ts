@@ -51,6 +51,7 @@ import {
 } from "@t3tools/client-runtime/state/threads";
 import {
   formatHomeReply,
+  withHomeReply,
   isHomeMain,
   homeDraftKey,
   homeReplyAtom,
@@ -978,7 +979,7 @@ export function useThreadComposerState(input: {
       commandId: CommandId.make(metadata.commandId),
       text,
       attachments,
-      context: draft.context,
+      context: withHomeReply(draft.context, homeReply, thread.id, messageId),
       modelSelection,
       runtimeMode: draft.runtimeMode ?? thread.runtimeMode,
       interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,

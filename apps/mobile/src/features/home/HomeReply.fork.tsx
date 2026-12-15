@@ -19,6 +19,21 @@ import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { homeQuestionsAtom } from "../../state/home";
 import { requestThreadMessageJump } from "../threads/threadMessageJump";
 
+export const homeAssistantBubble =
+  "mb-2 max-w-[88%] self-start rounded-[20px] rounded-bl-md border border-border bg-subtle-strong px-3.5 py-2.5";
+
+export function HomeSentQuote(props: { threadKey: string; id: string; children: ReactNode }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      className="mb-2 active:opacity-70"
+      onPress={() => requestThreadMessageJump(props.threadKey, MessageId.make(props.id))}
+    >
+      {props.children}
+    </Pressable>
+  );
+}
+
 export function HomeReplyGesture(props: {
   target: HomeReply;
   onReply: (target: HomeReply) => void;

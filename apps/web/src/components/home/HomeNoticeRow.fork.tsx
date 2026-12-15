@@ -18,7 +18,7 @@ import { useAtom, useAtomValue } from "@effect/atom-react";
 import { homeQuestionsAtom } from "~/state/home";
 import { useHomeTexting } from "./homeTexting.fork";
 import { HomeBubble } from "./HomeReply.fork";
-import { use } from "react";
+import { use, type ChangeEvent } from "react";
 
 import { openLinkedThreadRead } from "~/lib/sideChatPane";
 import { cn, newMessageId } from "~/lib/utils";
@@ -26,6 +26,7 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useEnvironmentScope } from "~/state/session";
 import { Input } from "../ui/input";
+import { Textarea } from "../ui/textarea";
 import { useQuietThreadProjection, useQuietThreadShell } from "~/state/entities";
 import { useTurnItemDetail } from "~/state/queries";
 import { threadEnvironment } from "~/state/threads";
@@ -213,7 +214,6 @@ function HomeAsk(props: {
         input: {
           threadId,
           dispatchMode: "start",
-
           message: { messageId: newMessageId(), role: "user", text: value, attachments: [] },
           runtimeMode: shell.runtimeMode,
           interactionMode: shell.interactionMode,
@@ -221,8 +221,16 @@ function HomeAsk(props: {
       }),
     );
   };
+  const field = {
+    value: draft,
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      setAnswer({ draft: event.target.value, sent: null }),
+    placeholder: gt`Type your answer`,
+    "aria-label": gt`Type your answer`,
+    autoComplete: "off",
+  };
   const content = (
-    <div className={cn(closed && "text-muted-foreground")}>
+    <div className={cn(props.texting && "wrap-anywhere", closed && "text-muted-foreground")}>
       <ThreadName source={source} number={number} />
       <p className="whitespace-pre-wrap text-base leading-relaxed">{text}</p>
       {closed ? (
@@ -252,19 +260,19 @@ function HomeAsk(props: {
       ) : null}
       {acceptsText ? (
         <form
-          className="mt-2 flex items-center gap-1.5"
+          className={cn("mt-2 flex gap-1.5", props.texting ? "items-end" : "items-center")}
           onSubmit={(event) => {
             event.preventDefault();
             submitText();
           }}
         >
-          <Input
-            value={draft}
-            onChange={(event) => setAnswer({ draft: event.target.value, sent: null })}
-            placeholder={gt`Type your answer`}
-            aria-label={gt`Type your answer`}
-            autoComplete="off"
-          />
+          {props.texting ? (
+            <div className="min-w-0 flex-1 [&_textarea]:resize-none">
+              <Textarea rows={1} {...field} />
+            </div>
+          ) : (
+            <Input {...field} />
+          )}
           <Button type="submit" size="icon-sm" aria-label={gt`Send`} disabled={!draft.trim()}>
             <ArrowUpIcon aria-hidden />
           </Button>
@@ -273,7 +281,7 @@ function HomeAsk(props: {
     </div>
   );
   return props.texting ? (
-    <HomeBubble target={props.target} canReply={!closed && number > 0}>
+    <HomeBubble target={props.target} canReply={!closed && number > 0} wide={!!acceptsText}>
       {content}
     </HomeBubble>
   ) : (

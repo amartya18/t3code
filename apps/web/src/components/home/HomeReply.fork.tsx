@@ -2,14 +2,25 @@ import { useAtom, useAtomValue } from "@effect/atom-react";
 import type { LegendListRef } from "@legendapp/list/react";
 import { useGT } from "gt-react";
 import { ReplyIcon } from "lucide-react";
-import { use, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  createContext,
+  use,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { useComposerHandleContext } from "~/composerHandleContext";
+import { isEditableFocused } from "~/lib/editableFocus";
 import { cn } from "~/lib/utils";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { homeQuestionsAtom } from "~/state/home";
 import { ComposerBanner } from "../chat/ComposerBanner";
 import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
 import { TimelineRowCtx } from "../chat/timelineRowContext";
+import type { MessagesTimelineHistoryControls } from "../chat/MessagesTimeline";
+import { toastManager } from "../ui/toast";
 import { Button } from "../ui/button";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { DraftId, type ComposerThreadTarget } from "~/composerDraftStore";
@@ -35,21 +46,88 @@ export function useHomeComposer(
 
 export function jumpToHomeItem(listRef: RefObject<LegendListRef | null>, id: string) {
   const list = listRef.current;
-  if (!list) return;
+  if (!list) return false;
   const rows: readonly MessagesTimelineRow[] = list.getState().data;
-  const index = rows.findIndex((row) =>
+  const row = rows.find((row) =>
     row.kind === "message"
       ? row.message.id === id
       : row.kind === "work" &&
         row.groupedEntries.some((entry) => entry.projectedItem?.item.id === id),
   );
-  if (index < 0) return;
-  void list.scrollToIndex({ index, viewPosition: 0.5, animated: false }).then(() => {
+  if (!row) return false;
+  void list.scrollToKey({ key: row.id, viewPosition: 0.5, animated: false }).then(() => {
     if (listRef.current !== list) return;
-    const element: HTMLElement | undefined = list.getState().elementAtIndex(index);
-    const card = element?.querySelector<HTMLElement>("[data-home-item]");
-    if (card?.dataset.homeItem === id) card.focus({ preventScroll: true });
+    const state = list.getState();
+    const current = state.data.findIndex((item: MessagesTimelineRow) => item.id === row.id);
+    if (current < 0) return;
+    const element: HTMLElement | undefined = state.elementAtIndex(current);
+    const card = element?.querySelector<HTMLElement>(`[data-home-item="${CSS.escape(id)}"]`);
+    if (!card) return;
+    card.focus({ preventScroll: true });
+    card.setAttribute("data-home-jump", "");
+    card.addEventListener("blur", () => card.removeAttribute("data-home-jump"), { once: true });
   });
+  return true;
+}
+
+export const HomeMessageJump = createContext<((id: string) => void) | null>(null);
+
+export function useHomeMessageJump(
+  listRef: RefObject<LegendListRef | null>,
+  threadKey: string,
+  rows: readonly MessagesTimelineRow[],
+  history: MessagesTimelineHistoryControls | undefined,
+  navigate: () => void,
+) {
+  const gt = useGT();
+  const pending = useRef<{
+    threadKey: string;
+    id: string;
+    before: readonly MessagesTimelineRow[];
+  } | null>(null);
+  const unavailable = () =>
+    toastManager.add({ type: "warning", title: gt`This context is no longer available.` });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls LegendList after it installs the requested history page
+  useLayoutEffect(() => {
+    const target = pending.current;
+    if (!target || history?.loading) return;
+    if (target.threadKey === threadKey && target.before === rows && history && !history.error)
+      return;
+    pending.current = null;
+    if (target.threadKey === threadKey && !jumpToHomeItem(listRef, target.id)) unavailable();
+  }, [history, listRef, rows, threadKey, unavailable]);
+  return (id: string) => {
+    pending.current = null;
+    navigate();
+    if (jumpToHomeItem(listRef, id)) return;
+    if (!history || history.error) return unavailable();
+    pending.current = { threadKey, id, before: rows };
+    history.onLoadEarlier(id);
+  };
+}
+
+export function HomeSentQuote({ id, children }: { id: string; children: ReactNode }) {
+  const jump = use(HomeMessageJump);
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      className="mb-2 cursor-pointer rounded-sm hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring"
+      onClick={(event) => {
+        if (event.target instanceof Element && event.target.closest("a,button")) return;
+        if (!event.currentTarget.ownerDocument.getSelection()?.isCollapsed) return;
+        jump?.(id);
+      }}
+      onKeyDown={(event) => {
+        if (event.currentTarget !== event.target || (event.key !== "Enter" && event.key !== " "))
+          return;
+        event.preventDefault();
+        jump?.(id);
+      }}
+    >
+      {children}
+    </div>
+  );
 }
 
 export function HomeBubble({
@@ -57,11 +135,15 @@ export function HomeBubble({
   mine,
   children,
   canReply = true,
+  wide = false,
+  onJump,
 }: {
   target: HomeReply;
   mine?: boolean;
   children: ReactNode;
   canReply?: boolean;
+  wide?: boolean;
+  onJump?: (id: string) => void;
 }) {
   const gt = useGT();
   const { routeThreadKey, canOperateThread } = use(TimelineRowCtx);
@@ -75,20 +157,24 @@ export function HomeBubble({
     composer?.current?.focusAtEnd();
   };
   return (
-    <div className={cn("flex min-w-0", mine && "justify-end")}>
+    <div className={cn("flex min-w-0", mine && "justify-end", !target.source && "pb-2")}>
       <div
         data-home-item={target.id}
         tabIndex={-1}
         className={cn(
-          "group/talk relative min-w-0 max-w-[calc(100%-2.5rem)] rounded-2xl outline-none focus:ring-inset focus:ring-2 focus:ring-ring/50 sm:max-w-[80%]",
-          mine ? "w-fit" : "w-fit rounded-bl-md bg-muted/70 px-3 py-2",
-          target.source?.notice === "ask" && "my-1 border bg-card px-3.5 py-3",
-          canReply && target.source?.notice === "ask" && "border-warning/40",
+          "group/talk relative min-w-0 max-w-[calc(100%-2.5rem)] rounded-2xl outline-2 -outline-offset-2 outline-transparent focus-visible:outline-ring/60 data-[home-jump]:outline-ring/60 sm:max-w-[80%]",
+          wide ? "w-[38rem]" : "w-fit",
+          !mine && "rounded-bl-md border border-border",
+          !mine &&
+            (target.source?.notice === "ask"
+              ? "my-1 bg-card px-3.5 py-3"
+              : "bg-foreground/8 px-3 py-2 dark:bg-foreground/10"),
+          canReply && target.source?.approval && "border-warning/40",
         )}
         onTouchStart={(event) => {
           const point = event.touches[0];
           start.current =
-            !(event.target instanceof HTMLInputElement) && event.touches.length === 1 && point
+            !isEditableFocused(event.target) && event.touches.length === 1 && point
               ? { x: point.clientX, y: point.clientY }
               : null;
         }}
@@ -109,7 +195,7 @@ export function HomeBubble({
         }}
         onContextMenu={(event) => {
           if (
-            event.target instanceof HTMLInputElement ||
+            isEditableFocused(event.target) ||
             !canOperateThread ||
             !event.currentTarget.ownerDocument.defaultView?.matchMedia("(pointer: coarse)").matches
           )
@@ -122,7 +208,7 @@ export function HomeBubble({
           if (!event.currentTarget.contains(event.relatedTarget)) setActions(false);
         }}
       >
-        {children}
+        {mine && onJump ? <HomeMessageJump value={onJump}>{children}</HomeMessageJump> : children}
         {canReply && canOperateThread && target.text.trim() ? (
           <div
             className={cn(

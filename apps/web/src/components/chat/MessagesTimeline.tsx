@@ -163,7 +163,7 @@ import {
 import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
-import { HomeBubble } from "../home/HomeReply.fork";
+import { HomeBubble, useHomeMessageJump } from "../home/HomeReply.fork";
 import { useHomeTextingRows } from "../home/homeTexting.fork";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useAtomValue } from "@effect/atom-react";
@@ -849,6 +849,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const listOpenedOn = nextOpening.mounted ? nextOpening.identity : null;
   const viewportRef = useRef<TimelineViewport | null>(null);
   const navigateTimeline = () => viewportRef.current?.navigate({ releasesFollow: true });
+  const jumpToHomeSource = useHomeMessageJump(
+    listRef,
+    routeThreadKey,
+    rows,
+    historyControls,
+    navigateTimeline,
+  );
   const restoreReady = restoringThreadPosition && rows.length > 0;
   // Z: syncs LegendList's scroll position with which thread it shows. The list
   // is not keyed per thread and reports no "new data" event, and the restore
@@ -1652,6 +1659,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
             (item.message.role === "assistant" ||
               (item.message.role === "user" && item.message.createdBy === "user")) ? (
               <HomeBubble
+                onJump={jumpToHomeSource}
                 canReply={!item.message.streaming}
                 mine={item.message.role === "user"}
                 target={{
@@ -2013,7 +2021,7 @@ const TimelineRowContent = memo(function TimelineRowContent({
   return (
     <div
       className={cn(
-        isWorkLogRow || isWorkLogEvent
+        main || isWorkLogRow || isWorkLogEvent
           ? undefined
           : row.kind === "turn-fold" || row.kind === "working"
             ? "pb-1.5"
@@ -2070,9 +2078,7 @@ const TimelineRowContent = memo(function TimelineRowContent({
       {row.kind === "turn-fold" ? <TurnFoldTimelineRow key={row.id} row={row} /> : null}
       {row.kind === "attempt-fold" ? <AttemptFoldTimelineRow row={row} /> : null}
       {row.kind === "context-compaction" ? <ContextCompactionTimelineRow row={row} /> : null}
-      {row.kind === "message" && row.message.role === "user" ? (
-        <UserMessageRow row={row} main={main} />
-      ) : null}
+      {row.kind === "message" && row.message.role === "user" ? <UserMessageRow row={row} /> : null}
       {row.kind === "message" && row.message.role === "assistant" ? (
         <AssistantTimelineRow row={row} />
       ) : null}

@@ -27,7 +27,7 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { uuidv4 } from "../../lib/uuid";
 import { homeQuestionsAtom } from "../../state/home";
 import type { HomeReply } from "@t3tools/client-runtime/state/home";
-import { HomeReplyGesture } from "./HomeReply.fork";
+import { homeAssistantBubble, HomeReplyGesture } from "./HomeReply.fork";
 import { cn } from "../../lib/cn";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import { useQuietThreadShell } from "../../state/entities";
@@ -39,7 +39,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
 import { useOpenThreadLink } from "../threads/useOpenThreadLink";
-import type { HomeNotice } from "./homeTexting.fork";
+import { useHomeTexting, type HomeNotice } from "./homeTexting.fork";
 
 export function HomeNoticeCard(props: {
   item: HomeNotice;
@@ -48,18 +48,13 @@ export function HomeNoticeCard(props: {
   mainEnvironmentId: EnvironmentId;
 }) {
   const { source } = props.item;
+  const main = useHomeTexting(props.mainEnvironmentId, props.item.threadId);
   const text = homeNoticeText(source, props.item.summary);
   const target = { id: props.item.id, title: source.title, text, source };
   const markdownStyles = useMarkdownPreviewStyles();
   if (source.notice !== "ask") {
     const content = (
-      <View
-        className={
-          props.onReply
-            ? "mb-2 max-w-[88%] self-start rounded-[20px] rounded-bl-md bg-subtle px-3.5 py-2.5"
-            : "mb-3 px-1"
-        }
-      >
+      <View className={main ? homeAssistantBubble : "mb-3 px-1"}>
         <ThreadName
           source={source}
           failed={source.notice === "failure"}
@@ -79,6 +74,7 @@ export function HomeNoticeCard(props: {
   return (
     <HomeAsk
       target={target}
+      texting={main}
       onReply={props.onReply}
       createdAt={props.createdAt}
       mainEnvironmentId={props.mainEnvironmentId}
@@ -126,6 +122,7 @@ function ThreadName(props: {
 
 function HomeAsk(props: {
   target: HomeReply & { source: HomeNoticeNotificationSource };
+  texting: boolean;
   onReply?: (target: HomeReply) => void;
   createdAt: string;
   mainEnvironmentId: EnvironmentId;
@@ -275,7 +272,9 @@ function HomeAsk(props: {
     <View
       className={cn(
         "mb-2 max-w-[92%] self-start gap-1 rounded-[20px] rounded-bl-md border px-3.5 py-3",
-        closed ? "border-transparent bg-subtle" : "border-warning-border bg-card-alt",
+        closed ? "border-transparent bg-subtle" : "bg-card-alt",
+        !closed && (props.texting && !source.approval ? "border-border" : "border-warning-border"),
+        props.texting && acceptsText && "w-[92%]",
       )}
     >
       <ThreadName source={source} mainEnvironmentId={props.mainEnvironmentId} number={number} />
@@ -312,15 +311,25 @@ function HomeAsk(props: {
         </View>
       ) : null}
       {acceptsText ? (
-        <View className="mt-1 min-w-52 flex-row items-center gap-1">
+        <View
+          className={cn(
+            "mt-1 flex-row gap-1",
+            props.texting ? "items-end" : "min-w-52 items-center",
+          )}
+        >
           <TextInput
             value={draft}
             onChangeText={(value) => setAnswer({ draft: value, sent: null })}
             accessibilityLabel={gt`Type your answer`}
             placeholder={gt`Type your answer`}
-            returnKeyType="send"
-            onSubmitEditing={submitText}
-            className="min-h-11 flex-1 rounded-xl border border-border px-3 text-base text-foreground"
+            multiline={props.texting}
+            submitBehavior={props.texting ? "newline" : undefined}
+            returnKeyType={props.texting ? "default" : "send"}
+            onSubmitEditing={props.texting ? undefined : submitText}
+            className={cn(
+              "min-h-11 flex-1 rounded-xl border border-border px-3 text-base text-foreground",
+              props.texting && "max-h-40 py-2.5",
+            )}
           />
           <Pressable
             accessibilityRole="button"

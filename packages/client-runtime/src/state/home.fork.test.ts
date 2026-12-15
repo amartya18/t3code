@@ -1,5 +1,13 @@
-import { EnvironmentId, RuntimeRequestId, type ServerSettings, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  OrchestrationMessageContext,
+  RuntimeRequestId,
+  type ServerSettings,
+  ThreadId,
+} from "@t3tools/contracts";
+import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import * as DateTime from "effect/DateTime";
+import * as Schema from "effect/Schema";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -8,12 +16,15 @@ import type { EnvironmentCatalogState } from "./connections.ts";
 import {
   createHomeChildAtoms,
   createHomesAtom,
+  formatHomeReply,
   homeAskState,
   homeAnswerControl,
   type HomeHost,
   homeKey,
   launchingHome,
   mainSentAt,
+  sentHomeReply,
+  withHomeReply,
 } from "./home.ts";
 import { type EnvironmentThreadStructure, presentThreadShell } from "./models.ts";
 import { v2MessageRow, v2Projection, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
@@ -30,6 +41,30 @@ const home = (environmentId: EnvironmentId): HomeHost => ({
 });
 
 const noLinks = () => new Set<EnvironmentId>();
+const decodeContext = Schema.decodeUnknownSync(OrchestrationMessageContext);
+
+it("recovers the precise Main reply after reload without making pasted quotes navigable", () => {
+  const threadId = home(laptop).threadId;
+  const body = "> An ordinary quote\n\nKeep this one.";
+  const source = { title: "Main", text: "42 posters\n\nReady for pickup" };
+  for (const id of ["first", "second"]) {
+    const target = { ...source, id };
+    const text = formatHomeReply(target, body);
+    const context = decodeContext(
+      JSON.parse(JSON.stringify(withHomeReply(undefined, target, threadId, "sent"))),
+    );
+    const message = { id: "sent", context };
+    expect(projectComposerContextForProvider({ text, records: context.records })).toBe(text);
+    expect(sentHomeReply(message, threadId, text)).toEqual({
+      id,
+      quote: "> Main · 42 posters\n> \n> Ready for pickup",
+      body,
+    });
+    expect(sentHomeReply(message, home(server).threadId, text)).toBeNull();
+    expect(sentHomeReply({ id: "copy", context }, threadId, text)).toBeNull();
+    expect(sentHomeReply({ id: "sent" }, threadId, text)).toBeNull();
+  }
+});
 
 describe("launchingHome", () => {
   it("gives every launched thread to the only Home, without reading links", () => {

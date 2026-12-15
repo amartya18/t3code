@@ -367,6 +367,15 @@ describe("mobile task permissions", () => {
         environmentId: "secondary",
         threadId: main,
         text: "> [Ink](t3-thread://v2/secondary/ink) · Which ink?\n\nBlue",
+        context: expect.objectContaining({
+          records: [
+            expect.objectContaining({
+              kind: "home-reply",
+              contextId: "message",
+              payload: { threadId: main, itemId: "card" },
+            }),
+          ],
+        }),
       }),
     );
     expect(appAtomRegistry.get(target)).toBeNull();

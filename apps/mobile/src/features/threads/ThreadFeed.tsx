@@ -332,8 +332,8 @@ import { resolveThreadFeedFixedItemSize } from "./thread-feed-item-size";
 import { voiceCallCard } from "../home-voice/groupVoiceRelays";
 import { useVoiceRelayFeed } from "../home-voice/useVoiceRelayFeed";
 import { VoiceCallCardRow } from "../home-voice/VoiceCallCardRow";
-import type { HomeReply } from "@t3tools/client-runtime/state/home";
-import { HomeReplyGesture } from "../home/HomeReply.fork";
+import { sentHomeReply, type HomeReply } from "@t3tools/client-runtime/state/home";
+import { homeAssistantBubble, HomeReplyGesture, HomeSentQuote } from "../home/HomeReply.fork";
 import { HomeNoticeCard } from "../home/HomeNoticeCard.fork";
 import { isHomeNotice, useHomeTextingFeed } from "../home/homeTexting.fork";
 import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
@@ -2560,6 +2560,20 @@ function renderFeedEntry(
         content
       );
     if (isUser) {
+      const reply = props.homeMain ? sentHomeReply(message, props.threadId, renderedText) : null;
+      const userContent = (text: string) => (
+        <UserMessageContent
+          text={text}
+          environmentId={props.environmentId}
+          context={message.context}
+          markdownStyles={styles}
+          reviewCommentColors={props.reviewCommentColors}
+          skills={props.skills}
+          linkHandlers={props.markdownLinkHandlers}
+          renderImage={props.renderMarkdownImage}
+          onCancelPendingWorkRowCopy={props.onCancelPendingWorkRowCopy}
+        />
+      );
       const enterAnimated = isFreshTimestamp(message.createdAt);
       const foldRowId = presentation.attribution === "agent" ? `agent:${message.id}` : null;
       // A linked environment's agent sent it from a thread there.
@@ -2790,17 +2804,15 @@ function renderFeedEntry(
                         }
                         bubbleColor={userBubbleColor}
                       >
-                        <UserMessageContent
-                          text={renderedText}
-                          environmentId={props.environmentId}
-                          context={message.context}
-                          markdownStyles={styles}
-                          reviewCommentColors={props.reviewCommentColors}
-                          skills={props.skills}
-                          linkHandlers={props.markdownLinkHandlers}
-                          renderImage={props.renderMarkdownImage}
-                          onCancelPendingWorkRowCopy={props.onCancelPendingWorkRowCopy}
-                        />
+                        {reply ? (
+                          <HomeSentQuote
+                            threadKey={scopedThreadKey(props.environmentId, props.threadId)}
+                            id={reply.id}
+                          >
+                            {userContent(reply.quote)}
+                          </HomeSentQuote>
+                        ) : null}
+                        {userContent(reply?.body ?? renderedText)}
                       </CollapsibleUserMessageBody>
                     </MarkdownImageAvailableWidthContext>
                   ) : null}
@@ -2898,7 +2910,7 @@ function renderFeedEntry(
       <Animated.View
         className={cn(
           props.homeMain
-            ? "mb-2 max-w-[88%] self-start rounded-[20px] rounded-bl-md bg-subtle px-3.5 py-2.5"
+            ? homeAssistantBubble
             : showAssistantMeta && !(message.runId && props.failedRunIds.has(message.runId))
               ? "mb-5 px-1"
               : "mb-1 px-1",
