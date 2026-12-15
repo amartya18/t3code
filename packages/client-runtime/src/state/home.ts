@@ -7,7 +7,7 @@ import {
   isHomeOrchestratorThreadId,
   type OrchestrationV2TurnItemStatus,
   type PeerLinkName,
-  type RuntimeRequestId,
+  RuntimeRequestId,
   type ScopedThreadRef,
   type ServerConfig,
   type ServerSettings,
@@ -21,6 +21,7 @@ import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 
+import { getQuestionAnswerText } from "../work-log/userInput.ts";
 import type { EnvironmentPresentation } from "../connection/presentation.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import { parseScopedThreadKey, scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
@@ -171,6 +172,7 @@ export interface HomeReply {
   readonly title: string;
   readonly text: string;
   readonly source?: HomeNoticeNotificationSource;
+  readonly answer?: string;
 }
 
 export const homeReplyAtom = Atom.family((_threadKey: string | null) =>
@@ -200,10 +202,50 @@ export function homeAnswerControl(source: HomeNoticeNotificationSource) {
   };
 }
 
+export function homeRequestResult(
+  source: HomeNoticeNotificationSource,
+  item: OrchestrationV2GetTurnItemResult["item"] | undefined,
+) {
+  if (
+    source.notice !== "ask" ||
+    !item ||
+    item.threadId !== source.threadId ||
+    item.id !== source.requestItemId
+  )
+    return null;
+  if (item.type === "secret_request" || item.type === "link_request") {
+    return RuntimeRequestId.make(item.id) === source.requestId ? { status: item.status } : null;
+  }
+  if (
+    (item.type !== "user_input_request" && item.type !== "approval_request") ||
+    item.requestId !== source.requestId
+  )
+    return null;
+  const { status } = item;
+  if (
+    item.type !== "user_input_request" ||
+    source.approval ||
+    status !== "completed" ||
+    item.questionAnswer?.requestId !== source.requestId
+  )
+    return { status };
+  const answers = item.questionAnswer.answers;
+  const text = item.questions.flatMap((question) => {
+    if (source.questions && !source.questions.some((candidate) => candidate.id === question.id))
+      return [];
+    if (!Object.hasOwn(answers, question.id)) return [];
+    const value = getQuestionAnswerText(answers[question.id], question).trim();
+    if (!value) return [];
+    return [item.questions.length === 1 ? value : `${question.header}: ${value}`];
+  });
+  return { status, answer: text.join("\n") || undefined };
+}
+
 export const homeAnswerAtom = Atom.family((_key: string) =>
-  Atom.make<{ draft: string; sent: string | null }>({ draft: "", sent: null }).pipe(
-    Atom.setIdleTTL(5 * 60_000),
-  ),
+  Atom.make<{ draft: string; sent: string | null; sending?: boolean }>({
+    draft: "",
+    sent: null,
+  }).pipe(Atom.setIdleTTL(5 * 60_000)),
 );
 
 export interface HomeQuestion {
@@ -235,10 +277,44 @@ export function homeNoticeText(source: HomeNoticeNotificationSource, summary: st
   return lines.slice(0, start).join("\n").trimEnd();
 }
 
+export function homeReplyText(reply: HomeReply) {
+  return reply.answer ? `${reply.text}\n${reply.answer}` : reply.text;
+}
+
 export function formatHomeReply(quote: HomeReply, message: string) {
   const author = quote.source ? formatThreadLink(quote.source) : quote.title;
-  const excerpt = quote.text.trim().replaceAll("\n", "\n> ");
+  const excerpt = homeReplyText(quote).trim().replaceAll("\n", "\n> ");
   return `> ${author} · ${excerpt}\n\n${message}`;
+}
+
+export function legacyHomeReplies(main: EnvironmentThreadStructure) {
+  const sources = new Map<string, TurnItemId | null>();
+  const replies = new Map<string, TurnItemId>();
+  const candidates = main.projection.turnItems.filter(
+    (item) =>
+      item.type === "notification" || (item.type === "user_message" && item.text.startsWith("> [")),
+  );
+  for (const item of candidates.sort((a, b) => a.ordinal - b.ordinal)) {
+    if (item.threadId !== main.projection.thread.id) continue;
+    if (
+      item.type === "notification" &&
+      item.source.kind === "home" &&
+      item.source.notice === "ask"
+    ) {
+      const { source } = item;
+      if (source.environmentId !== main.environmentId) continue;
+      const text = homeNoticeText(source, item.summary);
+      if (!text.trim()) continue;
+      const prefix = formatHomeReply({ id: item.id, title: source.title, source, text }, "");
+      sources.set(prefix, sources.has(prefix) ? null : item.id);
+    } else if (item.type === "user_message" && item.createdBy === "user" && !item.context) {
+      const end = item.text.indexOf("\n\n");
+      if (end < 0 || !item.text.slice(end + 2).trim()) continue;
+      const id = sources.get(item.text.slice(0, end + 2));
+      if (id) replies.set(item.messageId, id);
+    }
+  }
+  return replies;
 }
 
 type MainAsk = HomeOpenAsk &
@@ -277,23 +353,26 @@ export function mainSentAt(main: EnvironmentThreadStructure | null, target: Scop
 }
 
 const mainAsks = (main: EnvironmentThreadStructure): Array<MainAsk> =>
-  main.projection.turnItems.flatMap((item) =>
-    item.type === "notification" && item.source.kind === "home" && item.source.notice === "ask"
-      ? [
-          {
-            itemId: item.id,
-            source: item.source,
-            text: homeNoticeText(item.source, item.summary),
-            ref: scopeThreadRef(item.source.environmentId, item.source.threadId),
-            title: item.source.title,
-            since: DateTime.formatIso(item.startedAt ?? item.updatedAt),
-            requestId: item.source.requestId,
-            mainSentAt:
-              item.source.requestId === undefined ? mainSentAt(main, item.source) : undefined,
-          },
-        ]
-      : [],
-  );
+  main.projection.turnItems
+    .filter((item) => item.type === "notification")
+    .sort((a, b) => a.ordinal - b.ordinal)
+    .flatMap((item) =>
+      item.source.kind === "home" && item.source.notice === "ask"
+        ? [
+            {
+              itemId: item.id,
+              source: item.source,
+              text: homeNoticeText(item.source, item.summary),
+              ref: scopeThreadRef(item.source.environmentId, item.source.threadId),
+              title: item.source.title,
+              since: DateTime.formatIso(item.startedAt ?? item.updatedAt),
+              requestId: item.source.requestId,
+              mainSentAt:
+                item.source.requestId === undefined ? mainSentAt(main, item.source) : undefined,
+            },
+          ]
+        : [],
+    );
 
 /** Main's ask cards whose thread still waits on the user. */
 function openMainAsks(
@@ -382,6 +461,13 @@ export function createHomeChildAtoms<E>(input: {
       return structure === null ? [] : mainAsks(structure);
     }).pipe(Atom.withLabel(`${input.label}:asks:${key}`)),
   );
+  const legacyHomeRepliesAtom = Atom.family((key: string | null) =>
+    Atom.make((get) => {
+      const ref = key && parseScopedThreadKey(key);
+      const main = ref ? get(input.threadStructureAtom(ref)) : null;
+      return main ? legacyHomeReplies(main) : null;
+    }),
+  );
   const homeQuestionsAtom = Atom.family((key: string) =>
     Atom.make((get): ReadonlyArray<HomeQuestion> => {
       const asks = get(mainAsksAtom(key));
@@ -425,6 +511,38 @@ export function createHomeChildAtoms<E>(input: {
       });
     }).pipe(Atom.withLabel(`${input.label}:questions:${key}`)),
   );
+  const homeComposerReplyAtom = Atom.family((key: string | null) =>
+    Atom.make((get) => {
+      const reply = get(homeReplyAtom(key));
+      const source = reply?.source;
+      if (
+        !reply ||
+        !source?.requestItemId ||
+        !source.requestId ||
+        source.notice !== "ask" ||
+        source.approval ||
+        !input.turnItem
+      )
+        return reply;
+      const shell = get(input.threadShellsAtom).find(
+        (thread) => thread.environmentId === source.environmentId && thread.id === source.threadId,
+      );
+      if (shell?.source.pendingRuntimeRequest?.id === source.requestId) return reply;
+      const detail = get(
+        input.turnItem({
+          environmentId: source.environmentId,
+          input: {
+            threadId: source.threadId,
+            itemId: source.requestItemId,
+            revision: shell?.updatedAt ?? "unloaded",
+          },
+        }),
+      );
+      const answer =
+        AsyncResult.isSuccess(detail) && homeRequestResult(source, detail.value.item)?.answer;
+      return answer ? { ...reply, answer } : reply;
+    }),
+  );
   const childrenFamily = (withMainAsks: boolean) =>
     Atom.family((key: string) => {
       let previous = EMPTY_HOME_CHILDREN;
@@ -449,6 +567,8 @@ export function createHomeChildAtoms<E>(input: {
     homeChildrenAtom: childrenFamily(false),
     homeStatusAtom: childrenFamily(true),
     homeQuestionsAtom,
+    homeComposerReplyAtom,
+    legacyHomeRepliesAtom,
   };
 }
 

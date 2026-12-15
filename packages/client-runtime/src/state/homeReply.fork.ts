@@ -39,19 +39,24 @@ export function sentHomeReply(
   message: { id: string; context?: OrchestrationMessageContext | undefined },
   threadId: ThreadId,
   text: string,
+  legacySource?: string,
 ) {
   const record = message.context?.records.find(
     (item) => item.kind === "home-reply" && item.contextId === message.id,
   );
-  if (
-    !record ||
-    !("payload" in record) ||
-    !isReplyTarget(record.payload) ||
-    record.payload.threadId !== threadId ||
-    !text.startsWith("> ")
-  )
-    return null;
+  const id = !message.context
+    ? legacySource
+    : record &&
+        "payload" in record &&
+        isReplyTarget(record.payload) &&
+        record.payload.threadId === threadId
+      ? record.payload.itemId
+      : null;
+  if (!id || !text.startsWith("> ")) return null;
   const end = text.indexOf("\n\n");
   if (end < 0) return null;
-  return { id: record.payload.itemId, quote: text.slice(0, end), body: text.slice(end + 2) };
+  const quote = text
+    .slice(0, end)
+    .replace(/^> \[(.+?)\]\(t3-thread:\/\/v2\/[^\s]+?\) · /u, "> $1 · ");
+  return { id, quote, body: text.slice(end + 2) };
 }

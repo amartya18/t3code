@@ -1,5 +1,6 @@
 import type { ProjectThreadAwarenessV2Input } from "@t3tools/shared/agentAwareness";
 import {
+  isHomeThreadId,
   isIntermediateCheckpointBaseline,
   findProviderHandoffAtRewindBoundary,
   applyOrchestrationV2ThreadVisit,
@@ -10440,6 +10441,43 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   AND item.thread_id = ${threadId}
               `,
             )).filter((item) => !retainedIds.has(item.id));
+            if (isHomeThreadId(threadId)) {
+              const asks = yield* decodeRows(
+                decodeTurnItemPayload,
+                threadId,
+              )(
+                yield* sql<PayloadRow>`
+                  SELECT item.payload_json
+                  FROM orchestration_v2_projection_turn_items AS item
+                  JOIN orchestration_v2_projection_threads AS worker
+                    ON worker.thread_id = json_extract(item.payload_json, '$.source.threadId')
+                  WHERE item.thread_id = ${threadId} AND item.type = 'notification'
+                    AND json_extract(item.payload_json, '$.source.kind') = 'home'
+                    AND json_extract(item.payload_json, '$.source.notice') = 'ask'
+                    AND worker.archived_at IS NULL AND worker.deleted_at IS NULL
+                    AND CASE WHEN json_extract(item.payload_json, '$.source.requestId') IS NULL
+                      THEN NOT EXISTS (
+                        SELECT 1 FROM orchestration_v2_projection_messages AS message
+                        WHERE message.thread_id = worker.thread_id AND message.role = 'user'
+                          AND message.updated_at > item.updated_at AND NOT ${isIdleCompactionMessage("message")}
+                      )
+                      ELSE EXISTS (
+                        SELECT 1 FROM orchestration_v2_projection_runtime_requests AS request
+                        WHERE request.thread_id = worker.thread_id AND request.status = 'pending'
+                          AND request.runtime_request_id = json_extract(item.payload_json, '$.source.requestId')
+                      ) OR EXISTS (
+                        SELECT 1 FROM orchestration_v2_projection_turn_items AS card
+                        WHERE card.turn_item_id = json_extract(item.payload_json, '$.source.requestId')
+                          AND card.thread_id = worker.thread_id AND card.status = 'waiting'
+                          AND card.type IN ('secret_request', 'link_request')
+                      )
+                    END
+                `,
+              );
+              for (const ask of asks) {
+                if (!retainedIds.has(ask.id)) pendingCards.push(ask);
+              }
+            }
             const windowProjection =
               pendingCards.length === 0
                 ? projection

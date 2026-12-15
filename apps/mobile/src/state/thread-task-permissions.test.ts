@@ -158,6 +158,9 @@ vi.mock("@effect/atom-react", async () => {
   return { useAtomValue: <A>(atom: Atom.Atom<A>) => appAtomRegistry.get(atom) };
 });
 vi.mock("./entities", () => ({ useEnvironmentServerConfig: () => null }));
+vi.mock("./home", async () => ({
+  homeComposerReplyAtom: (await import("@t3tools/client-runtime/state/home")).homeReplyAtom,
+}));
 vi.mock("./orchestration", () => ({ orchestrationEnvironment: {} }));
 vi.mock("./query", () => ({ useEnvironmentQuery: () => ({ data: undefined }) }));
 vi.mock("./session", () => ({

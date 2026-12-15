@@ -1,4 +1,3 @@
-import { homeQuestionsAtom } from "~/state/home";
 import {
   formatHomeReply,
   withHomeReply,
@@ -861,26 +860,12 @@ export function useComposerSend(input: ComposerSendInput) {
     const replyTo =
       useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.replyTo ?? null;
     const quote = directAnnotation || queuedRunEdit.isEditing ? null : input.homeReply;
+    const replyTarget = quote && appAtomRegistry.get(homeReplyAtom(routeThreadKey));
     const clearQuote = () => {
-      if (quote && appAtomRegistry.get(homeReplyAtom(routeThreadKey)) === quote) {
+      if (replyTarget && appAtomRegistry.get(homeReplyAtom(routeThreadKey)) === replyTarget) {
         appAtomRegistry.set(homeReplyAtom(routeThreadKey), null);
       }
     };
-    if (quote?.source?.notice === "ask") {
-      const open = appAtomRegistry
-        .get(homeQuestionsAtom(routeThreadKey))
-        .find((q) => q.itemId === quote.id);
-      if (!open) {
-        toastManager.add(
-          stackedThreadToast({
-            type: "warning",
-            title: m(msg("Question no longer open")),
-            description: m(msg("Nothing sent. Your draft is still here.")),
-          }),
-        );
-        return;
-      }
-    }
     const promptForSend = withReplyReference(
       quote ? formatHomeReply(quote, draftPrompt) : draftPrompt,
       replyTo,

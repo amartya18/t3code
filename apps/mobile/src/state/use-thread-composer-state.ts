@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Dialog from "../components/ui/Dialog";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import { readEnvironmentScope } from "./session";
+import { homeComposerReplyAtom } from "./home";
 import { useAtomValue } from "@effect/atom-react";
 import { compactBeforeSendTokens } from "@t3tools/client-runtime/state/context-window";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
@@ -367,7 +368,7 @@ export function useThreadComposerState(input: {
   const queuedRunEdit = useQueuedRunEdit(selectedThreadKey);
   const settings = selectedEnvironmentRuntime?.serverConfig?.settings;
   const homeReply = useAtomValue(
-    homeReplyAtom(
+    homeComposerReplyAtom(
       settings && isHomeMain(settings.home, selectedThreadShell?.id) ? selectedThreadKey : null,
     ),
   );
@@ -970,6 +971,7 @@ export function useThreadComposerState(input: {
       appAtomRegistry.get(fullHistoryThreadKeysAtom)[threadKey] !== true &&
       resumeCompactionTokens(modelSelection, text, metadata.createdAt) !== null;
     const messageId = MessageId.make(metadata.messageId);
+    const replyTarget = homeReply && appAtomRegistry.get(homeReplyAtom(threadKey));
     onWillEnqueue?.();
     clearThreadComposerError(threadKey);
     const enqueuePromise = enqueueThreadOutboxMessage({
@@ -1001,8 +1003,8 @@ export function useThreadComposerState(input: {
       },
       (error: unknown) => {
         // Restore with uncapped append; capped merge could drop attachments added during the failed write.
-        if (homeReply && !appAtomRegistry.get(homeReplyAtom(threadKey))) {
-          appAtomRegistry.set(homeReplyAtom(threadKey), homeReply);
+        if (replyTarget && !appAtomRegistry.get(homeReplyAtom(threadKey))) {
+          appAtomRegistry.set(homeReplyAtom(threadKey), replyTarget);
         }
         void mergeComposerDraftContent(draftKey, {
           text: message,

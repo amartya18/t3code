@@ -4,6 +4,7 @@ import {
   homeAnswerAtom,
   homeAnswerControl,
   homeAskState,
+  homeRequestResult,
   homeNoticeText,
   mainSentAt,
 } from "@t3tools/client-runtime/state/home";
@@ -40,9 +41,11 @@ import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
 import { useOpenThreadLink } from "../threads/useOpenThreadLink";
 import { useHomeTexting, type HomeNotice } from "./homeTexting.fork";
+import { useHomeAnswerRow, type HomeAnswerViewport } from "./homeAnswerViewport.fork";
 
 export function HomeNoticeCard(props: {
   item: HomeNotice;
+  setAnswerEditor?: HomeAnswerViewport["setEditor"];
   onReply?: (target: HomeReply) => void;
   createdAt: string;
   mainEnvironmentId: EnvironmentId;
@@ -75,6 +78,7 @@ export function HomeNoticeCard(props: {
     <HomeAsk
       target={target}
       texting={main}
+      setAnswerEditor={props.setAnswerEditor}
       onReply={props.onReply}
       createdAt={props.createdAt}
       mainEnvironmentId={props.mainEnvironmentId}
@@ -122,6 +126,7 @@ function ThreadName(props: {
 
 function HomeAsk(props: {
   target: HomeReply & { source: HomeNoticeNotificationSource };
+  setAnswerEditor?: HomeAnswerViewport["setEditor"];
   texting: boolean;
   onReply?: (target: HomeReply) => void;
   createdAt: string;
@@ -129,6 +134,7 @@ function HomeAsk(props: {
   mainThreadId: ThreadId;
 }) {
   const { source, text, id } = props.target;
+  const answerRow = useHomeAnswerRow(props.setAnswerEditor);
   const routeThreadKey = scopedThreadKey(props.mainEnvironmentId, props.mainThreadId);
   const questions = useAtomValue(homeQuestionsAtom(routeThreadKey));
   const number = questions.findIndex((q) => q.itemId === id) + 1;
@@ -141,7 +147,7 @@ function HomeAsk(props: {
       : null,
   );
   const answerAtom = homeAnswerAtom(JSON.stringify([routeThreadKey, props.target.id]));
-  const [{ draft, sent }, setAnswer] = useAtom(answerAtom);
+  const [{ draft, sent, sending }, setAnswer] = useAtom(answerAtom);
   const startTurn = useAtomCommand(threadEnvironment.startTurn, { reportFailure: false });
   const respondToApproval = useAtomCommand(threadEnvironment.respondToApproval, {
     reportFailure: false,
@@ -152,7 +158,7 @@ function HomeAsk(props: {
   const { requestId, requestItemId } = source;
   const pendingRequestId = shell?.source.pendingRuntimeRequest?.id ?? null;
   const card = useEnvironmentQuery(
-    sent || requestId === undefined || requestItemId === undefined || pendingRequestId === requestId
+    requestId === undefined || requestItemId === undefined || pendingRequestId === requestId
       ? null
       : orchestrationEnvironment.turnItem({
           environmentId: source.environmentId,
@@ -163,39 +169,56 @@ function HomeAsk(props: {
           },
         }),
   );
-  const state = sent
-    ? "answered"
-    : homeAskState({
-        requestId,
-        noticeAt: props.createdAt,
-        shell:
-          shell === null
-            ? null
-            : {
-                pendingRequestId,
-                latestUserMessageAt: shell.latestUserMessageAt,
-                latestUserAuthoredMessageAt: shell.latestUserAuthoredMessageAt,
-              },
-        mainSentAt: mainSentAt(main, source),
-        requestCardStatus: card.data?.item?.status ?? null,
-      });
-  const closed = state === "answered" || state === "closed" || shell?.archivedAt != null;
+  const result = homeRequestResult(source, card.data?.item);
+  const state = homeAskState({
+    requestId,
+    noticeAt: props.createdAt,
+    shell:
+      shell === null
+        ? null
+        : {
+            pendingRequestId,
+            latestUserMessageAt: shell.latestUserMessageAt,
+            latestUserAuthoredMessageAt: shell.latestUserAuthoredMessageAt,
+          },
+    mainSentAt: mainSentAt(main, source),
+    requestCardStatus: result?.status ?? null,
+  });
+  const answerText = props.texting ? (result?.answer ?? sent) : sent;
+  const closed = state === "answered" || state === "closed" || shell?.archivedAt != null || !!sent;
+  const status = (() => {
+    if (props.texting && state === "closed") {
+      return result?.status === "failed" ? gt`Failed` : gt`Cancelled`;
+    }
+    if (answerText) return gt`Answered · ${{ answer: answerText }}`;
+    if (state === "answered" && (!props.texting || requestId !== undefined)) return gt`Answered`;
+    if (closed) return gt`Closed`;
+    if (sending) return gt`Sending…`;
+    if (props.texting && state === "unknown" && !card.isPending) return gt`Unavailable`;
+    return null;
+  })();
   const control =
-    !closed && number > 0 && state === "open" && canOperate ? homeAnswerControl(source) : null;
+    !sending && !closed && number > 0 && state === "open" && canOperate
+      ? homeAnswerControl(source)
+      : null;
   const { environmentId, threadId } = source;
   const send = async (label: string, respond: () => Promise<{ _tag: string }>) => {
+    const current = appAtomRegistry.get(answerAtom);
     if (
-      appAtomRegistry.get(answerAtom).sent !== null ||
+      current.sending ||
+      current.sent !== null ||
       !appAtomRegistry
         .get(homeQuestionsAtom(routeThreadKey))
         .some((q) => q.itemId === props.target.id)
     )
       return;
     void Haptics.selectionAsync();
-    setAnswer({ draft: "", sent: label });
+    setAnswer({ draft, sent: null, sending: true });
     if ((await respond())._tag === "Failure") {
       setAnswer({ draft, sent: null });
       Dialog.alert(gt`Could not send answer`, gt`Check the question and try again.`);
+    } else {
+      setAnswer({ draft: "", sent: label });
     }
   };
   const approve = (decision: ProviderApprovalDecision) =>
@@ -261,7 +284,8 @@ function HomeAsk(props: {
     <Text
       selectable
       className={cn(
-        "font-sans text-base leading-6",
+        "font-sans text-base",
+        !props.texting && "leading-6",
         closed ? "text-foreground-muted" : "text-foreground",
       )}
     >
@@ -278,20 +302,23 @@ function HomeAsk(props: {
       )}
     >
       <ThreadName source={source} mainEnvironmentId={props.mainEnvironmentId} number={number} />
-      {!closed && number > 0 && onReply ? (
+      {props.texting && onReply ? (
         <HomeReplyGesture target={props.target} onReply={onReply}>
           {prompt}
         </HomeReplyGesture>
       ) : (
         prompt
       )}
-      {closed ? (
-        <Text className="font-sans text-xs text-foreground-muted">
-          {sent
-            ? gt`Answered · ${{ answer: sent }}`
-            : state === "answered"
-              ? gt`Answered`
-              : gt`Closed`}
+      {status ? (
+        <Text
+          className={cn(
+            "font-sans",
+            props.texting && answerText
+              ? "text-base text-foreground"
+              : "text-xs text-foreground-muted",
+          )}
+        >
+          {status}
         </Text>
       ) : null}
       {choices.length > 0 ? (
@@ -312,6 +339,8 @@ function HomeAsk(props: {
       ) : null}
       {acceptsText ? (
         <View
+          ref={props.texting ? answerRow.ref : undefined}
+          collapsable={!props.texting}
           className={cn(
             "mt-1 flex-row gap-1",
             props.texting ? "items-end" : "min-w-52 items-center",
@@ -319,6 +348,8 @@ function HomeAsk(props: {
         >
           <TextInput
             value={draft}
+            onFocus={props.texting ? answerRow.onFocus : undefined}
+            onBlur={props.texting ? answerRow.onBlur : undefined}
             onChangeText={(value) => setAnswer({ draft: value, sent: null })}
             accessibilityLabel={gt`Type your answer`}
             placeholder={gt`Type your answer`}

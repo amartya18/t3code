@@ -11643,8 +11643,6 @@
   "1bd98f59414358a4": "Update this server before starting multiple models.",
   "98ff6ffef110f33d": "Choose models and a base branch",
   "7c4076aaba473d60": "Multiple models need a new thread in a Git project. Each gets its own worktree.",
-  "759ce492f96e09db": "Question no longer open",
-  "0ffa14fa134fbde5": "Nothing sent. Your draft is still here.",
   "84c79b5ed7054100": "Queued message not updated",
   "e18c29458a24c692": "A queued message can't move to a side chat. Remove /side or /btw to save it.",
   "592397da9be96acd": "Start a Codex thread first",

@@ -1,4 +1,4 @@
-import { useAtom, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import type { LegendListRef } from "@legendapp/list/react";
 import { useGT } from "gt-react";
 import { ReplyIcon } from "lucide-react";
@@ -15,7 +15,7 @@ import { useComposerHandleContext } from "~/composerHandleContext";
 import { isEditableFocused } from "~/lib/editableFocus";
 import { cn } from "~/lib/utils";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { homeQuestionsAtom } from "~/state/home";
+import { homeComposerReplyAtom, legacyHomeRepliesAtom } from "~/state/home";
 import { ComposerBanner } from "../chat/ComposerBanner";
 import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
 import { TimelineRowCtx } from "../chat/timelineRowContext";
@@ -25,7 +25,12 @@ import { Button } from "../ui/button";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { DraftId, type ComposerThreadTarget } from "~/composerDraftStore";
 import { useHomeTexting } from "./homeTexting.fork";
-import { homeDraftKey, homeReplyAtom, type HomeReply } from "@t3tools/client-runtime/state/home";
+import {
+  homeReplyText,
+  homeDraftKey,
+  homeReplyAtom,
+  type HomeReply,
+} from "@t3tools/client-runtime/state/home";
 
 export function useHomeComposer(
   environmentId: EnvironmentId,
@@ -35,7 +40,7 @@ export function useHomeComposer(
 ) {
   const main = useHomeTexting(environmentId, threadId);
   const homeReply = useAtomValue(
-    homeReplyAtom(main && !queuedRunEdit.isEditing ? routeThreadKey : null),
+    homeComposerReplyAtom(main && !queuedRunEdit.isEditing ? routeThreadKey : null),
   );
   const composerDraftTarget =
     homeReply?.source?.notice === "ask"
@@ -44,7 +49,7 @@ export function useHomeComposer(
   return { homeReply, composerDraftTarget };
 }
 
-export function jumpToHomeItem(listRef: RefObject<LegendListRef | null>, id: string) {
+function jumpToHomeItem(listRef: RefObject<LegendListRef | null>, id: string) {
   const list = listRef.current;
   if (!list) return false;
   const rows: readonly MessagesTimelineRow[] = list.getState().data;
@@ -55,7 +60,7 @@ export function jumpToHomeItem(listRef: RefObject<LegendListRef | null>, id: str
         row.groupedEntries.some((entry) => entry.projectedItem?.item.id === id),
   );
   if (!row) return false;
-  void list.scrollToKey({ key: row.id, viewPosition: 0.5, animated: false }).then(() => {
+  return list.scrollToKey({ key: row.id, viewPosition: 0.5, animated: false }).then(() => {
     if (listRef.current !== list) return;
     const state = list.getState();
     const current = state.data.findIndex((item: MessagesTimelineRow) => item.id === row.id);
@@ -67,47 +72,58 @@ export function jumpToHomeItem(listRef: RefObject<LegendListRef | null>, id: str
     card.setAttribute("data-home-jump", "");
     card.addEventListener("blur", () => card.removeAttribute("data-home-jump"), { once: true });
   });
-  return true;
 }
 
-export const HomeMessageJump = createContext<((id: string) => void) | null>(null);
+export const HomeMessageJump = createContext<ReturnType<typeof useHomeMessageJump> | null>(null);
 
 export function useHomeMessageJump(
   listRef: RefObject<LegendListRef | null>,
-  threadKey: string,
+  threadKey: string | null,
   rows: readonly MessagesTimelineRow[],
   history: MessagesTimelineHistoryControls | undefined,
   navigate: () => void,
 ) {
   const gt = useGT();
-  const pending = useRef<{
+  const legacy = useAtomValue(
+    legacyHomeRepliesAtom(history?.hasMoreHistory || history?.gaps?.length ? null : threadKey),
+  );
+  const [pending, setPending] = useState<{
     threadKey: string;
     id: string;
     before: readonly MessagesTimelineRow[];
   } | null>(null);
+  if (pending && pending.threadKey !== threadKey) setPending(null);
   const unavailable = () =>
     toastManager.add({ type: "warning", title: gt`This context is no longer available.` });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls LegendList after it installs the requested history page
   useLayoutEffect(() => {
-    const target = pending.current;
-    if (!target || history?.loading) return;
-    if (target.threadKey === threadKey && target.before === rows && history && !history.error)
-      return;
-    pending.current = null;
-    if (target.threadKey === threadKey && !jumpToHomeItem(listRef, target.id)) unavailable();
-  }, [history, listRef, rows, threadKey, unavailable]);
-  return (id: string) => {
-    pending.current = null;
+    if (!pending || history?.loading) return;
+    if (pending.before === rows && history && !history.error) return;
+    const frame = requestAnimationFrame(() => {
+      const result = jumpToHomeItem(listRef, pending.id);
+      if (!result) unavailable();
+      void Promise.resolve(result).then(() =>
+        setPending((target) => (target === pending ? null : target)),
+      );
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [history, listRef, pending, rows, unavailable]);
+  const jump = (id: string) => {
+    if (!threadKey) return;
     navigate();
-    if (jumpToHomeItem(listRef, id)) return;
+    if (jumpToHomeItem(listRef, id)) {
+      setPending(null);
+      return;
+    }
     if (!history || history.error) return unavailable();
-    pending.current = { threadKey, id, before: rows };
+    setPending({ threadKey, id, before: rows });
     history.onLoadEarlier(id);
   };
+  return { jump, legacy, positioning: pending !== null };
 }
 
 export function HomeSentQuote({ id, children }: { id: string; children: ReactNode }) {
-  const jump = use(HomeMessageJump);
+  const navigation = use(HomeMessageJump);
   return (
     <div
       role="button"
@@ -116,13 +132,13 @@ export function HomeSentQuote({ id, children }: { id: string; children: ReactNod
       onClick={(event) => {
         if (event.target instanceof Element && event.target.closest("a,button")) return;
         if (!event.currentTarget.ownerDocument.getSelection()?.isCollapsed) return;
-        jump?.(id);
+        navigation?.jump(id);
       }}
       onKeyDown={(event) => {
         if (event.currentTarget !== event.target || (event.key !== "Enter" && event.key !== " "))
           return;
         event.preventDefault();
-        jump?.(id);
+        navigation?.jump(id);
       }}
     >
       {children}
@@ -143,7 +159,7 @@ export function HomeBubble({
   children: ReactNode;
   canReply?: boolean;
   wide?: boolean;
-  onJump?: (id: string) => void;
+  onJump?: ReturnType<typeof useHomeMessageJump>;
 }) {
   const gt = useGT();
   const { routeThreadKey, canOperateThread } = use(TimelineRowCtx);
@@ -242,10 +258,8 @@ export function HomeReplyPreview({
   onJump: (id: string) => void;
 }) {
   const gt = useGT();
-  const [reply, setReply] = useAtom(homeReplyAtom(threadKey));
-  const questions = useAtomValue(homeQuestionsAtom(threadKey));
+  const reply = useAtomValue(homeComposerReplyAtom(threadKey));
   if (!reply) return null;
-  const stale = reply.source?.notice === "ask" && !questions.some((q) => q.itemId === reply.id);
   return (
     <ComposerBanner.Root detached className="mb-2">
       <ComposerBanner.Row>
@@ -258,14 +272,15 @@ export function HomeReplyPreview({
             className="flex min-w-0 flex-1 flex-col py-1 text-left"
             onClick={() => onJump(reply.id)}
           >
-            <span className="font-medium">
-              {stale ? gt`Question no longer open` : gt`Replying to ${{ name: reply.title }}`}
-            </span>
-            <span className="line-clamp-2 text-muted-foreground">{reply.text}</span>
+            <span className="font-medium">{gt`Replying to ${{ name: reply.title }}`}</span>
+            <span className="line-clamp-2 text-muted-foreground">{homeReplyText(reply)}</span>
           </button>
         </ComposerBanner.Content>
         <ComposerBanner.Actions>
-          <ComposerBanner.Dismiss aria-label={gt`Cancel reply`} onClick={() => setReply(null)} />
+          <ComposerBanner.Dismiss
+            aria-label={gt`Cancel reply`}
+            onClick={() => appAtomRegistry.set(homeReplyAtom(threadKey), null)}
+          />
         </ComposerBanner.Actions>
       </ComposerBanner.Row>
     </ComposerBanner.Root>

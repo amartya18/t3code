@@ -1,5 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
-import type { HomeReply } from "@t3tools/client-runtime/state/home";
+import { homeReplyText, type HomeReply } from "@t3tools/client-runtime/state/home";
 import { MessageId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import type { ReactNode } from "react";
@@ -16,7 +15,6 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
-import { homeQuestionsAtom } from "../../state/home";
 import { requestThreadMessageJump } from "../threads/threadMessageJump";
 
 export const homeAssistantBubble =
@@ -97,8 +95,6 @@ export function HomeReplyPreview(props: {
 }) {
   const gt = useGT();
   const { threadKey, reply } = props;
-  const questions = useAtomValue(homeQuestionsAtom(threadKey));
-  const stale = reply.source?.notice === "ask" && !questions.some((q) => q.itemId === reply.id);
   return (
     <View className="mx-4 mb-2 flex-row items-center rounded-2xl bg-subtle pl-3">
       <Pressable
@@ -107,10 +103,10 @@ export function HomeReplyPreview(props: {
         onPress={() => requestThreadMessageJump(threadKey, MessageId.make(reply.id))}
       >
         <Text className="font-t3-medium text-[13px] text-foreground" numberOfLines={1}>
-          {stale ? gt`Question no longer open` : gt`Replying to ${{ name: reply.title }}`}
+          {gt`Replying to ${{ name: reply.title }}`}
         </Text>
         <Text className="text-[13px] text-foreground-muted" numberOfLines={2}>
-          {reply.text}
+          {homeReplyText(reply)}
         </Text>
       </Pressable>
       <Pressable

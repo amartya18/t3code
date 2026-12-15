@@ -3382,7 +3382,7 @@ it.effect("SQL snapshot windows keep cards for requests still pending", () =>
   Effect.gen(function* () {
     const store = yield* ProjectionStore.ProjectionStoreV2;
     const now = yield* DateTime.now;
-    const threadId = ThreadId.make("thread:pending-request-window");
+    const threadId = ThreadId.make("home:pending-request-window");
     yield* store.apply({
       id: EventId.make("event:pending-request-window:thread"),
       type: "thread.created",
@@ -3513,6 +3513,22 @@ it.effect("SQL snapshot windows keep cards for requests still pending", () =>
             questions: [question],
           },
         );
+        for (const id of ["question:pending", "question:resolved"]) {
+          items.push({
+            ...itemBase(runId, nodeId, `notice:${id}`),
+            type: "notification",
+            outcome: "updated",
+            summary: "Which finish?",
+            source: {
+              kind: "home",
+              notice: "ask",
+              environmentId: EnvironmentId.make("test"),
+              threadId,
+              title: "Paper",
+              requestId: request(id, nodeId, "user_input").id,
+            },
+          });
+        }
         for (const [id, kind, status] of [
           ["question:pending", "user_input", "pending"],
           ["approval:pending", "command", "pending"],
@@ -3550,6 +3566,7 @@ it.effect("SQL snapshot windows keep cards for requests still pending", () =>
     const pendingCardIds = [
       TurnItemId.make("item:pending-request-window:question:pending"),
       TurnItemId.make("item:pending-request-window:approval:pending"),
+      TurnItemId.make("item:pending-request-window:notice:question:pending"),
     ];
     const { statements, tracer } = traceSqlStatements();
     const snapshot = yield* store
@@ -3587,6 +3604,9 @@ it.effect("SQL snapshot windows keep cards for requests still pending", () =>
     );
     for (const projection of [snapshot.projection, bounded.projection]) {
       const visibleIds = projection.visibleTurnItems.map((row) => row.sourceItemId);
+      assert.isFalse(
+        projection.turnItems.some((item) => item.id.endsWith("notice:question:resolved")),
+      );
       assert.notInclude(visibleIds, TurnItemId.make("item:pending-request-window:message:1"));
       assert.includeMembers(
         projection.turnItems.map((item) => item.id),

@@ -332,9 +332,12 @@ import { resolveThreadFeedFixedItemSize } from "./thread-feed-item-size";
 import { voiceCallCard } from "../home-voice/groupVoiceRelays";
 import { useVoiceRelayFeed } from "../home-voice/useVoiceRelayFeed";
 import { VoiceCallCardRow } from "../home-voice/VoiceCallCardRow";
+import { useAtomValue } from "@effect/atom-react";
+import { legacyHomeRepliesAtom } from "../../state/home";
 import { sentHomeReply, type HomeReply } from "@t3tools/client-runtime/state/home";
 import { homeAssistantBubble, HomeReplyGesture, HomeSentQuote } from "../home/HomeReply.fork";
 import { HomeNoticeCard } from "../home/HomeNoticeCard.fork";
+import type { HomeAnswerViewport } from "../home/homeAnswerViewport.fork";
 import { isHomeNotice, useHomeTextingFeed } from "../home/homeTexting.fork";
 import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
 import { htmlRenderRowHeight, ThreadHtmlRender } from "./HtmlRenderWebView";
@@ -508,6 +511,7 @@ export interface ThreadFeedProps {
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
   readonly homeMain?: boolean;
+  readonly homeAnswer?: HomeAnswerViewport;
   readonly onHomeReply?: (target: HomeReply) => void;
   readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
   readonly onAttachPreviewFile?: AttachPreviewFile | undefined;
@@ -2125,6 +2129,7 @@ function renderFeedEntry(
     | "environmentId"
     | "onUseArtifactTemplate"
     | "homeMain"
+    | "homeAnswer"
     | "onHomeReply"
     | "onCiteAssistantText"
     | "skills"
@@ -2136,6 +2141,7 @@ function renderFeedEntry(
   > & {
     /** The fold row of the turn the worktree setup handed off to. */
     readonly setupFoldRowId: string | null;
+    readonly legacyReplies: ReadonlyMap<string, string> | null;
     readonly setupDetailsOpen: boolean;
     readonly onOpenSetupDetails: () => void;
     readonly pendingFoldMessageId: string | null;
@@ -2374,6 +2380,7 @@ function renderFeedEntry(
       <HomeNoticeCard
         key={homeNotice.projectedItem.item.id}
         onReply={props.onHomeReply}
+        setAnswerEditor={props.homeAnswer?.setEditor}
         item={homeNotice.projectedItem.item}
         createdAt={homeNotice.createdAt}
         mainEnvironmentId={props.environmentId}
@@ -2560,7 +2567,9 @@ function renderFeedEntry(
         content
       );
     if (isUser) {
-      const reply = props.homeMain ? sentHomeReply(message, props.threadId, renderedText) : null;
+      const reply = props.homeMain
+        ? sentHomeReply(message, props.threadId, renderedText, props.legacyReplies?.get(message.id))
+        : null;
       const userContent = (text: string) => (
         <UserMessageContent
           text={text}
@@ -4226,6 +4235,15 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     onHeaderMaterialVisibilityChange?.(visible);
   };
   const feedThreadKey = scopedThreadKey(props.environmentId, props.threadId);
+  const legacyReplies = useAtomValue(
+    legacyHomeRepliesAtom(
+      props.homeMain &&
+        !props.historyControls?.hasMoreHistory &&
+        !props.historyControls?.gaps.length
+        ? feedThreadKey
+        : null,
+    ),
+  );
   const [loadedListKey, setLoadedListKey] = useState<string | null>(null);
   const [landedListKey, setLandedListKey] = useState<string | null>(null);
   // LegendList reports ready, and shows its rows, while rows measured during its initial scroll can
@@ -4738,6 +4756,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   };
 
   const handleItemSizeChanged = (info: { readonly itemKey: string; readonly size: number }) => {
+    if (props.homeAnswer?.editing && !isDraggingRef.current) props.homeAnswer.reveal();
     if (disclosureMotionRef.current && !disclosureMotionRef.current.playing) {
       settleDisclosureAfterLayout();
     }
@@ -5046,6 +5065,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           {renderFeedEntry(info, {
             m,
             homeMain: props.homeMain,
+            homeAnswer: props.homeAnswer,
+            legacyReplies,
             onHomeReply: props.onHomeReply,
             userMessageGrouping: info.item.userMessageGrouping,
             formatMessageTime,
@@ -5157,7 +5178,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             keyboardOffset={props.keyboardOffset}
             {...(usesNativeAutomaticInsets ? { contentInset: { top: anchorTopInset } } : {})}
             freeze={props.freeze}
-            maintainScrollAtEnd={jumpReady ? false : THREAD_FEED_MAINTAIN_SCROLL_AT_END}
+            maintainScrollAtEnd={
+              jumpReady || props.homeAnswer?.editing ? false : THREAD_FEED_MAINTAIN_SCROLL_AT_END
+            }
             maintainScrollAtEndThreshold={THREAD_FEED_MAINTAIN_SCROLL_AT_END_THRESHOLD}
             maintainVisibleContentPosition
             data={groupedFeed}
@@ -5189,7 +5212,13 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             // Android scrolls a tapped selectable message into view when it takes focus, which reads
             // as a user scroll and drops end following before the keyboard closes.
             scrollsChildToFocus={false}
-            keyboardLiftBehavior={props.sendingWithKeyboard ? "persistent" : "whenAtEnd"}
+            keyboardLiftBehavior={
+              props.homeAnswer?.editing
+                ? "never"
+                : props.sendingWithKeyboard
+                  ? "persistent"
+                  : "whenAtEnd"
+            }
             // Seed the initial viewport before native onLayout.
             {...(viewportHeight > 0 && viewportWidth > 0
               ? { estimatedListSize: { height: viewportHeight, width: viewportWidth } }
@@ -5236,10 +5265,14 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                 reflowSettleFrameRef.current = null;
               }
             }}
-            onScrollEndDrag={() => {
+            onScrollEndDrag={(event) => {
               isDraggingRef.current = false;
               keyboardDismissDragOriginRef.current = null;
+              if (props.homeAnswer?.editing && !event.nativeEvent.velocity?.y) {
+                props.homeAnswer.reveal();
+              }
             }}
+            onMomentumScrollEnd={props.homeAnswer?.editing ? props.homeAnswer.reveal : undefined}
             scrollEventThrottle={16}
             ListHeaderComponent={
               <>

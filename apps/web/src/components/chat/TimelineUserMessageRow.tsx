@@ -627,7 +627,12 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   const main = use(HomeMessageJump);
   const reply =
     main && ctx.threadRef
-      ? sentHomeReply(row.message, ctx.threadRef.threadId, resolvedContext.text)
+      ? sentHomeReply(
+          row.message,
+          ctx.threadRef.threadId,
+          resolvedContext.text,
+          main.legacy?.get(row.message.id),
+        )
       : null;
   const body = splitUserMessageFileQuotes(
     reply?.body ?? resolvedContext.text,

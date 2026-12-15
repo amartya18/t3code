@@ -11893,8 +11893,6 @@
   "1bd98f59414358a4": "Mettez à jour ce serveur avant de lancer plusieurs modèles.",
   "98ff6ffef110f33d": "Choisissez des modèles et une branche de base",
   "7c4076aaba473d60": "Plusieurs modèles nécessitent un nouveau fil dans un projet Git. Chacun a son propre worktree.",
-  "759ce492f96e09db": "Question clôturée",
-  "0ffa14fa134fbde5": "Rien n’a été envoyé. Votre brouillon est conservé.",
   "84c79b5ed7054100": "Message en file d’attente non mis à jour",
   "e18c29458a24c692": "Un message en file d’attente ne peut pas passer dans une discussion annexe. Retirez /side ou /btw pour l’enregistrer.",
   "592397da9be96acd": "Démarrez d’abord un fil Codex",

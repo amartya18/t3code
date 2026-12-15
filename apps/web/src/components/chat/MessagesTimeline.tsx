@@ -56,6 +56,7 @@ import {
   memo,
   use,
   useContext,
+  useImperativeHandle,
   useLayoutEffect,
   useEffect,
   useEffectEvent,
@@ -293,6 +294,7 @@ interface MessagesTimelineProps {
   footerStatus?: ReactNode;
 
   listRef: React.RefObject<LegendListRef | null>;
+  homeJumpRef?: React.RefObject<((id: string) => void) | null>;
   timelineEntries: ReadonlyArray<TimelineEntry>;
   latestRun: TimelineLatestRun | null;
   /** The run the screen reader announcer follows; see announcedRun. */
@@ -427,6 +429,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   awaitingUser = null,
   awaitingRequestId = null,
   listRef,
+  homeJumpRef,
   timelineEntries,
   findOpen = false,
   findExpanded = false,
@@ -851,11 +854,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const navigateTimeline = () => viewportRef.current?.navigate({ releasesFollow: true });
   const jumpToHomeSource = useHomeMessageJump(
     listRef,
-    routeThreadKey,
+    texting ? routeThreadKey : null,
     rows,
     historyControls,
     navigateTimeline,
   );
+  useImperativeHandle(homeJumpRef, () => jumpToHomeSource.jump);
   const restoreReady = restoringThreadPosition && rows.length > 0;
   // Z: syncs LegendList's scroll position with which thread it shows. The list
   // is not keyed per thread and reports no "new data" event, and the restore
@@ -1806,7 +1810,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
               // A restore owns the scroll position until it lands. Anchoring would
               // move it for the previous thread's header as the list swaps threads.
               maintainVisibleContentPosition={
-                findActive || citationPositioning || restoringThreadPosition
+                findActive ||
+                citationPositioning ||
+                jumpToHomeSource.positioning ||
+                restoringThreadPosition
                   ? false
                   : maintainVisibleContentPosition
               }

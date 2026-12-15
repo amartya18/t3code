@@ -2,7 +2,7 @@ import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
-import { HomeReplyPreview, jumpToHomeItem, useHomeComposer } from "./home/HomeReply.fork";
+import { HomeReplyPreview, useHomeComposer } from "./home/HomeReply.fork";
 import { HomeChildrenPills } from "./home/HomeChildrenPills";
 import {
   draftRuntimeModeLimitsInstance,
@@ -2572,7 +2572,6 @@ export default function ChatView(props: ChatViewProps) {
 
   const {
     showScrollToBottom,
-    releaseTimelineFollow,
     timelineLiveFollowEnabled,
     onComposerPageScrollKeyDownStable,
     onComposerPageScrollKeyUpStable,
@@ -2600,10 +2599,8 @@ export default function ChatView(props: ChatViewProps) {
     setTimelineAnchor,
   });
 
-  const jumpToHomeMessage = useStableCallback((id: string) => {
-    releaseTimelineFollow();
-    jumpToHomeItem(legendListRef, id);
-  });
+  const homeJumpRef = useRef<((id: string) => void) | null>(null);
+  const jumpToHomeMessage = useStableCallback((id: string) => homeJumpRef.current?.(id));
   useFocusComposerOnThreadOpen(
     activeThreadRef,
     workspaceLayoutElement,
@@ -4202,6 +4199,7 @@ export default function ChatView(props: ChatViewProps) {
                     )
                   }
                   listRef={legendListRef}
+                  homeJumpRef={homeJumpRef}
                   runs={serverProjection?.runs ?? []}
                   latestRun={activeActivityRun}
                   announcedRun={announcedRun(activeActivityRun, serverProjection?.runs ?? [])}

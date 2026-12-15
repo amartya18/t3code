@@ -244,8 +244,8 @@ import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { HomeVoicePill } from "../home-voice/HomeVoicePill";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
 import { ThreadGuestShareBar } from "./ThreadGuestShareBar";
-import { homeQuestionsAtom } from "../../state/home";
 import { HomeReplyPreview } from "../home/HomeReply.fork";
+import { useHomeAnswerViewport } from "../home/homeAnswerViewport.fork";
 import { isHomeMain, homeReplyAtom, type HomeReply } from "@t3tools/client-runtime/state/home";
 import { HomeChildrenPills } from "../home/HomeChildrenPills";
 import { ThreadSideChatsRow } from "./ThreadSideChatsRow";
@@ -1444,15 +1444,6 @@ function ThreadDetailBody(
       (props.activePendingApprovals.length > 0 || props.activePendingUserInput)
     )
       return null;
-    if (
-      props.homeReply?.source?.notice === "ask" &&
-      !appAtomRegistry
-        .get(homeQuestionsAtom(selectedThreadKey))
-        .some((question) => question.itemId === props.homeReply?.id)
-    ) {
-      Dialog.alert(gt`Question no longer open`, gt`Nothing sent. Your draft is still here.`);
-      return null;
-    }
     const hasUserMessage = selectedThreadFeed.some(
       (entry) => entry.type === "message" && entry.message.role === "user",
     );
@@ -1611,7 +1602,17 @@ function ThreadDetailBody(
     });
   };
 
-  const showScrollToEndButton = !props.draftMode && contentPresentationKind === "ready" && !isAtEnd;
+  const homeAnswer = useHomeAnswerViewport(
+    listRef,
+    navigationHeaderHeight,
+    combinedContentInsetEndAdjustment,
+    composerKeyboardOffset,
+  );
+  const showScrollToEndButton =
+    !props.draftMode &&
+    contentPresentationKind === "ready" &&
+    !isAtEnd &&
+    !(main && homeAnswer.editing);
   const { themeAppearance } = useAppearancePreferences();
   const isDarkMode = themeAppearance === "dark";
 
@@ -1692,6 +1693,8 @@ function ThreadDetailBody(
         )
       ) : showContent ? (
         <View
+          ref={main ? homeAnswer.viewport : undefined}
+          onLayout={main && homeAnswer.editing ? homeAnswer.reveal : undefined}
           style={{ flex: 1 }}
           onTouchStart={handleFeedTouchStart}
           onTouchMove={handleFeedTouchMove}
@@ -1784,6 +1787,7 @@ function ThreadDetailBody(
                     onIsAtEndChange={setIsAtEnd}
                     skills={selectedProviderSkills}
                     homeMain={main}
+                    homeAnswer={main ? homeAnswer : undefined}
                     onHomeReply={
                       main &&
                       props.canOperateThread &&

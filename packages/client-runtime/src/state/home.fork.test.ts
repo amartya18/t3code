@@ -18,15 +18,19 @@ import {
   createHomesAtom,
   formatHomeReply,
   homeAskState,
+  homeRequestResult,
+  homeReplyAtom,
   homeAnswerControl,
   type HomeHost,
   homeKey,
   launchingHome,
+  legacyHomeReplies,
   mainSentAt,
   sentHomeReply,
   withHomeReply,
 } from "./home.ts";
 import { type EnvironmentThreadStructure, presentThreadShell } from "./models.ts";
+import { mergeOlderHistoryIntoProjection } from "./threadHistoryMerge.ts";
 import { v2MessageRow, v2Projection, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 
 const laptop = EnvironmentId.make("laptop");
@@ -64,6 +68,111 @@ it("recovers the precise Main reply after reload without making pasted quotes na
     expect(sentHomeReply({ id: "copy", context }, threadId, text)).toBeNull();
     expect(sentHomeReply({ id: "sent" }, threadId, text)).toBeNull();
   }
+});
+
+function paperNotice(title: string, ordinal: number) {
+  const row = v2MessageRow(title, ordinal);
+  return {
+    ...row,
+    item: {
+      ...row.item,
+      providerThreadId: null,
+      type: "notification" as const,
+      outcome: "updated" as const,
+      summary: "Which finish?",
+      source: {
+        kind: "home" as const,
+        notice: "ask" as const,
+        title,
+        environmentId: laptop,
+        threadId: ThreadId.make(title),
+        requestId: RuntimeRequestId.make("shared"),
+      },
+    },
+  };
+}
+
+it("recovers old Main quotes only for a unique earlier card with its exact local link and text", () => {
+  const card = paperNotice("Paper", 1).item;
+  const text = "> [Paper](t3-thread://v2/laptop/Paper) · Which finish?\n\nWhy?";
+  const message = v2MessageRow(text, 3).item;
+  if (message.type !== "user_message") throw new Error("Expected user message");
+  const resolve = (...cards: (typeof card)[]) =>
+    legacyHomeReplies({
+      environmentId: laptop,
+      projection: { ...v2Projection, turnItems: [message, ...cards] },
+    }).get(message.messageId);
+  const duplicate = { ...card, id: paperNotice("other", 2).item.id };
+  expect(resolve(card, { ...duplicate, ordinal: 4 })).toBe(card.id);
+  expect(resolve(card, { ...duplicate, ordinal: 2 })).toBeUndefined();
+  expect(resolve({ ...card, ordinal: 4 })).toBeUndefined();
+  expect(resolve({ ...card, summary: "Which finish? Extra" })).toBeUndefined();
+  expect(resolve({ ...card, source: { ...card.source, environmentId: linked } })).toBeUndefined();
+  expect(sentHomeReply({ id: message.messageId }, card.threadId, text, resolve(card))).toEqual({
+    id: card.id,
+    quote: "> Paper · Which finish?",
+    body: "Why?",
+  });
+});
+
+it("keeps Main question numbers across a partial snapshot, paging, arrivals and resolution", () => {
+  const main = home(laptop);
+  const first = paperNotice("First", 1);
+  const recent = paperNotice("Recent", 3);
+  const arrival = paperNotice("New", 4);
+  const duplicate = { ...paperNotice("Again", 2).item, source: first.item.source };
+  const projection = {
+    ...v2Projection,
+    visibleTurnItems: [recent],
+    turnItems: [recent.item, duplicate, first.item],
+  };
+  const structure = Atom.make<EnvironmentThreadStructure>({ environmentId: laptop, projection });
+  const shells = Atom.make(
+    [first, recent, arrival].map(({ item }) =>
+      presentThreadShell(laptop, {
+        ...v2ThreadShell,
+        id: item.source.threadId,
+        pendingRuntimeRequest: {
+          id: item.source.requestId,
+          kind: "user_input",
+          createdAt: v2ThreadShell.createdAt,
+        },
+      }),
+    ),
+  );
+  const registry = AtomRegistry.make();
+  const { homeQuestionsAtom } = createHomeChildAtoms({
+    label: "test",
+    homesAtom: Atom.make([main]),
+    threadShellsAtom: shells,
+    threadStructureAtom: () => structure,
+    configValueAtom: () => Atom.make(null),
+    linkNamesAtom: () => Atom.make(AsyncResult.success({ links: [] })),
+  });
+  const ids = () => registry.get(homeQuestionsAtom(homeKey(main))).map((q) => q.itemId);
+  expect(ids()).toEqual(["First", "Recent"]);
+  const loaded = mergeOlderHistoryIntoProjection(projection, [first]);
+  expect(loaded.visibleTurnItems.map((entry) => entry.sourceItemId)).toEqual(["First", "Recent"]);
+  registry.set(structure, { environmentId: laptop, projection: loaded });
+  expect(ids()).toEqual(["First", "Recent"]);
+  registry.set(structure, {
+    environmentId: laptop,
+    projection: { ...loaded, turnItems: [...loaded.turnItems, arrival.item] },
+  });
+  expect(ids()).toEqual(["First", "Recent", "New"]);
+  registry.set(
+    shells,
+    registry.get(shells).map((shell) =>
+      shell.id === first.item.source.threadId
+        ? presentThreadShell(laptop, {
+            ...v2ThreadShell,
+            id: shell.id,
+            pendingRuntimeRequest: null,
+          })
+        : shell,
+    ),
+  );
+  expect(ids()).toEqual(["Recent", "New"]);
 });
 
 describe("launchingHome", () => {
@@ -238,6 +347,124 @@ describe("createHomeChildAtoms", () => {
       need: "approval",
       since: "2026-12-14T15:00:00.000Z",
     });
+  });
+});
+
+describe("answers on Main question cards", () => {
+  const row = v2MessageRow("turn-item:paper", 1).item;
+  const requestId = RuntimeRequestId.make("shared");
+  const question = {
+    id: "finish",
+    header: "Finish",
+    question: "Which finish?",
+    options: [{ label: "Matte", value: "matte-id", description: "Plain" }],
+  };
+  const item = {
+    ...row,
+    providerThreadId: null,
+    type: "user_input_request" as const,
+    requestId,
+    questions: [question],
+    questionAnswer: { requestId, answers: { finish: "matte-id" }, attachmentsByQuestionId: {} },
+  };
+  const source = {
+    kind: "home",
+    notice: "ask",
+    environmentId: laptop,
+    threadId: row.threadId,
+    title: "Paper",
+    requestId,
+    requestItemId: row.id,
+    questions: [question],
+  } as const;
+
+  it("recovers only the completed worker card's own answer and displays its option label", () => {
+    expect(homeRequestResult(source, item)?.answer).toBe("Matte");
+    expect(homeRequestResult(source, { ...item, threadId: ThreadId.make("other") })).toBeNull();
+    expect(
+      homeRequestResult(source, { ...item, id: v2MessageRow("another item", 2).item.id }),
+    ).toBeNull();
+    expect(
+      homeRequestResult(source, {
+        ...item,
+        questionAnswer: { ...item.questionAnswer, requestId: "other" },
+      })?.answer,
+    ).toBeUndefined();
+    expect(
+      homeRequestResult(source, {
+        ...item,
+        questionAnswer: { ...item.questionAnswer, answers: { other: "No" } },
+      })?.answer,
+    ).toBeUndefined();
+    for (const status of ["failed", "cancelled", "waiting"] as const) {
+      expect(homeRequestResult(source, { ...item, status })).toEqual({ status });
+    }
+  });
+
+  it("shows only a secure request's status, never an answer", () => {
+    const secure = {
+      ...row,
+      providerThreadId: null,
+      type: "secret_request" as const,
+      delivery: "file" as const,
+      secretStatus: "saved" as const,
+      label: "Access",
+      reason: "Sign in",
+    };
+    expect(
+      homeRequestResult({ ...source, requestId: RuntimeRequestId.make(row.id) }, secure),
+    ).toEqual({
+      status: "completed",
+    });
+    expect(homeRequestResult(source, secure)).toBeNull();
+  });
+
+  it("includes an answer received mid-draft in the Main follow-up without changing its target", () => {
+    const key = homeKey(home(laptop));
+    const registry = AtomRegistry.make();
+    const shell = (pending: boolean) =>
+      presentThreadShell(laptop, {
+        ...v2ThreadShell,
+        pendingRuntimeRequest: pending
+          ? { id: requestId, kind: "user_input", createdAt: v2ThreadShell.createdAt }
+          : null,
+      });
+    const shells = Atom.make([shell(true)]);
+    const { homeComposerReplyAtom } = createHomeChildAtoms({
+      label: "test",
+      homesAtom: Atom.make([home(laptop)]),
+      threadShellsAtom: shells,
+      threadStructureAtom: () => Atom.make(null),
+      configValueAtom: () => Atom.make(null),
+      linkNamesAtom: () => Atom.make(AsyncResult.success({ links: [] })),
+      turnItem: ({ environmentId, input }) => {
+        expect([environmentId, input.threadId, input.itemId]).toEqual([
+          laptop,
+          source.threadId,
+          row.id,
+        ]);
+        return Atom.make(
+          AsyncResult.success({
+            item: {
+              ...item,
+              questionAnswer: {
+                ...item.questionAnswer,
+                answers: { finish: "Uncoated\nBoth sides" },
+              },
+            },
+          }),
+        );
+      },
+    });
+    const target = { id: "card", title: source.title, source, text: question.question };
+    registry.set(homeReplyAtom(key), target);
+    const active = homeComposerReplyAtom(key);
+    expect(registry.get(active)).toEqual(target);
+    registry.set(shells, [shell(false)]);
+    expect(formatHomeReply(registry.get(active)!, "Why?")).toBe(
+      `> [Paper](t3-thread://v2/laptop/${source.threadId}) · Which finish?\n> Uncoated\n> Both sides\n\nWhy?`,
+    );
+    expect(registry.get(homeReplyAtom(key))).toBe(target);
   });
 });
 

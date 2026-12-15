@@ -20,15 +20,24 @@ export function HomeSessionActions(props: {
   onSwitch: () => void;
 }) {
   const gt = useGT();
+  const label = props.main ? gt`Orchestrator` : gt`Back to Main`;
   return (
-    <div className="ms-auto flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">
+    <div className="@container/home flex min-w-0 flex-1 items-center justify-end gap-2 [-webkit-app-region:no-drag]">
       {props.main ? (
         <QuestionCount threadKey={scopedThreadKey(props.threadRef)} onJump={props.onJump} />
       ) : null}
-      <Button variant="ghost-muted" size="compact" onClick={props.onSwitch}>
-        {props.main ? <MessagesSquareIcon aria-hidden /> : <ArrowLeftIcon aria-hidden />}
-        {props.main ? gt`Orchestrator` : gt`Back to Main`}
-      </Button>
+      <div className="@container/switch flex min-w-9 max-w-32 flex-1 justify-end">
+        <Button
+          aria-label={label}
+          title={label}
+          variant="ghost-muted"
+          size="compact"
+          onClick={props.onSwitch}
+        >
+          {props.main ? <MessagesSquareIcon aria-hidden /> : <ArrowLeftIcon aria-hidden />}
+          <span className="hidden @min-[7.5rem]/switch:inline">{label}</span>
+        </Button>
+      </div>
     </div>
   );
 }
@@ -43,9 +52,9 @@ function QuestionCount({ threadKey, onJump }: { threadKey: string; onJump: (id: 
     <Popover>
       <PopoverTrigger aria-label={label} render={<Button variant="outline" size="sm-pill" />}>
         <MessageCircleQuestionIcon aria-hidden />
-        <span className="hidden sm:inline">{label}</span>
-        <span className="sm:hidden">{count}</span>
-        <ChevronDownIcon aria-hidden />
+        <span className="hidden @min-[17rem]/home:inline">{label}</span>
+        <span className="@min-[17rem]/home:hidden">{count}</span>
+        <ChevronDownIcon aria-hidden className="hidden @min-[7.5rem]/home:block" />
       </PopoverTrigger>
       <PopoverPopup align="end" className="w-80 max-w-[calc(100vw-2rem)]">
         <div className="px-2 py-1 text-xs font-medium text-muted-foreground">{gt`Jump to a question`}</div>

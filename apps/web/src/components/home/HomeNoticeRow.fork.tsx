@@ -3,6 +3,7 @@ import {
   homeAnswerAtom,
   homeAnswerControl,
   homeAskState,
+  homeRequestResult,
   homeNoticeText,
   mainSentAt,
 } from "@t3tools/client-runtime/state/home";
@@ -117,14 +118,14 @@ function HomeAsk(props: {
   const shell = useQuietThreadShell(scopeThreadRef(source.environmentId, source.threadId));
   const main = useQuietThreadProjection(source.requestId === undefined ? threadRef : null);
   const answerAtom = homeAnswerAtom(JSON.stringify([routeThreadKey, props.target.id]));
-  const [{ draft, sent }, setAnswer] = useAtom(answerAtom);
+  const [{ draft, sent, sending }, setAnswer] = useAtom(answerAtom);
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn);
   const respondToApproval = useOrchestrationCommand(threadEnvironment.respondToApproval);
   const respondToUserInput = useOrchestrationCommand(threadEnvironment.respondToUserInput);
   const { requestId, requestItemId } = source;
   const pendingRequestId = shell?.source.pendingRuntimeRequest?.id ?? null;
   const card = useTurnItemDetail(
-    sent || requestId === undefined || requestItemId === undefined || pendingRequestId === requestId
+    requestId === undefined || requestItemId === undefined || pendingRequestId === requestId
       ? null
       : {
           environmentId: source.environmentId,
@@ -133,40 +134,55 @@ function HomeAsk(props: {
           revision: shell?.updatedAt ?? "unloaded",
         },
   );
-  const state = sent
-    ? "answered"
-    : homeAskState({
-        requestId,
-        noticeAt: props.createdAt,
-        shell:
-          shell === null
-            ? null
-            : {
-                pendingRequestId,
-                latestUserMessageAt: shell.latestUserMessageAt,
-                latestUserAuthoredMessageAt: shell.latestUserAuthoredMessageAt,
-              },
-        mainSentAt: mainSentAt(main, source),
-        requestCardStatus: card.data?.item?.status ?? null,
-      });
-  const closed = state === "answered" || state === "closed" || shell?.archivedAt != null;
+  const result = homeRequestResult(source, card.data?.item);
+  const state = homeAskState({
+    requestId,
+    noticeAt: props.createdAt,
+    shell:
+      shell === null
+        ? null
+        : {
+            pendingRequestId,
+            latestUserMessageAt: shell.latestUserMessageAt,
+            latestUserAuthoredMessageAt: shell.latestUserAuthoredMessageAt,
+          },
+    mainSentAt: mainSentAt(main, source),
+    requestCardStatus: result?.status ?? null,
+  });
+  const answerText = props.texting ? (result?.answer ?? sent) : sent;
+  const closed = state === "answered" || state === "closed" || shell?.archivedAt != null || !!sent;
+  const status = (() => {
+    if (props.texting && state === "closed") {
+      return result?.status === "failed" ? gt`Failed` : gt`Cancelled`;
+    }
+    if (answerText) return gt`Answered · ${{ answer: answerText }}`;
+    if (state === "answered" && (!props.texting || requestId !== undefined)) return gt`Answered`;
+    if (closed) return gt`Closed`;
+    if (sending) return gt`Sending…`;
+    if (props.texting && state === "unknown" && !card.isPending) return gt`Unavailable`;
+    return null;
+  })();
   const control =
-    !closed && number > 0 && state === "open" && canOperate && canOperateThread
+    !sending && !closed && number > 0 && state === "open" && canOperate && canOperateThread
       ? homeAnswerControl(source)
       : null;
   const { environmentId, threadId } = source;
   const send = async (label: string, respond: () => Promise<{ _tag: string }>) => {
+    const current = appAtomRegistry.get(answerAtom);
     if (
-      appAtomRegistry.get(answerAtom).sent !== null ||
+      current.sending ||
+      current.sent !== null ||
       !appAtomRegistry
         .get(homeQuestionsAtom(routeThreadKey))
         .some((q) => q.itemId === props.target.id)
     )
       return;
 
-    setAnswer({ draft: "", sent: label });
+    setAnswer({ draft, sent: null, sending: true });
     if ((await respond())._tag === "Failure") {
       setAnswer({ draft, sent: null });
+    } else {
+      setAnswer({ draft: "", sent: label });
     }
   };
   const approve = (decision: ProviderApprovalDecision) =>
@@ -232,14 +248,24 @@ function HomeAsk(props: {
   const content = (
     <div className={cn(props.texting && "wrap-anywhere", closed && "text-muted-foreground")}>
       <ThreadName source={source} number={number} />
-      <p className="whitespace-pre-wrap text-base leading-relaxed">{text}</p>
-      {closed ? (
-        <p role="status" className="mt-1 text-xs">
-          {sent
-            ? gt`Answered · ${{ answer: sent }}`
-            : state === "answered"
-              ? gt`Answered`
-              : gt`Closed`}
+      <p
+        className={cn(
+          "whitespace-pre-wrap",
+          props.texting ? "text-sm leading-relaxed" : "text-base leading-relaxed",
+        )}
+      >
+        {text}
+      </p>
+      {status ? (
+        <p
+          role="status"
+          className={cn(
+            "mt-1 whitespace-pre-wrap",
+            props.texting && answerText ? "text-sm leading-relaxed text-foreground" : "text-xs",
+            result?.status === "failed" && "text-destructive-foreground",
+          )}
+        >
+          {status}
         </p>
       ) : null}
       {choices.length > 0 ? (
@@ -281,7 +307,7 @@ function HomeAsk(props: {
     </div>
   );
   return props.texting ? (
-    <HomeBubble target={props.target} canReply={!closed && number > 0} wide={!!acceptsText}>
+    <HomeBubble target={props.target} wide={!!acceptsText}>
       {content}
     </HomeBubble>
   ) : (
