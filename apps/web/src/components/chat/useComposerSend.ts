@@ -1,10 +1,5 @@
 import { homeQuestionsAtom } from "~/state/home";
-import {
-  formatHomeReply,
-  homeReplyAnswer,
-  homeReplyAtom,
-  type HomeReply,
-} from "@t3tools/client-runtime/state/home";
+import { formatHomeReply, homeReplyAtom, type HomeReply } from "@t3tools/client-runtime/state/home";
 import * as Equal from "effect/Equal";
 import { msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -419,7 +414,6 @@ export function useComposerSend(input: ComposerSendInput) {
   const handleNewThread = useNewThreadHandler();
   const navigate = useNavigate();
   const clientSettingsHydrated = useClientSettingsHydrated();
-  const answerHomeQuestion = useOrchestrationCommand(threadEnvironment.respondToUserInput);
   const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
     reportFailure: false,
   });
@@ -879,25 +873,6 @@ export function useComposerSend(input: ComposerSendInput) {
             description: m(msg("Nothing sent. Your draft is still here.")),
           }),
         );
-        return;
-      }
-      const answer = homeReplyAnswer(open.source, draftPrompt);
-      if (
-        answer &&
-        !draftHasNonPromptContent(composerDraftTarget) &&
-        readEnvironmentScope(answer.environmentId, AuthOrchestrationOperateScope)
-      ) {
-        sendInFlightRef.current = true;
-        const result = await answerHomeQuestion(answer);
-        sendInFlightRef.current = false;
-        if (
-          result._tag === "Success" &&
-          useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.prompt ===
-            draftPrompt
-        ) {
-          setComposerDraftPrompt(composerDraftTarget, "");
-          clearQuote();
-        }
         return;
       }
     }

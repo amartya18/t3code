@@ -244,7 +244,8 @@ import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { HomeVoicePill } from "../home-voice/HomeVoicePill";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
 import { ThreadGuestShareBar } from "./ThreadGuestShareBar";
-import { HomeReplyPreview, useSubmitHomeReply } from "../home/HomeReply.fork";
+import { homeQuestionsAtom } from "../../state/home";
+import { HomeReplyPreview } from "../home/HomeReply.fork";
 import { isHomeMain, homeReplyAtom, type HomeReply } from "@t3tools/client-runtime/state/home";
 import { HomeChildrenPills } from "../home/HomeChildrenPills";
 import { ThreadSideChatsRow } from "./ThreadSideChatsRow";
@@ -577,7 +578,6 @@ function ThreadDetailBody(
       : isHomeThreadId(props.selectedThread.id)
         ? props.selectedThread.id
         : null;
-  const submitHomeReply = useSubmitHomeReply();
   const childThreadInputs = useChildThreadInputs({
     environmentId: props.environmentId,
     threadId: props.selectedThread.id,
@@ -1444,17 +1444,14 @@ function ThreadDetailBody(
       (props.activePendingApprovals.length > 0 || props.activePendingUserInput)
     )
       return null;
-    if (props.composerDraftKey && props.homeReply?.source?.notice === "ask") {
-      if (
-        await submitHomeReply(
-          selectedThreadKey,
-          props.composerDraftKey,
-          props.homeReply,
-          stillSendable,
-        )
-      )
-        return null;
-      if (scope.aborted || stillSendable?.() === false) return null;
+    if (
+      props.homeReply?.source?.notice === "ask" &&
+      !appAtomRegistry
+        .get(homeQuestionsAtom(selectedThreadKey))
+        .some((question) => question.itemId === props.homeReply?.id)
+    ) {
+      Dialog.alert(gt`Question no longer open`, gt`Nothing sent. Your draft is still here.`);
+      return null;
     }
     const hasUserMessage = selectedThreadFeed.some(
       (entry) => entry.type === "message" && entry.message.role === "user",

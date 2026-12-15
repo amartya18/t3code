@@ -1,8 +1,15 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { homeAskState, homeNoticeText, mainSentAt } from "@t3tools/client-runtime/state/home";
+import {
+  homeAnswerAtom,
+  homeAnswerControl,
+  homeAskState,
+  homeNoticeText,
+  mainSentAt,
+} from "@t3tools/client-runtime/state/home";
 import {
   AuthOrchestrationOperateScope,
+  MessageId,
   type EnvironmentId,
   type HomeNoticeNotificationSource,
   type ProviderApprovalDecision,
@@ -10,13 +17,14 @@ import {
 } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
 import { useGT } from "gt-react-native";
-import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { AppText as Text } from "../../components/ui/AppText";
+import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import { appAtomRegistry } from "../../state/atom-registry";
+import { uuidv4 } from "../../lib/uuid";
 import { homeQuestionsAtom } from "../../state/home";
 import type { HomeReply } from "@t3tools/client-runtime/state/home";
 import { HomeReplyGesture } from "./HomeReply.fork";
@@ -124,9 +132,8 @@ function HomeAsk(props: {
   mainThreadId: ThreadId;
 }) {
   const { source, text, id } = props.target;
-  const questions = useAtomValue(
-    homeQuestionsAtom(scopedThreadKey(props.mainEnvironmentId, props.mainThreadId)),
-  );
+  const routeThreadKey = scopedThreadKey(props.mainEnvironmentId, props.mainThreadId);
+  const questions = useAtomValue(homeQuestionsAtom(routeThreadKey));
   const number = questions.findIndex((q) => q.itemId === id) + 1;
   const gt = useGT();
   const canOperate = useEnvironmentScope(source.environmentId, AuthOrchestrationOperateScope);
@@ -136,8 +143,9 @@ function HomeAsk(props: {
       ? scopeThreadRef(props.mainEnvironmentId, props.mainThreadId)
       : null,
   );
-  const [sent, setSent] = useState<string | null>(null);
-  const sending = useRef(false);
+  const answerAtom = homeAnswerAtom(JSON.stringify([routeThreadKey, props.target.id]));
+  const [{ draft, sent }, setAnswer] = useAtom(answerAtom);
+  const startTurn = useAtomCommand(threadEnvironment.startTurn, { reportFailure: false });
   const respondToApproval = useAtomCommand(threadEnvironment.respondToApproval, {
     reportFailure: false,
   });
@@ -175,53 +183,95 @@ function HomeAsk(props: {
         requestCardStatus: card.data?.item?.status ?? null,
       });
   const closed = state === "answered" || state === "closed" || shell?.archivedAt != null;
-  const question = source.questions?.length === 1 ? source.questions[0] : undefined;
-  const target = { environmentId: source.environmentId, threadId: source.threadId };
-
+  const control =
+    !closed && number > 0 && state === "open" && canOperate ? homeAnswerControl(source) : null;
+  const { environmentId, threadId } = source;
   const send = async (label: string, respond: () => Promise<{ _tag: string }>) => {
-    if (sending.current) return;
-    sending.current = true;
+    if (
+      appAtomRegistry.get(answerAtom).sent !== null ||
+      !appAtomRegistry
+        .get(homeQuestionsAtom(routeThreadKey))
+        .some((q) => q.itemId === props.target.id)
+    )
+      return;
     void Haptics.selectionAsync();
-    setSent(label);
+    setAnswer({ draft: "", sent: label });
     if ((await respond())._tag === "Failure") {
-      sending.current = false;
-      setSent(null);
+      setAnswer({ draft, sent: null });
       Dialog.alert(gt`Could not send answer`, gt`Check the question and try again.`);
     }
   };
   const approve = (decision: ProviderApprovalDecision) =>
-    requestId &&
+    control?.kind === "approval" &&
     send(decision === "accept" ? gt`Approved` : gt`Declined`, () =>
       respondToApproval({
-        environmentId: target.environmentId,
-        input: { threadId: target.threadId, requestId, decision },
+        environmentId,
+        input: { threadId, requestId: control.requestId, decision },
       }),
     );
   const answer = (label: string, value: string) =>
-    requestId &&
-    question &&
+    control?.kind === "question" &&
     send(label, () =>
       respondToUserInput({
-        environmentId: target.environmentId,
-        input: { threadId: target.threadId, requestId, answers: { [question.id]: value } },
+        environmentId,
+        input: { threadId, requestId: control.requestId, answers: { [control.questionId]: value } },
       }),
     );
-
   const choices =
-    closed || state !== "open" || !canOperate || requestId === undefined
-      ? []
-      : source.approval
-        ? [
-            { label: gt`Approve`, decision: "accept" as const },
-            { label: gt`Decline`, decision: "decline" as const },
-          ]
-        : (question?.options ?? []).map((option) => ({
+    control?.kind === "approval"
+      ? [
+          { label: gt`Approve`, decision: "accept" as const },
+          { label: gt`Decline`, decision: "decline" as const },
+        ]
+      : control?.kind === "question"
+        ? control.options.map((option) => ({
             label: option.label,
             value: option.value ?? option.label,
-          }));
-
+          }))
+        : [];
+  const acceptsText =
+    control?.kind === "message"
+      ? shell && !pendingRequestId && !shell.hasPendingApprovals && !shell.hasPendingUserInput
+      : control?.kind === "question" && !control.options.length;
+  const submitText = () => {
+    const value = draft.trim();
+    if (!value || !acceptsText || !shell) return;
+    if (control?.kind === "question") {
+      void answer(value, value);
+      return;
+    }
+    void send(value, () =>
+      startTurn({
+        environmentId,
+        input: {
+          threadId,
+          dispatchMode: "start",
+          creationSource: "mobile",
+          message: {
+            messageId: MessageId.make(uuidv4()),
+            role: "user",
+            text: value,
+            attachments: [],
+          },
+          runtimeMode: shell.runtimeMode,
+          interactionMode: shell.interactionMode,
+        },
+      }),
+    );
+  };
   const { onReply } = props;
-  const content = (
+  const prompt = (
+    <Text
+      selectable
+      className={cn(
+        "font-sans text-base leading-6",
+        closed ? "text-foreground-muted" : "text-foreground",
+      )}
+    >
+      {text}
+    </Text>
+  );
+  return (
     <View
       className={cn(
         "mb-2 max-w-[92%] self-start gap-1 rounded-[20px] rounded-bl-md border px-3.5 py-3",
@@ -229,15 +279,13 @@ function HomeAsk(props: {
       )}
     >
       <ThreadName source={source} mainEnvironmentId={props.mainEnvironmentId} number={number} />
-      <Text
-        selectable
-        className={cn(
-          "font-sans text-base leading-6",
-          closed ? "text-foreground-muted" : "text-foreground",
-        )}
-      >
-        {text}
-      </Text>
+      {!closed && number > 0 && onReply ? (
+        <HomeReplyGesture target={props.target} onReply={onReply}>
+          {prompt}
+        </HomeReplyGesture>
+      ) : (
+        prompt
+      )}
       {closed ? (
         <Text className="font-sans text-xs text-foreground-muted">
           {sent
@@ -263,22 +311,28 @@ function HomeAsk(props: {
           ))}
         </View>
       ) : null}
-      {!closed && number > 0 && choices.length === 0 && onReply ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => onReply(props.target)}
-          className="min-h-11 justify-center self-start active:opacity-60"
-        >
-          <Text className="font-t3-medium text-sm text-foreground">{gt`Reply in chat`}</Text>
-        </Pressable>
+      {acceptsText ? (
+        <View className="mt-1 min-w-52 flex-row items-center gap-1">
+          <TextInput
+            value={draft}
+            onChangeText={(value) => setAnswer({ draft: value, sent: null })}
+            accessibilityLabel={gt`Type your answer`}
+            placeholder={gt`Type your answer`}
+            returnKeyType="send"
+            onSubmitEditing={submitText}
+            className="min-h-11 flex-1 rounded-xl border border-border px-3 text-base text-foreground"
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={gt`Send`}
+            disabled={!draft.trim()}
+            onPress={submitText}
+            className="size-11 items-center justify-center rounded-full active:bg-subtle disabled:opacity-40"
+          >
+            <SymbolView name="arrow.up.circle" size={30} tintColorClassName="accent-foreground" />
+          </Pressable>
+        </View>
       ) : null}
     </View>
-  );
-  return !closed && number > 0 && onReply ? (
-    <HomeReplyGesture target={props.target} onReply={onReply}>
-      {content}
-    </HomeReplyGesture>
-  ) : (
-    content
   );
 }

@@ -1,5 +1,11 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { homeAskState, homeNoticeText, mainSentAt } from "@t3tools/client-runtime/state/home";
+import {
+  homeAnswerAtom,
+  homeAnswerControl,
+  homeAskState,
+  homeNoticeText,
+  mainSentAt,
+} from "@t3tools/client-runtime/state/home";
 import type {
   HomeNoticeNotificationSource,
   OrchestrationV2TurnItem,
@@ -7,15 +13,19 @@ import type {
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { ChevronRightIcon } from "lucide-react";
-import { useAtomValue } from "@effect/atom-react";
+import { ArrowUpIcon, ChevronRightIcon } from "lucide-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
 import { homeQuestionsAtom } from "~/state/home";
 import { useHomeTexting } from "./homeTexting.fork";
 import { HomeBubble } from "./HomeReply.fork";
-import { use, useRef, useState } from "react";
+import { use } from "react";
 
 import { openLinkedThreadRead } from "~/lib/sideChatPane";
-import { cn } from "~/lib/utils";
+import { cn, newMessageId } from "~/lib/utils";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { useEnvironmentScope } from "~/state/session";
+import { Input } from "../ui/input";
 import { useQuietThreadProjection, useQuietThreadShell } from "~/state/entities";
 import { useTurnItemDetail } from "~/state/queries";
 import { threadEnvironment } from "~/state/threads";
@@ -100,12 +110,14 @@ function HomeAsk(props: {
   const { source, text } = props.target;
   const gt = useGT();
   const { canOperateThread, threadRef, routeThreadKey } = use(TimelineRowCtx);
+  const canOperate = useEnvironmentScope(source.environmentId, AuthOrchestrationOperateScope);
   const questions = useAtomValue(homeQuestionsAtom(routeThreadKey));
   const number = questions.findIndex((q) => q.itemId === props.target.id) + 1;
   const shell = useQuietThreadShell(scopeThreadRef(source.environmentId, source.threadId));
   const main = useQuietThreadProjection(source.requestId === undefined ? threadRef : null);
-  const [sent, setSent] = useState<string | null>(null);
-  const sending = useRef(false);
+  const answerAtom = homeAnswerAtom(JSON.stringify([routeThreadKey, props.target.id]));
+  const [{ draft, sent }, setAnswer] = useAtom(answerAtom);
+  const startTurn = useOrchestrationCommand(threadEnvironment.startTurn);
   const respondToApproval = useOrchestrationCommand(threadEnvironment.respondToApproval);
   const respondToUserInput = useOrchestrationCommand(threadEnvironment.respondToUserInput);
   const { requestId, requestItemId } = source;
@@ -137,53 +149,78 @@ function HomeAsk(props: {
         requestCardStatus: card.data?.item?.status ?? null,
       });
   const closed = state === "answered" || state === "closed" || shell?.archivedAt != null;
-  const question = source.questions?.length === 1 ? source.questions[0] : undefined;
-  const target = { environmentId: source.environmentId, threadId: source.threadId };
-
+  const control =
+    !closed && number > 0 && state === "open" && canOperate && canOperateThread
+      ? homeAnswerControl(source)
+      : null;
+  const { environmentId, threadId } = source;
   const send = async (label: string, respond: () => Promise<{ _tag: string }>) => {
-    if (sending.current) return;
-    sending.current = true;
-    setSent(label);
+    if (
+      appAtomRegistry.get(answerAtom).sent !== null ||
+      !appAtomRegistry
+        .get(homeQuestionsAtom(routeThreadKey))
+        .some((q) => q.itemId === props.target.id)
+    )
+      return;
+
+    setAnswer({ draft: "", sent: label });
     if ((await respond())._tag === "Failure") {
-      sending.current = false;
-      setSent(null);
+      setAnswer({ draft, sent: null });
     }
   };
   const approve = (decision: ProviderApprovalDecision) =>
-    requestId &&
+    control?.kind === "approval" &&
     send(decision === "accept" ? gt`Approved` : gt`Declined`, () =>
       respondToApproval({
-        environmentId: target.environmentId,
-        input: { threadId: target.threadId, requestId, decision },
+        environmentId,
+        input: { threadId, requestId: control.requestId, decision },
       }),
     );
   const answer = (label: string, value: string) =>
-    requestId &&
-    question &&
+    control?.kind === "question" &&
     send(label, () =>
       respondToUserInput({
-        environmentId: target.environmentId,
+        environmentId,
+        input: { threadId, requestId: control.requestId, answers: { [control.questionId]: value } },
+      }),
+    );
+  const choices =
+    control?.kind === "approval"
+      ? [
+          { label: gt`Approve`, decision: "accept" as const },
+          { label: gt`Decline`, decision: "decline" as const },
+        ]
+      : control?.kind === "question"
+        ? control.options.map((option) => ({
+            label: option.label,
+            value: option.value ?? option.label,
+          }))
+        : [];
+  const acceptsText =
+    control?.kind === "message"
+      ? shell && !pendingRequestId && !shell.hasPendingApprovals && !shell.hasPendingUserInput
+      : control?.kind === "question" && !control.options.length;
+  const submitText = () => {
+    const value = draft.trim();
+    if (!value || !acceptsText || !shell) return;
+    if (control?.kind === "question") {
+      void answer(value, value);
+      return;
+    }
+    void send(value, () =>
+      startTurn({
+        environmentId,
         input: {
-          threadId: target.threadId,
-          requestId,
-          answers: { [question.id]: value },
+          threadId,
+          dispatchMode: "start",
+
+          message: { messageId: newMessageId(), role: "user", text: value, attachments: [] },
+          runtimeMode: shell.runtimeMode,
+          interactionMode: shell.interactionMode,
         },
       }),
     );
-
-  const choices =
-    closed || state !== "open" || !canOperateThread || requestId === undefined
-      ? []
-      : source.approval
-        ? [
-            { label: gt`Approve`, decision: "accept" as const },
-            { label: gt`Decline`, decision: "decline" as const },
-          ]
-        : (question?.options ?? []).map((option) => ({
-            label: option.label,
-            value: option.value ?? option.label,
-          }));
-
+  };
   const content = (
     <div className={cn(closed && "text-muted-foreground")}>
       <ThreadName source={source} number={number} />
@@ -213,10 +250,30 @@ function HomeAsk(props: {
           ))}
         </div>
       ) : null}
+      {acceptsText ? (
+        <form
+          className="mt-2 flex items-center gap-1.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submitText();
+          }}
+        >
+          <Input
+            value={draft}
+            onChange={(event) => setAnswer({ draft: event.target.value, sent: null })}
+            placeholder={gt`Type your answer`}
+            aria-label={gt`Type your answer`}
+            autoComplete="off"
+          />
+          <Button type="submit" size="icon-sm" aria-label={gt`Send`} disabled={!draft.trim()}>
+            <ArrowUpIcon aria-hidden />
+          </Button>
+        </form>
+      ) : null}
     </div>
   );
   return props.texting ? (
-    <HomeBubble target={props.target} canReply={!closed && number > 0} showReply={!choices.length}>
+    <HomeBubble target={props.target} canReply={!closed && number > 0}>
       {content}
     </HomeBubble>
   ) : (

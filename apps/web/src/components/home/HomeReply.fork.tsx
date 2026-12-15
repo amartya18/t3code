@@ -57,13 +57,11 @@ export function HomeBubble({
   mine,
   children,
   canReply = true,
-  showReply,
 }: {
   target: HomeReply;
   mine?: boolean;
   children: ReactNode;
   canReply?: boolean;
-  showReply?: boolean;
 }) {
   const gt = useGT();
   const { routeThreadKey, canOperateThread } = use(TimelineRowCtx);
@@ -90,7 +88,9 @@ export function HomeBubble({
         onTouchStart={(event) => {
           const point = event.touches[0];
           start.current =
-            event.touches.length === 1 && point ? { x: point.clientX, y: point.clientY } : null;
+            !(event.target instanceof HTMLInputElement) && event.touches.length === 1 && point
+              ? { x: point.clientX, y: point.clientY }
+              : null;
         }}
         onTouchCancel={() => {
           start.current = null;
@@ -109,6 +109,7 @@ export function HomeBubble({
         }}
         onContextMenu={(event) => {
           if (
+            event.target instanceof HTMLInputElement ||
             !canOperateThread ||
             !event.currentTarget.ownerDocument.defaultView?.matchMedia("(pointer: coarse)").matches
           )
@@ -122,12 +123,7 @@ export function HomeBubble({
         }}
       >
         {children}
-        {canReply && canOperateThread && showReply ? (
-          <Button variant="ghost-muted" size="compact" onClick={reply}>
-            <ReplyIcon aria-hidden />
-            {gt`Reply in chat`}
-          </Button>
-        ) : canReply && canOperateThread && target.text.trim() ? (
+        {canReply && canOperateThread && target.text.trim() ? (
           <div
             className={cn(
               "absolute top-1/2 -translate-y-1/2 px-1 group-hover/talk:opacity-100 focus-within:opacity-100",

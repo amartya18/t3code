@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import { AuthOrchestrationOperateScope, MessageId } from "@t3tools/contracts";
+import type { HomeReply } from "@t3tools/client-runtime/state/home";
+import { MessageId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -16,16 +17,6 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { homeQuestionsAtom } from "../../state/home";
-import * as Dialog from "../../components/ui/Dialog";
-import { appAtomRegistry } from "../../state/atom-registry";
-import { readEnvironmentScope } from "../../state/session";
-import { threadEnvironment } from "../../state/threads";
-import { useAtomCommand } from "../../state/use-atom-command";
-import {
-  clearComposerDraftContent,
-  getComposerDraftSnapshot,
-} from "../../state/use-composer-drafts";
-import { homeReplyAnswer, homeReplyAtom, type HomeReply } from "@t3tools/client-runtime/state/home";
 import { requestThreadMessageJump } from "../threads/threadMessageJump";
 
 export function HomeReplyGesture(props: {
@@ -117,44 +108,4 @@ export function HomeReplyPreview(props: {
       </Pressable>
     </View>
   );
-}
-
-export function useSubmitHomeReply() {
-  const gt = useGT();
-  const respond = useAtomCommand(threadEnvironment.respondToUserInput, { reportFailure: false });
-  return async (
-    threadKey: string,
-    draftKey: string,
-    reply: HomeReply,
-    stillSendable?: () => boolean,
-  ) => {
-    const question = appAtomRegistry
-      .get(homeQuestionsAtom(threadKey))
-      .find((q) => q.itemId === reply.id);
-    if (!question) {
-      Dialog.alert(gt`Question no longer open`, gt`Nothing sent. Your draft is still here.`);
-      return true;
-    }
-    const draft = getComposerDraftSnapshot(draftKey);
-    const answer = homeReplyAnswer(question.source, draft.text);
-    if (
-      !answer ||
-      draft.attachments.length ||
-      draft.context ||
-      !readEnvironmentScope(answer.environmentId, AuthOrchestrationOperateScope)
-    )
-      return false;
-    const result = await respond(answer);
-    if (result._tag === "Failure") {
-      Dialog.alert(gt`Could not send answer`, gt`Check the question and try again.`);
-    } else if (
-      stillSendable?.() !== false &&
-      getComposerDraftSnapshot(draftKey).text === draft.text
-    ) {
-      clearComposerDraftContent(draftKey);
-      if (appAtomRegistry.get(homeReplyAtom(threadKey)) === reply)
-        appAtomRegistry.set(homeReplyAtom(threadKey), null);
-    }
-    return true;
-  };
 }

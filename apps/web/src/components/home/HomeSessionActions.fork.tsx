@@ -39,30 +39,13 @@ function QuestionCount({ threadKey, onJump }: { threadKey: string; onJump: (id: 
   const count = questions.length;
   if (!count) return null;
   const label = gt`${plural({ count }, { one: part`${{ count }} question`, other: part`${{ count }} questions` })}`;
-  const content = (
-    <>
-      <MessageCircleQuestionIcon aria-hidden />
-      <span className="hidden sm:inline">{label}</span>
-      <span className="sm:hidden">{count}</span>
-      {count > 1 ? <ChevronDownIcon aria-hidden /> : null}
-    </>
-  );
-  if (count === 1) {
-    return (
-      <Button
-        variant="outline"
-        size="sm-pill"
-        aria-label={label}
-        onClick={() => onJump(questions[0]!.itemId)}
-      >
-        {content}
-      </Button>
-    );
-  }
   return (
     <Popover>
       <PopoverTrigger aria-label={label} render={<Button variant="outline" size="sm-pill" />}>
-        {content}
+        <MessageCircleQuestionIcon aria-hidden />
+        <span className="hidden sm:inline">{label}</span>
+        <span className="sm:hidden">{count}</span>
+        <ChevronDownIcon aria-hidden />
       </PopoverTrigger>
       <PopoverPopup align="end" className="w-80 max-w-[calc(100vw-2rem)]">
         <div className="px-2 py-1 text-xs font-medium text-muted-foreground">{gt`Jump to a question`}</div>

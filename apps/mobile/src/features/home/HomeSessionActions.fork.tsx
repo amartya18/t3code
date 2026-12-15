@@ -29,13 +29,12 @@ function QuestionCount({ threadKey }: { threadKey: string }) {
       accessibilityRole="button"
       accessibilityLabel={label}
       className="h-11 flex-row items-center gap-1 px-2 active:opacity-60"
-      onPress={count === 1 ? () => jump(questions[0]!.itemId) : undefined}
     >
-      <SymbolView name="questionmark.bubble" size={16} tintColorClassName="accent-foreground" />
+      <SymbolView name="questionmark.bubble" size={15} tintColorClassName="accent-foreground" />
       <Text className="font-t3-medium text-sm tabular-nums text-foreground">{count}</Text>
+      <SymbolView name="chevron.down" size={10} tintColorClassName="accent-foreground-muted" />
     </Pressable>
   );
-  if (count === 1) return button;
   return (
     <Menu
       title={gt`Jump to a question`}
@@ -82,12 +81,12 @@ export function HomeSessionActions(props: {
           );
         }}
       >
-        <SymbolView
-          name={inMain ? "bubble.left.and.bubble.right" : "arrow.left"}
-          size={15}
-          tintColorClassName="accent-foreground"
-        />
-        <Text className="font-t3-medium text-sm text-foreground">{label}</Text>
+        {!inMain ? (
+          <SymbolView name="arrow.left" size={15} tintColorClassName="accent-foreground" />
+        ) : null}
+        <Text numberOfLines={1} className="font-t3-medium text-sm text-foreground">
+          {label}
+        </Text>
       </Pressable>
     </View>
   );

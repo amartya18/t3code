@@ -9,7 +9,7 @@ import {
   createHomeChildAtoms,
   createHomesAtom,
   homeAskState,
-  homeReplyAnswer,
+  homeAnswerControl,
   type HomeHost,
   homeKey,
   launchingHome,
@@ -173,11 +173,31 @@ describe("createHomeChildAtoms", () => {
     expect(children.total).toBe(3);
     const open = registry.get(homeQuestionsAtom(homeKey(main)));
     expect(open.map((q) => q.itemId)).toEqual(["item:watched:asked", "item:home-launched:a:asked"]);
-    expect(homeReplyAnswer(open[1]!.source, "Blue")).toEqual({
-      environmentId: laptop,
-      input: { threadId: "home-launched:a", requestId: "asked", answers: { color: "blue-ink" } },
+    const first = open[0]!.source;
+    const second = open[1]!.source;
+    expect(first.threadId).not.toBe(second.threadId);
+    expect(homeAnswerControl(second)).toEqual({
+      kind: "question",
+      requestId: "asked",
+      questionId: "color",
+      options: [{ label: "Blue", value: "blue-ink" }],
     });
-    expect(homeReplyAnswer(open[1]!.source, "Why blue?")).toBeNull();
+    expect(
+      homeAnswerControl({ ...second, questions: [{ id: "address", options: [] }] }),
+    ).toMatchObject({ kind: "question", questionId: "address", options: [] });
+    expect(homeAnswerControl({ ...second, questions: undefined })).toBeNull();
+    expect(
+      homeAnswerControl({
+        ...second,
+        questions: [
+          { id: "a", options: [] },
+          { id: "b", options: [] },
+        ],
+      }),
+    ).toBeNull();
+    expect(homeAnswerControl({ ...second, questions: undefined, requestId: undefined })).toEqual({
+      kind: "message",
+    });
     // Its old question was answered; the thread now waits on a newer approval.
     expect(children.needsYou.find((child) => child.title === "newer")).toMatchObject({
       need: "approval",

@@ -179,18 +179,30 @@ export function homeDraftKey(threadKey: string, reply: HomeReply | null) {
   return reply?.source?.notice === "ask" ? `${threadKey}~home-reply~${reply.id}` : threadKey;
 }
 
-export function homeReplyAnswer(source: HomeNoticeNotificationSource, message: string) {
-  const { environmentId, threadId, requestId, questions } = source;
+export function homeAnswerControl(source: HomeNoticeNotificationSource) {
+  const { requestId, questions } = source;
+  if (source.notice !== "ask") return null;
+  if (requestId === undefined) {
+    return !source.requestItemId && !source.approval && !questions
+      ? { kind: "message" as const }
+      : null;
+  }
+  if (source.approval) return { kind: "approval" as const, requestId };
   const question = questions?.length === 1 ? questions[0] : undefined;
-  const text = message.trim();
-  if (!requestId || !question || !text) return null;
-  const choice = question.options.find((option) => option.label === text);
-  if (question.options.length && !choice) return null;
+  if (!question) return null;
   return {
-    environmentId,
-    input: { threadId, requestId, answers: { [question.id]: choice?.value ?? text } },
+    kind: "question" as const,
+    requestId,
+    questionId: question.id,
+    options: question.options,
   };
 }
+
+export const homeAnswerAtom = Atom.family((_key: string) =>
+  Atom.make<{ draft: string; sent: string | null }>({ draft: "", sent: null }).pipe(
+    Atom.setIdleTTL(5 * 60_000),
+  ),
+);
 
 export interface HomeQuestion {
   readonly itemId: TurnItemId;
