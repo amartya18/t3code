@@ -155,11 +155,9 @@ function connect(connected: boolean) {
   if (connected) appAtomRegistry.set(sessions, appAtomRegistry.get(sessions) + 1);
 }
 
-let day = Date.parse("2026-12-07T12:00:00.000Z");
 let stopWatching = () => {};
 beforeEach(async () => {
-  // A later day each time, past any rest the last test left.
-  vi.useFakeTimers({ now: (day += 24 * 60 * MINUTE) });
+  vi.useFakeTimers({ now: Date.parse("2026-12-07T12:00:00.000Z") });
   phone.files.clear();
   await setVoiceDiagnostics({ diagnostics: true, diagnosticsAudio: true });
   stopWatching = watchVoiceOutbox();
@@ -175,7 +173,10 @@ beforeEach(async () => {
   };
   Object.assign(phone, reset);
 });
-afterEach(() => {
+afterEach(async () => {
+  phone.deleteFails = false;
+  await setVoiceDiagnostics({ diagnostics: false });
+  await vi.runAllTimersAsync();
   stopWatching();
   vi.useRealTimers();
 });
@@ -206,13 +207,26 @@ it("keeps what the server didn't take for the next try, up to 30 days", async ()
   expect(phone.files.size).toBe(0);
 });
 
-it("signs again when iOS held an upload until its signature expired", async () => {
-  const held = { status: 401, held: true as const };
-  phone.answers = [held, held, { status: 204 }];
+it("signs again at once when the server refuses a signature, then waits after a second refusal", async () => {
+  phone.answers = [{ status: 401 }, { status: 401 }, { status: 204 }];
   await openCallLog(thread)();
-  await releaseAfter(20 * MINUTE);
-  await releaseAfter(20 * MINUTE);
+  await vi.advanceTimersByTimeAsync(4_999);
+  expect(sent()).toHaveLength(2);
+  await vi.advanceTimersByTimeAsync(1);
   expect(sent()).toHaveLength(3);
+  expect(phone.files.size).toBe(0);
+});
+
+it("tries a failed upload again on a timer, backing off to every 10 minutes", async () => {
+  phone.answers = ["offline"];
+  await openCallLog(thread)();
+  const waits = [0, 5_000, 30_000, 2 * MINUTE, 10 * MINUTE, 10 * MINUTE];
+  for (const [index, waitMs] of waits.entries()) {
+    await vi.advanceTimersByTimeAsync(waitMs);
+    expect(sent()).toHaveLength(index + 1);
+  }
+  phone.answers = [{ status: 204 }];
+  await vi.advanceTimersByTimeAsync(10 * MINUTE);
   expect(phone.files.size).toBe(0);
 });
 
@@ -259,39 +273,20 @@ it("never sends a file twice at once, and tries again if the server connected du
   expect(phone.files.size).toBe(0);
 });
 
-it("rests 10 minutes after the server refuses a file twice", async () => {
-  phone.answers = [{ status: 500 }];
+it("sends a waiting file at once when the server connects, and again if it couldn't delete it", async () => {
+  phone.answers = ["offline", { status: 204 }];
   await openCallLog(thread)();
-  for (let minute = 0; minute < 9; minute++) {
-    connect(true);
-    await vi.advanceTimersByTimeAsync(MINUTE);
-  }
+  await vi.advanceTimersByTimeAsync(1_000);
+  phone.deleteFails = true;
+  connect(true);
+  await vi.advanceTimersByTimeAsync(0);
   expect(sent()).toHaveLength(2);
   expect(phone.files.size).toBe(1);
 
-  phone.answers = [{ status: 204 }];
-  await vi.advanceTimersByTimeAsync(2 * MINUTE);
-  connect(true);
-  await vi.advanceTimersByTimeAsync(0);
-  expect(phone.files.size).toBe(0);
-});
-
-it("rests after two slow refusals too, and a file it couldn't delete is tried again", async () => {
-  const slow = { status: 500, held: true as const };
-  phone.answers = [slow, slow, { status: 204 }];
-  await openCallLog(thread)();
-  await releaseAfter(6 * MINUTE);
-  await releaseAfter(6 * MINUTE);
-  expect(sent()).toHaveLength(2);
-
-  phone.deleteFails = true;
-  await vi.advanceTimersByTimeAsync(11 * MINUTE);
-  connect(true);
-  await vi.advanceTimersByTimeAsync(0);
   phone.deleteFails = false;
   connect(true);
   await vi.advanceTimersByTimeAsync(0);
-  expect(sent()).toHaveLength(4);
+  expect(sent()).toHaveLength(3);
   expect(phone.files.size).toBe(0);
 });
 
@@ -302,9 +297,7 @@ it("keeps a file even an older server refused as too large", async () => {
   expect(phone.files.size).toBe(1);
 
   phone.answers = [{ status: 204 }];
-  await vi.advanceTimersByTimeAsync(11 * MINUTE);
-  connect(true);
-  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(5_000);
   expect(phone.files.size).toBe(0);
 });
 
