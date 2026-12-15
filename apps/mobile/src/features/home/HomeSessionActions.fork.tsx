@@ -70,7 +70,11 @@ export function HomeSessionActions(props: {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
-        className="h-11 flex-row items-center gap-1 px-2 active:opacity-60"
+        className={
+          inMain
+            ? "h-11 flex-row items-center gap-1 px-2 active:opacity-60"
+            : "size-[44px] items-center justify-center active:opacity-60 android:size-[48px]"
+        }
         onPress={() => {
           void Haptics.selectionAsync();
           Keyboard.dismiss();
@@ -82,12 +86,13 @@ export function HomeSessionActions(props: {
           );
         }}
       >
-        {!inMain ? (
-          <SymbolView name="arrow.left" size={15} tintColorClassName="accent-foreground" />
-        ) : null}
-        <Text numberOfLines={1} className="font-t3-medium text-sm text-foreground">
-          {label}
-        </Text>
+        {inMain ? (
+          <Text numberOfLines={1} className="font-t3-medium text-sm text-foreground">
+            {label}
+          </Text>
+        ) : (
+          <SymbolView name="house" size={20} tintColorClassName="accent-foreground" />
+        )}
       </Pressable>
     </View>
   );
