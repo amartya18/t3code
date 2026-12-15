@@ -249,7 +249,6 @@ import * as FleetService from "./home/FleetService.ts";
 import * as HomeService from "./home/HomeService.ts";
 import { makeVoiceGates } from "./voice/VoiceGates.ts";
 import * as VoiceSendHold from "./voice/VoiceSendHold.ts";
-import { VoiceSessions } from "./voice/VoiceSessions.ts";
 import { makePrepareTerminalLaunch } from "./workspace/restoreMissingWorktree.ts";
 import { terminalOutputStream, withOutputWindow } from "./terminal/OutputProtocol.ts";
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
@@ -2145,7 +2144,6 @@ export const layerWsRpc = (
       const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
       const voiceGates = yield* makeVoiceGates();
       const voiceSendHold = yield* VoiceSendHold.VoiceSendHold;
-      const voiceSessions = yield* VoiceSessions;
       const acpRegistryCatalog = yield* AcpRegistrySupport.AcpRegistryCatalog;
       const acpRegistryRuntimeCoordinator =
         yield* AcpRegistryRuntimeCoordinator.AcpRegistryRuntimeCoordinator;
@@ -4430,10 +4428,9 @@ export const layerWsRpc = (
         [WS_METHODS.homeStartFresh]: (_input) => home.startFresh,
         [WS_METHODS.voiceGateOpen]: (input) =>
           Stream.unwrap(
-            voiceSessions
-              .hold(input.callId, input.peer)
+            agentCalls
+              .voiceSession({ voiceThreadId: input.callId, peer: input.peer })
               .pipe(
-                Effect.andThen(agentCalls.voiceSession),
                 Effect.as(
                   voiceGates
                     .open(input)

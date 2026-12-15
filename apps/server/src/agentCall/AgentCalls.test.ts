@@ -367,26 +367,32 @@ it.effect("an answered call fails when the phone never reports it connected", ()
   ),
 );
 
-it.effect("a connected call completes once no voice session has been open for a minute", () =>
+it.effect("a connected call keeps its relay peer through the grace period", () =>
   withServer((calls) =>
     Effect.gen(function* () {
       const callId = ringing(yield* calls.place({ callerThreadId: CALLER, ...call }));
       yield* calls.answer({ callId, deviceId: "iphone" });
+      const sessions = yield* VoiceSessions;
+      const voiceThreadId = ThreadId.make("voice:connected");
       yield* Effect.scoped(
         Effect.gen(function* () {
-          yield* calls.voiceSession;
-          yield* calls.report({ callId, deviceId: "iphone", event: "connected" });
+          yield* calls.voiceSession({ voiceThreadId, peer: CALLER });
+          yield* calls.report({ callId, deviceId: "iphone", event: "connected", voiceThreadId });
           yield* TestClock.adjust("5 minutes");
+          expect(sessions.peerOf(voiceThreadId)).toBe(CALLER);
           expect((yield* stateOf(calls, callId))?.state).toBe("connected");
         }),
       );
-      yield* TestClock.adjust("61 seconds");
+      yield* TestClock.adjust(VOICE_SESSION_GRACE_MS - 1);
+      expect(sessions.peerOf(voiceThreadId)).toBe(CALLER);
+      yield* TestClock.adjust(1);
+      expect(sessions.peerOf(voiceThreadId)).toBeUndefined();
       expect(yield* stateOf(calls, callId)).toEqual({
         state: "ended",
         endReason: "completed",
       });
     }),
-  ),
+  ).pipe(Effect.provideService(VoiceSessions, VoiceSessions.defaultValue())),
 );
 
 it.effect("a restarted server ends the calls it can no longer finish", () =>
@@ -457,7 +463,7 @@ it.effect("a call is busy while another call or a voice session is live", () =>
 
       yield* Effect.scoped(
         Effect.gen(function* () {
-          yield* calls.voiceSession;
+          yield* calls.voiceSession({ voiceThreadId: "voice:test", peer: undefined });
           expect((yield* calls.place({ callerThreadId: HOME, ...call })).status).toBe("busy");
         }),
       );
