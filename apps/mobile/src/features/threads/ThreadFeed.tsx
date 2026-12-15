@@ -2854,6 +2854,7 @@ function renderFeedEntry(
                           props.onToggleUserMessage(`message:${message.id}`, entry.id)
                         }
                         bubbleColor={bubbleColor}
+                        toggleLabelColor={homeUser?.nativeTextStyle.inlineCodeColor}
                       >
                         {reply ? (
                           <HomeSentQuote
