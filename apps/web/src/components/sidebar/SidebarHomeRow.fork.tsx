@@ -196,7 +196,7 @@ function HomeCard({
                 className="size-3.5 shrink-0 text-muted-foreground"
               />
               <span className="min-w-0 truncate">{pr.title}</span>
-              <span className="ms-auto text-xs text-secondary-label tabular-nums">
+              <span className="ms-auto shrink-0 text-xs text-secondary-label tabular-nums">
                 #{pr.number}
               </span>
             </li>
