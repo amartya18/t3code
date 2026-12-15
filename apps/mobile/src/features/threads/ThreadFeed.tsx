@@ -1790,9 +1790,12 @@ function useMarkdownStyles(homeMain = false): MarkdownStyleSets {
   const standard = themeId === DEFAULT_MOBILE_THEME_ID;
   const messageSurface = standard ? "#1e1e1e" : theme["--color-user-bubble"];
   const foreground = standard && !dark ? "#18181b" : theme["--color-foreground"];
-  const bubbleColor = flattenThemeColor(
-    themeColorWithAlpha(primary, dark ? 0.38 : 0.16),
-    dark ? messageSurface : theme["--color-screen"],
+  const bubbleColor = themeColorWithContrast(
+    flattenThemeColor(
+      themeColorWithAlpha(primary, dark ? 0.38 : 0.16),
+      dark ? messageSurface : theme["--color-screen"],
+    ),
+    markdownUserBodyColor,
   );
   return {
     ...styles,
@@ -1801,7 +1804,15 @@ function useMarkdownStyles(homeMain = false): MarkdownStyleSets {
       nativeTextStyle: {
         ...styles.user.nativeTextStyle,
         linkColor: themeColorWithContrast(markdownLinkColor, bubbleColor),
-        quoteMarkerColor: flattenThemeColor(themeColorWithAlpha(primary, 0.74), foreground),
+        inlineCodeColor: themeColorWithContrast(
+          flattenThemeColor(markdownUserInlineCodeText, bubbleColor),
+          bubbleColor,
+        ),
+        quoteMarkerColor: themeColorWithContrast(
+          flattenThemeColor(themeColorWithAlpha(primary, 0.74), foreground),
+          bubbleColor,
+          3,
+        ),
       },
     },
   };
