@@ -138,7 +138,10 @@ export function useComposerDraftResetGeneration(draftKey: string | null): () => 
   useAtomValue(atom);
   // The editor stays mounted across drafts (remounting drops the keyboard), so a switch takes a
   // fresh generation; the selected draft's own, possibly older, stamp would move it backwards.
-  const [selected, setSelected] = useState({ draftKey, generation: 0 });
+  const [selected, setSelected] = useState(() => ({
+    draftKey,
+    generation: nextComposerDraftReset(),
+  }));
   if (selected.draftKey !== draftKey) {
     setSelected({ draftKey, generation: nextComposerDraftReset() });
   }

@@ -37,6 +37,7 @@ function QuestionCount({ threadKey }: { threadKey: string }) {
   );
   return (
     <Menu
+      hitSlop={{ top: 3, bottom: 3, left: 0, right: 0 }}
       title={gt`Jump to a question`}
       actions={questions.map(({ itemId, source, text }, index) => ({
         id: itemId,
