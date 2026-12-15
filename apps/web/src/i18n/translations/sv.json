@@ -6744,6 +6744,7 @@
   "43bf8f748f083289": "Fokusera nästa område i arbetsytan",
   "b67bb846c01caafa": "Fokusera föregående område i arbetsytan",
   "e5568d33b1c3986c": "Open Home",
+  "46beee36352e606a": ["Open Home on ", ["environment"]],
   "534ca1f3a56c84db": "Öppna inställningar",
   "61baf378ec5ec79b": "Lossa projekt",
   "518bcedca1107e81": "Fäst projekt",
@@ -7913,23 +7914,8 @@
   "6268469827bc3657": "Planen är klar",
   "1afc6188772d29dd": "Kunde inte snooza tråden",
   "feb74aaaa671c005": "Den snooze-tiden har passerat. Välj en annan tid.",
-  "d62427548b0fb923": "Preparing",
-  "a64bf8a49e0b84ca": "Arbetar",
-  "9842880493c5d4b3": "Väntar",
-  "efe2bbd413d7506e": "Approval",
-  "6e1d559a3856612e": "Input",
-  "ba2a66e7577e404d": "Request",
-  "b84aec628386fb22": "Limited",
-  "f2c2d92538d121a6": "Misslyckades",
-  "3289313a9cc92802": "Klar",
-  "a23ba2b147788f9e": ["On in ", ["count"], " places"],
-  "5916070cf859eb06": "Runs on this device",
-  "cacd8da2f86baded": ["Home is on in ", ["count"], " places: ", ["places"]],
-  "6222c0ef4db245a1": ["Runs on ", ["environment"]],
-  "03f60bfa49fac05f": [["environment"], " är offline"],
   "9fc9c45ad6a9bd17": "Trådåtgärden är inte tillgänglig",
   "c09ae2eda0c0bdb5": "Den här anslutningen kan inte ändra en eller flera av de valda trådarna.",
-  "6091e0fc8b143816": "another environment",
   "7f1ecb85ce32596b": "Det gick inte att kopiera grenen",
   "373e4ba119612e4e": "Det gick inte att kopiera tråd-ID",
   "98fc8937fe327596": "Trådens titel får inte vara tom",
@@ -8007,11 +7993,6 @@
   "663f4b255cfd45d7": "Klara",
   "3fa8f2db539948b2": "Läser in",
   "b655b62eded46c1a": "Kunde inte läsa in äldre trådar. Försök igen",
-  "d25e63a931f2e473": {
-    "t": "span",
-    "i": 1,
-    "c": "Offline"
-  },
   "6392f9e0f61ae70c": "Inga projekt än",
   "19df05d390e2c3ae": "Visa alla projekt",
   "84fa7d3765db7e84": "Inga trådar än",
@@ -11920,6 +11901,7 @@
   "d64269d2c1506700": "Dölj den här serverns trådar. Slå på den igen under Miljöer.",
   "b06850d51cab5711": [["environment"], " väntar på att godkänna den här enheten"],
   "a6528cf818473317": [["environment"], " återansluter"],
+  "03f60bfa49fac05f": [["environment"], " är offline"],
   "231ebd12f91c2ba1": "Försök igen nu",
   "79be67c8885af022": "Återanslut",
   "48ce6c77a1a4c1a7": ["Kunde inte uppdatera servern ", ["environment"]],
@@ -13010,7 +12992,11 @@
   "c82c2e3732669c2f": "Bifogade filer får vara högst 10 MB totalt per meddelande.",
   "b8fa79bd3694a4d5": "Den här filen kan inte bifogas. Bilder måste vara PNG, JPEG, GIF eller WebP.",
   "4ac4425e9c5460e8": "Kunde inte läsa in det här objektet.",
+  "efe2bbd413d7506e": "Approval",
   "cff58aac3d247c1b": "Fråga",
+  "a64bf8a49e0b84ca": "Arbetar",
+  "3289313a9cc92802": "Klar",
+  "f2c2d92538d121a6": "Misslyckades",
   "4b4347a583a51a97": "Behöver dig",
   "0e9eced709acdd60": "PR",
   "0c03164f7ad43ad4": "Minimera",
@@ -13024,6 +13010,7 @@
       }
     ]
   ],
+  "6091e0fc8b143816": "another environment",
   "77b072c232cf7402": [
     [
       "count",
@@ -17520,72 +17507,33 @@
   "3a6db4ed8fb7bb53": "Sök teckensnitt…",
   "ea08337bcadd35b4": "Inga teckensnitt hittades.",
   "a3cd03ccbda92e4f": "One agent that acts across your projects on the environment it runs on and the environments it links to. It can answer questions and approve requests for you there.",
-  "5bdadf7bd41f4453": "Could not turn on Home",
+  "c68ee0f99b6b4fe1": "Could not add Home",
   "7d5b626fff81c91c": "Could not start a fresh Home",
-  "f961dbea004d092f": "Could not turn off Home",
+  "a5847c9d0b729e43": "Could not remove Home",
   "a63a0194eb393028": "Could not open instructions",
-  "da0995ff1bceffb0": "Could not read Home's notes",
-  "275546457118089e": ["Home is off. It could not start on ", ["environment"]],
-  "8f95a39ebfabc71e": "Home moved without its notes",
-  "28162ce689ba8cf8": "Home moved. Some files stayed behind",
-  "703e28665bab0da3": ["Could not turn off Home on ", ["environment"]],
-  "7244f96c2b818e8a": "No providers available.",
-  "5f373b95acbc4eff": "Choose an environment",
   "ff5870cbf9bc1c63": "No environment can run Home.",
+  "66681829498ae81d": "One agent that works across all your projects.",
+  "3df92f962c9845c2": "Add Home",
+  "208e0c3899fc3a40": "Run Home on another environment.",
   "54a91ff60df73f67": "Körs på",
   "5e9c49e283685fa2": "The environment that hosts Home. Keep it running so Home stays reachable.",
   "c64ab020a8d1c210": "Modell",
+  "7244f96c2b818e8a": "No providers available.",
   "3bbc04e8191c1a1e": "Home always runs in full access. Choose a model you trust with that.",
-  "596853776d3aea2a": [
-    ["environment"],
-    ". Moving copies its notes and instructions, and Home resumes its own thread on an environment it ran on before."
-  ],
-  "51193c00b6c7443c": "This environment",
-  "adaad6b2d11329f1": [["environment"], " is offline. Home can move once it is back."],
-  "7ed440d79d6fed87": "Its environment",
+  "87786e84135fb7d3": [["environment"], " is offline. Reconnect to manage this Home."],
   "f414a262d92484df": "Start fresh",
   "a59356faa1b41ee6": "Clears Home's memory of this chat. The history stays visible.",
   "0e41d5b23fff4d46": "Instruktioner",
   "3177706047eb3a6a": "AGENTS.md in the Home folder.",
   "be36e096e4accd0f": ["AGENTS.md in the Home folder on ", ["environment"], ": ", ["path"]],
-  "08e65de6455cab41": "its environment",
-  "688280f8a1e75025": "Turn off",
-  "c39185397046ab68": "Home stops and its thread is archived. Turning Home on again brings it back.",
-  "e1d4f0556ba46378": "Home is on in more than one place. Keep one; the others turn off and their threads are archived.",
-  "799c7a33ce52f015": "Turn on Home",
+  "b3282d7e2bbfb870": "Remove Home",
+  "74c728b7cc629090": "Home stops and its thread is archived. Adding Home again brings it back.",
+  "cf0648eefcf01cc6": ["Remove Home from ", ["environment"], "?"],
+  "ed53915ccd6a7360": "Remove Home?",
+  "6dde712dc0cd3ff5": "Add Home",
   "3a317b8be2aa8adb": "Open Home",
   "5fc35138b0ff1aea": "Start fresh",
-  "a780192787ba0339": "Turn off",
-  "c8e4645890064bd6": [
-    "Move Home to ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "?"
-  ],
-  "cb234fb74b056d33": [
-    "Home on ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " stops and its thread is archived until Home returns there. On ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    ", Home resumes its earlier thread if it ran there before, or starts a new one. Its notes and instructions are copied over."
-  ],
-  "da4abed249d5b0e8": [
-    "Model on ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "8fdff720ab94237c": "Move Home",
-  "d74163cecf4ffe9e": "Keep this one",
+  "900d12ecd201bcd3": "Remove Home",
   "552e844450a93349": "Det finns inga webbläsarprofildata att rensa.",
   "80015361e96c9fa9": "System",
   "a5e20701f9d2dcdd": "Ljust",
@@ -21887,6 +21835,24 @@
   "975137f883225ea8": "Endast mappar kan läggas till som projekt",
   "b1334089f58d4000": "Släpp filer på en tråd för att bifoga dem.",
   "ba96aa0a018ba351": "Släpp mappar för att lägga till projekt",
+  "d62427548b0fb923": "Preparing",
+  "9842880493c5d4b3": "Väntar",
+  "6e1d559a3856612e": "Input",
+  "ba2a66e7577e404d": "Request",
+  "b84aec628386fb22": "Limited",
+  "46e9b9d94058e68f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tråd startad"],
+        "other": [["count"], " trådar startade"]
+      }
+    ]
+  ],
+  "baf3a04b29a5da55": "Inga trådar startade",
+  "1fe8515d8a6eddc3": ["Offline · senast aktiv för ", ["age"], " sedan"],
+  "611930a7fbc501b2": ["Hem på ", ["environment"]],
   "48fd5559566d388a": "Avfärda meddelandet",
   "8331636ba4228be0": [["agent"], " (delad)"],
   "c153f5c952ec25fd": [["count"], " datorer behöver uppmärksamhet"],
@@ -22195,6 +22161,39 @@
   "3d9a2f6b9c114039": "Leverantörer",
   "f4baf8deafbb227d": "Överhoppad",
   "f938bb483eb3d189": "startar om sist",
+  "ef53ba600559cc05": ["Senast aktiv för ", ["age"], " sedan"],
+  "196eb7b6838b4e7b": "Hem frågade",
+  "a4808ea0b0420407": ["Hem frågade för ", ["age"], " sedan"],
+  "2266c42281ce991d": "Hem behöver godkännande",
+  "10aff80ca609737f": ["Frågade för ", ["age"], " sedan"],
+  "9668116b5e6ab9c9": ["Fråga ", ["age"]],
+  "915a467fb8233424": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " till behöver dig"],
+        "other": [["count"], " till behöver dig"]
+      }
+    ]
+  ],
+  "eb61a3b5f74c6a29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " behöver dig"],
+        "other": [["count"], " behöver dig"]
+      }
+    ]
+  ],
+  "c9d0cf55942f6033": ["äldsta för ", ["age"], " sedan"],
+  "1e71a49cde6dd565": ["äldsta ", ["age"]],
+  "fcec2af28d2309e2": [["count"], " körs"],
+  "82c284fcc8b3ffcb": [["count"], " klara"],
+  "01ce33d469ac51b4": ["Startade för ", ["age"], " sedan"],
+  "1d586ba63a2587a4": ["Klar för ", ["age"], " sedan"],
+  "bd34bb06956a4c5f": ["Inaktiv i ", ["age"]],
   "c7a96a282279387e": "uppdatera T3 Code på den datorn",
   "4a537961b4c9ed6d": "inte ansluten",
   "b65827a0bb2842d9": "behöver uppdateras manuellt",
@@ -23059,7 +23058,6 @@
   "16001dc86b606203": "Vad som hände",
   "7ac83c5d3de4625e": [["names"], " och ", ["count"], " till"],
   "2b2b26d531b9208f": [["count"], " parallellt"],
-  "fcec2af28d2309e2": [["count"], " körs"],
   "d705a8ecb8581a52": "Frågar dig",
   "59242bf7656eda70": "Pausad",
   "8abb35a2b7c99f0a": "Steg hittills",

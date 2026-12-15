@@ -8950,6 +8950,31 @@
       }
     ]
   ],
+  "ef53ba600559cc05": ["Ostatnia aktywność ", ["age"], " temu"],
+  "196eb7b6838b4e7b": "Pytanie od Home",
+  "a4808ea0b0420407": ["Home pyta od ", ["age"]],
+  "2266c42281ce991d": "Home czeka na zgodę",
+  "10aff80ca609737f": ["Pytanie sprzed ", ["age"]],
+  "9668116b5e6ab9c9": ["Pytanie ", ["age"]],
+  "915a467fb8233424": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Jeszcze ", ["count"], " czeka"],
+        "few": ["Jeszcze ", ["count"], " czekają"],
+        "many": ["Jeszcze ", ["count"], " czeka"],
+        "other": ["Jeszcze ", ["count"], " czeka"]
+      }
+    ]
+  ],
+  "c9d0cf55942f6033": ["najstarsze sprzed ", ["age"]],
+  "1e71a49cde6dd565": ["najstarsze ", ["age"]],
+  "b68af0dcf56ec1c2": [["count"], " nieudane"],
+  "82c284fcc8b3ffcb": ["Ukończono ", ["count"]],
+  "01ce33d469ac51b4": ["Rozpoczęto ", ["age"], " temu"],
+  "1d586ba63a2587a4": ["Ukończono ", ["age"], " temu"],
+  "bd34bb06956a4c5f": ["Bezczynny od ", ["age"]],
   "12ebc88b678d7a97": "Zgłoszeń nie można jeszcze przeglądać dla tego hosta.",
   "bee6095ec0820dd2": "Nie połączono. Dodaj swój osobisty klucz API, aby wyświetlić jego zgłoszenia.",
   "6c9e9697e0097edd": "Nie połączono. Dodaj swój token API, aby wyświetlić jego zgłoszenia.",
@@ -9107,7 +9132,6 @@
   ],
   "a70213a92747bc79": [["count"], " działa"],
   "5cd31e4a180d5252": [["count"], " gotowe"],
-  "b68af0dcf56ec1c2": [["count"], " nieudane"],
   "6b5f4968cdc321b8": [["count"], " zatrzymane"],
   "b0ae5317e8dcfc58": [["count"], " bezczynne"],
   "c9e7bc311a041f09": "Projekt",
@@ -12776,8 +12800,8 @@
       ]
     }
   ],
-  "a23ba2b147788f9e": ["On in ", ["count"], " places"],
   "6091e0fc8b143816": "another environment",
+  "611930a7fbc501b2": ["Ekran główny na ", ["environment"]],
   "4b4347a583a51a97": "Needs you",
   "0e9eced709acdd60": "PRs",
   "b601fac372db0858": "Home's threads",
@@ -12792,6 +12816,7 @@
   "52df2c66071357de": "Filtruj wątki według projektu",
   "e0b74d6b4e32d3af": "Resetuj filtry wątków",
   "f046283284b14165": "Otwiera ustawienia środowiska",
+  "e5568d33b1c3986c": "Open Home",
   "c9490daa2b447b64": "Odrzucić szkic?",
   "002002033d8524aa": ["“", ["title"], "” zostanie usunięty."],
   "1abf6226cbbaa6cb": "Odrzuć",
@@ -13687,18 +13712,12 @@
   "6141dfafc6d28703": "Turn off Home?",
   "c39185397046ab68": "Home stops and its thread is archived. Turning Home on again brings it back.",
   "f961dbea004d092f": "Could not turn off Home",
-  "703e28665bab0da3": ["Could not turn off Home on ", ["environment"]],
   "6bc001fd1aeafa4e": "No connected environment can run Home.",
   "fa19ff26999f84fc": "One agent that acts across your projects on the environment it runs on and the environments it links to. Home always runs in full access.",
   "28cd04cf99816bda": "This environment has no default model. Set one there, or turn Home on from desktop or web to pick a model.",
   "11fc45862967a9ea": ["Starts with ", ["model"], ", the environment's default model."],
   "1b5b6ecf4c10827a": "Turn on Home",
-  "36e1cfdafc412290": "To move Home to another environment, use Settings → Home on desktop or web. It copies Home's notes along.",
-  "e5568d33b1c3986c": "Open Home",
   "f414a262d92484df": "Start fresh",
-  "759a7bd79bf4a718": "Keep one Home",
-  "39f90f2ec6b6d691": "Home is on in more than one place. The others turn off and their threads are archived.",
-  "3efa2f927cefaf25": ["Keep ", ["environment"]],
   "06cd6b2977eca575": "Dotyczy kompozytora, gdy podłączona jest klawiatura sprzętowa.",
   "594e7e2af13a8e52": "Telefony pokazują pierwsze cztery włączone sekcje; paski tabletów Android pokazują wszystkie włączone sekcje. Pozostałe sekcje pojawiają się na górze Ustawień. Ukryte sekcje pojawiają się tylko tutaj. Ustawienia zawsze są na końcu. Zapisane na tym urządzeniu.",
   "e4ae57e5f7524e2b": "Wybierz linki widoczne w nawigacji. Ustawienia są zawsze widoczne. Zapisano na tym urządzeniu.",

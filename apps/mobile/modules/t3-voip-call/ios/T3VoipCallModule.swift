@@ -16,6 +16,11 @@ enum RemoteEndReason: String, Enumerable {
 }
 
 public final class T3VoipCallModule: Module {
+  @MainActor
+  public static func startHomeVoiceCall() {
+    VoipCallCenter.shared.events.send(.startHomeVoiceCall)
+  }
+
   public func definition() -> ModuleDefinition {
     Name("T3VoipCall")
     Events(voipCallEventName)

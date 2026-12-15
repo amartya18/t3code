@@ -31,6 +31,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsStatusBroadcaster from "../vcs/VcsStatusBroadcaster.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
+import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import type { McpInvocationScope, McpThreadInvocationScope } from "./McpInvocationContext.ts";
 
 export class WorktreeMcpService extends Context.Service<
@@ -79,6 +80,7 @@ const make = Effect.gen(function* () {
   const setupScriptRunner = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
   const vcsStatusBroadcaster = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
   const taskFolders = yield* TaskFolders.TaskFolders;
+  const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
   // The administrator's limit, fixed for the server's life as it is where turns start.
   const maxRuntimeMode = serverSettings.managedPolicy?.limits?.maxRuntimeMode;
 
@@ -542,10 +544,24 @@ const make = Effect.gen(function* () {
         yield* vcsStatusBroadcaster.refreshAfterCheckout(worktreePath);
       }
 
+      const { folders } = yield* workspaceFolders
+        .forThread({ projectId: project.id, worktreePath })
+        .pipe(asOperationFailed("Unable to read the thread's repositories"));
+      const repositories = yield* Effect.forEach(
+        folders.filter((folder) => folder.isGitRepository),
+        (folder) =>
+          gitWorkflow.currentBranch(folder.path).pipe(
+            Effect.orElseSucceed(() => null),
+            Effect.map((branch) => ({ name: folder.name, path: folder.path, branch })),
+          ),
+        { concurrency: 4 },
+      );
+
       const result: WorktreeMcpStatusResult = {
         attached: worktreePath !== null,
         worktreePath,
         branch: checkedOutBranch ?? recordedBranch,
+        repositories,
         projectWorkspaceRoot: project.workspaceRoot,
         defaultStartFromOrigin,
       };
@@ -579,4 +595,5 @@ export const layer: Layer.Layer<
   | ProjectSetupScriptRunner.ProjectSetupScriptRunner
   | VcsStatusBroadcaster.VcsStatusBroadcaster
   | TaskFolders.TaskFolders
+  | WorkspaceFolders.WorkspaceFolders
 > = Layer.effect(WorktreeMcpService, make);

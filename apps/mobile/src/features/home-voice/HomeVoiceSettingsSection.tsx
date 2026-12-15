@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
 import type { MenuAction } from "@react-native-menu/menu";
-import { userHomeThreadRef } from "@t3tools/client-runtime/state/home";
 import { useGT } from "gt-react-native";
 import { useEffect, useState, type ComponentProps } from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -16,11 +15,12 @@ import { SheetHeader } from "../../components/ui/SheetHeader";
 import { formatBytes } from "@t3tools/shared/formatBytes";
 import { groupByProvider, type ModelOption } from "../../lib/modelOptions";
 import { useProjects } from "../../state/entities";
-import { userHomeAtom } from "../../state/home";
+import { homesAtom } from "../../state/home";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { engineConfig, VOICE_SUPPORT } from "./voiceEngine";
 import { setVoiceDiagnostics } from "./voiceDiagnostics";
-import { useVoiceModelOptions, voiceReasoning, withLowEffort } from "./voiceModels";
+import { withLowEffort } from "./voiceInstances";
+import { useVoiceModelOptions, voiceReasoning } from "./voiceModels";
 import { voiceSessionAtom } from "./voiceSession";
 import {
   agentCallsSettingAtom,
@@ -110,7 +110,10 @@ function VoiceRows() {
         }))}
         onPressAction={({ nativeEvent }) => {
           const picked = options.find((option) => option.key === nativeEvent.event);
-          if (picked) void saveVoiceSettings({ modelSelection: withLowEffort(picked) });
+          if (picked)
+            void saveVoiceSettings({
+              modelSelection: withLowEffort(picked.selection, picked.capabilities),
+            });
         }}
       >
         <MenuRowButton
@@ -155,7 +158,7 @@ export function VoiceSessionSheet() {
 export function HomeVoiceSettingsSection() {
   const gt = useGT();
   const settings = useVoiceModeSettings();
-  const home = userHomeThreadRef(useAtomValue(userHomeAtom));
+  const home = useAtomValue(homesAtom)[0];
   const environmentId = settings?.environmentId ?? home?.environmentId;
   const projects = useProjects().filter((project) => project.environmentId === environmentId);
   const project = projects.find((candidate) => candidate.id === settings?.projectId);

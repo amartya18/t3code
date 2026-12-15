@@ -8201,6 +8201,29 @@
       }
     ]
   ],
+  "ef53ba600559cc05": ["Última actividad hace ", ["age"]],
+  "196eb7b6838b4e7b": "Inicio preguntó",
+  "a4808ea0b0420407": ["Inicio preguntó hace ", ["age"]],
+  "2266c42281ce991d": "Inicio requiere aprobación",
+  "10aff80ca609737f": ["Preguntó hace ", ["age"]],
+  "9668116b5e6ab9c9": ["Pregunta ", ["age"]],
+  "915a467fb8233424": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " más te necesita"],
+        "other": [["count"], " más te necesitan"]
+      }
+    ]
+  ],
+  "c9d0cf55942f6033": ["la primera hace ", ["age"]],
+  "1e71a49cde6dd565": ["primera ", ["age"]],
+  "b68af0dcf56ec1c2": [["count"], " fallidos"],
+  "82c284fcc8b3ffcb": [["count"], " completados"],
+  "01ce33d469ac51b4": ["Empezó hace ", ["age"]],
+  "1d586ba63a2587a4": ["Terminó hace ", ["age"]],
+  "bd34bb06956a4c5f": ["Inactivo ", ["age"]],
   "12ebc88b678d7a97": "Todavía no se pueden explorar las issues de este host.",
   "bee6095ec0820dd2": "Sin conexión. Añade tu clave de API personal para listar sus issues.",
   "6c9e9697e0097edd": "Sin conexión. Añade tu token de API para listar sus issues.",
@@ -8348,7 +8371,6 @@
   ],
   "a70213a92747bc79": [["count"], " trabajando"],
   "5cd31e4a180d5252": [["count"], " terminados"],
-  "b68af0dcf56ec1c2": [["count"], " fallidos"],
   "6b5f4968cdc321b8": [["count"], " detenidos"],
   "b0ae5317e8dcfc58": [["count"], " inactivos"],
   "c9e7bc311a041f09": "Proyecto",
@@ -11776,8 +11798,8 @@
       ]
     }
   ],
-  "a23ba2b147788f9e": ["On in ", ["count"], " places"],
   "6091e0fc8b143816": "another environment",
+  "611930a7fbc501b2": ["Inicio en ", ["environment"]],
   "4b4347a583a51a97": "Te necesita",
   "0e9eced709acdd60": "PRs",
   "b601fac372db0858": "Hilos de Home",
@@ -11792,6 +11814,7 @@
   "52df2c66071357de": "Filtrar hilos por proyecto",
   "e0b74d6b4e32d3af": "Restablecer filtros de hilos",
   "f046283284b14165": "Abre los ajustes del entorno",
+  "e5568d33b1c3986c": "Open Home",
   "c9490daa2b447b64": "¿Descartar borrador?",
   "002002033d8524aa": ["Se quitará «", ["title"], "»."],
   "1abf6226cbbaa6cb": "Descartar",
@@ -12658,18 +12681,12 @@
   "6141dfafc6d28703": "Turn off Home?",
   "c39185397046ab68": "Home stops and its thread is archived. Turning Home on again brings it back.",
   "f961dbea004d092f": "Could not turn off Home",
-  "703e28665bab0da3": ["Could not turn off Home on ", ["environment"]],
   "6bc001fd1aeafa4e": "No connected environment can run Home.",
   "fa19ff26999f84fc": "One agent that acts across your projects on the environment it runs on and the environments it links to. Home always runs in full access.",
   "28cd04cf99816bda": "This environment has no default model. Set one there, or turn Home on from desktop or web to pick a model.",
   "11fc45862967a9ea": ["Starts with ", ["model"], ", the environment's default model."],
   "1b5b6ecf4c10827a": "Turn on Home",
-  "36e1cfdafc412290": "To move Home to another environment, use Settings → Home on desktop or web. It copies Home's notes along.",
-  "e5568d33b1c3986c": "Open Home",
   "f414a262d92484df": "Start fresh",
-  "759a7bd79bf4a718": "Keep one Home",
-  "39f90f2ec6b6d691": "Home is on in more than one place. The others turn off and their threads are archived.",
-  "3efa2f927cefaf25": ["Keep ", ["environment"]],
   "06cd6b2977eca575": "Se aplica al cuadro de mensaje cuando hay un teclado físico conectado.",
   "594e7e2af13a8e52": "Los teléfonos muestran las cuatro primeras secciones activadas; las barras de las tabletas Android muestran todas las activadas. Las secciones restantes aparecen arriba en Ajustes. Las secciones ocultas solo aparecen aquí. Ajustes siempre queda al final. Se guarda en este dispositivo.",
   "e4ae57e5f7524e2b": "Elige qué enlaces aparecen en la navegación. Ajustes siempre permanece visible. Se guarda en este dispositivo.",

@@ -247,6 +247,9 @@ export const readableSearchText = (text: string) => decodeSearchText(text).store
 /** A message's text as it reads, for thread search. */
 export const plainSearchText = (text: string) => decodeSearchText(text).plain;
 
+export const messageSearchText = (sql: SqlClient.SqlClient) =>
+  sql.literal(readableText("messages"));
+
 /** What the index stores for a message, so a scan matches the folded query as the index does. */
 const foldedMessageSearchText = (sql: SqlClient.SqlClient, row = "messages") =>
   sql.literal(foldApostrophes(readableText(row)));

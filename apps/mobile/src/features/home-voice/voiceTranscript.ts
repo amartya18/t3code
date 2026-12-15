@@ -1,10 +1,11 @@
-import type { RunId, ThreadId } from "@t3tools/contracts";
+import type { OrchestrationV2ThreadProjection, RunId, ThreadId } from "@t3tools/contracts";
 import { turnItemIsWorkspacePreparation } from "@t3tools/client-runtime/state/turn-item-presentation";
 
 import type {
   ThreadFeedActivity,
   ThreadFeedEntry,
 } from "@t3tools/client-runtime/work-log/thread-feed";
+import * as DateTime from "effect/DateTime";
 import { withoutEndCall } from "./endCall";
 import { relaySender } from "./groupVoiceRelays";
 import { readPeerUpdate } from "./homeUpdates";
@@ -58,13 +59,39 @@ const JOINED_UPDATE = /\n\n(?=\[[^\]\n]+ update\] )/;
 
 const SAVED_THINKING = /%3Athinking%3A\d+$/;
 
+export function voiceMessages({
+  messages,
+  turnItems,
+}: Pick<
+  OrchestrationV2ThreadProjection,
+  "messages" | "turnItems"
+>): ReadonlyArray<TranscriptMessage> {
+  const hidden = new Set<string>();
+  for (const [index, item] of turnItems.entries()) {
+    if (item.type !== "dynamic_tool" || item.toolName !== "ToolSearch") continue;
+    const previous = turnItems[index - 1];
+    if (
+      previous?.type === "assistant_message" &&
+      previous.runId === item.runId &&
+      SAVED_THINKING.test(previous.messageId)
+    ) {
+      hidden.add(previous.messageId);
+    }
+  }
+  return messages.flatMap(({ id, role, text, createdAt, notification }) =>
+    notification === undefined && !hidden.has(id)
+      ? { id, role, text, createdAtMs: DateTime.toEpochMillis(createdAt) }
+      : [],
+  );
+}
+
 function messageLines(
   message: TranscriptMessage,
   speech: TranscriptSpeech | null,
 ): ReadonlyArray<TranscriptLine> {
   const { id, role } = message;
   const text = (role === "assistant" ? withoutEndCall : withoutVoiceNotes)(message.text).trim();
-  if (text === "" || role === "system" || SAVED_THINKING.test(id)) return [];
+  if (text === "" || role === "system") return [];
   if (role === "assistant") return [agentLine(id, text, speech)].flat();
   if (readPeerUpdate(text) === null) return [{ id, kind: "user", text }];
   return text.split(JOINED_UPDATE).flatMap((part, index) => {

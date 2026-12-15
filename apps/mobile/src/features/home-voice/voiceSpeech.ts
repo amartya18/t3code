@@ -2,12 +2,12 @@ import type { VoiceModelPart } from "../../../modules/t3-voice-mode";
 import { dropTurn, isTurnOpen, onScored, onTranscribed, onTurnTick } from "./endOfTurn";
 import {
   dropSegment,
-  DUCK_LEVEL,
   onAgentDone,
   onGated,
   onInterruptTick,
   onProbed,
   onVoice,
+  playbackVolume,
 } from "./voiceSpeechInterrupt";
 import { holdsSends, isOpen, sendLine, settlePending, stopRuns } from "./voiceSpeechLine";
 import {
@@ -102,9 +102,8 @@ export function stepVoiceSpeech(
   const held = holdsSends(state);
   const gateBack = state.gate && !before.gate;
   if (held !== holdsSends(before) || (held && gateBack)) effects.push({ type: "holdSends", held });
-  if ((state.interrupt === null) !== (before.interrupt === null)) {
-    effects.push({ type: "duck", level: state.interrupt === null ? 1 : DUCK_LEVEL });
-  }
+  const level = playbackVolume(state);
+  if (level !== playbackVolume(before)) effects.push({ type: "duck", level });
   return { state, effects };
 }
 
