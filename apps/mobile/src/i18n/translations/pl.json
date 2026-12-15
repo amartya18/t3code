@@ -12891,6 +12891,7 @@
   "e33ec89c627796ea": "The voice call needs that thread's machine. Try again once it's online.",
   "c85e6d0198d3852d": [["machine"], " isn't connected"],
   "adba1f1a99fd7ac4": ["The voice call needs ", ["machine"], ". Try again once it's online."],
+  "31149964b2720164": "Rozłącz",
   "6a66deb361123960": "Wysyłanie komentarza",
   "75a44bdd14d5f8f2": "Komentarz",
   "77a81425efc4d055": "Odbiorcy komentarza",
