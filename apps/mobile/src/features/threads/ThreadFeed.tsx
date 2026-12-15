@@ -332,6 +332,8 @@ import { resolveThreadFeedFixedItemSize } from "./thread-feed-item-size";
 import { voiceCallCard } from "../home-voice/groupVoiceRelays";
 import { useVoiceRelayFeed } from "../home-voice/useVoiceRelayFeed";
 import { VoiceCallCardRow } from "../home-voice/VoiceCallCardRow";
+import type { HomeReply } from "@t3tools/client-runtime/state/home";
+import { HomeReplyGesture } from "../home/HomeReply.fork";
 import { HomeNoticeCard } from "../home/HomeNoticeCard.fork";
 import { isHomeNotice, useHomeTextingFeed } from "../home/homeTexting.fork";
 import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
@@ -505,6 +507,8 @@ export interface ThreadFeedProps {
   readonly onIsAtEndChange?: (isAtEnd: boolean) => void;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
+  readonly homeMain?: boolean;
+  readonly onHomeReply?: (target: HomeReply) => void;
   readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
   readonly onAttachPreviewFile?: AttachPreviewFile | undefined;
 }
@@ -2120,6 +2124,8 @@ function renderFeedEntry(
     ThreadFeedProps,
     | "environmentId"
     | "onUseArtifactTemplate"
+    | "homeMain"
+    | "onHomeReply"
     | "onCiteAssistantText"
     | "skills"
     | "dispatchingMessageId"
@@ -2366,6 +2372,8 @@ function renderFeedEntry(
   if (homeNotice !== undefined && isHomeNotice(homeNotice.projectedItem.item)) {
     return (
       <HomeNoticeCard
+        key={homeNotice.projectedItem.item.id}
+        onReply={props.onHomeReply}
         item={homeNotice.projectedItem.item}
         createdAt={homeNotice.createdAt}
         mainEnvironmentId={props.environmentId}
@@ -2536,6 +2544,21 @@ function renderFeedEntry(
         />
       );
     }
+    const bubble = (content: ReactNode) =>
+      props.onHomeReply && renderedText.trim() && !message.streaming && !entry.pendingMessage ? (
+        <HomeReplyGesture
+          target={{
+            id: message.id,
+            title: isUser ? m(msg("You")) : m(msg("Main")),
+            text: renderedText,
+          }}
+          onReply={props.onHomeReply}
+        >
+          {content}
+        </HomeReplyGesture>
+      ) : (
+        content
+      );
     if (isUser) {
       const enterAnimated = isFreshTimestamp(message.createdAt);
       const foldRowId = presentation.attribution === "agent" ? `agent:${message.id}` : null;
@@ -2591,7 +2614,7 @@ function renderFeedEntry(
         (foldRowId !== null ||
           presentation.text.trim().length > 0 ||
           visibleAttachments.length + pendingBubbleAttachments.length > 0);
-      return (
+      return bubble(
         <Animated.View
           // A prompt sits close to its own response; the answer's margin separates turns.
           className={cn("items-end", props.userMessageGrouping.groupedWithNext ? "mb-1" : "mb-2")}
@@ -2785,7 +2808,7 @@ function renderFeedEntry(
               ) : null}
             </View>
           ) : null}
-          {bubbleBodyVisible ? (
+          {bubbleBodyVisible && (!props.homeMain || entry.pendingMessage || senderRef) ? (
             <View className="mt-1 flex-row items-center justify-end gap-1 pr-0.5">
               {foldRowId !== null && senderRef ? (
                 <OpenSenderThreadButton
@@ -2861,7 +2884,7 @@ function renderFeedEntry(
               ) : null}
             </View>
           ) : null}
-        </Animated.View>
+        </Animated.View>,
       );
     }
 
@@ -2871,18 +2894,26 @@ function renderFeedEntry(
 
     const readAloudId = `${props.environmentId}:${props.threadId}:${message.id}`;
     const enterAnimated = isFreshTimestamp(message.createdAt);
-    return (
+    return bubble(
       <Animated.View
         className={cn(
-          showAssistantMeta && !(message.runId && props.failedRunIds.has(message.runId))
-            ? "mb-5 px-1"
-            : "mb-1 px-1",
+          props.homeMain
+            ? "mb-2 max-w-[88%] self-start rounded-[20px] rounded-bl-md bg-subtle px-3.5 py-2.5"
+            : showAssistantMeta && !(message.runId && props.failedRunIds.has(message.runId))
+              ? "mb-5 px-1"
+              : "mb-1 px-1",
           hasWideBlock && "w-full",
         )}
         {...(enterAnimated ? { entering: FadeIn.duration(220) } : {})}
       >
         {renderedText.trim().length > 0 ? (
-          <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
+          <MarkdownImageAvailableWidthContext
+            value={
+              props.homeMain
+                ? props.userBubbleMaxWidth - USER_BUBBLE_HORIZONTAL_PADDING * 2
+                : props.markdownContentWidth
+            }
+          >
             <AssistantMarkdownContent
               markdown={renderedText}
               environmentId={props.environmentId}
@@ -2905,7 +2936,7 @@ function renderFeedEntry(
           onPressPreview={props.onPressPreview}
           onPlaybackStart={props.onPlaybackStart}
         />
-        {showAssistantMeta ? (
+        {showAssistantMeta && !props.homeMain ? (
           <View className="mt-1 flex-row items-center gap-1">
             <CopyTextButton
               accessibilityLabel={m(msg("Copy message"))}
@@ -2942,7 +2973,7 @@ function renderFeedEntry(
             </Text>
           </View>
         ) : null}
-      </Animated.View>
+      </Animated.View>,
     );
   }
 
@@ -5002,6 +5033,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           ) : null}
           {renderFeedEntry(info, {
             m,
+            homeMain: props.homeMain,
+            onHomeReply: props.onHomeReply,
             userMessageGrouping: info.item.userMessageGrouping,
             formatMessageTime,
             environmentId: props.environmentId,

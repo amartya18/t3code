@@ -9764,6 +9764,8 @@
   "5c0eb4217bb673bd": "Usando el plan de ChatGPT",
   "5ccdfad88d67abce": "Ruta de navegación del hilo",
   "e250dd3ecc9f364a": ["Abrir el hilo principal: ", ["title"]],
+  "07666d7c51844529": "Main",
+  "126cbf095a74fc95": "Orchestrator",
   "8db02b98d4297404": ["Acciones del hilo ", ["title"]],
   "6776c8c65bce6d94": [
     "Nuevo hilo en ",
@@ -11819,6 +11821,8 @@
   "1bd98f59414358a4": "Actualiza este servidor antes de iniciar varios modelos.",
   "98ff6ffef110f33d": "Elige los modelos y una rama base",
   "7c4076aaba473d60": "Varios modelos necesitan un hilo nuevo en un proyecto Git. Cada uno tiene su propio worktree.",
+  "759ce492f96e09db": "La pregunta ya está cerrada",
+  "0ffa14fa134fbde5": "No se envió nada. Tu borrador sigue aquí.",
   "84c79b5ed7054100": "Mensaje en cola no actualizado",
   "e18c29458a24c692": "Un mensaje en cola no puede pasar a un chat lateral. Quita /side o /btw para guardarlo.",
   "592397da9be96acd": "Inicia primero un hilo de Codex",
@@ -13079,14 +13083,12 @@
   "c82c2e3732669c2f": "Los archivos adjuntos pueden sumar hasta 10 MB por mensaje.",
   "b8fa79bd3694a4d5": "Este archivo no se puede adjuntar. Las imágenes deben ser PNG, JPEG, GIF o WebP.",
   "4ac4425e9c5460e8": "No se pudo cargar este elemento.",
-  "21a641555ddd2443": "Actividad",
   "efe2bbd413d7506e": "Approval",
   "cff58aac3d247c1b": "Pregunta",
   "a64bf8a49e0b84ca": "Trabajando",
   "3289313a9cc92802": "Hecho",
   "f2c2d92538d121a6": "Falló",
   "4b4347a583a51a97": "Te necesita",
-  "2a1adc374948a52f": "Nada te necesita",
   "0e9eced709acdd60": "PRs",
   "0c03164f7ad43ad4": "Minimizar",
   "d95855c349d15cb6": [
@@ -13113,8 +13115,26 @@
   "37e8aca9f358a91f": "Recientes",
   "191733cdbbea0571": "Más",
   "06618f0d58e528e7": "· falló",
+  "b18e3e588eda37c4": "Aprobado",
   "b3b64259d6648e1d": "Rechazar",
+  "a2c95c83095cc6a7": ["Respondida · ", ["answer"]],
   "8add4081e25298b3": "Respondida",
+  "d2745b8962250170": "Responder en el chat",
+  "870c66a90989a606": ["Responder a ", ["message"]],
+  "9a726dafca1759f6": "Responder",
+  "844f581f32518746": ["Respondiendo a ", ["name"]],
+  "d8c9c22a750ca3f3": "Volver a Main",
+  "a42873ec14e92426": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " pregunta"],
+        "other": [["count"], " preguntas"]
+      }
+    ]
+  ],
+  "c5c31e615525e9fd": "Ir a una pregunta",
   "bbb158c9f8808458": "No se pudo publicar el comentario",
   "c0a2d58ea50122a3": "El gestor de issues lo rechazó.",
   "687d9e0b04e5d23e": "Añadir un comentario",
@@ -17651,7 +17671,6 @@
   "c64ab020a8d1c210": "Modelo",
   "7244f96c2b818e8a": "No providers available.",
   "3bbc04e8191c1a1e": "Home always runs in full access. Choose a model you trust with that.",
-  "126cbf095a74fc95": "Orchestrator",
   "67291c0a2e6d57da": "A second agent behind Home that launches, watches and settles threads. Home then talks with you and passes on only what needs you. Turning it on or off starts Home fresh.",
   "22d4834759e9a2f9": "Open",
   "87786e84135fb7d3": [["environment"], " is offline. Reconnect to manage this Home."],

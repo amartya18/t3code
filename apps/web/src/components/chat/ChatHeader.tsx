@@ -2,7 +2,6 @@ import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
   isHomeAgentThreadId,
-  isHomeThreadId,
   type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -57,18 +56,20 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
-import { HomeActivityButton } from "../home/HomeActivityButton.fork";
+import { HomeSessionActions } from "../home/HomeSessionActions.fork";
+import { useEnvironmentSettings } from "~/hooks/useSettings";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 interface ChatHeaderProps {
   activeThreadEnvironmentId: EnvironmentId;
   activeThreadId: ThreadId;
   activeThreadTitle: string;
+  onHomeJump?: (id: string) => void;
   activeThreadLinkOrigin?: string | null | undefined;
   isServerThread: boolean;
   activeProject: EnvironmentProject | null;
   parentThreadLink: { threadId: ThreadId; title: string } | null;
-  onOpenThread: (threadId: ThreadId) => void;
+  onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
   rightPanelOpen: boolean;
   /** Omitted where the project is a plain label: a thread pop-out starts no threads. */
   onNewThreadInProject?: (() => void) | undefined;
@@ -90,6 +91,7 @@ export const ChatHeader = memo(function ChatHeader({
   activeThreadEnvironmentId,
   activeThreadId,
   activeThreadTitle,
+  onHomeJump,
   activeThreadLinkOrigin,
   isServerThread,
   activeProject,
@@ -108,6 +110,14 @@ export const ChatHeader = memo(function ChatHeader({
       ? gt`No project`
       : resolveProjectDisplayTitle(activeProject, projects, projectGroupingSettings)
     : undefined;
+  const home = useEnvironmentSettings(activeThreadEnvironmentId, (settings) => settings.home);
+  const main = home.threadId === activeThreadId;
+  const other = main
+    ? home.orchestratorThreadId
+    : home.orchestratorThreadId === activeThreadId
+      ? home.threadId
+      : null;
+  const session = isServerThread && other !== null;
   const homeCrumb = useHomeCrumb(activeThreadId, activeThreadEnvironmentId, activeProjectName);
   const activeProjectCwd = activeProject?.workspaceRoot ?? null;
   const interfaceFont = useClientSettings((settings) => settings.fontFamilySans);
@@ -306,7 +316,7 @@ export const ChatHeader = memo(function ChatHeader({
         ariaLabel={gt`Thread breadcrumb`}
         className="flex-1 overflow-clip [overflow-clip-margin:2px]"
       >
-        {activeProject ? (
+        {activeProject && !session ? (
           <>
             <WorkspaceBreadcrumbItem className="shrink">
               {/* Home's folder belongs to Home alone, so its crumb starts no thread. */}
@@ -386,7 +396,9 @@ export const ChatHeader = memo(function ChatHeader({
           </>
         ) : null}
         <WorkspaceBreadcrumbItem current className="min-w-10 flex-1">
-          {renamingTitle !== null ? (
+          {session ? (
+            <WorkspaceBreadcrumbText>{main ? gt`Main` : gt`Orchestrator`}</WorkspaceBreadcrumbText>
+          ) : renamingTitle !== null ? (
             <input
               autoFocus
               dir="auto"
@@ -465,8 +477,13 @@ export const ChatHeader = memo(function ChatHeader({
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
-      {isServerThread && isHomeThreadId(activeThreadId) ? (
-        <HomeActivityButton threadRef={activeThreadRef} />
+      {session && onHomeJump ? (
+        <HomeSessionActions
+          threadRef={activeThreadRef}
+          main={main}
+          onJump={onHomeJump}
+          onSwitch={() => onOpenThread(other, activeThreadEnvironmentId)}
+        />
       ) : null}
     </div>
   );

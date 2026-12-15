@@ -163,6 +163,7 @@ import {
 import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
+import { HomeBubble } from "../home/HomeReply.fork";
 import { useHomeTextingRows } from "../home/homeTexting.fork";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useAtomValue } from "@effect/atom-react";
@@ -757,7 +758,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     toolCallVisibility,
     revealedMessageId,
   });
-  const shownRows = useHomeTextingRows(
+  const { texting, shownRows } = useHomeTextingRows(
     activeThreadEnvironmentId,
     citationThreadRef?.threadId,
     rawRows,
@@ -1646,13 +1647,31 @@ const ConversationTimeline = memo(function ConversationTimeline({
           data-timeline-root="true"
         >
           <AudioPreviewUnmountContext value={onAudioUnmount}>
-            <TimelineRowContent row={item} />
+            {texting &&
+            item.kind === "message" &&
+            (item.message.role === "assistant" ||
+              (item.message.role === "user" && item.message.createdBy === "user")) ? (
+              <HomeBubble
+                canReply={!item.message.streaming}
+                mine={item.message.role === "user"}
+                target={{
+                  id: item.message.id,
+                  text: item.message.text,
+                  title: item.message.role === "user" ? gt`You` : gt`Main`,
+                }}
+              >
+                <TimelineRowContent row={item} main />
+              </HomeBubble>
+            ) : (
+              <TimelineRowContent row={item} />
+            )}
           </AudioPreviewUnmountContext>
         </div>
       </div>
     </TimelineRowCtx>
   );
   const listExtraData = {
+    texting,
     identity: listIdentityKey,
     rowCount: rows.length,
     sharedState,
@@ -1970,7 +1989,13 @@ function getItemType(item: MessagesTimelineRow) {
     : `message:${item.message.id}`;
 }
 
-const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: TimelineRow }) {
+const TimelineRowContent = memo(function TimelineRowContent({
+  row,
+  main,
+}: {
+  row: TimelineRow;
+  main?: boolean;
+}) {
   const isExpandedToolGroup = row.kind === "work" && row.isExpandedToolGroup;
   const isWorkLogEvent =
     row.kind === "event" &&
@@ -2045,7 +2070,9 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       {row.kind === "turn-fold" ? <TurnFoldTimelineRow key={row.id} row={row} /> : null}
       {row.kind === "attempt-fold" ? <AttemptFoldTimelineRow row={row} /> : null}
       {row.kind === "context-compaction" ? <ContextCompactionTimelineRow row={row} /> : null}
-      {row.kind === "message" && row.message.role === "user" ? <UserMessageRow row={row} /> : null}
+      {row.kind === "message" && row.message.role === "user" ? (
+        <UserMessageRow row={row} main={main} />
+      ) : null}
       {row.kind === "message" && row.message.role === "assistant" ? (
         <AssistantTimelineRow row={row} />
       ) : null}

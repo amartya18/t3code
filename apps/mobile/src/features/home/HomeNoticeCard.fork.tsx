@@ -1,5 +1,6 @@
+import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { homeAskState, mainSentAt } from "@t3tools/client-runtime/state/home";
+import { homeAskState, homeNoticeText, mainSentAt } from "@t3tools/client-runtime/state/home";
 import {
   AuthOrchestrationOperateScope,
   type EnvironmentId,
@@ -9,11 +10,16 @@ import {
 } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
 import { useGT } from "gt-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import * as Dialog from "../../components/ui/Dialog";
+import { scopedThreadKey } from "../../lib/scopedEntities";
+import { homeQuestionsAtom } from "../../state/home";
+import type { HomeReply } from "@t3tools/client-runtime/state/home";
+import { HomeReplyGesture } from "./HomeReply.fork";
 import { cn } from "../../lib/cn";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import { useQuietThreadShell } from "../../state/entities";
@@ -29,15 +35,23 @@ import type { HomeNotice } from "./homeTexting.fork";
 
 export function HomeNoticeCard(props: {
   item: HomeNotice;
+  onReply?: (target: HomeReply) => void;
   createdAt: string;
   mainEnvironmentId: EnvironmentId;
 }) {
   const { source } = props.item;
-  const text = source.text ?? props.item.summary;
+  const text = homeNoticeText(source, props.item.summary);
+  const target = { id: props.item.id, title: source.title, text, source };
   const markdownStyles = useMarkdownPreviewStyles();
   if (source.notice !== "ask") {
-    return (
-      <View className="mb-3 px-1">
+    const content = (
+      <View
+        className={
+          props.onReply
+            ? "mb-2 max-w-[88%] self-start rounded-[20px] rounded-bl-md bg-subtle px-3.5 py-2.5"
+            : "mb-3 px-1"
+        }
+      >
         <ThreadName
           source={source}
           failed={source.notice === "failure"}
@@ -46,11 +60,18 @@ export function HomeNoticeCard(props: {
         <SelectableMarkdownText markdown={text} textStyle={markdownStyles.nativeTextStyle} />
       </View>
     );
+    return props.onReply ? (
+      <HomeReplyGesture target={target} onReply={props.onReply}>
+        {content}
+      </HomeReplyGesture>
+    ) : (
+      content
+    );
   }
   return (
     <HomeAsk
-      source={source}
-      text={text}
+      target={target}
+      onReply={props.onReply}
       createdAt={props.createdAt}
       mainEnvironmentId={props.mainEnvironmentId}
       mainThreadId={props.item.threadId}
@@ -62,6 +83,7 @@ export function HomeNoticeCard(props: {
 function ThreadName(props: {
   source: HomeNoticeNotificationSource;
   failed?: boolean;
+  number?: number;
   mainEnvironmentId: EnvironmentId;
 }) {
   const gt = useGT();
@@ -77,6 +99,7 @@ function ThreadName(props: {
       className="mb-1 flex-row items-center gap-1 self-start active:opacity-60"
     >
       <Text numberOfLines={1} className="shrink font-t3-medium text-sm text-foreground-muted">
+        {props.number ? `${props.number} · ` : null}
         {props.source.title}
       </Text>
       {props.failed ? (
@@ -94,13 +117,17 @@ function ThreadName(props: {
 }
 
 function HomeAsk(props: {
-  source: HomeNoticeNotificationSource;
-  text: string;
+  target: HomeReply & { source: HomeNoticeNotificationSource };
+  onReply?: (target: HomeReply) => void;
   createdAt: string;
   mainEnvironmentId: EnvironmentId;
   mainThreadId: ThreadId;
 }) {
-  const { source, text } = props;
+  const { source, text, id } = props.target;
+  const questions = useAtomValue(
+    homeQuestionsAtom(scopedThreadKey(props.mainEnvironmentId, props.mainThreadId)),
+  );
+  const number = questions.findIndex((q) => q.itemId === id) + 1;
   const gt = useGT();
   const canOperate = useEnvironmentScope(source.environmentId, AuthOrchestrationOperateScope);
   const shell = useQuietThreadShell(scopeThreadRef(source.environmentId, source.threadId));
@@ -109,7 +136,8 @@ function HomeAsk(props: {
       ? scopeThreadRef(props.mainEnvironmentId, props.mainThreadId)
       : null,
   );
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
+  const sending = useRef(false);
   const respondToApproval = useAtomCommand(threadEnvironment.respondToApproval, {
     reportFailure: false,
   });
@@ -146,27 +174,33 @@ function HomeAsk(props: {
         mainSentAt: mainSentAt(main, source),
         requestCardStatus: card.data?.item?.status ?? null,
       });
-  const closed = state === "answered" || state === "closed";
+  const closed = state === "answered" || state === "closed" || shell?.archivedAt != null;
   const question = source.questions?.length === 1 ? source.questions[0] : undefined;
   const target = { environmentId: source.environmentId, threadId: source.threadId };
 
-  const send = async (respond: () => Promise<{ _tag: string }>) => {
+  const send = async (label: string, respond: () => Promise<{ _tag: string }>) => {
+    if (sending.current) return;
+    sending.current = true;
     void Haptics.selectionAsync();
-    setSent(true);
-    if ((await respond())._tag === "Failure") setSent(false);
+    setSent(label);
+    if ((await respond())._tag === "Failure") {
+      sending.current = false;
+      setSent(null);
+      Dialog.alert(gt`Could not send answer`, gt`Check the question and try again.`);
+    }
   };
   const approve = (decision: ProviderApprovalDecision) =>
     requestId &&
-    send(() =>
+    send(decision === "accept" ? gt`Approved` : gt`Declined`, () =>
       respondToApproval({
         environmentId: target.environmentId,
         input: { threadId: target.threadId, requestId, decision },
       }),
     );
-  const answer = (value: string) =>
+  const answer = (label: string, value: string) =>
     requestId &&
     question &&
-    send(() =>
+    send(label, () =>
       respondToUserInput({
         environmentId: target.environmentId,
         input: { threadId: target.threadId, requestId, answers: { [question.id]: value } },
@@ -174,26 +208,27 @@ function HomeAsk(props: {
     );
 
   const choices =
-    state !== "open" || !canOperate || requestId === undefined
+    closed || state !== "open" || !canOperate || requestId === undefined
       ? []
       : source.approval
         ? [
-            { label: gt`Approve`, onPress: () => approve("accept") },
-            { label: gt`Decline`, onPress: () => approve("decline") },
+            { label: gt`Approve`, decision: "accept" as const },
+            { label: gt`Decline`, decision: "decline" as const },
           ]
         : (question?.options ?? []).map((option) => ({
             label: option.label,
-            onPress: () => answer(option.value ?? option.label),
+            value: option.value ?? option.label,
           }));
 
-  return (
+  const { onReply } = props;
+  const content = (
     <View
       className={cn(
-        "mb-3",
-        closed ? "px-1" : "gap-1 rounded-[20px] border border-border bg-card-alt p-4",
+        "mb-2 max-w-[92%] self-start gap-1 rounded-[20px] rounded-bl-md border px-3.5 py-3",
+        closed ? "border-transparent bg-subtle" : "border-warning-border bg-card-alt",
       )}
     >
-      <ThreadName source={source} mainEnvironmentId={props.mainEnvironmentId} />
+      <ThreadName source={source} mainEnvironmentId={props.mainEnvironmentId} number={number} />
       <Text
         selectable
         className={cn(
@@ -205,7 +240,11 @@ function HomeAsk(props: {
       </Text>
       {closed ? (
         <Text className="font-sans text-xs text-foreground-muted">
-          {state === "answered" ? gt`Answered` : gt`Closed`}
+          {sent
+            ? gt`Answered · ${{ answer: sent }}`
+            : state === "answered"
+              ? gt`Answered`
+              : gt`Closed`}
         </Text>
       ) : null}
       {choices.length > 0 ? (
@@ -214,14 +253,32 @@ function HomeAsk(props: {
             <Pressable
               key={choice.label}
               accessibilityRole="button"
-              onPress={choice.onPress}
-              className="h-10 justify-center rounded-full border border-border px-4 active:bg-subtle"
+              onPress={() =>
+                "decision" in choice ? approve(choice.decision) : answer(choice.label, choice.value)
+              }
+              className="min-h-11 max-w-full justify-center rounded-full border border-border px-4 py-2 active:bg-subtle"
             >
               <Text className="font-t3-medium text-[15px] text-foreground">{choice.label}</Text>
             </Pressable>
           ))}
         </View>
       ) : null}
+      {!closed && number > 0 && choices.length === 0 && onReply ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => onReply(props.target)}
+          className="min-h-11 justify-center self-start active:opacity-60"
+        >
+          <Text className="font-t3-medium text-sm text-foreground">{gt`Reply in chat`}</Text>
+        </Pressable>
+      ) : null}
     </View>
+  );
+  return !closed && number > 0 && onReply ? (
+    <HomeReplyGesture target={props.target} onReply={onReply}>
+      {content}
+    </HomeReplyGesture>
+  ) : (
+    content
   );
 }

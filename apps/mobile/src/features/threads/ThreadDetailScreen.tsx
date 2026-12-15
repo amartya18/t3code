@@ -244,6 +244,8 @@ import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { HomeVoicePill } from "../home-voice/HomeVoicePill";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
 import { ThreadGuestShareBar } from "./ThreadGuestShareBar";
+import { HomeReplyPreview, useSubmitHomeReply } from "../home/HomeReply.fork";
+import { isHomeMain, homeReplyAtom, type HomeReply } from "@t3tools/client-runtime/state/home";
 import { HomeChildrenPills } from "../home/HomeChildrenPills";
 import { ThreadSideChatsRow } from "./ThreadSideChatsRow";
 import { ReadAloudBar } from "../read-aloud/ReadAloudBar";
@@ -313,6 +315,7 @@ export interface ThreadDetailScreenProps {
   readonly canStopThread: boolean;
   readonly queuedRunEdit: QueuedRunEdit | null;
   readonly composerDraftKey: string | null;
+  readonly homeReply?: HomeReply | null;
   readonly followUpBehavior: FollowUpBehavior;
   readonly canSteerActiveTurn: boolean;
   readonly isSavingQueuedEdit: boolean;
@@ -566,6 +569,15 @@ function ThreadDetailBody(
   const nativeMetrics = usesNativeWorkspaceColumns ? columnMetrics : screenMetrics;
   const controlInsets = deriveBottomControlInsets(nativeMetrics);
   const selectedThreadKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
+  const home = props.serverConfig?.settings.home;
+  const main = home !== undefined && isHomeMain(home, props.selectedThread.id);
+  const homeThreadId =
+    home?.orchestratorThreadId === props.selectedThread.id
+      ? home.threadId
+      : isHomeThreadId(props.selectedThread.id)
+        ? props.selectedThread.id
+        : null;
+  const submitHomeReply = useSubmitHomeReply();
   const childThreadInputs = useChildThreadInputs({
     environmentId: props.environmentId,
     threadId: props.selectedThread.id,
@@ -1427,6 +1439,23 @@ function ThreadDetailBody(
   ) => {
     const scope = threadScope.current.signal;
     const targetThreadKey = selectedThreadKey;
+    if (
+      props.homeReply &&
+      (props.activePendingApprovals.length > 0 || props.activePendingUserInput)
+    )
+      return null;
+    if (props.composerDraftKey && props.homeReply?.source?.notice === "ask") {
+      if (
+        await submitHomeReply(
+          selectedThreadKey,
+          props.composerDraftKey,
+          props.homeReply,
+          stillSendable,
+        )
+      )
+        return null;
+      if (scope.aborted || stillSendable?.() === false) return null;
+    }
     const hasUserMessage = selectedThreadFeed.some(
       (entry) => entry.type === "message" && entry.message.role === "user",
     );
@@ -1757,6 +1786,20 @@ function ThreadDetailBody(
                     onHeaderMaterialVisibilityChange={props.onHeaderMaterialVisibilityChange}
                     onIsAtEndChange={setIsAtEnd}
                     skills={selectedProviderSkills}
+                    homeMain={main}
+                    onHomeReply={
+                      main &&
+                      props.canOperateThread &&
+                      canCiteAssistantText &&
+                      props.queuedRunEdit === null &&
+                      !props.activePendingApproval
+                        ? (target) => {
+                            void Haptics.selectionAsync();
+                            appAtomRegistry.set(homeReplyAtom(selectedThreadKey), target);
+                            requestAnimationFrame(() => composerEditorRef.current?.focus());
+                          }
+                        : undefined
+                    }
                     onCiteAssistantText={canCiteAssistantText ? handleCiteAssistantText : undefined}
                     onAttachPreviewFile={
                       props.canOperateThread &&
@@ -1943,10 +1986,17 @@ function ThreadDetailBody(
                       threadRef={props.selectedThreadDetailRef}
                       canOperateThread={props.canOperateThread}
                     />
-                    {isHomeThreadId(props.selectedThread.id) ? (
+                    {homeThreadId ? (
                       <HomeChildrenPills
                         environmentId={props.environmentId}
-                        threadId={props.selectedThread.id}
+                        threadId={homeThreadId}
+                      />
+                    ) : null}
+                    {props.homeReply ? (
+                      <HomeReplyPreview
+                        threadKey={selectedThreadKey}
+                        reply={props.homeReply}
+                        onCancel={() => appAtomRegistry.set(homeReplyAtom(selectedThreadKey), null)}
                       />
                     ) : null}
                     {props.draftMode ? null : (

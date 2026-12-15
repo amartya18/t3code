@@ -1,3 +1,10 @@
+import { homeQuestionsAtom } from "~/state/home";
+import {
+  formatHomeReply,
+  homeReplyAnswer,
+  homeReplyAtom,
+  type HomeReply,
+} from "@t3tools/client-runtime/state/home";
 import * as Equal from "effect/Equal";
 import { msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -226,6 +233,7 @@ type UsageLimitsPanel = ReturnType<typeof useUsageLimitsPanel>;
 type TimelineFollow = ReturnType<typeof useTimelineFollow>;
 
 interface ComposerSendInput {
+  readonly homeReply?: HomeReply | null;
   readonly workspaceMissing?: boolean;
   readonly environmentId: EnvironmentId;
   readonly routeThreadKey: string;
@@ -411,6 +419,7 @@ export function useComposerSend(input: ComposerSendInput) {
   const handleNewThread = useNewThreadHandler();
   const navigate = useNavigate();
   const clientSettingsHydrated = useClientSettingsHydrated();
+  const answerHomeQuestion = useOrchestrationCommand(threadEnvironment.respondToUserInput);
   const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
     reportFailure: false,
   });
@@ -852,7 +861,50 @@ export function useComposerSend(input: ComposerSendInput) {
       : promptAtSend;
     const replyTo =
       useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.replyTo ?? null;
-    const promptForSend = withReplyReference(draftPrompt, replyTo);
+    const quote = directAnnotation || queuedRunEdit.isEditing ? null : input.homeReply;
+    const clearQuote = () => {
+      if (quote && appAtomRegistry.get(homeReplyAtom(routeThreadKey)) === quote) {
+        appAtomRegistry.set(homeReplyAtom(routeThreadKey), null);
+      }
+    };
+    if (quote?.source?.notice === "ask") {
+      const open = appAtomRegistry
+        .get(homeQuestionsAtom(routeThreadKey))
+        .find((q) => q.itemId === quote.id);
+      if (!open) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "warning",
+            title: m(msg("Question no longer open")),
+            description: m(msg("Nothing sent. Your draft is still here.")),
+          }),
+        );
+        return;
+      }
+      const answer = homeReplyAnswer(open.source, draftPrompt);
+      if (
+        answer &&
+        !draftHasNonPromptContent(composerDraftTarget) &&
+        readEnvironmentScope(answer.environmentId, AuthOrchestrationOperateScope)
+      ) {
+        sendInFlightRef.current = true;
+        const result = await answerHomeQuestion(answer);
+        sendInFlightRef.current = false;
+        if (
+          result._tag === "Success" &&
+          useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.prompt ===
+            draftPrompt
+        ) {
+          setComposerDraftPrompt(composerDraftTarget, "");
+          clearQuote();
+        }
+        return;
+      }
+    }
+    const promptForSend = withReplyReference(
+      quote ? formatHomeReply(quote, draftPrompt) : draftPrompt,
+      replyTo,
+    );
     if (warnStrandedThreadContext(promptForSend, composerThreadContexts)) return;
     if (queuedRunEdit.isEditing) {
       // A queued message stays in its thread, so saving `/side` would send it to main.
@@ -1535,6 +1587,7 @@ export function useComposerSend(input: ComposerSendInput) {
     // Keep new-thread flows from reusing this draft while attachments and worktree setup settle.
     if (sentDraftThreadRef) markPromotedDraftThreadByRef(sentDraftThreadRef);
     clearComposerDraftContent(composerDraftTarget);
+    clearQuote();
     // The prompt ref and cursor belong to the thread on screen, which may no longer be this one.
     if (currentRouteThreadKeyRef.current === routeThreadKey) {
       promptRef.current = "";

@@ -10,6 +10,7 @@ import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
+import { orchestrationEnvironment } from "./orchestration";
 import { peerLinkEnvironment } from "./peerLinks";
 import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
 import { serverEnvironment } from "./server";
@@ -23,10 +24,11 @@ export const homesAtom = createHomesAtom({
   primaryEnvironmentIdAtom,
 });
 
-export const { homeChildrenAtom, homeStatusAtom } = createHomeChildAtoms({
+export const { homeChildrenAtom, homeStatusAtom, homeQuestionsAtom } = createHomeChildAtoms({
   label: "web-home",
   homesAtom,
   threadShellsAtom: environmentThreadShells.threadShellsAtom,
+  turnItem: orchestrationEnvironment.turnItem,
   threadStructureAtom: environmentThreadDetails.quietThreadAtom,
   configValueAtom: serverEnvironment.configValueAtom,
   linkNamesAtom: (environmentId) => peerLinkEnvironment.names({ environmentId, input: {} }),

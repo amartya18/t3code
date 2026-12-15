@@ -1,5 +1,5 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { homeAskState, mainSentAt } from "@t3tools/client-runtime/state/home";
+import { homeAskState, homeNoticeText, mainSentAt } from "@t3tools/client-runtime/state/home";
 import type {
   HomeNoticeNotificationSource,
   OrchestrationV2TurnItem,
@@ -8,7 +8,11 @@ import type {
 import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
-import { use, useState } from "react";
+import { useAtomValue } from "@effect/atom-react";
+import { homeQuestionsAtom } from "~/state/home";
+import { useHomeTexting } from "./homeTexting.fork";
+import { HomeBubble } from "./HomeReply.fork";
+import { use, useRef, useState } from "react";
 
 import { openLinkedThreadRead } from "~/lib/sideChatPane";
 import { cn } from "~/lib/utils";
@@ -30,19 +34,27 @@ export const isHomeNotice = (item: OrchestrationV2TurnItem | undefined): item is
 
 export function HomeNoticeRow({ item, createdAt }: { item: HomeNotice; createdAt: string }) {
   const { source } = item;
-  const text = source.text ?? item.summary;
-  if (source.notice !== "ask") {
-    return (
-      <div className="py-1">
-        <ThreadName source={source} failed={source.notice === "failure"} />
-        <ChatMarkdown text={text} cwd={undefined} parseRawHtml={false} lineBreaks />
-      </div>
-    );
+  const text = homeNoticeText(source, item.summary);
+  const { activeThreadEnvironmentId, threadRef } = use(TimelineRowCtx);
+  const texting = useHomeTexting(activeThreadEnvironmentId, threadRef?.threadId);
+  const target = { id: item.id, text, title: source.title, source };
+  if (source.notice === "ask") {
+    return <HomeAsk key={item.id} target={target} createdAt={createdAt} texting={texting} />;
   }
-  return <HomeAsk source={source} text={text} createdAt={createdAt} />;
+  const content = (
+    <div className="py-1">
+      <ThreadName source={source} failed={source.notice === "failure"} />
+      <ChatMarkdown text={text} cwd={undefined} parseRawHtml={false} lineBreaks />
+    </div>
+  );
+  return texting ? <HomeBubble target={target}>{content}</HomeBubble> : content;
 }
 
-function ThreadName(props: { source: HomeNoticeNotificationSource; failed?: boolean }) {
+function ThreadName(props: {
+  source: HomeNoticeNotificationSource;
+  number?: number;
+  failed?: boolean;
+}) {
   const gt = useGT();
   const navigate = useNavigate();
   const {
@@ -70,20 +82,30 @@ function ThreadName(props: { source: HomeNoticeNotificationSource; failed?: bool
       className="-ms-1 mb-0.5 inline-flex items-center gap-0.5 rounded-md px-1 text-muted-foreground text-xs enabled:hover:bg-accent enabled:hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       onClick={openThread}
     >
-      <span className="truncate font-medium">{title}</span>
+      <span className="truncate font-medium">
+        {props.number ? `${props.number} · ` : null}
+        {title}
+      </span>
       {props.failed ? <span className="text-destructive-foreground">{gt`· failed`}</span> : null}
       {open !== "unavailable" ? <ChevronRightIcon className="size-3 shrink-0" aria-hidden /> : null}
     </button>
   );
 }
 
-function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; createdAt: string }) {
-  const { source, text } = props;
+function HomeAsk(props: {
+  target: { id: string; title: string; source: HomeNoticeNotificationSource; text: string };
+  createdAt: string;
+  texting: boolean;
+}) {
+  const { source, text } = props.target;
   const gt = useGT();
-  const { canOperateThread, threadRef } = use(TimelineRowCtx);
+  const { canOperateThread, threadRef, routeThreadKey } = use(TimelineRowCtx);
+  const questions = useAtomValue(homeQuestionsAtom(routeThreadKey));
+  const number = questions.findIndex((q) => q.itemId === props.target.id) + 1;
   const shell = useQuietThreadShell(scopeThreadRef(source.environmentId, source.threadId));
   const main = useQuietThreadProjection(source.requestId === undefined ? threadRef : null);
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
+  const sending = useRef(false);
   const respondToApproval = useOrchestrationCommand(threadEnvironment.respondToApproval);
   const respondToUserInput = useOrchestrationCommand(threadEnvironment.respondToUserInput);
   const { requestId, requestItemId } = source;
@@ -114,26 +136,31 @@ function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; cr
         mainSentAt: mainSentAt(main, source),
         requestCardStatus: card.data?.item?.status ?? null,
       });
-  const closed = state === "answered" || state === "closed";
+  const closed = state === "answered" || state === "closed" || shell?.archivedAt != null;
   const question = source.questions?.length === 1 ? source.questions[0] : undefined;
   const target = { environmentId: source.environmentId, threadId: source.threadId };
 
-  const send = async (respond: () => Promise<{ _tag: string }>) => {
-    setSent(true);
-    if ((await respond())._tag === "Failure") setSent(false);
+  const send = async (label: string, respond: () => Promise<{ _tag: string }>) => {
+    if (sending.current) return;
+    sending.current = true;
+    setSent(label);
+    if ((await respond())._tag === "Failure") {
+      sending.current = false;
+      setSent(null);
+    }
   };
   const approve = (decision: ProviderApprovalDecision) =>
     requestId &&
-    send(() =>
+    send(decision === "accept" ? gt`Approved` : gt`Declined`, () =>
       respondToApproval({
         environmentId: target.environmentId,
         input: { threadId: target.threadId, requestId, decision },
       }),
     );
-  const answer = (value: string) =>
+  const answer = (label: string, value: string) =>
     requestId &&
     question &&
-    send(() =>
+    send(label, () =>
       respondToUserInput({
         environmentId: target.environmentId,
         input: {
@@ -145,39 +172,54 @@ function HomeAsk(props: { source: HomeNoticeNotificationSource; text: string; cr
     );
 
   const choices =
-    state !== "open" || !canOperateThread || requestId === undefined
+    closed || state !== "open" || !canOperateThread || requestId === undefined
       ? []
       : source.approval
         ? [
-            { label: gt`Approve`, onClick: () => approve("accept") },
-            { label: gt`Decline`, onClick: () => approve("decline") },
+            { label: gt`Approve`, decision: "accept" as const },
+            { label: gt`Decline`, decision: "decline" as const },
           ]
         : (question?.options ?? []).map((option) => ({
             label: option.label,
-            onClick: () => answer(option.value ?? option.label),
+            value: option.value ?? option.label,
           }));
 
-  return (
-    <div
-      className={cn(
-        "my-1 rounded-xl border bg-card px-3.5 py-3",
-        closed && "border-transparent bg-transparent px-0 py-1 text-muted-foreground",
-      )}
-    >
-      <ThreadName source={source} />
-      <p className="whitespace-pre-wrap text-sm">{text}</p>
+  const content = (
+    <div className={cn(closed && "text-muted-foreground")}>
+      <ThreadName source={source} number={number} />
+      <p className="whitespace-pre-wrap text-base leading-relaxed">{text}</p>
       {closed ? (
-        <p className="mt-0.5 text-xs">{state === "answered" ? gt`Answered` : gt`Closed`}</p>
+        <p role="status" className="mt-1 text-xs">
+          {sent
+            ? gt`Answered · ${{ answer: sent }}`
+            : state === "answered"
+              ? gt`Answered`
+              : gt`Closed`}
+        </p>
       ) : null}
       {choices.length > 0 ? (
         <div className="mt-2.5 flex flex-wrap gap-2">
           {choices.map((choice) => (
-            <Button key={choice.label} variant="outline" size="sm-pill" onClick={choice.onClick}>
+            <Button
+              key={choice.label}
+              variant="outline"
+              size="sm-pill"
+              onClick={() =>
+                "decision" in choice ? approve(choice.decision) : answer(choice.label, choice.value)
+              }
+            >
               {choice.label}
             </Button>
           ))}
         </div>
       ) : null}
     </div>
+  );
+  return props.texting ? (
+    <HomeBubble target={props.target} canReply={!closed && number > 0} showReply={!choices.length}>
+      {content}
+    </HomeBubble>
+  ) : (
+    content
   );
 }

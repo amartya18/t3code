@@ -1,4 +1,4 @@
-import { isHomeMain } from "@t3tools/client-runtime/state/home";
+import { homeRequestKey, isHomeMain } from "@t3tools/client-runtime/state/home";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
 import { useEnvironmentSettings } from "~/hooks/useSettings";
@@ -36,13 +36,25 @@ const REQUEST_CARDS: ReadonlySet<string> = new Set([
 ]);
 
 function homeTextingRows(rows: MessagesTimelineRow[]): MessagesTimelineRow[] {
+  const seen = new Set<string>();
   return rows.flatMap((row): Array<MessagesTimelineRow> => {
     if (row.kind === "work") {
-      const kept = row.groupedEntries.filter(isTextingEntry);
+      const kept = row.groupedEntries.filter((entry) => {
+        if (!isTextingEntry(entry)) return false;
+        const item = entry.projectedItem?.item;
+        if (item?.type !== "notification" || item.source.kind !== "home") return true;
+        const key = homeRequestKey(item.source);
+        if (!key) return true;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
       if (kept.length === 0) return [];
       return [kept.length === row.groupedEntries.length ? row : { ...row, groupedEntries: kept }];
     }
     if (row.kind === "message" && row.message.role === "assistant") {
+      if (!row.message.streaming && !row.message.text.trim() && !row.message.attachments?.length)
+        return [];
       return [{ ...row, showAssistantMeta: false, showAssistantCopyButton: false }];
     }
     if (row.kind === "event" && REQUEST_CARDS.has(row.projectedItem.item.type)) return [row];
@@ -57,5 +69,5 @@ export function useHomeTextingRows(
   rows: MessagesTimelineRow[],
 ) {
   const texting = useHomeTexting(environmentId, threadId);
-  return texting ? homeTextingRows(rows) : rows;
+  return { texting, shownRows: texting ? homeTextingRows(rows) : rows };
 }

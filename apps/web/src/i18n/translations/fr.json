@@ -9822,6 +9822,8 @@
   "5c0eb4217bb673bd": "Forfait ChatGPT utilisé",
   "5ccdfad88d67abce": "Fil d’Ariane du fil",
   "e250dd3ecc9f364a": ["Ouvrir le fil parent : ", ["title"]],
+  "07666d7c51844529": "Main",
+  "126cbf095a74fc95": "Orchestrator",
   "8db02b98d4297404": ["Actions du fil ", ["title"]],
   "6776c8c65bce6d94": [
     "Nouveau fil dans ",
@@ -11891,6 +11893,8 @@
   "1bd98f59414358a4": "Mettez à jour ce serveur avant de lancer plusieurs modèles.",
   "98ff6ffef110f33d": "Choisissez des modèles et une branche de base",
   "7c4076aaba473d60": "Plusieurs modèles nécessitent un nouveau fil dans un projet Git. Chacun a son propre worktree.",
+  "759ce492f96e09db": "Question clôturée",
+  "0ffa14fa134fbde5": "Rien n’a été envoyé. Votre brouillon est conservé.",
   "84c79b5ed7054100": "Message en file d’attente non mis à jour",
   "e18c29458a24c692": "Un message en file d’attente ne peut pas passer dans une discussion annexe. Retirez /side ou /btw pour l’enregistrer.",
   "592397da9be96acd": "Démarrez d’abord un fil Codex",
@@ -13155,14 +13159,12 @@
   "c82c2e3732669c2f": "Les fichiers joints peuvent totaliser jusqu’à 10 Mo par message.",
   "b8fa79bd3694a4d5": "Ce fichier ne peut pas être joint. Les images doivent être au format PNG, JPEG, GIF ou WebP.",
   "4ac4425e9c5460e8": "Impossible de charger cet élément.",
-  "21a641555ddd2443": "Activité",
   "efe2bbd413d7506e": "Approval",
   "cff58aac3d247c1b": "Question",
   "a64bf8a49e0b84ca": "En cours",
   "3289313a9cc92802": "Terminé",
   "f2c2d92538d121a6": "Échec",
   "4b4347a583a51a97": "Vous attend",
-  "2a1adc374948a52f": "Rien ne vous attend",
   "0e9eced709acdd60": "PR",
   "0c03164f7ad43ad4": "Réduire",
   "d95855c349d15cb6": [
@@ -13189,8 +13191,26 @@
   "37e8aca9f358a91f": "Récents",
   "191733cdbbea0571": "Plus",
   "06618f0d58e528e7": "· échec",
+  "b18e3e588eda37c4": "Approuvé",
   "b3b64259d6648e1d": "Refuser",
+  "a2c95c83095cc6a7": ["Réponse · ", ["answer"]],
   "8add4081e25298b3": "Répondu",
+  "d2745b8962250170": "Répondre dans le chat",
+  "870c66a90989a606": ["Répondre à ", ["message"]],
+  "9a726dafca1759f6": "Répondre",
+  "844f581f32518746": ["Réponse à ", ["name"]],
+  "d8c9c22a750ca3f3": "Retour à Main",
+  "a42873ec14e92426": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " question"],
+        "other": [["count"], " questions"]
+      }
+    ]
+  ],
+  "c5c31e615525e9fd": "Aller à une question",
   "bbb158c9f8808458": "Le commentaire n’a pas pu être publié",
   "c0a2d58ea50122a3": "Le gestionnaire de tickets l’a refusé.",
   "687d9e0b04e5d23e": "Ajouter un commentaire",
@@ -17739,7 +17759,6 @@
   "c64ab020a8d1c210": "Modèle",
   "7244f96c2b818e8a": "No providers available.",
   "3bbc04e8191c1a1e": "Home always runs in full access. Choose a model you trust with that.",
-  "126cbf095a74fc95": "Orchestrator",
   "67291c0a2e6d57da": "A second agent behind Home that launches, watches and settles threads. Home then talks with you and passes on only what needs you. Turning it on or off starts Home fresh.",
   "22d4834759e9a2f9": "Open",
   "87786e84135fb7d3": [["environment"], " is offline. Reconnect to manage this Home."],

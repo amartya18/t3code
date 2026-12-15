@@ -8960,6 +8960,8 @@
   "5c0eb4217bb673bd": "正在使用 ChatGPT 套餐",
   "5ccdfad88d67abce": "会话路径导航",
   "e250dd3ecc9f364a": ["打开父会话：", ["title"]],
+  "07666d7c51844529": "Main",
+  "126cbf095a74fc95": "Orchestrator",
   "8db02b98d4297404": [["title"], " 的会话操作"],
   "6776c8c65bce6d94": [
     "在 ",
@@ -10914,6 +10916,8 @@
   "1bd98f59414358a4": "请先更新此服务器，再同时启动多个模型。",
   "98ff6ffef110f33d": "请选择模型和基准分支",
   "7c4076aaba473d60": "多模型需要在 Git 项目中新建会话，每个模型各有自己的工作树。",
+  "759ce492f96e09db": "问题已关闭",
+  "0ffa14fa134fbde5": "未发送任何内容。草稿仍保留。",
   "84c79b5ed7054100": "排队消息未更新",
   "e18c29458a24c692": "排队消息无法移到侧聊。请移除 /side 或 /btw 后保存。",
   "592397da9be96acd": "请先开始一个 Codex 会话",
@@ -12114,14 +12118,12 @@
   "c82c2e3732669c2f": "每条消息的附件总大小不能超过 10 MB。",
   "b8fa79bd3694a4d5": "无法附加此文件。图片必须是 PNG、JPEG、GIF 或 WebP 格式。",
   "4ac4425e9c5460e8": "无法加载此项。",
-  "21a641555ddd2443": "动态",
   "efe2bbd413d7506e": "Approval",
   "cff58aac3d247c1b": "问题",
   "a64bf8a49e0b84ca": "工作中",
   "3289313a9cc92802": "完成",
   "f2c2d92538d121a6": "失败",
   "4b4347a583a51a97": "需要你处理",
-  "2a1adc374948a52f": "暂无需要你处理的事项",
   "0e9eced709acdd60": "PR",
   "0c03164f7ad43ad4": "最小化",
   "d95855c349d15cb6": [
@@ -12146,8 +12148,26 @@
   "37e8aca9f358a91f": "最近",
   "191733cdbbea0571": "更多",
   "06618f0d58e528e7": "· 失败",
+  "b18e3e588eda37c4": "已批准",
   "b3b64259d6648e1d": "拒绝",
+  "a2c95c83095cc6a7": ["已回答 · ", ["answer"]],
   "8add4081e25298b3": "已回答",
+  "d2745b8962250170": "在聊天中回复",
+  "870c66a90989a606": ["回复“", ["message"], "”"],
+  "9a726dafca1759f6": "回复",
+  "844f581f32518746": ["正在回复 ", ["name"]],
+  "d8c9c22a750ca3f3": "返回 Main",
+  "a42873ec14e92426": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " 个问题"],
+        "other": [["count"], " 个问题"]
+      }
+    ]
+  ],
+  "c5c31e615525e9fd": "跳转到问题",
   "bbb158c9f8808458": "无法发布评论",
   "c0a2d58ea50122a3": "跟踪器拒绝了操作。",
   "687d9e0b04e5d23e": "添加评论",
@@ -16407,7 +16427,6 @@
   "c64ab020a8d1c210": "模型",
   "7244f96c2b818e8a": "No providers available.",
   "3bbc04e8191c1a1e": "Home always runs in full access. Choose a model you trust with that.",
-  "126cbf095a74fc95": "Orchestrator",
   "67291c0a2e6d57da": "A second agent behind Home that launches, watches and settles threads. Home then talks with you and passes on only what needs you. Turning it on or off starts Home fresh.",
   "22d4834759e9a2f9": "Open",
   "87786e84135fb7d3": [["environment"], " is offline. Reconnect to manage this Home."],

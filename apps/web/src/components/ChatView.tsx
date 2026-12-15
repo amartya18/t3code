@@ -2,6 +2,7 @@ import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
+import { HomeReplyPreview, jumpToHomeItem, useHomeComposer } from "./home/HomeReply.fork";
 import { HomeChildrenPills } from "./home/HomeChildrenPills";
 import {
   draftRuntimeModeLimitsInstance,
@@ -97,7 +98,7 @@ import {
   AuthSourceControlWriteScope,
   AuthPreviewOperateScope,
   AuthTerminalOperateScope,
-  isHomeThreadId,
+  isHomeAgentThreadId,
   missingWorkspacePath,
   WORKSPACE_MISSING_ERROR_CODE,
   type AssistantCitation,
@@ -687,7 +688,12 @@ export default function ChatView(props: ChatViewProps) {
     promptRef,
     composerRef,
   });
-  const composerDraftTarget = queuedRunEdit.draftTarget;
+  const { homeReply, composerDraftTarget } = useHomeComposer(
+    environmentId,
+    threadId,
+    routeThreadKey,
+    queuedRunEdit,
+  );
   const reportedModelSelection = serverProjection
     ? deriveReportedModelSelection(serverProjection)
     : null;
@@ -2566,6 +2572,7 @@ export default function ChatView(props: ChatViewProps) {
 
   const {
     showScrollToBottom,
+    releaseTimelineFollow,
     timelineLiveFollowEnabled,
     onComposerPageScrollKeyDownStable,
     onComposerPageScrollKeyUpStable,
@@ -2593,6 +2600,10 @@ export default function ChatView(props: ChatViewProps) {
     setTimelineAnchor,
   });
 
+  const jumpToHomeMessage = useStableCallback((id: string) => {
+    releaseTimelineFollow();
+    jumpToHomeItem(legendListRef, id);
+  });
   useFocusComposerOnThreadOpen(
     activeThreadRef,
     workspaceLayoutElement,
@@ -3499,6 +3510,7 @@ export default function ChatView(props: ChatViewProps) {
     setThreadError,
   });
   const { onSend, captureDetachedSend } = useComposerSend({
+    homeReply,
     environmentId,
     workspaceMissing: missingWorkspace !== null,
     routeThreadKey,
@@ -4053,6 +4065,7 @@ export default function ChatView(props: ChatViewProps) {
             {!rightPanelControlsAtRoot && !rightPanelControlsInPanel ? panelLayoutControls : null}
             {inlineRightPanelOwnsTitleBar ? threadPanelHeaderControl : null}
             <ChatHeader
+              onHomeJump={jumpToHomeMessage}
               activeThreadEnvironmentId={activeThread.environmentId}
               activeThreadId={activeThread.id}
               isServerThread={isServerThread}
@@ -4303,8 +4316,11 @@ export default function ChatView(props: ChatViewProps) {
                     }
                   >
                     <ChildThreadApprovals threadRef={activeThreadRef} />
-                    {activeThreadRef !== null && isHomeThreadId(activeThreadRef.threadId) ? (
+                    {activeThreadRef !== null && isHomeAgentThreadId(activeThreadRef.threadId) ? (
                       <HomeChildrenPills threadRef={activeThreadRef} />
+                    ) : null}
+                    {homeReply ? (
+                      <HomeReplyPreview threadKey={routeThreadKey} onJump={jumpToHomeMessage} />
                     ) : null}
                     <div className="relative">
                       <ComposerSurface.Shell contextRow={showComposerContextStrip}>

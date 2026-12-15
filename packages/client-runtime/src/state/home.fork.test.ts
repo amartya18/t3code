@@ -9,6 +9,7 @@ import {
   createHomeChildAtoms,
   createHomesAtom,
   homeAskState,
+  homeReplyAnswer,
   type HomeHost,
   homeKey,
   launchingHome,
@@ -99,6 +100,7 @@ describe("createHomeChildAtoms", () => {
       createdAt: DateTime.makeUnsafe("2026-12-14T09:00:00.000Z"),
     });
     const ask = (threadId: string, requestId?: string) => ({
+      id: `item:${threadId}:${requestId}`,
       type: "notification",
       startedAt: DateTime.makeUnsafe("2026-12-14T10:00:00.000Z"),
       updatedAt: DateTime.makeUnsafe("2026-12-14T10:00:00.000Z"),
@@ -108,11 +110,13 @@ describe("createHomeChildAtoms", () => {
         environmentId: laptop,
         threadId: ThreadId.make(threadId),
         title: threadId,
+        text: "Which ink?",
+        questions: [{ id: "color", options: [{ label: "Blue", value: "blue-ink" }] }],
         requestId: requestId === undefined ? undefined : RuntimeRequestId.make(requestId),
       },
     });
     const readsOfMain: Array<string> = [];
-    const { homeChildrenAtom, homeStatusAtom } = createHomeChildAtoms({
+    const { homeChildrenAtom, homeStatusAtom, homeQuestionsAtom } = createHomeChildAtoms({
       label: "test",
       homesAtom: Atom.make([main]),
       threadShellsAtom: Atom.make([
@@ -121,7 +125,7 @@ describe("createHomeChildAtoms", () => {
         { ...shell("archived", null), archivedAt: "2026-12-14T11:00:00.000Z" },
         shell("watched", question("asked")),
         shell("answered", null),
-        shell("home-launched:a", question("launched")),
+        shell("home-launched:a", question("asked")),
         shell("newer", {
           id: RuntimeRequestId.make("approval"),
           kind: "command",
@@ -145,8 +149,9 @@ describe("createHomeChildAtoms", () => {
                 },
                 ask("archived"),
                 ask("watched", "asked"),
+                { ...ask("watched", "asked"), id: "repeated-notice" },
                 ask("answered", "gone"),
-                ask("home-launched:a", "launched"),
+                ask("home-launched:a", "asked"),
                 ask("newer", "question"),
               ],
             },
@@ -166,6 +171,13 @@ describe("createHomeChildAtoms", () => {
       "watched",
     ]);
     expect(children.total).toBe(3);
+    const open = registry.get(homeQuestionsAtom(homeKey(main)));
+    expect(open.map((q) => q.itemId)).toEqual(["item:watched:asked", "item:home-launched:a:asked"]);
+    expect(homeReplyAnswer(open[1]!.source, "Blue")).toEqual({
+      environmentId: laptop,
+      input: { threadId: "home-launched:a", requestId: "asked", answers: { color: "blue-ink" } },
+    });
+    expect(homeReplyAnswer(open[1]!.source, "Why blue?")).toBeNull();
     // Its old question was answered; the thread now waits on a newer approval.
     expect(children.needsYou.find((child) => child.title === "newer")).toMatchObject({
       need: "approval",

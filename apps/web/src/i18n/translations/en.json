@@ -9614,6 +9614,8 @@
   "5c0eb4217bb673bd": "Using ChatGPT plan",
   "5ccdfad88d67abce": "Thread breadcrumb",
   "e250dd3ecc9f364a": ["Open parent thread: ", ["title"]],
+  "07666d7c51844529": "Main",
+  "126cbf095a74fc95": "Orchestrator",
   "8db02b98d4297404": ["Thread actions for ", ["title"]],
   "6776c8c65bce6d94": [
     "New thread in ",
@@ -11641,6 +11643,8 @@
   "1bd98f59414358a4": "Update this server before starting multiple models.",
   "98ff6ffef110f33d": "Choose models and a base branch",
   "7c4076aaba473d60": "Multiple models need a new thread in a Git project. Each gets its own worktree.",
+  "759ce492f96e09db": "Question no longer open",
+  "0ffa14fa134fbde5": "Nothing sent. Your draft is still here.",
   "84c79b5ed7054100": "Queued message not updated",
   "e18c29458a24c692": "A queued message can't move to a side chat. Remove /side or /btw to save it.",
   "592397da9be96acd": "Start a Codex thread first",
@@ -12880,14 +12884,12 @@
   "c82c2e3732669c2f": "Attached files can total up to 10 MB per message.",
   "b8fa79bd3694a4d5": "This file cannot be attached. Images must be PNG, JPEG, GIF, or WebP.",
   "4ac4425e9c5460e8": "Could not load this item.",
-  "21a641555ddd2443": "Activity",
   "efe2bbd413d7506e": "Approval",
   "cff58aac3d247c1b": "Question",
   "a64bf8a49e0b84ca": "Working",
   "3289313a9cc92802": "Done",
   "f2c2d92538d121a6": "Failed",
   "4b4347a583a51a97": "Needs you",
-  "2a1adc374948a52f": "Nothing needs you",
   "0e9eced709acdd60": "PRs",
   "0c03164f7ad43ad4": "Minimize",
   "d95855c349d15cb6": [
@@ -12914,8 +12916,26 @@
   "37e8aca9f358a91f": "Recent",
   "191733cdbbea0571": "More",
   "06618f0d58e528e7": "· failed",
+  "b18e3e588eda37c4": "Approved",
   "b3b64259d6648e1d": "Decline",
+  "a2c95c83095cc6a7": ["Answered · ", ["answer"]],
   "8add4081e25298b3": "Answered",
+  "d2745b8962250170": "Reply in chat",
+  "870c66a90989a606": ["Reply to ", ["message"]],
+  "9a726dafca1759f6": "Reply",
+  "844f581f32518746": ["Replying to ", ["name"]],
+  "d8c9c22a750ca3f3": "Back to Main",
+  "a42873ec14e92426": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " question"],
+        "other": [["count"], " questions"]
+      }
+    ]
+  ],
+  "c5c31e615525e9fd": "Jump to a question",
   "bbb158c9f8808458": "The comment could not be posted",
   "c0a2d58ea50122a3": "The tracker refused it.",
   "687d9e0b04e5d23e": "Add a comment",
@@ -17450,7 +17470,6 @@
   "c64ab020a8d1c210": "Model",
   "7244f96c2b818e8a": "No providers available.",
   "3bbc04e8191c1a1e": "Home always runs in full access. Choose a model you trust with that.",
-  "126cbf095a74fc95": "Orchestrator",
   "67291c0a2e6d57da": "A second agent behind Home that launches, watches and settles threads. Home then talks with you and passes on only what needs you. Turning it on or off starts Home fresh.",
   "22d4834759e9a2f9": "Open",
   "87786e84135fb7d3": [["environment"], " is offline. Reconnect to manage this Home."],

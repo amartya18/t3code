@@ -1,9 +1,10 @@
 import type { NavigationState } from "@react-navigation/native";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { isHomeAgentThreadId, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
 import * as Linking from "expo-linking";
 import { AppState, Dimensions, Platform } from "react-native";
 
 import { environmentCatalog } from "../../../connection/catalog";
+import { scopedThreadKey } from "../../../lib/scopedEntities";
 import { deriveLayout } from "../../../lib/layout";
 import {
   NATIVE_METRICS_TIMEOUT_MS,
@@ -164,14 +165,13 @@ export const workspaceSelectionCheck: WorkspaceSelectionCheck = {
   issue: (selection) => !environmentRemoved(selection.environmentId),
 };
 
-// Where the remembered chat was read when its screen closed. Without columns the way to another
-// tab pops the chat, so its screen cannot keep the place itself.
+const homePositions = new Map<string, ThreadWorkGroupScrollPosition>();
 let leftPosition:
   | (ThreadWorkGroupScrollPosition & { readonly environmentId: string; readonly threadId: string })
   | undefined;
 
-/** Whether a closing chat screen is the remembered chat of a window without columns. */
 export function workspaceThreadKeepsPosition(environmentId: EnvironmentId, threadId: ThreadId) {
+  if (isHomeAgentThreadId(threadId)) return true;
   return (
     REMEMBERS &&
     selections.threads !== undefined &&
@@ -180,17 +180,23 @@ export function workspaceThreadKeepsPosition(environmentId: EnvironmentId, threa
   );
 }
 
-/** Called by the remembered chat's closing screen; no position means it followed the end. */
 export function leaveWorkspaceThreadPosition(
   environmentId: EnvironmentId,
   threadId: ThreadId,
   position: ThreadWorkGroupScrollPosition | undefined,
 ) {
+  if (isHomeAgentThreadId(threadId)) {
+    const key = scopedThreadKey(environmentId, threadId);
+    if (position) homePositions.set(key, position);
+    else homePositions.delete(key);
+    return;
+  }
   leftPosition = position && { ...position, environmentId, threadId };
 }
 
-/** Where a chat the workspace reopened by itself was read; a chat somebody opened has none. */
 export function workspaceThreadReturnPosition(environmentId: EnvironmentId, threadId: ThreadId) {
+  if (isHomeAgentThreadId(threadId))
+    return homePositions.get(scopedThreadKey(environmentId, threadId));
   return workspaceThreadReopening(environmentId, threadId) !== null &&
     leftPosition !== undefined &&
     sameThread(leftPosition, { environmentId, threadId })
@@ -200,6 +206,7 @@ export function workspaceThreadReturnPosition(environmentId: EnvironmentId, thre
 
 /** Stops reopening a chat its own screen found archived or deleted. */
 export function forgetWorkspaceThread(environmentId: EnvironmentId, threadId: ThreadId) {
+  homePositions.delete(scopedThreadKey(environmentId, threadId));
   const { threads, ...rest } = selections;
   if (threads && sameThread(threads, { environmentId, threadId })) selections = rest;
   if (reopened && sameThread(reopened, { environmentId, threadId })) reopened = undefined;

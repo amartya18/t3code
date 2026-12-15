@@ -1,5 +1,9 @@
 import {
   EnvironmentId,
+  type HomeNoticeNotificationSource,
+  type OrchestrationV2GetTurnItemInput,
+  type OrchestrationV2GetTurnItemResult,
+  type TurnItemId,
   isHomeOrchestratorThreadId,
   type OrchestrationV2TurnItemStatus,
   type PeerLinkName,
@@ -11,6 +15,7 @@ import {
   WS_METHODS,
 } from "@t3tools/contracts";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
+import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { compactDynamicToolOutput } from "@t3tools/shared/toolOutput";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
@@ -159,10 +164,74 @@ export const isHomeMain = (home: ServerSettings["home"], threadId: ThreadId | un
 export const homeKey = (home: Pick<HomeHost, "environmentId" | "threadId">) =>
   scopedThreadKey(scopeThreadRef(home.environmentId, home.threadId));
 
-type MainAsk = HomeOpenAsk & {
-  readonly requestId: RuntimeRequestId | undefined;
-  readonly mainSentAt: string | undefined;
-};
+export interface HomeReply {
+  readonly id: string;
+  readonly title: string;
+  readonly text: string;
+  readonly source?: HomeNoticeNotificationSource;
+}
+
+export const homeReplyAtom = Atom.family((_threadKey: string | null) =>
+  Atom.make<HomeReply | null>(null).pipe(Atom.keepAlive),
+);
+
+export function homeDraftKey(threadKey: string, reply: HomeReply | null) {
+  return reply?.source?.notice === "ask" ? `${threadKey}~home-reply~${reply.id}` : threadKey;
+}
+
+export function homeReplyAnswer(source: HomeNoticeNotificationSource, message: string) {
+  const { environmentId, threadId, requestId, questions } = source;
+  const question = questions?.length === 1 ? questions[0] : undefined;
+  const text = message.trim();
+  if (!requestId || !question || !text) return null;
+  const choice = question.options.find((option) => option.label === text);
+  if (question.options.length && !choice) return null;
+  return {
+    environmentId,
+    input: { threadId, requestId, answers: { [question.id]: choice?.value ?? text } },
+  };
+}
+
+export interface HomeQuestion {
+  readonly itemId: TurnItemId;
+  readonly source: HomeNoticeNotificationSource;
+  readonly text: string;
+}
+
+export function homeRequestKey(source: HomeNoticeNotificationSource) {
+  return source.requestId === undefined
+    ? undefined
+    : JSON.stringify([source.environmentId, source.threadId, source.requestId]);
+}
+
+export function homeNoticeText(source: HomeNoticeNotificationSource, summary: string) {
+  const text = source.text ?? summary;
+  const options = source.questions?.length === 1 ? source.questions[0]?.options : undefined;
+  if (!options?.length) return text;
+  const lines = text.split("\n");
+  const start = lines.length - options.length;
+  if (
+    start <= 0 ||
+    !options.every(({ label }, i) => {
+      const line = lines[start + i];
+      return line === `- ${label}` || line === `- ${label}: ${label}`;
+    })
+  )
+    return text;
+  return lines.slice(0, start).join("\n").trimEnd();
+}
+
+export function formatHomeReply(quote: HomeReply, message: string) {
+  const author = quote.source ? formatThreadLink(quote.source) : quote.title;
+  const excerpt = quote.text.trim().replaceAll("\n", "\n> ");
+  return `> ${author} · ${excerpt}\n\n${message}`;
+}
+
+type MainAsk = HomeOpenAsk &
+  HomeQuestion & {
+    readonly requestId: RuntimeRequestId | undefined;
+    readonly mainSentAt: string | undefined;
+  };
 
 const isSendTarget = Schema.is(
   Schema.Struct({ threadId: ThreadId, environmentId: Schema.optional(EnvironmentId) }),
@@ -198,6 +267,9 @@ const mainAsks = (main: EnvironmentThreadStructure): Array<MainAsk> =>
     item.type === "notification" && item.source.kind === "home" && item.source.notice === "ask"
       ? [
           {
+            itemId: item.id,
+            source: item.source,
+            text: homeNoticeText(item.source, item.summary),
             ref: scopeThreadRef(item.source.environmentId, item.source.threadId),
             title: item.source.title,
             since: DateTime.formatIso(item.startedAt ?? item.updatedAt),
@@ -251,7 +323,10 @@ export function createHomeChildAtoms<E>(input: {
   readonly label: string;
   readonly homesAtom: Atom.Atom<ReadonlyArray<HomeHost>>;
   readonly threadShellsAtom: Atom.Atom<ReadonlyArray<HomeChildShell>>;
-  /** Main's timeline, read only by `homeStatusAtom`. */
+  readonly turnItem?: (target: {
+    environmentId: EnvironmentId;
+    input: OrchestrationV2GetTurnItemInput;
+  }) => Atom.Atom<AsyncResult.AsyncResult<OrchestrationV2GetTurnItemResult, unknown>>;
   readonly threadStructureAtom: (
     ref: ScopedThreadRef,
   ) => Atom.Atom<EnvironmentThreadStructure | null>;
@@ -293,7 +368,49 @@ export function createHomeChildAtoms<E>(input: {
       return structure === null ? [] : mainAsks(structure);
     }).pipe(Atom.withLabel(`${input.label}:asks:${key}`)),
   );
-  // Only Main's own view reads Main's timeline; ask cards older than its loaded turns are not counted.
+  const homeQuestionsAtom = Atom.family((key: string) =>
+    Atom.make((get): ReadonlyArray<HomeQuestion> => {
+      const asks = get(mainAsksAtom(key));
+      if (!asks.length) return [];
+      const shells = new Map(
+        get(input.threadShellsAtom).map(
+          (shell) =>
+            [scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id)), shell] as const,
+        ),
+      );
+      const seen = new Set<string>();
+      return asks.filter((ask) => {
+        const requestKey = homeRequestKey(ask.source);
+        if (requestKey) {
+          if (seen.has(requestKey)) return false;
+          seen.add(requestKey);
+        }
+        const shell = shells.get(scopedThreadKey(ask.ref));
+        if (!shell || shell.archivedAt !== null) return false;
+        const pendingRequestId = shell.source.pendingRuntimeRequest?.id ?? null;
+        const itemId = ask.source.requestItemId;
+        const detail =
+          itemId && pendingRequestId && pendingRequestId !== ask.requestId && input.turnItem
+            ? get(
+                input.turnItem({
+                  environmentId: ask.ref.environmentId,
+                  input: { threadId: ask.ref.threadId, itemId, revision: shell.updatedAt },
+                }),
+              )
+            : null;
+        return (
+          homeAskState({
+            requestId: ask.requestId,
+            noticeAt: ask.since,
+            shell: { ...shell, pendingRequestId },
+            mainSentAt: ask.mainSentAt,
+            requestCardStatus:
+              detail && AsyncResult.isSuccess(detail) ? (detail.value.item?.status ?? null) : null,
+          }) === "open"
+        );
+      });
+    }).pipe(Atom.withLabel(`${input.label}:questions:${key}`)),
+  );
   const childrenFamily = (withMainAsks: boolean) =>
     Atom.family((key: string) => {
       let previous = EMPTY_HOME_CHILDREN;
@@ -314,7 +431,11 @@ export function createHomeChildAtoms<E>(input: {
         return previous;
       }).pipe(Atom.withLabel(`${input.label}:${withMainAsks ? "status" : "children"}:${key}`));
     });
-  return { homeChildrenAtom: childrenFamily(false), homeStatusAtom: childrenFamily(true) };
+  return {
+    homeChildrenAtom: childrenFamily(false),
+    homeStatusAtom: childrenFamily(true),
+    homeQuestionsAtom,
+  };
 }
 
 /** A shell names only its thread's newest pending request, so judge another by its own card. */

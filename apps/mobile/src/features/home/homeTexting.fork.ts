@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { isHomeMain } from "@t3tools/client-runtime/state/home";
+import { homeRequestKey, isHomeMain } from "@t3tools/client-runtime/state/home";
 import type { ThreadFeedEntry } from "@t3tools/client-runtime/work-log/thread-feed";
 import type {
   EnvironmentId,
@@ -36,13 +36,31 @@ const TEXTING_ITEMS: ReadonlySet<OrchestrationV2TurnItem["type"]> = new Set([
 const keepsActivity = (activity: { projectedItem: { item: OrchestrationV2TurnItem } }) =>
   isHomeNotice(activity.projectedItem.item) || TEXTING_ITEMS.has(activity.projectedItem.item.type);
 
-const textingEntries = (feed: ReadonlyArray<ThreadFeedEntry>) =>
-  feed.flatMap((entry): Array<ThreadFeedEntry> => {
+const textingEntries = (feed: ReadonlyArray<ThreadFeedEntry>) => {
+  const requests = new Set<string>();
+  return feed.flatMap((entry): Array<ThreadFeedEntry> => {
+    if (
+      entry.type === "message" &&
+      entry.message.role === "assistant" &&
+      !entry.message.streaming &&
+      !entry.message.text.trim() &&
+      !entry.message.attachments.length
+    )
+      return [];
     if (entry.type !== "activity-group") return [entry];
+    const first = entry.activities[0]?.projectedItem.item;
+    if (isHomeNotice(first)) {
+      const key = homeRequestKey(first.source);
+      if (key !== undefined) {
+        if (requests.has(key)) return [];
+        requests.add(key);
+      }
+    }
     const kept = entry.activities.filter(keepsActivity);
     if (kept.length === 0) return [];
     return [kept.length === entry.activities.length ? entry : { ...entry, activities: kept }];
   });
+};
 
 export function useHomeTextingFeed(
   feed: ReadonlyArray<ThreadFeedEntry>,

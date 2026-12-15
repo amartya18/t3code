@@ -9263,6 +9263,8 @@
   "5c0eb4217bb673bd": "ChatGPT プランを使用中",
   "5ccdfad88d67abce": "スレッドのパンくずリスト",
   "e250dd3ecc9f364a": ["親スレッドを開く: ", ["title"]],
+  "07666d7c51844529": "Main",
+  "126cbf095a74fc95": "Orchestrator",
   "8db02b98d4297404": [["title"], " のスレッド操作"],
   "6776c8c65bce6d94": [
     {
@@ -11279,6 +11281,8 @@
   "1bd98f59414358a4": "複数のモデルを開始する前に、このサーバーを更新してください。",
   "98ff6ffef110f33d": "モデルとベースブランチを選択",
   "7c4076aaba473d60": "複数のモデルを使うには、Git プロジェクトの新しいスレッドが必要です。各モデルに専用のワークツリーが作られます。",
+  "759ce492f96e09db": "質問の受付は終了しました",
+  "0ffa14fa134fbde5": "送信されていません。下書きは残っています。",
   "84c79b5ed7054100": "キュー内のメッセージは更新されませんでした",
   "e18c29458a24c692": "キュー内のメッセージはサイドチャットに移動できません。保存するには /side または /btw を削除してください。",
   "592397da9be96acd": "まず Codex のスレッドを開始してください",
@@ -12517,14 +12521,12 @@
   "c82c2e3732669c2f": "添付ファイルの合計はメッセージあたり 10 MB までです。",
   "b8fa79bd3694a4d5": "このファイルは添付できません。画像は PNG、JPEG、GIF、WebP のいずれかである必要があります。",
   "4ac4425e9c5460e8": "この項目を読み込めませんでした。",
-  "21a641555ddd2443": "アクティビティ",
   "efe2bbd413d7506e": "Approval",
   "cff58aac3d247c1b": "質問",
   "a64bf8a49e0b84ca": "作業中",
   "3289313a9cc92802": "完了",
   "f2c2d92538d121a6": "失敗",
   "4b4347a583a51a97": "対応が必要",
-  "2a1adc374948a52f": "対応が必要なものはありません",
   "0e9eced709acdd60": "PR",
   "0c03164f7ad43ad4": "最小化",
   "d95855c349d15cb6": [
@@ -12549,8 +12551,26 @@
   "37e8aca9f358a91f": "最近",
   "191733cdbbea0571": "さらに表示",
   "06618f0d58e528e7": "· 失敗",
+  "b18e3e588eda37c4": "承認済み",
   "b3b64259d6648e1d": "拒否",
+  "a2c95c83095cc6a7": ["回答済み · ", ["answer"]],
   "8add4081e25298b3": "回答済み",
+  "d2745b8962250170": "チャットで返信",
+  "870c66a90989a606": ["「", ["message"], "」に返信"],
+  "9a726dafca1759f6": "返信",
+  "844f581f32518746": [["name"], " に返信中"],
+  "d8c9c22a750ca3f3": "Main に戻る",
+  "a42873ec14e92426": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["質問 ", ["count"], " 件"],
+        "other": ["質問 ", ["count"], " 件"]
+      }
+    ]
+  ],
+  "c5c31e615525e9fd": "質問に移動",
   "bbb158c9f8808458": "コメントを投稿できませんでした",
   "c0a2d58ea50122a3": "トラッカーが拒否しました。",
   "687d9e0b04e5d23e": "コメントを追加",
@@ -16790,7 +16810,6 @@
   "c64ab020a8d1c210": "モデル",
   "7244f96c2b818e8a": "No providers available.",
   "3bbc04e8191c1a1e": "Home always runs in full access. Choose a model you trust with that.",
-  "126cbf095a74fc95": "Orchestrator",
   "67291c0a2e6d57da": "A second agent behind Home that launches, watches and settles threads. Home then talks with you and passes on only what needs you. Turning it on or off starts Home fresh.",
   "22d4834759e9a2f9": "Open",
   "87786e84135fb7d3": [["environment"], " is offline. Reconnect to manage this Home."],

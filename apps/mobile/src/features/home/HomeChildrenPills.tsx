@@ -5,7 +5,7 @@ import type { HomeChild, HomeChildren } from "@t3tools/client-runtime/state/home
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
-import { part, plural, T, useGT, useMessages } from "gt-react-native";
+import { T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Keyboard, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,7 +23,6 @@ import { threadListEnvironmentsAtom } from "../../state/presentation";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { DONE_STATUS_LABEL, STATUS_LABEL_BY_STATUS } from "../threads/thread-list-v2-items";
 import { useVisibleSecondClock } from "../threads/use-visible-second-clock";
-import { useHomeTexting } from "./homeTexting.fork";
 
 type Tab = "threads" | "prs";
 
@@ -85,10 +84,6 @@ export function HomeChildrenPills(props: {
   const gt = useGT();
   const navigation = useNavigation();
   const home = useAtomValue(homeStatusAtom(shownHomeKey(props)));
-  const texting = useHomeTexting(
-    EnvironmentId.make(props.environmentId),
-    ThreadId.make(props.threadId),
-  );
   const needs = home.needsYou.length;
   const running = home.running.length;
   const prs = home.openPullRequests.length;
@@ -101,25 +96,7 @@ export function HomeChildrenPills(props: {
       threadId: props.threadId,
     });
   };
-  if (texting) {
-    return (
-      <View className="flex-row px-4 pt-1 pb-2">
-        {needs > 0 ? (
-          <Pill
-            tone="warning"
-            icon="questionmark.bubble"
-            iconTintClassName="accent-warning-foreground"
-            label={gt`${plural({ count: needs }, { one: part`${{ count: needs }} needs you`, other: part`${{ count: needs }} need you` })}`}
-            onPress={() => open("threads")}
-          />
-        ) : (
-          <Text className="h-8 px-1 text-[13px] leading-8 text-foreground-muted">
-            {gt`Nothing needs you`}
-          </Text>
-        )}
-      </View>
-    );
-  }
+  if (!home.total && !prs) return null;
   return (
     <ScrollView
       horizontal

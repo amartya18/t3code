@@ -9844,6 +9844,8 @@
   "5c0eb4217bb673bd": "ChatGPT-Abo wird verwendet",
   "5ccdfad88d67abce": "Thread-Pfad",
   "e250dd3ecc9f364a": ["Übergeordneten Thread öffnen: ", ["title"]],
+  "07666d7c51844529": "Main",
+  "126cbf095a74fc95": "Orchestrator",
   "8db02b98d4297404": ["Thread-Aktionen für ", ["title"]],
   "6776c8c65bce6d94": [
     "Neuer Thread in ",
@@ -11938,6 +11940,8 @@
   "1bd98f59414358a4": "Aktualisiere diesen Server, bevor du mehrere Modelle startest.",
   "98ff6ffef110f33d": "Modelle und einen Basis-Branch wählen",
   "7c4076aaba473d60": "Mehrere Modelle brauchen einen neuen Thread in einem Git-Projekt. Jedes erhält einen eigenen Worktree.",
+  "759ce492f96e09db": "Frage nicht mehr offen",
+  "0ffa14fa134fbde5": "Nichts gesendet. Dein Entwurf ist noch da.",
   "84c79b5ed7054100": "Nachricht in der Warteschlange nicht aktualisiert",
   "e18c29458a24c692": "Eine eingereihte Nachricht kann nicht in einen Nebenchat verschoben werden. Entferne /side oder /btw, um sie zu speichern.",
   "592397da9be96acd": "Starte zuerst einen Codex-Thread",
@@ -13204,14 +13208,12 @@
   "c82c2e3732669c2f": "Angehängte Dateien dürfen insgesamt bis zu 10 MB pro Nachricht groß sein.",
   "b8fa79bd3694a4d5": "Diese Datei kann nicht angehängt werden. Bilder müssen PNG, JPEG, GIF oder WebP sein.",
   "4ac4425e9c5460e8": "Dieses Element konnte nicht geladen werden.",
-  "21a641555ddd2443": "Aktivität",
   "efe2bbd413d7506e": "Approval",
   "cff58aac3d247c1b": "Frage",
   "a64bf8a49e0b84ca": "Arbeitet",
   "3289313a9cc92802": "Fertig",
   "f2c2d92538d121a6": "Fehlgeschlagen",
   "4b4347a583a51a97": "Braucht dich",
-  "2a1adc374948a52f": "Nichts braucht dich",
   "0e9eced709acdd60": "PRs",
   "0c03164f7ad43ad4": "Minimieren",
   "d95855c349d15cb6": [
@@ -13238,8 +13240,26 @@
   "37e8aca9f358a91f": "Zuletzt",
   "191733cdbbea0571": "Mehr",
   "06618f0d58e528e7": "· fehlgeschlagen",
+  "b18e3e588eda37c4": "Genehmigt",
   "b3b64259d6648e1d": "Ablehnen",
+  "a2c95c83095cc6a7": ["Beantwortet · ", ["answer"]],
   "8add4081e25298b3": "Beantwortet",
+  "d2745b8962250170": "Im Chat antworten",
+  "870c66a90989a606": ["Auf ", ["message"], " antworten"],
+  "9a726dafca1759f6": "Antworten",
+  "844f581f32518746": ["Antwort an ", ["name"]],
+  "d8c9c22a750ca3f3": "Zurück zu Main",
+  "a42873ec14e92426": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Frage"],
+        "other": [["count"], " Fragen"]
+      }
+    ]
+  ],
+  "c5c31e615525e9fd": "Zu einer Frage springen",
   "bbb158c9f8808458": "Der Kommentar konnte nicht gepostet werden",
   "c0a2d58ea50122a3": "Der Tracker hat es abgelehnt.",
   "687d9e0b04e5d23e": "Kommentar hinzufügen",
@@ -17738,7 +17758,6 @@
   "c64ab020a8d1c210": "Modell",
   "7244f96c2b818e8a": "No providers available.",
   "3bbc04e8191c1a1e": "Home always runs in full access. Choose a model you trust with that.",
-  "126cbf095a74fc95": "Orchestrator",
   "67291c0a2e6d57da": "A second agent behind Home that launches, watches and settles threads. Home then talks with you and passes on only what needs you. Turning it on or off starts Home fresh.",
   "22d4834759e9a2f9": "Open",
   "87786e84135fb7d3": [["environment"], " is offline. Reconnect to manage this Home."],

@@ -6,6 +6,7 @@ import {
 
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
+import { orchestrationEnvironment } from "./orchestration";
 import { peerLinkEnvironment } from "./peerLinks";
 import { serverEnvironment } from "./server";
 import { environmentThreadDetails, environmentThreadShells } from "./threads";
@@ -17,10 +18,11 @@ export const homesAtom = createHomesAtom({
   settingsValueAtom: serverEnvironment.settingsValueAtom,
 });
 
-export const { homeChildrenAtom, homeStatusAtom } = createHomeChildAtoms({
+export const { homeChildrenAtom, homeStatusAtom, homeQuestionsAtom } = createHomeChildAtoms({
   label: "mobile-home",
   homesAtom,
   threadShellsAtom: environmentThreadShells.threadShellsAtom,
+  turnItem: orchestrationEnvironment.turnItem,
   threadStructureAtom: environmentThreadDetails.quietThreadAtom,
   configValueAtom: serverEnvironment.configValueAtom,
   linkNamesAtom: (environmentId) => peerLinkEnvironment.names({ environmentId, input: {} }),

@@ -23,7 +23,7 @@ import {
   useThreadGitMenuDefinition,
   type ThreadGitControlsProps,
 } from "./ThreadGitControls";
-import { useHomeActivityAction } from "../home/homeActivityAction.fork";
+import { HomeSessionActions } from "../home/HomeSessionActions.fork";
 
 export function ThreadHeader(props: {
   readonly title: string;
@@ -53,8 +53,19 @@ export function ThreadHeader(props: {
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
   const agentsVisible = props.inspectorMode === "agents" && panes.auxiliaryPaneVisible;
   const actions: AppBarAction[] = [];
-  const homeActivity = useHomeActivityAction(environmentId, String(props.gitControls.threadId));
-  if (homeActivity !== null) actions.push(homeActivity);
+  const home = useAtomValue(serverEnvironment.settingsValueAtom(environmentId))?.home;
+  const threadId = props.gitControls.threadId;
+  const session =
+    home?.threadId &&
+    home.orchestratorThreadId &&
+    (threadId === home.threadId || threadId === home.orchestratorThreadId)
+      ? {
+          environmentId,
+          main: home.threadId,
+          orchestrator: home.orchestratorThreadId,
+          inMain: threadId === home.threadId,
+        }
+      : null;
   if (props.hasSubagents && props.onOpenAgentsInspector) {
     actions.push({
       accessibilityLabel: gt`Agents`,
@@ -98,7 +109,8 @@ export function ThreadHeader(props: {
 
   return (
     <AppBar
-      title={props.title}
+      title={session ? (session.inMain ? gt`Main` : gt`Orchestrator`) : props.title}
+      {...(session ? { primaryControl: <HomeSessionActions {...session} /> } : {})}
       subtitle={props.subtitle}
       subtitleAccent={props.subtitleAccent}
       onBackToList={goBack}

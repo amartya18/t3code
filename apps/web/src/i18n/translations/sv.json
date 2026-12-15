@@ -9712,6 +9712,8 @@
   "5c0eb4217bb673bd": "Använder ChatGPT-abonnemang",
   "5ccdfad88d67abce": "Trådens sökväg",
   "e250dd3ecc9f364a": ["Öppna överordnad tråd: ", ["title"]],
+  "07666d7c51844529": "Main",
+  "126cbf095a74fc95": "Orchestrator",
   "8db02b98d4297404": ["Trådåtgärder för ", ["title"]],
   "6776c8c65bce6d94": [
     "Ny tråd i ",
@@ -11771,6 +11773,8 @@
   "1bd98f59414358a4": "Uppdatera den här servern innan du startar flera modeller.",
   "98ff6ffef110f33d": "Välj modeller och en basgren",
   "7c4076aaba473d60": "Flera modeller kräver en ny tråd i ett Git-projekt. Var och en får sin egen worktree.",
+  "759ce492f96e09db": "Frågan är stängd",
+  "0ffa14fa134fbde5": "Inget skickades. Ditt utkast finns kvar.",
   "84c79b5ed7054100": "Det köade meddelandet uppdaterades inte",
   "e18c29458a24c692": "Ett köat meddelande kan inte flyttas till en sidochatt. Ta bort /side eller /btw för att spara det.",
   "592397da9be96acd": "Starta en Codex-tråd först",
@@ -13025,14 +13029,12 @@
   "c82c2e3732669c2f": "Bifogade filer får vara högst 10 MB totalt per meddelande.",
   "b8fa79bd3694a4d5": "Den här filen kan inte bifogas. Bilder måste vara PNG, JPEG, GIF eller WebP.",
   "4ac4425e9c5460e8": "Kunde inte läsa in det här objektet.",
-  "21a641555ddd2443": "Aktivitet",
   "efe2bbd413d7506e": "Approval",
   "cff58aac3d247c1b": "Fråga",
   "a64bf8a49e0b84ca": "Arbetar",
   "3289313a9cc92802": "Klar",
   "f2c2d92538d121a6": "Misslyckades",
   "4b4347a583a51a97": "Behöver dig",
-  "2a1adc374948a52f": "Inget behöver dig",
   "0e9eced709acdd60": "PR",
   "0c03164f7ad43ad4": "Minimera",
   "d95855c349d15cb6": [
@@ -13059,8 +13061,26 @@
   "37e8aca9f358a91f": "Senaste",
   "191733cdbbea0571": "Mer",
   "06618f0d58e528e7": "· misslyckades",
+  "b18e3e588eda37c4": "Godkänt",
   "b3b64259d6648e1d": "Avböj",
+  "a2c95c83095cc6a7": ["Besvarad · ", ["answer"]],
   "8add4081e25298b3": "Besvarad",
+  "d2745b8962250170": "Svara i chatten",
+  "870c66a90989a606": ["Svara på ", ["message"]],
+  "9a726dafca1759f6": "Svara",
+  "844f581f32518746": ["Svarar på ", ["name"]],
+  "d8c9c22a750ca3f3": "Tillbaka till Main",
+  "a42873ec14e92426": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fråga"],
+        "other": [["count"], " frågor"]
+      }
+    ]
+  ],
+  "c5c31e615525e9fd": "Gå till en fråga",
   "bbb158c9f8808458": "Kommentaren kunde inte publiceras",
   "c0a2d58ea50122a3": "Ärendehanteraren nekade.",
   "687d9e0b04e5d23e": "Lägg till en kommentar",
@@ -17559,7 +17579,6 @@
   "c64ab020a8d1c210": "Modell",
   "7244f96c2b818e8a": "No providers available.",
   "3bbc04e8191c1a1e": "Home always runs in full access. Choose a model you trust with that.",
-  "126cbf095a74fc95": "Orchestrator",
   "67291c0a2e6d57da": "A second agent behind Home that launches, watches and settles threads. Home then talks with you and passes on only what needs you. Turning it on or off starts Home fresh.",
   "22d4834759e9a2f9": "Open",
   "87786e84135fb7d3": [["environment"], " is offline. Reconnect to manage this Home."],
