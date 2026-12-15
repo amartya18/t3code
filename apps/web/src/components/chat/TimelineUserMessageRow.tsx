@@ -625,6 +625,15 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
     (row.message.linkedSender === undefined || linkedSenderEnvironment !== null);
   const resolvedContext = resolveUserMessageContext({ ...row.message, text: userMessage.text });
   const main = use(HomeMessageJump);
+  const bubbleBackground =
+    main && userMessage.attribution === null
+      ? cn(
+          "bg-(--home-user-bubble) [--home-user-bubble:color-mix(in_srgb,var(--primary)_16%,var(--background))]",
+          "dark:[--home-user-bubble:color-mix(in_srgb,var(--primary)_38%,var(--message-surface))]",
+          "dark:[--home-link:color-mix(in_srgb,var(--info-foreground)_80%,var(--foreground))] dark:[&_.user-message-markdown]:[--info-foreground:var(--home-link)]",
+          "[&_blockquote]:[border-inline-start-color:color-mix(in_srgb,var(--primary)_74%,var(--foreground))]!",
+        )
+      : "bg-message";
   const reply =
     main && ctx.threadRef
       ? sentHomeReply(
@@ -1110,7 +1119,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
           BUBBLE_CHIP_CLASS_NAME,
           userMessage.attribution === "guest"
             ? guestBubbleClassName(false)
-            : !mediaOnly && !fileCardsOnly && !audioOnly && "bg-message",
+            : !mediaOnly && !fileCardsOnly && !audioOnly && bubbleBackground,
           !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "p-3",
           folded && expanded && "w-full",
         )}

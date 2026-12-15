@@ -206,7 +206,12 @@ import { MARKDOWN_IMAGE_MAX_WIDTH, resolveMarkdownImageDisplaySize } from "./mar
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { inlineFilePreviewKind, isPdfFile } from "../../lib/filePreview";
 import { ThreadInlineFilePreview } from "./ThreadInlineFilePreview";
-import { flattenThemeColor, themeColorWithContrast } from "../../lib/mobileTheme";
+import {
+  DEFAULT_MOBILE_THEME_ID,
+  flattenThemeColor,
+  themeColorWithAlpha,
+  themeColorWithContrast,
+} from "../../lib/mobileTheme";
 import { PresentationSource } from "../../components/ui/NativePresentation";
 import { NativeScrollViewMarker } from "../../native/NativeScrollViewMarker";
 import Animated, { FadeIn, FadeInDown, type SharedValue } from "react-native-reanimated";
@@ -1393,6 +1398,7 @@ interface MarkdownLinkHandlers {
 
 interface MarkdownStyleSets {
   readonly user: MarkdownStyleSet;
+  readonly homeUser?: MarkdownStyleSet & { readonly bubbleColor: string };
   readonly assistant: MarkdownStyleSet;
 }
 
@@ -1703,8 +1709,9 @@ function MarkdownDetailsFold(props: {
   );
 }
 
-function useMarkdownStyles(): MarkdownStyleSets {
-  const { appearance, fontFamilies, monoFontFamily } = useAppearancePreferences();
+function useMarkdownStyles(homeMain = false): MarkdownStyleSets {
+  const { appearance, fontFamilies, monoFontFamily, themeAppearance, themeId } =
+    useAppearancePreferences();
   const nativeMarkdownTypography = resolveNativeMarkdownTypography(appearance.baseFontSize);
   const theme = useUniwindTheme();
   const markdownBodyColor = theme["--color-md-body"];
@@ -1728,7 +1735,7 @@ function useMarkdownStyles(): MarkdownStyleSets {
   const regularFontFamily = fontFamilies.regular;
   const boldFontFamily = fontFamilies.bold;
 
-  return {
+  const styles = {
     user: {
       nativeTextStyle: {
         color: markdownUserBodyColor,
@@ -1773,6 +1780,28 @@ function useMarkdownStyles(): MarkdownStyleSets {
         headingFontFamily: boldFontFamily,
         boldFontFamily,
         monoFontFamily,
+      },
+    },
+  };
+  if (!homeMain) return styles;
+
+  const primary = theme["--color-primary"];
+  const dark = themeAppearance === "dark";
+  const standard = themeId === DEFAULT_MOBILE_THEME_ID;
+  const messageSurface = standard ? "#1e1e1e" : theme["--color-user-bubble"];
+  const foreground = standard && !dark ? "#18181b" : theme["--color-foreground"];
+  const bubbleColor = flattenThemeColor(
+    themeColorWithAlpha(primary, dark ? 0.38 : 0.16),
+    dark ? messageSurface : theme["--color-screen"],
+  );
+  return {
+    ...styles,
+    homeUser: {
+      bubbleColor,
+      nativeTextStyle: {
+        ...styles.user.nativeTextStyle,
+        linkColor: themeColorWithContrast(markdownLinkColor, bubbleColor),
+        quoteMarkerColor: flattenThemeColor(themeColorWithAlpha(primary, 0.74), foreground),
       },
     },
   };
@@ -2567,6 +2596,8 @@ function renderFeedEntry(
         content
       );
     if (isUser) {
+      const homeUser = presentation.attribution === null ? markdownStyles.homeUser : undefined;
+      const bubbleColor = homeUser?.bubbleColor ?? userBubbleColor;
       const reply = props.homeMain
         ? sentHomeReply(message, props.threadId, renderedText, props.legacyReplies?.get(message.id))
         : null;
@@ -2575,7 +2606,7 @@ function renderFeedEntry(
           text={text}
           environmentId={props.environmentId}
           context={message.context}
-          markdownStyles={styles}
+          markdownStyles={homeUser ?? styles}
           reviewCommentColors={props.reviewCommentColors}
           skills={props.skills}
           linkHandlers={props.markdownLinkHandlers}
@@ -2700,7 +2731,7 @@ function renderFeedEntry(
             <View
               className="min-w-0 rounded-[20px]"
               style={{
-                backgroundColor: userBubbleColor,
+                backgroundColor: bubbleColor,
                 maxWidth: props.duoColumns ? "85%" : props.userBubbleMaxWidth,
                 ...(!bubbleBodyVisible
                   ? null
@@ -2811,7 +2842,7 @@ function renderFeedEntry(
                         onToggle={() =>
                           props.onToggleUserMessage(`message:${message.id}`, entry.id)
                         }
-                        bubbleColor={userBubbleColor}
+                        bubbleColor={bubbleColor}
                       >
                         {reply ? (
                           <HomeSentQuote
@@ -4170,7 +4201,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       />
     ) : null;
   };
-  const markdownStyles = useMarkdownStyles();
+  const markdownStyles = useMarkdownStyles(props.homeMain);
   const renderReasoning = (text: string, sourceId?: MessageId) => (
     <AssistantMarkdownContent
       markdown={text}
