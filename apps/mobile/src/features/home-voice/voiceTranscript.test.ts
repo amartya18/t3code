@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { RunId, ThreadId, TurnItemId, type OrchestrationV2TurnItem } from "@t3tools/contracts";
+import {
+  MessageId,
+  RunId,
+  ThreadId,
+  TurnItemId,
+  type OrchestrationV2TurnItem,
+} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
 import { buildThreadFeed } from "@t3tools/client-runtime/work-log/thread-feed";
@@ -8,6 +14,7 @@ import { speechChunks } from "./speakable";
 import { calledBackBrief } from "./voiceNote";
 import {
   callTranscript,
+  voiceMessages,
   voiceToolCalls,
   voiceTranscript,
   type HomeMessage,
@@ -34,6 +41,7 @@ function turnItem(
   atMs: number,
   item:
     | { readonly type: "dynamic_tool"; readonly toolName: string }
+    | { readonly type: "assistant_message"; readonly messageId: MessageId; readonly text: string }
     | { readonly type: "reasoning"; readonly text: string }
     | { readonly type: "command_execution"; readonly input: string },
 ): OrchestrationV2TurnItem {
@@ -64,6 +72,8 @@ function turnItem(
       };
     case "command_execution":
       return { ...base, ...item, output: "Workspace preparation completed.", exitCode: 0 };
+    case "assistant_message":
+      return { ...base, ...item, streaming: false };
     case "reasoning":
       return { ...base, ...item, streaming: false } as OrchestrationV2TurnItem;
   }
@@ -332,6 +342,44 @@ describe("callTranscript", () => {
       null,
     );
     expect(kinds(lines)).toEqual(["home:reply"]);
+  });
+
+  it("hides Claude's tool lookup thinking but keeps the spoken relay saved as thinking", () => {
+    const lookup = MessageId.make(
+      "message:provider:claudeAgent:native-item:msg_01A%3Athinking%3A1",
+    );
+    const relay = MessageId.make("message:provider:claudeAgent:native-item:msg_01B%3Athinking%3A0");
+    const messages = [lookup, relay].map((id) => ({
+      id,
+      threadId: CALL,
+      runId: RunId.make("run-1"),
+      nodeId: null,
+      createdBy: "agent" as const,
+      creationSource: "provider" as const,
+      role: "assistant" as const,
+      text: id === lookup ? "Loading the tool schema." : "Asking Home.",
+      attachments: [],
+      streaming: false,
+      createdAt: DateTime.makeUnsafe(AT),
+      updatedAt: DateTime.makeUnsafe(AT),
+    }));
+    const turnItems = messages.flatMap(({ id, text }) => [
+      turnItem(id, AT, { type: "assistant_message", messageId: id, text }),
+      turnItem("tool-" + id, AT, {
+        type: "dynamic_tool",
+        toolName: id === lookup ? "ToolSearch" : "mcp__t3-code__t3_voice_relay",
+      }),
+    ]);
+    const call = {
+      threadId: CALL,
+      messages: voiceMessages({ messages, turnItems }),
+      tools: toolCalls(turnItems),
+    };
+    expect(
+      callTranscript(call, [], null)
+        .filter((line) => line.kind === "agent")
+        .map((line) => line.text),
+    ).toEqual(["Asking Home."]);
   });
 
   it("shows what Amar heard: replies that never played and the rest of a cut one dimmed", () => {

@@ -287,6 +287,7 @@ jobs:
       label: macOS arm64
       runner: macos-latest
       platform: mac
+      verify_mac_zip: true
       target: dmg
       arch: arm64
       rust_target: aarch64-apple-darwin
@@ -320,11 +321,13 @@ jobs:
       # prepare-server-compile-cache.cjs hits its 120 s timeout (run 46247702662).
       runner: macos-26-intel
       platform: mac
+      verify_mac_zip: true
       target: dmg
       arch: x64
       rust_target: x86_64-apple-darwin
       resource_key: darwin-x64
       cli_archive: true
+      launch_check: true
       # Restoring the pnpm store here is slower than a cold install (run 46250181416).
       save_pnpm_store: false
     secrets:
@@ -395,35 +398,6 @@ jobs:
       - name: Smoke-test CLI archive
         run: node smoke/smoke-cli-archive.mjs --archive release-cli/* --expect-version "${{ needs.resolve.outputs.version }}"
 
-  # Checks the zip the updater downloads, the way Squirrel.Mac and Gatekeeper will.
-  verify_mac_signature:
-    name: Verify macOS ${{ matrix.arch }} signature
-    needs: [desktop_mac_arm64, desktop_mac_x64]
-    if: github.repository != 'pingdotgg/t3code'
-    runs-on: macos-latest
-    timeout-minutes: 10
-    strategy:
-      matrix:
-        arch: [arm64, x64]
-    steps:
-      - name: Download macOS artifacts
-        uses: actions/download-artifact@v8
-        with:
-          name: desktop-mac-${{ matrix.arch }}
-          path: mac
-
-      - name: Verify signature, notarization and staple
-        shell: bash
-        run: |
-          set -euo pipefail
-          zips=(mac/*.zip)
-          ditto -x -k "${zips[0]}" unpacked
-          app=(unpacked/*.app)
-          codesign --verify --deep --strict --verbose=2 "${app[0]}"
-          codesign -d -r- "${app[0]}"
-          spctl -a -vv -t exec "${app[0]}"
-          xcrun stapler validate "${app[0]}"
-
   release:
     name: Publish GitHub Release
     needs:
@@ -433,7 +407,6 @@ jobs:
         desktop_mac_arm64,
         desktop_mac_x64,
         desktop_win_x64,
-        verify_mac_signature,
         smoke_mac_x64_cli,
       ]
     if: github.repository != 'pingdotgg/t3code'
@@ -460,8 +433,19 @@ jobs:
           merge-multiple: true
           path: release-assets
 
+      - name: Download CLI archives
+        uses: actions/download-artifact@v8
+        with:
+          pattern: cli-*
+          merge-multiple: true
+          path: release-assets
+
       # electron-updater reads one <channel>-mac.yml and picks the file named for its arch.
-      - name: Merge macOS updater manifests
+      - name: Check verified ZIPs and merge macOS updater manifests
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+          ARM64_SHA512: ${{ needs.desktop_mac_arm64.outputs.mac_zip_sha512 }}
+          X64_SHA512: ${{ needs.desktop_mac_x64.outputs.mac_zip_sha512 }}
         shell: bash
         run: |
           set -euo pipefail
@@ -474,11 +458,23 @@ jobs:
           fi
           for manifest in "${x64[@]}"; do
             node --input-type=module -e '
-              import { readFileSync, writeFileSync } from "node:fs";
+              import { createHash } from "node:crypto";
+              import { createReadStream, readFileSync, writeFileSync } from "node:fs";
               import { mergeUpdateManifests, parseUpdateManifest, serializeUpdateManifest } from "./scripts/lib/update-manifest.ts";
               const [arm64, x64] = process.argv.slice(1);
               const read = (path) => parseUpdateManifest(readFileSync(path, "utf8"), path, "macOS");
               const merged = mergeUpdateManifests(read(arm64), read(x64), "macOS");
+              const zips = merged.files.filter(file => file.url.endsWith(".zip"));
+              if (merged.version !== process.env.VERSION || zips.length !== 2) throw new Error("Unexpected macOS update manifest");
+              for (const arch of ["arm64", "x64"]) {
+                const name = `T3-Code-Fork-${merged.version}-${arch}.zip`;
+                const expected = process.env[`${arch.toUpperCase()}_SHA512`];
+                const hash = createHash("sha512");
+                for await (const chunk of createReadStream(`release-assets/${name}`)) hash.update(chunk);
+                if (hash.digest("base64") !== expected || zips.find(file => file.url === name)?.sha512 !== expected) {
+                  throw new Error(`Updater ZIP does not match the verified build: ${name}`);
+                }
+              }
               writeFileSync(arm64, serializeUpdateManifest(merged, { platformLabel: "macOS" }));
             ' "${manifest%-x64.yml}.yml" "$manifest"
             rm "$manifest"
@@ -498,13 +494,6 @@ jobs:
           fi
           mv "${manifests[0]}" "${manifests[0]%-win-x64.yml}.yml"
           cat "${manifests[0]%-win-x64.yml}.yml"
-
-      - name: Download CLI archives
-        uses: actions/download-artifact@v8
-        with:
-          pattern: cli-*
-          merge-multiple: true
-          path: release-assets
 
       - name: Download release manifest
         uses: actions/download-artifact@v8
@@ -569,6 +558,26 @@ jobs:
               --notes "Nightly fork installs read nightly.json here to find the newest dev build. Do not delete it."
           gh release upload update-feed nightly.json --clobber
           gh release edit update-feed --draft=false --prerelease --latest=false
+
+  check_runner_timeout:
+    name: Check runner timeout for ${{ needs.resolve.outputs.tag || (github.ref_type == 'tag' && github.ref_name) || inputs.version || 'next' }}
+    needs: [resolve, release]
+    if: >-
+      !cancelled() && needs.release.result != 'success' &&
+      github.repository == 'amartya18/t3code' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.pr) ||
+       (github.event_name == 'push' && github.ref_type == 'tag'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Request a check after this attempt finishes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run fork-release-retry.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f run_id="$GITHUB_RUN_ID" -f attempt="$GITHUB_RUN_ATTEMPT"
 
   ios_testflight:
     name: Internal TestFlight

@@ -7,7 +7,6 @@ import {
 import type { EnvironmentId, OrchestrationV2ThreadProjection } from "@t3tools/contracts";
 import { markdownProseDirection } from "@t3tools/shared/textDirection";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
-import * as DateTime from "effect/DateTime";
 import { useGT, useLocale, useMessages } from "gt-react-native";
 import { memo, useRef, useState } from "react";
 import { ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
@@ -26,18 +25,13 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import { ThreadWorkLogRow } from "../threads/thread-work-log";
 import { useOpenThreadLink } from "../threads/useOpenThreadLink";
 import { useThemeColor } from "./VoiceCallControls";
-import { voiceToolCalls, type CallLine, type TranscriptMessage } from "./voiceTranscript";
+import { voiceMessages, voiceToolCalls, type CallLine } from "./voiceTranscript";
 
 export function useCallLog(data: OrchestrationV2ThreadProjection | null) {
   const m = useMessages();
   const locale = useLocale();
   const [cache] = useState(createThreadFeedCache);
-  const messages: ReadonlyArray<TranscriptMessage> =
-    data?.messages.flatMap(({ id, role, text, createdAt, notification }) =>
-      notification === undefined
-        ? { id, role, text, createdAtMs: DateTime.toEpochMillis(createdAt) }
-        : [],
-    ) ?? [];
+  const messages = data === null ? [] : voiceMessages(data);
   const tools =
     data === null
       ? []

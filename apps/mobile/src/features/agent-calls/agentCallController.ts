@@ -250,6 +250,7 @@ export function createAgentCallController(ports: AgentCallPorts) {
       }
       case "voipToken":
       case "voipTokenInvalidated":
+      case "startHomeVoiceCall":
       case "startCallFromRecents":
         return;
     }

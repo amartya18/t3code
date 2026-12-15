@@ -8,6 +8,9 @@ name: Release desktop build
 
 on:
   workflow_call:
+    outputs:
+      mac_zip_sha512:
+        value: ${{ jobs.build.outputs.mac_zip_sha512 }}
     secrets:
       CSC_LINK:
         required: false
@@ -70,6 +73,9 @@ on:
         required: false
         default: false
         type: boolean
+      verify_mac_zip:
+        type: boolean
+        default: false
       # Whether the JS bundle came from a pull request. This job holds the
       # signing secrets, so packaging then skips every step that runs the bundle.
       untrusted_bundle:
@@ -130,6 +136,8 @@ permissions:
 jobs:
   build:
     name: Build ${{ inputs.label }}
+    outputs:
+      mac_zip_sha512: ${{ steps.verify_mac_zip.outputs.sha512 }}
     runs-on: ${{ inputs.runner }}
     # Windows waits for the Linux CLI archive inside its own budget (see
     # "Wait for Linux CLI archive"), so it gets that wait on top of the usual 30.
@@ -852,6 +860,34 @@ jobs:
           target_dir="resource-monitor-publish/${{ inputs.resource_key }}"
           mkdir -p "$target_dir"
           cp "$source_path" "$target_dir/$binary_name"
+
+      - name: Verify macOS updater ZIP
+        id: verify_mac_zip
+        if: inputs.verify_mac_zip
+        shell: bash
+        env:
+          ZIP: release-publish/T3-Code-Fork-${{ inputs.version }}-${{ inputs.arch }}.zip
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          zips=(release-publish/*.zip)
+          if [[ ${#zips[@]} -ne 1 || "${zips[0]}" != "$ZIP" ]]; then
+            echo "::error::Expected exactly one updater ZIP at $ZIP."
+            exit 1
+          fi
+          unpacked=$(mktemp -d "$RUNNER_TEMP/updater.XXXXXX")
+          ditto -x -k "$ZIP" "$unpacked"
+          apps=("$unpacked"/*.app)
+          if [[ ${#apps[@]} -ne 1 || ! -d "${apps[0]}" || -L "${apps[0]}" ]]; then
+            echo "::error::Expected one app in $ZIP."
+            exit 1
+          fi
+          codesign --verify --deep --strict --verbose=2 "${apps[0]}"
+          codesign -d -r- "${apps[0]}" 2>&1 | grep '^designated => '
+          spctl -a -vv -t exec "${apps[0]}"
+          xcrun stapler validate "${apps[0]}"
+          digest=$(openssl dgst -sha512 -binary "$ZIP" | openssl base64 -A)
+          echo "sha512=$digest" >> "$GITHUB_OUTPUT"
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

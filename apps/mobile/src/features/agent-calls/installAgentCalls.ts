@@ -120,6 +120,9 @@ export function installAgentCalls(): () => void {
         return voip.tokenChanged(event.token);
       case "voipTokenInvalidated":
         return voip.tokenChanged(null);
+      case "startHomeVoiceCall":
+        void openVoiceCall({ waitMs: VOICE_CALL_LINK_WAIT_MS });
+        return;
       case "startCallFromRecents":
         voiceLog(`[agent-call] call-back to ${event.threadId} from Recents`);
         void openVoiceCall({

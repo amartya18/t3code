@@ -10,7 +10,7 @@ import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useEnvironmentThread } from "../../state/threads";
 import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-registry";
-import { playVoiceChime } from "./voiceChime";
+import { loadVoiceChimes, playVoiceChime } from "./voiceChime";
 import { openCallLog, recordCall, voiceLog } from "./voiceDiagnostics";
 import {
   askVoiceGate,
@@ -105,6 +105,7 @@ export function useVoiceSpeech(session: VoiceSession, homeWorking: boolean) {
   useEffect(() => {
     if (voiceEngine === null) return;
     const closeLog = openCallLog(thread);
+    loadVoiceChimes();
     const recorder = recordPlayback(thread);
     const opened = createVoiceSpeechDriver({
       ...start,
@@ -159,7 +160,7 @@ function voicePorts(
     askGate: (question) => askVoiceGate(thread, question),
     holdSends: (held) => holdVoiceSends(thread, held),
     stopRun: (runId, queued) => stopVoiceRun(thread, runId, queued),
-    chime: (sound) => playVoiceChime(engine, sound),
+    chime: (sound, late) => playVoiceChime(engine, sound, late),
     record: async () => {
       // A later start of the same call would overwrite its recording.
       if (appAtomRegistry.get(voiceSessionAtom)?.liveAtMs === null) await recordCall(engine);
