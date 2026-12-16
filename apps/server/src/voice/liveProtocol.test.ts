@@ -90,15 +90,20 @@ it("names how realtime ended without logging addresses or speech", () => {
       return failure;
     }
   };
-  expect(ended({ reason: "transport closed" })).toMatchObject({
+  expect(ended({ reason: "stopped" })).toMatchObject({
     kind: "realtime",
     method: "thread/realtime/closed",
-    detail: "transport closed",
+    detail: "stopped",
+  });
+  expect(
+    ended({ reason: "realtime websocket closed unexpectedly: code=1006 reason=" }),
+  ).toMatchObject({
+    detail: "withheld, 57 chars: realtime websocket closed unexpectedly, code 1006",
   });
   expect(ended({ reason: "peer 198.51.100.7 left" })).toMatchObject({
     detail: "withheld, 22 chars",
   });
-  expect(ended({ reason: 'could not parse "pick blue"' })).toMatchObject({
-    detail: "withheld, 27 chars",
+  expect(ended({ reason: "could not parse pick blue" })).toMatchObject({
+    detail: "withheld, 25 chars",
   });
 });

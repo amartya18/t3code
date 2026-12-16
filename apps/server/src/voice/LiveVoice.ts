@@ -1,4 +1,5 @@
 import * as Deferred from "effect/Deferred";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
@@ -317,7 +318,13 @@ export const makeLiveVoice = Effect.fn("LiveVoice.make")(function* (session: Aut
           }),
           Stream.onExit((exit) =>
             trace
-              .report(Exit.isSuccess(exit) ? end : "client")
+              .report(
+                Exit.isSuccess(exit)
+                  ? end
+                  : Cause.hasInterruptsOnly(exit.cause)
+                    ? "client"
+                    : "defect",
+              )
               .pipe(
                 Effect.flatMap((report) =>
                   Effect.logInfo("Live voice stopped", { call: input.callId, ...report }),

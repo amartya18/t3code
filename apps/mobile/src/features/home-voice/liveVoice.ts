@@ -153,14 +153,16 @@ function connect(call: NativeCall, thread: VoiceSession["thread"], peer: VoiceSe
   return () => {
     controller.abort();
     events.remove();
-    diagnostics.remove();
     void call
       .stop(id)
       .then((last) => {
         if (Object.keys(last).length) voiceLog(`live ${JSON.stringify(last)}`);
       })
       .catch(() => {})
-      .then(closeLog);
+      .then(() => {
+        diagnostics.remove();
+        return closeLog();
+      });
   };
 }
 

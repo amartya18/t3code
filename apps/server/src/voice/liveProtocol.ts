@@ -52,13 +52,43 @@ export const isLiveFailure = Schema.is(LiveFailure);
 export const methodName = (value: unknown) =>
   typeof value === "string" && /^[\w/.-]{1,64}$/.test(value) ? value : "unknown";
 
-// Provider text could echo an address, an account or speech, so only short plain phrases are kept.
-export const safeText = (value: unknown) =>
-  typeof value !== "string"
-    ? undefined
-    : /^[A-Za-z ,.:()_-]{1,80}$/.test(value)
-      ? value
-      : `withheld, ${value.length} chars`;
+// Provider text could carry an address, an account or speech, so free text is logged only as its
+// length plus these Codex CLI 0.177.4 close phrases, which overlap and so go most specific first.
+const knownPhrases = [
+  "realtime websocket closed unexpectedly without a status code",
+  "realtime sideband session ended while reconnecting",
+  "realtime session ended before session.started",
+  "timed out closing realtime sideband transport",
+  "realtime sideband websocket connect failed",
+  "realtime conversation transport closed",
+  "realtime websocket closed unexpectedly",
+  "realtime stream error event received",
+  "realtime websocket event stream ended",
+  "realtime websocket handshake failed",
+  "realtime websocket receive failed",
+  "realtime websocket read failed",
+  "realtime websocket send failed",
+  "live sideband transport lost",
+  "realtime websocket closed",
+  "realtime hangup timed out",
+  "realtime stream closed",
+];
+const knownWords = ["maximum duration", "usage limit", "rate limit", "expired", "timed out"];
+
+export const safeText = (value: unknown) => {
+  if (typeof value !== "string") return undefined;
+  if (/^[a-z_]{1,32}$/.test(value)) return value;
+  const lower = value.toLowerCase();
+  const phrase = knownPhrases.find((known) => lower.includes(known));
+  const code = phrase?.includes("websocket") ? /\bcode=(\d{3,4})\b/.exec(value)?.[1] : undefined;
+  const known = [
+    phrase,
+    code && `code ${code}`,
+    ...knownWords.filter((word) => lower.includes(word) && !phrase?.includes(word)),
+  ].filter(Boolean);
+  const withheld = `withheld, ${value.length} chars`;
+  return known.length ? `${withheld}: ${known.join(", ")}` : withheld;
+};
 
 const usedOf = (window: { usedPercent: number; windowDurationMins: number | null } | null) =>
   window ? `${Math.round(window.usedPercent)}% of ${window.windowDurationMins ?? "?"} min` : "none";
