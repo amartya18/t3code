@@ -11,23 +11,82 @@ const allowance = {
   planType: "prolite",
 };
 
-it("requires positive evidence of included usage, weekly headroom and no credit balance", () => {
-  const ok = {
-    ordinaryUsageAllowed: true,
-    rateLimits: allowance,
-    rateLimitsByLimitId: { codex: allowance },
-  };
-  requireIncludedUsage(ok);
+const ok = {
+  ordinaryUsageAllowed: true,
+  rateLimits: allowance,
+  rateLimitsByLimitId: { codex: allowance },
+};
+const weekly = (usedPercent: unknown) => ({ ...allowance.primary, usedPercent });
+const refusal = (run: () => unknown) => {
+  try {
+    run();
+  } catch (failure) {
+    return failure;
+  }
+};
+
+it("allows the whole included allowance and refuses exhausted, unknown or chargeable usage", () => {
+  for (const usedPercent of [0, 49.9, 50, 80, 99, 99.9]) {
+    const used = { ...allowance, primary: weekly(usedPercent) };
+    requireIncludedUsage({ ...ok, rateLimits: used });
+    requireIncludedUsage({ ...ok, rateLimitsByLimitId: { codex: used, live: used } });
+  }
   for (const change of [
     { ordinaryUsageAllowed: false },
-    { rateLimits: { ...allowance, primary: null } },
-    { rateLimits: { ...allowance, credits: { ...allowance.credits, balance: "1" } } },
-    { rateLimits: { ...allowance, primary: { ...allowance.primary, usedPercent: 50 } } },
+    { rateLimits: undefined },
+    { rateLimits: { ...allowance, primary: { usedPercent: 12, windowDurationMins: 300 } } },
+    { rateLimits: { ...allowance, primary: weekly(100) } },
+    { rateLimits: { ...allowance, primary: weekly(100.4) } },
+    { rateLimits: { ...allowance, primary: weekly("12") } },
+    { rateLimits: { ...allowance, primary: weekly(-1) } },
+    { rateLimits: { ...allowance, secondary: weekly(100) } },
+    { rateLimits: { ...allowance, planType: "pro" } },
+    { rateLimits: { ...allowance, rateLimitReachedType: "weekly" } },
+    { rateLimits: { ...allowance, credits: { ...allowance.credits, balance: "0.01" } } },
+    { rateLimits: { ...allowance, credits: { ...allowance.credits, hasCredits: true } } },
+    { rateLimits: { ...allowance, credits: { ...allowance.credits, unlimited: true } } },
+    { rateLimits: { ...allowance, individualLimit: { remainingPercent: 0 } } },
+    { rateLimitsByLimitId: { codex: { ...allowance, secondary: weekly(100) } } },
+    { rateLimitsByLimitId: { live: { ...allowance, primary: null } } },
+    { rateLimitsByLimitId: { realtime: { ...allowance, primary: weekly(100) } } },
     { rateLimitsByLimitId: { live: { ...allowance, spendControlReached: true } } },
     { rateLimitsByLimitId: { live: { ...allowance, rateLimitReachedType: "weekly" } } },
     { rateLimitsByLimitId: { live: { ...allowance, credits: undefined } } },
   ])
-    expect(() => requireIncludedUsage({ ...ok, ...change })).toThrow();
+    expect(refusal(() => requireIncludedUsage({ ...ok, ...change }))).toMatchObject({
+      kind: "allowance",
+    });
+  expect(
+    refusal(() => requireIncludedUsage({ ...ok, rateLimits: { ...allowance, primary: null } })),
+  ).toMatchObject({ kind: "allowance", detail: "weekly none" });
+  expect(
+    refusal(() =>
+      requireIncludedUsage({
+        ...ok,
+        rateLimitsByLimitId: { voice: { ...allowance, primary: null } },
+      }),
+    ),
+  ).toMatchObject({ kind: "allowance", detail: "voice none" });
+});
+
+it("keeps a live call through allowance updates until usage runs out or turns unknown", () => {
+  const session = connected();
+  const updated = (rateLimits: unknown) =>
+    refusal(() => session.receive("account/rateLimits/updated", { rateLimits }));
+  for (const usedPercent of [12, 50, 80, 99.9])
+    expect(updated({ ...allowance, primary: weekly(usedPercent) })).toBeUndefined();
+  for (const rateLimits of [
+    { ...allowance, primary: null },
+    { ...allowance, primary: weekly(100) },
+    { ...allowance, rateLimitReachedType: "weekly" },
+    { ...allowance, spendControlReached: true },
+    { ...allowance, credits: { ...allowance.credits, balance: "5" } },
+    undefined,
+  ])
+    expect(updated(rateLimits)).toMatchObject({
+      kind: "allowance",
+      method: "account/rateLimits/updated",
+    });
 });
 
 function connected() {

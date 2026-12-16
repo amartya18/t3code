@@ -6,7 +6,9 @@ import * as Schema from "effect/Schema";
 export const liveModel = "gpt-live-1.1-codex";
 
 const window = Schema.Struct({
-  usedPercent: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 99 })),
+  usedPercent: Schema.Number.check(
+    Schema.isBetween({ minimum: 0, maximum: 100, exclusiveMaximum: true }),
+  ),
   windowDurationMins: Schema.NullOr(Schema.Number),
 });
 const bucket = Schema.Struct({
@@ -105,14 +107,14 @@ export function requireIncludedUsage(value: unknown) {
     throw new LiveFailure({ kind: "allowance", method, detail: "shape" });
   const usage = decoded.value;
   const weekly = usage.rateLimits.primary;
-  if (weekly?.windowDurationMins !== 10080 || weekly.usedPercent >= 50)
+  if (weekly?.windowDurationMins !== 10080)
     throw new LiveFailure({ kind: "allowance", method, detail: `weekly ${usedOf(weekly)}` });
   for (const [id, limit] of Object.entries(usage.rateLimitsByLimitId)) {
-    if (/live|voice|realtime/i.test(id) && (!limit.primary || limit.primary.usedPercent >= 50))
+    if (/live|voice|realtime/i.test(id) && !limit.primary)
       throw new LiveFailure({
         kind: "allowance",
         method,
-        detail: `${methodName(id)} ${usedOf(limit.primary)}`,
+        detail: `${methodName(id)} none`,
       });
   }
 }
@@ -220,8 +222,7 @@ export class RealtimeSession {
         const limits = params.rateLimits;
         if (!Schema.is(bucket)(limits))
           throw new LiveFailure({ kind: "allowance", method, detail: "shape" });
-        if ((limits.primary?.usedPercent ?? 100) >= 50)
-          throw new LiveFailure({ kind: "allowance", method, detail: usedOf(limits.primary) });
+        if (!limits.primary) throw new LiveFailure({ kind: "allowance", method, detail: "none" });
         break;
       }
       case "account/updated":
