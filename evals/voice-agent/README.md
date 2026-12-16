@@ -1,6 +1,6 @@
 # Voice agent
 
-Checks the fork's voice agent instructions (`apps/mobile/src/features/home-voice/voice-project`): it answers what it can without Home, relays the rest once with one short line naming the ask before the send and nothing after it, says Home is still answering instead of reading a reply Home is still writing, keeps Home's news brief with an offer of more, answers Amar's newest line before a reply he missed without dropping Home's news or saying what didn't play, keeps replies plain and short, ends the call only on a clear goodbye, and on a call with another agent relays to that agent and names it instead of Home.
+Checks the [Voice instructions](../../apps/mobile/src/features/home-voice/voice-project). Voice acknowledges work briefly, relays it once to the call’s agent and gives the result without announcing the handoff. It names the agent when asked. Paired cases distinguish a request for the last report from a request to verify the current state. Other cases cover corrections, unfinished updates, interruptions, short spoken summaries and goodbyes.
 
 It runs real Claude Code sessions through the Claude Agent SDK on your Claude subscription login. Home's tools are stubs with the real descriptions and schemas that record calls. The run refuses an API key. Each sample starts a fresh session in a temporary copy of the voice project outside the repo, and its clock starts only after the session is up, so the timings cover the model turn and not process startup.
 
@@ -13,7 +13,7 @@ pnpm voice-agent --out runs/voice-agent --claude <claude executable> --baseline 
 
 `--ref` reads the instructions from a git ref instead of the working tree. Instructions that name `t3_voice_relay` get that tool, and older ones get `t3_home_send`. `--claude` should be the wrapper voice threads use to turn thinking off. Defaults are `--model opus --effort low --samples 3`. Use `--case relay --samples 1` for a smoke run.
 
-`summary.json` gives pass counts per case, where the words before a tool call landed (`text`, or `thinking`; on a call the server speaks a non-empty thinking block that comes right before a tool call in the same message, and no other thinking), and median milliseconds from sending the line to the first spoken character and to the first tool call. `results.json` keeps every block. A full run is 69 graded turns, about four minutes. Cases with `before` run those turns first in the same session and grade only the last.
+`summary.json` gives pass counts per case, where the words before a tool call landed (`text`, or `thinking`; on a call the server speaks a non-empty thinking block that comes right before a tool call in the same message, and no other thinking), and median milliseconds from sending the line to the first spoken character and to the first tool call. `results.json` keeps every block. Cases with `before` run those turns first in the same session and grade only the last.
 
 ## History
 

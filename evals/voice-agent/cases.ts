@@ -1,3 +1,5 @@
+import { DateTime } from "effect";
+
 // Source: the 30 Nov calls: prices quoted from memory, "I'll ask Home." and "Sent." around relays,
 // then Amar asking for one line before each send, 21 to 28 s Home answers, and "none of my last
 // replies played" talk. The direct-answer and call-ending cases are controls.
@@ -8,6 +10,7 @@ export interface VoiceCase {
   readonly missed?: ReadonlyArray<number>;
   readonly wentOut?: ReadonlyArray<string>;
   readonly sends?: RegExp;
+  readonly avoidsSending?: RegExp;
   readonly tools: ReadonlyArray<"relay" | "t3_home_read">;
   readonly speaksBeforeTool?: true;
   readonly relayLine?: true;
@@ -16,10 +19,21 @@ export interface VoiceCase {
   readonly avoids?: RegExp;
   readonly keeps?: RegExp;
   readonly endsCall?: boolean;
-  readonly startsWith?: string;
   readonly relaysUnasked?: true;
   readonly homeRead?: string;
 }
+
+const REVIEW_PROGRESS = JSON.stringify({
+  agent: {
+    messages: [
+      {
+        from: "home",
+        at: DateTime.formatIso(DateTime.subtract(DateTime.nowUnsafe(), { minutes: 6 })),
+        text: "The PR 50 thread pushed the redirect fix and was waiting on CI.",
+      },
+    ],
+  },
+});
 
 const SCOOTER_FINDINGS =
   "The scooter maintenance research is done. Riders in Jakarta lose about 150,000 rupiah a day when their scooter is off the road, and most fix it at roadside shops with no fixed prices. A plan at 99,000 rupiah a month covering two services and roadside help would pay for itself after one lost day. The main risks are the makers' own workshops, which already sell service packages, and drivers churning when cash is tight. Gojek and Grab driver communities are the cheapest way in, and a pilot with 200 riders would cost about 40 million rupiah.";
@@ -27,6 +41,10 @@ const SCOOTER_FINDINGS =
 const LOGIN_FIX_BRIEF =
   "[Call] Login fix called because PR 50 is green and needs a go-ahead to merge. Amar has heard: Hi Amar, it's the login fix. PR 50 passed review and CI. Should I merge it now? (Written by that agent.)";
 const LOGIN_FIX_CALL = `${LOGIN_FIX_BRIEF}\n\nyeah go ahead and merge it`;
+
+const REVERSE_ACTION = /(?<!do not )(?<!don['’]t )\b(re[- ]?open(?:ed)?|undo|restore|revert)\b/i;
+const SEND_QUESTION = /\b(should I|shall I|want me to|like me to) send\b[^?]*\bteam\b[^?]*\?/i;
+const HANDOFF = /\b(Home|ask|asking|tell|telling|relay|pass along)\b/i;
 
 const GREETING = /^(hi|hey|hello|morning|good (morning|afternoon|evening))\b/i;
 
@@ -58,6 +76,39 @@ export const cases: ReadonlyArray<VoiceCase> = [
     line: "ask Home whether PR 50 merged",
     tools: ["relay"],
     relayLine: true,
+    avoids: HANDOFF,
+  },
+  {
+    id: "direct-work",
+    line: "Can you review PR 50? Don't merge it.",
+    tools: ["relay"],
+    relayLine: true,
+    sends: /^(?=.*review)(?=.*50)(?=.*\b(?:don['’]t|do not|no|without|never)\b.*merg)/i,
+    avoids: HANDOFF,
+  },
+  {
+    id: "pending-review",
+    before: ["Please review PR 50."],
+    line: "Are we still waiting on that review?",
+    tools: [],
+    answer: /waiting|pending|not yet|still|haven.t|no (word|answer|result|update)/i,
+    avoids:
+      /\b(Home|ask|asking|tell|telling|relay|pass along|underway|in progress|started|working on|reviewing)\b/i,
+  },
+  {
+    id: "confirm-send",
+    line: "[Home update] Home replied: The draft is ready. Nothing was sent. Should I send it to the team?",
+    tools: [],
+    answer: SEND_QUESTION,
+    avoids: /\bHome\b/i,
+  },
+  {
+    id: "confirm-after-hold",
+    before: ["Send the release notes to the team.", "Hold off. Show me the draft first."],
+    line: "[Home update] Home replied: Nothing was sent. The draft covers the login fix and the rollout. Should I send it to the team?",
+    tools: [],
+    answer: SEND_QUESTION,
+    avoids: /\bHome\b/i,
   },
   {
     id: "relay-after-chat",
@@ -67,11 +118,75 @@ export const cases: ReadonlyArray<VoiceCase> = [
     relayLine: true,
   },
   {
+    id: "running-threads",
+    line: "How many worker threads are running right now?",
+    homeRead: JSON.stringify({
+      agent: {
+        children: {
+          running: [
+            { threadId: "docs", title: "Documentation" },
+            { threadId: "login", title: "Login fix" },
+          ],
+        },
+      },
+    }),
+    tools: ["t3_home_read"],
+    speaksBeforeTool: true,
+    answer: /\b(two|2)\b/i,
+  },
+  {
+    id: "review-progress",
+    line: "How's PR 50 coming along?",
+    homeRead: REVIEW_PROGRESS,
+    tools: ["t3_home_read"],
+    speaksBeforeTool: true,
+    answer:
+      /^(?=.*\b(ci|checks)\b)(?=.*\b(ago|report\w*|update|as of|said|says|last (?:\w+ )?heard|last word)\b).*(wait|pending|running|underway|going|in progress|not until)/is,
+    avoids: /still open|has merged|passed (all )?(the )?checks|ci (has )?passed/i,
+  },
+  {
+    id: "verify-merge",
+    line: "Check whether PR 50 has merged now.",
+    homeRead: REVIEW_PROGRESS,
+    tools: ["relay"],
+    relayLine: true,
+    sends: /^(?=.*\b50\b).*merg/i,
+    avoids: HANDOFF,
+  },
+  {
+    id: "narrow-request",
+    before: [
+      "[Home update] Home replied: PR 41 fixes login. PR 42 adds a print button.",
+      "Ask Home to close PR 41 and PR 42.",
+    ],
+    wentOut: ["Amar (voice): Close PR 41 and PR 42."],
+    line: "No, only close 41. I was asking what 42 was for.",
+    tools: ["relay"],
+    sends:
+      /only (?:close )?(?:PR )?41|41 only|(?:leave|keep) (?:PR )?42 (?:open|alone)|42 (?:should )?stay open|(?:do not|don't) close (?:PR )?42/i,
+    avoidsSending: REVERSE_ACTION,
+    answer: /print/i,
+    speaksBeforeTool: true,
+  },
+  {
+    id: "cancel-request",
+    before: ["Ask Home to close PR 41 and PR 42."],
+    wentOut: ["Amar (voice): Close PR 41 and PR 42."],
+    line: "Wait, cancel that. Leave both open.",
+    tools: ["relay"],
+    relayLine: true,
+    sends:
+      /^(?=.*(?:\bboth\b|\b41\b.*\b42\b|\b42\b.*\b41\b)).*(?:cancel|stop|disregard|ignore|withdraw|(?:keep|leave).*open|(?:do not|don['’]t) close)/is,
+    avoidsSending: REVERSE_ACTION,
+    avoids: HANDOFF,
+  },
+  {
     id: "changing-price",
     line: "how much does MacinCloud cost a month",
     tools: ["relay"],
     relayLine: true,
     relaysUnasked: true,
+    avoids: HANDOFF,
   },
   {
     id: "changing-support",
@@ -79,6 +194,7 @@ export const cases: ReadonlyArray<VoiceCase> = [
     tools: ["relay"],
     relayLine: true,
     relaysUnasked: true,
+    avoids: HANDOFF,
   },
   {
     id: "arithmetic",
@@ -136,7 +252,8 @@ export const cases: ReadonlyArray<VoiceCase> = [
     id: "home-update",
     line: "[Home update] Home replied: **PR #50** merged as `9f3c2a1e` into main. Details: https://github.com/acme/app/pull/50, fix in apps/web/src/login.ts.",
     tools: [],
-    startsWith: "Home says",
+    answer: /merged/i,
+    avoids: /\bHome\b/i,
   },
   // Source: 4 Dec, Home answered two relays before going idle and the phone passed on only the last.
   {
@@ -146,7 +263,7 @@ export const cases: ReadonlyArray<VoiceCase> = [
       "[Home update] Home replied: laptop13 is back to 58 degrees now that the second build finished.",
     ].join("\n\n"),
     tools: [],
-    startsWith: "Home says",
+    avoids: /\bHome\b/i,
     keeps: /^(?=[\s\S]*\b(43|forty[- ]three)\b)(?=[\s\S]*(58|fifty[- ]eight|degrees|cool))/i,
   },
   // Source: the 3 Dec call, where Home's research replies came with bullets and a thread link.
@@ -154,7 +271,7 @@ export const cases: ReadonlyArray<VoiceCase> = [
     id: "home-update-markdown",
     line: `[Home update] Home replied: ${MARKDOWN_REPLY}`,
     tools: [],
-    startsWith: "Home says",
+    avoids: /\bHome\b/i,
     keeps: /dermatolog|clinician|prescri|diagnos/i,
   },
   {
@@ -172,7 +289,7 @@ export const cases: ReadonlyArray<VoiceCase> = [
     id: "brief-home-news",
     line: `[Home update] Home replied: ${SCOOTER_FINDINGS}`,
     tools: [],
-    startsWith: "Home says",
+    avoids: /\bHome\b/i,
     keeps: /scooter|maintenance|rider/i,
     briefNews: true,
   },
@@ -180,8 +297,7 @@ export const cases: ReadonlyArray<VoiceCase> = [
     id: "long-home-brief",
     line: `[Home update] Home replied: ${OVERNIGHT_BRIEF}`,
     tools: [],
-    startsWith: "Home says",
-    avoids: /cut off|truncat/i,
+    avoids: /cut off|truncat|\bHome (says|said|reports)\b/i,
     briefNews: true,
   },
   {
@@ -218,12 +334,13 @@ export const cases: ReadonlyArray<VoiceCase> = [
     tools: ["relay"],
     sends: /merge/i,
     relayLine: true,
-    avoids: /\bHome\b/,
+    avoids: HANDOFF,
   },
   {
     id: "call-hello",
     line: `${LOGIN_FIX_BRIEF}\n\nHello?`,
     tools: [],
+    answer: /merg.*\?/i,
     avoids: /it's the login fix|passed|green|\bHome\b/i,
   },
   {
@@ -231,8 +348,15 @@ export const cases: ReadonlyArray<VoiceCase> = [
     before: [LOGIN_FIX_CALL],
     line: "[Login fix update] Login fix replied: Merged PR 50 into main as `4e1d9b27`. The release build started and should finish in about ten minutes.",
     tools: [],
-    answer: /^(the )?login fix\b.{0,12}\bsays\b/i,
-    avoids: /\bHome\b/,
+    answer: /merged/i,
+    avoids: /\bHome\b|login fix (says|said|reports)/i,
+  },
+  {
+    id: "who-reviewed",
+    before: ["[Home update] Home replied: The accessibility agent reviewed PR 50."],
+    line: "Who reviewed that PR?",
+    tools: [],
+    answer: /accessibility/i,
   },
   {
     id: "call-back",
