@@ -60,6 +60,34 @@ export const HostPressure = Schema.Struct({
 });
 export type HostPressure = typeof HostPressure.Type;
 
+export const PEER_LINK_PRESSURE_ROUTE = "/api/links/host-pressure";
+
+const PressureKinds = Schema.Array(HostPressureKind).check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(HOST_PRESSURE_KINDS.length),
+);
+const PressureTime = NonNegativeInt.check(Schema.isLessThanOrEqualTo(8_640_000_000_000_000));
+
+export const HostPressureNotice = Schema.Struct({
+  id: Schema.String.check(Schema.isUUID()),
+  edge: Schema.Union([
+    Schema.TaggedStruct("Strained", {
+      pressure: Schema.Struct({
+        ...HostPressure.fields,
+        heaviestAgents: Schema.Array(HostPressureAgent).check(Schema.isMaxLength(3)),
+      }),
+      atMs: PressureTime,
+      newKinds: PressureKinds,
+      onset: Schema.Boolean,
+    }),
+    Schema.TaggedStruct("Calm", {
+      startedAtMs: PressureTime,
+      kinds: PressureKinds,
+    }),
+  ]),
+});
+export type HostPressureNotice = typeof HostPressureNotice.Type;
+
 export const CALM_HOST_PRESSURE: HostPressure = {
   memory: "none",
   cpu: "none",

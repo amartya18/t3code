@@ -4,7 +4,7 @@ import { readAloudText } from "@t3tools/shared/read-aloud";
 import { AsyncResult } from "effect/reactivity";
 import { type ReactElement } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { cdp, userEvent } from "vite-plus/test/browser";
 
 import { act, render } from "../../test/render";
 import "../index.css";
@@ -779,6 +779,23 @@ describe("ChatMarkdown workspace file opens", () => {
       ),
     );
   });
+});
+
+it("scrolls the chat over a fitting table even with slight sideways trackpad movement", async () => {
+  setup();
+  await using screen = await renderText("| Station |\n| --- |\n| North |\n| South |\n| West |");
+  const chat = screen.container;
+  chat.style.height = "100px";
+  chat.style.overflowY = "auto";
+  const cell = screen.getByRole("cell", { name: "North" }).element().getBoundingClientRect();
+  await cdp().send("Input.dispatchMouseEvent", {
+    type: "mouseWheel",
+    x: cell.left + cell.width / 2,
+    y: cell.top + cell.height / 2,
+    deltaX: 1,
+    deltaY: 50,
+  });
+  await vi.waitFor(() => expect(chat.scrollTop).toBeGreaterThan(0));
 });
 
 describe("ChatMarkdown model mentions", () => {

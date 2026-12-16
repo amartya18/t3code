@@ -35,6 +35,7 @@ import {
   type OrchestrationV2ThreadShell,
   type ProjectId,
   type RunId,
+  resolveProjectProviderInstanceEnabled,
   ThreadId,
   type TurnItemId,
 } from "@t3tools/contracts";
@@ -54,6 +55,7 @@ import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import { QUIET_LOG_FILE, QUIET_LOG_LINES } from "../project/homeInstructions.fork.ts";
+import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
   attentionOf,
@@ -132,11 +134,13 @@ export class HomeService extends Context.Service<
      * reaches Main once, however often it is sent. Returns false for a repeat.
      */
     readonly notifyMain: (notice: MainNotice) => Effect.Effect<boolean, HomeUnavailableError>;
-    /** Wakes Home with a server notice. Does nothing while Home is off. */
+    readonly noticeTarget: Effect.Effect<ThreadId | null>;
     readonly notify: (notice: {
+      readonly id: string;
+      readonly target: ThreadId;
       readonly text: string;
       readonly summary: string;
-    }) => Effect.Effect<void, HomeUnavailableError>;
+    }) => Effect.Effect<boolean, HomeUnavailableError>;
   }
 >()("t3/home/HomeService") {}
 
@@ -306,6 +310,11 @@ const make = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService;
   const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
   const threads = yield* ThreadManagementService.ThreadManagementService;
+  const providers = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
+  const warnNoticeFailure = yield* Effect.cachedWithTTL(
+    Effect.logWarning("Home could not accept a pressure notice. Delivery will be retried."),
+    "1 minute",
+  );
   const launches = yield* ThreadLaunchService.ThreadLaunchService;
   const crypto = yield* SecureRandom.SecureRandom;
   const threadSearch = yield* ThreadSearch.ThreadSearch;
@@ -456,22 +465,29 @@ const make = Effect.gen(function* () {
     threadId: ThreadId,
     text: string,
     notification: OrchestrationV2Notification,
-    key?: string,
+    key?: string | { readonly noticeId: string },
   ) {
     const shell = yield* threads
       .getThreadShell(threadId)
       .pipe(Effect.mapError(() => fail("Home could not be read.")));
     if (shell === null || shell.deletedAt !== null || shell.archivedAt !== null) return false;
-    const id = `${HOME_REPORT_MESSAGE_ID_PREFIX}${key ?? (yield* crypto.uuidV4().pipe(Effect.orDie))}`;
+    const id = typeof key === "string" ? key : yield* crypto.uuidV4().pipe(Effect.orDie);
+    const noticeId = typeof key === "object" ? key.noticeId : undefined;
+    const messageId = MessageId.make(`${HOME_REPORT_MESSAGE_ID_PREFIX}${noticeId ?? id}`);
+    if (noticeId !== undefined) {
+      const delivered = yield* threads
+        .getMessagesById(threadId, [messageId])
+        .pipe(Effect.mapError(() => fail("Home's messages could not be read.")));
+      if (delivered.has(messageId)) return true;
+    }
     // A notification shows as a status row, not a chat message, and the
     // orchestrator accepts one only as a queued, agent-created message.
-    // A repeated key replays the first dispatch's receipt instead of sending again.
     const dispatched = yield* threads
       .dispatch({
         type: "message.dispatch",
-        commandId: CommandId.make(id),
+        commandId: CommandId.make(`${HOME_REPORT_MESSAGE_ID_PREFIX}${id}`),
         threadId,
-        messageId: MessageId.make(id),
+        messageId,
         text,
         notification,
         attachments: [],
@@ -1036,19 +1052,38 @@ const make = Effect.gen(function* () {
       ),
     ),
 
-    notify: Effect.fn("HomeService.notify")(({ text, summary }) =>
+    noticeTarget: Effect.gen(function* () {
+      const current = yield* settings.getSettings;
+      const target = current.home.threadId;
+      if (!target || !isHomeThreadId(target)) return null;
+      const shell = yield* liveShell(target);
+      if (!shell) return null;
+      const { instanceId } = shell.modelSelection;
+      if (!resolveProjectProviderInstanceEnabled(current, shell.projectId, instanceId)) return null;
+      return (yield* providers.getInstance(instanceId)) ? target : null;
+    }).pipe(
+      Effect.orElseSucceed(() => null),
+      Effect.withSpan("HomeService.noticeTarget"),
+    ),
+
+    notify: Effect.fn("HomeService.notify")(({ id, target, text, summary }) =>
       withLock(
         Effect.gen(function* () {
           const home = yield* readHome;
-          if (home.threadId === null) return;
-          yield* deliver(home.threadId, text, {
-            source: { kind: "system" },
-            outcome: "updated",
-            summary,
-            detail: text,
-          });
+          if (home.threadId !== target || !isHomeThreadId(target)) return false;
+          return yield* deliver(
+            target,
+            text,
+            {
+              source: { kind: "system" },
+              outcome: "updated",
+              summary,
+              detail: text,
+            },
+            { noticeId: id },
+          );
         }),
-      ),
+      ).pipe(Effect.tapError(() => warnNoticeFailure)),
     ),
   });
 });
