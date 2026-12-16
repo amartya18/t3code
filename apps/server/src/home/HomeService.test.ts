@@ -3,6 +3,7 @@ import {
   DEFAULT_HOME_SETTINGS,
   EnvironmentId,
   type HomeWatchEvent,
+  type MessageId,
   ProjectId,
   ProviderInstanceId,
   ThreadId,
@@ -22,6 +23,7 @@ import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
+import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as HomeService from "./HomeService.ts";
 
@@ -32,6 +34,8 @@ const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "g
 const makeHome = () => {
   // Dispatches to fail before one succeeds, to model a Home that cannot be woken yet.
   const dispatchFailures = { remaining: 0 };
+  const rejected = new Set<string>();
+  const delivered = new Map<MessageId, OrchestrationV2ConversationMessage>();
   const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
   const sent: Array<ThreadManagement.ThreadManagementSendInput> = [];
   const dispatched: Array<OrchestrationV2ServerCommand> = [];
@@ -74,6 +78,7 @@ const makeHome = () => {
     Layer.provideMerge(
       Layer.mergeAll(
         NodeCrypto.layer,
+        ProviderInstanceRegistry.layerEmpty,
         Layer.mock(ThreadSearch.ThreadSearch)({}),
         // A headless server hosts Home as well as the desktop app's own.
         Layer.succeed(ServerConfig.ServerConfig, {
@@ -146,6 +151,7 @@ const makeHome = () => {
               hasEarlier: before.length > items.length,
             });
           },
+          getMessagesById: () => Effect.succeed(delivered),
           getThreadRecords: (threadId, _fields, filter) =>
             Effect.succeed({
               thread: {
@@ -180,14 +186,33 @@ const makeHome = () => {
           },
           dispatch: (command) => {
             const refused = command.type === "thread.archive" && unarchivable.has(command.threadId);
-            if (refused || dispatchFailures.remaining > 0) {
-              if (!refused) dispatchFailures.remaining -= 1;
+            if (dispatchFailures.remaining > 0) {
+              dispatchFailures.remaining -= 1;
+              rejected.add(command.commandId);
+            }
+            if (refused || rejected.has(command.commandId)) {
               return Effect.fail(
                 new Orchestrator.OrchestratorDispatchError({
                   commandId: command.commandId,
                   commandType: command.type,
                 }),
               );
+            }
+            if (command.type === "message.dispatch") {
+              delivered.set(command.messageId, {
+                id: command.messageId,
+                threadId: command.threadId,
+                text: command.text,
+                role: "user",
+                createdBy: "agent",
+                creationSource: "server",
+                attachments: [],
+                streaming: false,
+                nodeId: null,
+                runId: null,
+                createdAt: DateTime.makeUnsafe(0),
+                updatedAt: DateTime.makeUnsafe(0),
+              });
             }
             dispatched.push(command);
             if (command.type === "thread.archive") homeThreads.set(command.threadId, "archived");
@@ -451,18 +476,21 @@ it.effect("watching everything never wakes Home for its own thread", () => {
   }).pipe(Effect.provide(layer));
 });
 
-it.effect("a server notice wakes Home with a status row, and nothing while Home is off", () => {
-  const { layer, dispatched } = makeHome();
+it.effect("a rejected notice retries and wakes Home once", () => {
+  const { layer, dispatched, dispatchFailures } = makeHome();
   return Effect.gen(function* () {
     const home = yield* HomeService.HomeService;
     const notice = {
       text: "Host pressure report from laptop13.",
       summary: "laptop13 is overloaded",
     };
-    yield* home.notify(notice);
-    expect(dispatched).toHaveLength(0);
     const { threadId } = yield* home.enable({ modelSelection });
-    yield* home.notify(notice);
+    const delivery = { ...notice, id: "pressure:1", target: threadId };
+    expect(yield* home.notify({ ...delivery, target: ThreadId.make("home:former") })).toBe(false);
+    dispatchFailures.remaining = 1;
+    yield* home.notify(delivery).pipe(Effect.flip);
+    expect(yield* home.notify(delivery)).toBe(true);
+    expect(yield* home.notify(delivery)).toBe(true);
     expect(dispatched).toMatchObject([
       {
         type: "message.dispatch",
@@ -477,6 +505,8 @@ it.effect("a server notice wakes Home with a status row, and nothing while Home 
         },
       },
     ]);
+    yield* home.disable;
+    expect(yield* home.notify(delivery)).toBe(false);
   }).pipe(Effect.provide(layer));
 });
 

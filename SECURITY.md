@@ -39,14 +39,19 @@ revocation and ceilings hold, not what a full-scope session can do once issued.
 | Managed policy                                                                                   | Admin-deployed file, read at startup                                     | Ceilings and locks the server enforces for every client.                                                                                                                                                                 |
 | Preview pages, HTML renders, file previews, agent output                                         | Rendered by clients                                                      | Untrusted content. It must never run script in the app's origin or reach Electron IPC or Node.                                                                                                                           |
 
+Peer links can also read thread history and streams. Only full-access links
+can request pairing credentials or claim host pressure notices when local
+Home is unavailable.
+
 ## A real finding crosses one of these
 
 1. **No credential → session.** Any route or socket granting access without
    a valid credential, or a pairing credential redeemable twice.
 2. **Scope escalation.** An RPC, HTTP route, or MCP tool running without its
-   declared scope; pairing or token exchange widening a grant; an
-   `mcp-client` session reaching a non-`/mcp` route; a read-only MCP grant
-   calling a write tool.
+   declared scope, a pairing or token exchange widening a grant, or a read-only
+   MCP grant calling a write tool. An `mcp-client` session reaching a route
+   outside `/mcp` also crosses this boundary, except for peer links using their
+   authorized thread, pairing and host pressure routes.
 3. **Mode or policy escalation.** An agent, MCP client, or peer link acting
    above its runtime-mode ceiling, `linkOrigin`, `T3-Mode-Limit`, or managed
    policy.

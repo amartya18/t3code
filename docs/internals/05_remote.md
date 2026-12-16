@@ -44,6 +44,11 @@ side lists and revokes it in Sharing & access like any other session, and owns i
 - **Clients read linked threads as standard thread streams.**
   [`PeerThreadRelay`](../../apps/server/src/peer/PeerThreadRelay.ts) proxies the same stream format
   read-only so there is no second transcript schema to maintain.
+- **Home pulls pressure notices over a full-access link.** The monitored environment has no
+  credential for the machine running Home. It assigns an incident to the first eligible session
+  that polls after local delivery fails. A lost response is indistinguishable from delivery, so
+  the session retains the incident through recovery, even if local Home returns. Home builds the
+  notice from structured data and the link identity. A peer cannot submit a message to Home.
 
 ## Hosted web is a client
 

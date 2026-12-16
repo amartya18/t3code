@@ -1,12 +1,28 @@
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { expect, it } from "@effect/vitest";
-import { CALM_HOST_PRESSURE, type HostPressure } from "@t3tools/contracts";
+import {
+  CALM_HOST_PRESSURE,
+  type HostPressure,
+  type HostPressureNotice,
+  PEER_LINK_PRESSURE_ROUTE,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
-import { formatPressureNotice, pressureEpisodes } from "./HostPressureWatcher.ts";
+import { descriptorOf, servePeer } from "../peer/PeerLinks.testkit.ts";
+import * as LinkedPressure from "./LinkedPressure.ts";
+import {
+  formatPressureNotice,
+  pressureEpisodes,
+  HostPressureWatcher,
+  makePressureRouting,
+} from "./HostPressureWatcher.ts";
 
 const MINUTE = 60_000;
 const calm = CALM_HOST_PRESSURE;
@@ -151,6 +167,24 @@ it("formats an escalation notice as an update naming only the new kinds", () => 
   });
 });
 
+it("keeps each new kind when some have eased before delivery", () => {
+  const notice = formatPressureNotice(
+    {
+      _tag: "Strained",
+      pressure: { ...calm, cpu: "severe" },
+      atMs: MINUTE,
+      newKinds: ["memory", "cpu"],
+      onset: true,
+    },
+    "host",
+    [],
+    clock,
+  );
+  expect(notice.summary).toBe("host is overloaded");
+  expect(notice.text).toContain("CPU overloaded");
+  expect(notice.text).toContain("Earlier memory pressure has eased.");
+});
+
 it("formats a cleared notice", () => {
   expect(
     formatPressureNotice(
@@ -164,3 +198,85 @@ it("formats a cleared notice", () => {
     text: "laptop13: the memory and disk reads and writes pressure from t+1m cleared, calm for 10 minutes.",
   });
 });
+
+const onset: HostPressureNotice = {
+  id: "aa8b98d0-630a-413a-9efe-f8eeea1cfae8",
+  edge: { _tag: "Strained", pressure: disk, atMs: MINUTE, newKinds: ["disk"], onset: true },
+};
+const cleared: HostPressureNotice = {
+  id: "0ae09090-5311-485d-bed4-315fc3ce99dc",
+  edge: { _tag: "Calm", startedAtMs: MINUTE, kinds: ["disk"] },
+};
+
+it.effect(
+  "only one full-access link can claim, retry and acknowledge an incident while Home is unavailable",
+  () =>
+    Effect.gen(function* () {
+      let available = false;
+      const local: string[] = [];
+      const routing = yield* makePressureRouting(
+        (notice) =>
+          Effect.sync(() => {
+            if (!available) return null;
+            local.push(notice.id);
+            return ThreadId.make("home:here");
+          }),
+        Effect.succeed(disk),
+      );
+      const source = yield* servePeer(
+        descriptorOf("source", "Source"),
+        Layer.empty,
+        LinkedPressure.route.pipe(Layer.provide(Layer.succeed(HostPressureWatcher, routing))),
+      );
+      const session = (peerLink: boolean, access: "full-access" | "read-only") =>
+        source.auth.issueMcpClientSession({
+          label: "Home",
+          access,
+          peerLink,
+          client: { deviceType: "bot" },
+        });
+      const http = yield* HttpClient.HttpClient;
+      const poll = (token: string, ack?: string) =>
+        http.execute(
+          HttpClientRequest.post(`${source.url}${PEER_LINK_PRESSURE_ROUTE}`).pipe(
+            HttpClientRequest.bearerToken(token),
+            HttpClientRequest.setUrlParams(ack ? { ack } : {}),
+          ),
+        );
+      const read = (token: string, ack?: string) =>
+        poll(token, ack).pipe(Effect.flatMap((response) => response.json));
+      const outside = yield* session(false, "full-access");
+      const limited = yield* session(true, "read-only");
+      const first = yield* session(true, "full-access");
+      const second = yield* session(true, "full-access");
+      yield* routing.offer(onset);
+      expect((yield* poll(outside.token)).status).toBe(403);
+      expect((yield* poll(limited.token)).status).toBe(403);
+      expect(yield* read(first.token)).toEqual(onset);
+      available = true;
+      yield* routing.offer(cleared);
+      yield* read(second.token, onset.id);
+      expect(yield* read(second.token)).toBeNull();
+      expect(yield* read(first.token)).toMatchObject({
+        id: onset.id,
+        edge: { pressure: calm, newKinds: ["disk"] },
+      });
+      yield* read(first.token, onset.id);
+      expect(yield* read(first.token)).toEqual(cleared);
+      yield* source.auth.revokeMcpClientToken(first.token);
+      expect((yield* poll(first.token)).status).toBe(401);
+      expect(yield* read(second.token)).toBeNull();
+      expect(local).toEqual([]);
+
+      yield* routing.offer(onset);
+      available = false;
+      yield* routing.offer(cleared);
+      expect(yield* read(second.token)).toBeNull();
+      available = true;
+      yield* routing.retry;
+      expect(local).toEqual([onset.id, cleared.id]);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Layer.merge(NodeHttpServer.layerTest, FetchHttpClient.layer)),
+    ),
+);
