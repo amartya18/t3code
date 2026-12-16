@@ -68,7 +68,11 @@ import {
 import * as Haptics from "expo-haptics";
 import { KeyboardAwareLegendList } from "@legendapp/list/keyboard";
 import { KeyboardController } from "react-native-keyboard-controller";
-import { useViewabilityAmount, type LegendListRef } from "@legendapp/list/react-native";
+import {
+  useViewabilityAmount,
+  type LegendListRef,
+  type LegendListRenderItemProps,
+} from "@legendapp/list/react-native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { HandoffEndpoints } from "@t3tools/client-runtime/handoff";
 import {
@@ -2163,7 +2167,7 @@ function RunFoldButton({
 }
 
 function renderFeedEntry(
-  info: { item: ThreadFeedRow; index: number },
+  info: LegendListRenderItemProps<GroupedThreadFeedRow>,
   props: Pick<
     ThreadFeedProps,
     | "environmentId"
@@ -2591,6 +2595,8 @@ function renderFeedEntry(
         />
       );
     }
+    const previous = props.homeMain ? info.data[info.index - 1] : undefined;
+    const speakerChanged = previous?.type === "message" && previous.message.role !== message.role;
     const bubble = (content: ReactNode) =>
       props.onHomeReply && renderedText.trim() && !message.streaming && !entry.pendingMessage ? (
         <HomeReplyGesture
@@ -2682,7 +2688,11 @@ function renderFeedEntry(
       return bubble(
         <Animated.View
           // A prompt sits close to its own response; the answer's margin separates turns.
-          className={cn("items-end", props.userMessageGrouping.groupedWithNext ? "mb-1" : "mb-2")}
+          className={cn(
+            "items-end",
+            props.userMessageGrouping.groupedWithNext ? "mb-1" : "mb-2",
+            speakerChanged && "mt-1",
+          )}
           {...(enterAnimated ? { entering: FadeInDown.duration(220) } : {})}
         >
           {presentation.attribution === "t3code" ? (
@@ -2962,10 +2972,11 @@ function renderFeedEntry(
       <Animated.View
         className={cn(
           props.homeMain
-            ? homeAssistantBubble
+            ? [homeAssistantBubble, "border-0"]
             : showAssistantMeta && !(message.runId && props.failedRunIds.has(message.runId))
               ? "mb-5 px-1"
               : "mb-1 px-1",
+          speakerChanged && "mt-1",
           hasWideBlock && "w-full",
         )}
         {...(enterAnimated ? { entering: FadeIn.duration(220) } : {})}
@@ -5076,7 +5087,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     reflowAnchorRef,
   ]);
 
-  const renderItem = (info: { item: GroupedThreadFeedRow; index: number }) => (
+  const renderItem = (info: LegendListRenderItemProps<GroupedThreadFeedRow>) => (
     <DisclosureRow
       key={info.item.id}
       itemKey={info.item.id}

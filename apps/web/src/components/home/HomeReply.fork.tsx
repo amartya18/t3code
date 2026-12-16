@@ -136,7 +136,7 @@ export function HomeSentQuote({ id, children }: { id: string; children: ReactNod
     <div
       role="button"
       tabIndex={0}
-      className="mb-2 cursor-pointer rounded-sm hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring"
+      className="mb-2 cursor-pointer rounded-sm hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring [&_blockquote>p:first-child]:mt-0!"
       onPointerDown={preserveEditorFocus}
       onClick={(event) => {
         if (event.target instanceof Element && event.target.closest("a,button")) return;
@@ -164,6 +164,7 @@ export function HomeSentQuote({ id, children }: { id: string; children: ReactNod
 export function HomeBubble({
   target,
   mine,
+  previousRow,
   children,
   canReply = true,
   wide = false,
@@ -171,6 +172,7 @@ export function HomeBubble({
 }: {
   target: HomeReply;
   mine?: boolean;
+  previousRow?: MessagesTimelineRow | undefined;
   children: ReactNode;
   canReply?: boolean;
   wide?: boolean;
@@ -181,6 +183,11 @@ export function HomeBubble({
   const composer = useComposerHandleContext();
   const start = useRef<{ x: number; y: number } | null>(null);
   const [actions, setActions] = useState(false);
+  const speakerChanged =
+    previousRow?.kind === "message" &&
+    (mine
+      ? previousRow.message.role === "assistant"
+      : previousRow.message.role === "user" && previousRow.message.createdBy === "user");
   const reply = () => {
     if (!canOperateThread || !canReply) return;
     appAtomRegistry.set(homeReplyAtom(routeThreadKey), target);
@@ -188,14 +195,22 @@ export function HomeBubble({
     composer?.current?.focusAtEnd();
   };
   return (
-    <div className={cn("flex min-w-0", mine && "justify-end", !target.source && "pb-2")}>
+    <div
+      className={cn(
+        "flex min-w-0",
+        mine && "justify-end",
+        !target.source && "pb-2",
+        speakerChanged && "pt-1",
+      )}
+    >
       <div
         data-home-item={target.id}
         tabIndex={-1}
         className={cn(
           "group/talk relative min-w-0 max-w-[calc(100%-2.5rem)] rounded-2xl outline-2 -outline-offset-2 outline-transparent focus-visible:outline-ring/60 data-[home-jump]:outline-ring/60 sm:max-w-[80%]",
           wide ? "w-[38rem]" : "w-fit",
-          !mine && "rounded-bl-md border border-border",
+          !mine && "rounded-bl-md",
+          target.source && "border border-border",
           !mine &&
             (target.source?.notice === "ask"
               ? "my-1 bg-card px-3.5 py-3"

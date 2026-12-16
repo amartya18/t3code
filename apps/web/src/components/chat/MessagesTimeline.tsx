@@ -68,6 +68,7 @@ import {
 import {
   LegendList,
   type LegendListRef,
+  type LegendListRenderItemProps,
   type MaintainScrollAtEndOptions,
 } from "@legendapp/list/react";
 import { type PendingApproval, type TimelineEntry } from "../../session-logic";
@@ -1642,7 +1643,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
             />
           ))
       : null;
-  const renderItem = ({ item }: { item: MessagesTimelineRow }) => (
+  const renderItem = ({ item, data, index }: LegendListRenderItemProps<MessagesTimelineRow>) => (
     <TimelineRowCtx value={sharedState}>
       {gapControls(item.id)}
       <div
@@ -1663,6 +1664,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
             (item.message.role === "assistant" ||
               (item.message.role === "user" && item.message.createdBy === "user")) ? (
               <HomeBubble
+                previousRow={data[index - 1]}
                 onJump={jumpToHomeSource}
                 canReply={!item.message.streaming}
                 mine={item.message.role === "user"}
