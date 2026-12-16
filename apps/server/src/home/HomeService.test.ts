@@ -459,10 +459,10 @@ it.effect("a server notice wakes Home with a status row, and nothing while Home 
       text: "Host pressure report from laptop13.",
       summary: "laptop13 is overloaded",
     };
-    yield* home.notify(notice);
-    expect(dispatched).toHaveLength(0);
     const { threadId } = yield* home.enable({ modelSelection });
-    yield* home.notify(notice);
+    const delivery = { ...notice, id: "pressure:1", target: threadId };
+    expect(yield* home.notify({ ...delivery, target: ThreadId.make("home:former") })).toBe(false);
+    expect(yield* home.notify(delivery)).toBe(true);
     expect(dispatched).toMatchObject([
       {
         type: "message.dispatch",
@@ -477,6 +477,8 @@ it.effect("a server notice wakes Home with a status row, and nothing while Home 
         },
       },
     ]);
+    yield* home.disable;
+    expect(yield* home.notify(delivery)).toBe(false);
   }).pipe(Effect.provide(layer));
 });
 

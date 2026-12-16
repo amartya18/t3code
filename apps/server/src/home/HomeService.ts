@@ -29,6 +29,7 @@ import {
   type OrchestrationV2Notification,
   type OrchestrationV2ServerCommand,
   type OrchestrationV2ThreadShell,
+  resolveProjectProviderInstanceEnabled,
   ThreadId,
   type TurnItemId,
 } from "@t3tools/contracts";
@@ -100,11 +101,13 @@ export class HomeService extends Context.Service<
     ) => Effect.Effect<HomeSearchResult, HomeUnavailableError>;
     /** Wakes Home with the watched events in one message. */
     readonly report: (report: HomeWatchReport) => Effect.Effect<void, HomeUnavailableError>;
-    /** Wakes Home with a server notice. Does nothing while Home is off. */
+    readonly noticeTarget: Effect.Effect<ThreadId | null>;
     readonly notify: (notice: {
+      readonly id: string;
+      readonly target: ThreadId;
       readonly text: string;
       readonly summary: string;
-    }) => Effect.Effect<void, HomeUnavailableError>;
+    }) => Effect.Effect<boolean, HomeUnavailableError>;
   }
 >()("t3/home/HomeService") {}
 
@@ -322,12 +325,13 @@ const make = Effect.gen(function* () {
     homeThreadId: ThreadId,
     text: string,
     notification: OrchestrationV2Notification,
+    noticeId?: string,
   ) {
     const shell = yield* threads
       .getThreadShell(homeThreadId)
       .pipe(Effect.mapError(() => fail("Home could not be read.")));
-    if (shell === null || shell.deletedAt !== null || shell.archivedAt !== null) return;
-    const id = yield* crypto.uuidV4().pipe(Effect.orDie);
+    if (shell === null || shell.deletedAt !== null || shell.archivedAt !== null) return false;
+    const id = noticeId ?? (yield* crypto.uuidV4().pipe(Effect.orDie));
     // A notification shows as a status row, not a chat message, and the
     // orchestrator accepts one only as a queued, agent-created message.
     yield* threads
@@ -344,6 +348,7 @@ const make = Effect.gen(function* () {
         creationSource: "server",
       })
       .pipe(Effect.mapError(() => fail("Home could not be woken.")));
+    return true;
   });
 
   const offHere = environment.getDescriptor.pipe(
@@ -668,17 +673,40 @@ const make = Effect.gen(function* () {
       ),
     ),
 
-    notify: Effect.fn("HomeService.notify")(({ text, summary }) =>
+    noticeTarget: Effect.gen(function* () {
+      const current = yield* settings.getSettings;
+      const target = current.home.threadId;
+      if (!target || !isHomeThreadId(target)) return null;
+      const shell = yield* liveShell(target);
+      return shell &&
+        resolveProjectProviderInstanceEnabled(
+          current,
+          shell.projectId,
+          shell.modelSelection.instanceId,
+        )
+        ? target
+        : null;
+    }).pipe(
+      Effect.orElseSucceed(() => null),
+      Effect.withSpan("HomeService.noticeTarget"),
+    ),
+
+    notify: Effect.fn("HomeService.notify")(({ id, target, text, summary }) =>
       withLock(
         Effect.gen(function* () {
           const home = yield* readHome;
-          if (home.threadId === null) return;
-          yield* deliver(home.threadId, text, {
-            source: { kind: "system" },
-            outcome: "updated",
-            summary,
-            detail: text,
-          });
+          if (home.threadId !== target || !isHomeThreadId(target)) return false;
+          return yield* deliver(
+            target,
+            text,
+            {
+              source: { kind: "system" },
+              outcome: "updated",
+              summary,
+              detail: text,
+            },
+            id,
+          );
         }),
       ),
     ),

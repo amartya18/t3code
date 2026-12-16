@@ -51,6 +51,21 @@ answer questions. Only you can approve requests there. Threads Home starts
 there wake it the same way as threads on its own environment, checked about
 every 30 seconds.
 
+## Machine pressure alerts
+
+When disk space, memory, CPU or disk I/O reaches a severe level, the machine
+alerts its own Home. A busy Home queues the notice. If that Home is off or
+cannot accept the notice, the first available Home that checks over a
+**Full access** link takes the incident. Link the machine you want to monitor
+from the machine running Home. Both servers need to support pressure alerts.
+
+The same Home gets updates and the all-clear after ten calm minutes. Linked
+Homes check about every 30 seconds. If none can connect before the incident
+ends, they miss it. The machine keeps pending updates for the chosen Home for
+up to a day after recovery or until the server restarts. Revoking the link
+stops delivery. The [sidebar warning](./background-service.md) works even
+without Home.
+
 ## Several Homes
 
 Each Home has its own thread, model, instructions and notes. A thread that
