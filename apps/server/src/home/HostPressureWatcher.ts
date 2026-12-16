@@ -1,5 +1,6 @@
 import {
   type AuthSessionId,
+  CALM_HOST_PRESSURE,
   type EnvironmentId,
   type HostPressure,
   type HostPressureNotice,
@@ -88,7 +89,7 @@ const CALM_FOR = Duration.minutes(10);
 const RECOVERY_RETENTION_MS = Duration.toMillis("24 hours");
 
 const formatClockTime = (ms: number) =>
-  new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(ms);
+  new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" }).format(ms);
 
 const KIND_WORDS: Record<HostPressureKind, string> = {
   memory: "memory",
@@ -136,6 +137,12 @@ export function formatPressureNotice(
       text: `${label}: the ${words(edge.kinds)} pressure from ${clockTime(edge.startedAtMs)} cleared, calm for ${Duration.toMinutes(CALM_FOR)} minutes.`,
     };
   }
+  if (edge.historical) {
+    return {
+      summary: `Earlier ${words(edge.newKinds)} pressure on ${label}`,
+      text: `${label} reported severe ${words(edge.newKinds)} pressure at ${clockTime(edge.atMs)}. This is a delayed report. Check current conditions before acting.`,
+    };
+  }
   const title = KIND_TITLES[edge.newKinds[0] ?? "cpu"];
   return {
     summary: edge.onset ? `${label} is ${title}` : `${label} is now also ${title}`,
@@ -171,16 +178,31 @@ export class HostPressureWatcher extends Context.Service<
 
 export const makePressureRouting = Effect.fn("HostPressureWatcher.makePressureRouting")(function* (
   deliver: (notice: HostPressureNotice, target: ThreadId | null) => Effect.Effect<ThreadId | null>,
+  currentPressure: Effect.Effect<HostPressure>,
 ) {
   const lock = yield* Semaphore.make(1);
   const serialized = lock.withPermits(1);
   const incidents = new Set<Incident>();
   let active: Incident | null = null;
 
+  const forDelivery = Effect.fn("HostPressureWatcher.forDelivery")(function* (
+    notice: HostPressureNotice,
+    incident: Incident,
+  ): Effect.fn.Return<HostPressureNotice> {
+    const { edge } = notice;
+    if (edge._tag === "Calm") return notice;
+    const pressure = incident.closedAt === null ? yield* currentPressure : CALM_HOST_PRESSURE;
+    const newKinds = edge.newKinds.filter((kind) => pressure[kind] === "severe");
+    if (newKinds.length === 0) {
+      return { ...notice, edge: { ...edge, pressure: CALM_HOST_PRESSURE, historical: true } };
+    }
+    return { ...notice, edge: { ...edge, newKinds, pressure } };
+  });
+
   const drain = Effect.fn("HostPressureWatcher.drain")(function* (incident: Incident) {
     if (incident.recipient && "peer" in incident.recipient) return;
     while (incident.pending[0]) {
-      const next = incident.pending[0];
+      const next = yield* forDelivery(incident.pending[0], incident);
       const local: ThreadId | null = yield* deliver(next, incident.recipient?.local ?? null);
       if (local === null) return;
       incident.recipient = { local };
@@ -235,7 +257,7 @@ export const makePressureRouting = Effect.fn("HostPressureWatcher.makePressureRo
         incident.recipient ??= { peer: session };
       }
       if (!("peer" in incident.recipient) || incident.recipient.peer !== session) continue;
-      if (ack === null) return next;
+      if (ack === null) return yield* forDelivery(next, incident);
       if (next.id === ack) incident.pending.shift();
     }
     return null;
@@ -297,6 +319,7 @@ const make = Effect.gen(function* () {
         .pipe(Effect.orElseSucceed(() => false));
       return accepted ? target : null;
     }),
+    hostResources.readPressure,
   );
 
   yield* pressureEpisodes(hostResources.pressure, CALM_FOR).pipe(
@@ -304,12 +327,17 @@ const make = Effect.gen(function* () {
       crypto.uuidV4().pipe(
         Effect.orDie,
         Effect.flatMap((id) => routing.offer({ id, edge })),
+        Effect.catchCause(() => Effect.logWarning("Could not process a pressure notice")),
       ),
     ),
     Effect.catchCause((cause) => Effect.logWarning("Home pressure watch stopped", cause)),
     Effect.forkScoped,
   );
-  yield* routing.retry.pipe(Effect.repeat(Schedule.spaced("10 seconds")), Effect.forkScoped);
+  yield* routing.retry.pipe(
+    Effect.catchCause(() => Effect.logWarning("Could not retry pending pressure notices")),
+    Effect.repeat(Schedule.spaced("10 seconds")),
+    Effect.forkScoped,
+  );
   return HostPressureWatcher.of({ pull: routing.pull });
 });
 

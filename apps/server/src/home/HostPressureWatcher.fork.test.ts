@@ -196,12 +196,14 @@ it.effect(
     Effect.gen(function* () {
       let available = false;
       const local: string[] = [];
-      const routing = yield* makePressureRouting((notice) =>
-        Effect.sync(() => {
-          if (!available) return null;
-          local.push(notice.id);
-          return ThreadId.make("home:here");
-        }),
+      const routing = yield* makePressureRouting(
+        (notice) =>
+          Effect.sync(() => {
+            if (!available) return null;
+            local.push(notice.id);
+            return ThreadId.make("home:here");
+          }),
+        Effect.succeed(disk),
       );
       const source = yield* servePeer(
         descriptorOf("source", "Source"),
@@ -237,7 +239,7 @@ it.effect(
       yield* routing.offer(cleared);
       yield* read(second.token, onset.id);
       expect(yield* read(second.token)).toBeNull();
-      expect(yield* read(first.token)).toEqual(onset);
+      expect(yield* read(first.token)).toMatchObject({ id: onset.id, edge: { historical: true } });
       yield* read(first.token, onset.id);
       expect(yield* read(first.token)).toEqual(cleared);
       yield* source.auth.revokeMcpClientToken(first.token);

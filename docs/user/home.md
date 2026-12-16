@@ -63,8 +63,9 @@ The same Home gets updates and the all-clear after ten calm minutes. Linked
 Homes check about every 30 seconds. If none can connect before the incident
 ends, they miss it. The machine keeps pending updates for the chosen Home for
 up to a day after recovery or until the server restarts. Revoking the link
-stops delivery. The [sidebar warning](./background-service.md) works even
-without Home.
+stops delivery for that incident, even if you reconnect with a new link or turn
+local Home back on. The next incident starts with local Home again. The
+[sidebar warning](./background-service.md) works even without Home.
 
 ## Several Homes
 
