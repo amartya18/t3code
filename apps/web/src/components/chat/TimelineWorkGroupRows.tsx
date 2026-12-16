@@ -489,7 +489,7 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
   );
 }
 
-function LiveActivityRow({
+export function LiveActivityRow({
   label,
   iconName,
   iconNode,

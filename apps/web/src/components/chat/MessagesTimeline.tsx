@@ -141,6 +141,7 @@ import {
   WorkGroupSection,
   WorkingTimelineRow,
   ThinkingTimelineRow,
+  LiveActivityRow,
   LiveWorkEntryTimelineRow,
   WorkGroupToggleTimelineRow,
 } from "./TimelineWorkGroupRows";
@@ -1700,8 +1701,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
     >
       {gapControls(null)}
       {texting && isWorking && !awaitingUser ? (
-        <div className="chat-content-lane py-1 text-sm text-muted-foreground">
-          {gt({ context: "thread status" })`Working`}
+        <div className="chat-content-lane">
+          <LiveActivityRow
+            iconName="brain"
+            label={gt({ context: "thread status" })`Working`}
+            active
+            shimmer
+          />
         </div>
       ) : null}
       {footer}

@@ -5393,9 +5393,11 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                 <>
                   {gapControls(null)}
                   {homeWorking ? (
-                    <Text className="py-1 text-sm text-foreground-muted">
-                      {gt({ context: "thread status" })`Working`}
-                    </Text>
+                    <ThreadThinkingRow
+                      rowSizing={workRowSizing}
+                      iconSubtleColor={iconSubtleColor}
+                      label={gt({ context: "thread status" })`Working`}
+                    />
                   ) : null}
                   {props.pendingHandoff ? (
                     <ThreadHandoffDivider
