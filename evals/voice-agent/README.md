@@ -1,6 +1,6 @@
 # Voice agent
 
-Checks the fork's voice agent instructions (`apps/mobile/src/features/home-voice/voice-project`): it answers what it can without Home, relays the rest once with one short line naming the ask before the send and nothing after it, says Home is still answering instead of reading a reply Home is still writing, keeps Home's news brief with an offer of more, answers Amar's newest line before a reply he missed without dropping Home's news or saying what didn't play, keeps replies plain and short, ends the call only on a clear goodbye, and on a call with another agent relays to that agent and names it instead of Home.
+Checks the [Voice instructions](../../apps/mobile/src/features/home-voice/voice-project). Voice acknowledges work briefly, relays it once to the call’s agent and gives the result without announcing the handoff. It names the agent when asked. The cases also cover direct answers, unfinished updates, interruptions, short spoken summaries and goodbyes.
 
 It runs real Claude Code sessions through the Claude Agent SDK on your Claude subscription login. Home's tools are stubs with the real descriptions and schemas that record calls. The run refuses an API key. Each sample starts a fresh session in a temporary copy of the voice project outside the repo, and its clock starts only after the session is up, so the timings cover the model turn and not process startup.
 
