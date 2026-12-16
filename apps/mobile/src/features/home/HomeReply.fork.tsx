@@ -25,6 +25,7 @@ export function HomeSentQuote(props: { threadKey: string; id: string; children: 
     <Pressable
       accessibilityRole="button"
       className="mb-2 active:opacity-70"
+      onTouchStart={(event) => event.stopPropagation()}
       onPress={() => requestThreadMessageJump(props.threadKey, MessageId.make(props.id))}
     >
       {props.children}

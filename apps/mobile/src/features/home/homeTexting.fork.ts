@@ -42,7 +42,6 @@ const textingEntries = (feed: ReadonlyArray<ThreadFeedEntry>) => {
     if (
       entry.type === "message" &&
       entry.message.role === "assistant" &&
-      !entry.message.streaming &&
       !entry.message.text.trim() &&
       !entry.message.attachments.length
     )

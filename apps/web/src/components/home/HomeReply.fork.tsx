@@ -8,6 +8,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type PointerEvent,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -60,7 +61,8 @@ function jumpToHomeItem(listRef: RefObject<LegendListRef | null>, id: string) {
         row.groupedEntries.some((entry) => entry.projectedItem?.item.id === id),
   );
   if (!row) return false;
-  return list.scrollToKey({ key: row.id, viewPosition: 0.5, animated: false }).then(() => {
+  const animated = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return list.scrollToKey({ key: row.id, viewPosition: 0.5, animated }).then(() => {
     if (listRef.current !== list) return;
     const state = list.getState();
     const current = state.data.findIndex((item: MessagesTimelineRow) => item.id === row.id);
@@ -68,8 +70,12 @@ function jumpToHomeItem(listRef: RefObject<LegendListRef | null>, id: string) {
     const element: HTMLElement | undefined = state.elementAtIndex(current);
     const card = element?.querySelector<HTMLElement>(`[data-home-item="${CSS.escape(id)}"]`);
     if (!card) return;
-    card.focus({ preventScroll: true });
     card.setAttribute("data-home-jump", "");
+    if (isEditableFocused(card.ownerDocument.activeElement)) {
+      window.setTimeout(() => card.removeAttribute("data-home-jump"), 1200);
+      return;
+    }
+    card.focus({ preventScroll: true });
     card.addEventListener("blur", () => card.removeAttribute("data-home-jump"), { once: true });
   });
 }
@@ -102,9 +108,7 @@ export function useHomeMessageJump(
     const frame = requestAnimationFrame(() => {
       const result = jumpToHomeItem(listRef, pending.id);
       if (!result) unavailable();
-      void Promise.resolve(result).then(() =>
-        setPending((target) => (target === pending ? null : target)),
-      );
+      setPending(null);
     });
     return () => cancelAnimationFrame(frame);
   }, [history, listRef, pending, rows, unavailable]);
@@ -122,6 +126,10 @@ export function useHomeMessageJump(
   return { jump, legacy, positioning: pending !== null };
 }
 
+function preserveEditorFocus(event: PointerEvent<HTMLElement>) {
+  if (isEditableFocused(event.currentTarget.ownerDocument.activeElement)) event.preventDefault();
+}
+
 export function HomeSentQuote({ id, children }: { id: string; children: ReactNode }) {
   const navigation = use(HomeMessageJump);
   return (
@@ -129,9 +137,16 @@ export function HomeSentQuote({ id, children }: { id: string; children: ReactNod
       role="button"
       tabIndex={0}
       className="mb-2 cursor-pointer rounded-sm hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring"
+      onPointerDown={preserveEditorFocus}
       onClick={(event) => {
         if (event.target instanceof Element && event.target.closest("a,button")) return;
-        if (!event.currentTarget.ownerDocument.getSelection()?.isCollapsed) return;
+        const selection = event.currentTarget.ownerDocument.getSelection();
+        if (
+          selection &&
+          !selection.isCollapsed &&
+          event.currentTarget.contains(selection.anchorNode)
+        )
+          return;
         navigation?.jump(id);
       }}
       onKeyDown={(event) => {
@@ -270,6 +285,7 @@ export function HomeReplyPreview({
           <button
             type="button"
             className="flex min-w-0 flex-1 flex-col py-1 text-left"
+            onPointerDown={preserveEditorFocus}
             onClick={() => onJump(reply.id)}
           >
             <span className="font-medium">{gt`Replying to ${{ name: reply.title }}`}</span>

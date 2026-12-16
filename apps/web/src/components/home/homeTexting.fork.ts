@@ -21,7 +21,6 @@ const isTextingEntry = (entry: WorkLogEntry) => {
 
 const TEXTING_ROWS: ReadonlySet<MessagesTimelineRow["kind"]> = new Set([
   "message",
-  "working",
   "proposed-plan",
   "html-render",
   "sent-message",
@@ -53,8 +52,7 @@ function homeTextingRows(rows: MessagesTimelineRow[]): MessagesTimelineRow[] {
       return [kept.length === row.groupedEntries.length ? row : { ...row, groupedEntries: kept }];
     }
     if (row.kind === "message" && row.message.role === "assistant") {
-      if (!row.message.streaming && !row.message.text.trim() && !row.message.attachments?.length)
-        return [];
+      if (!row.message.text.trim() && !row.message.attachments?.length) return [];
       return [{ ...row, showAssistantMeta: false, showAssistantCopyButton: false }];
     }
     if (row.kind === "event" && REQUEST_CARDS.has(row.projectedItem.item.type)) return [row];

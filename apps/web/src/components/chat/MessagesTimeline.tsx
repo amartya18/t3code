@@ -1697,6 +1697,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
       status={footerStatus}
     >
       {gapControls(null)}
+      {texting && isWorking && !awaitingUser ? (
+        <div className="chat-content-lane py-1 text-sm text-muted-foreground">
+          {gt({ context: "thread status" })`Working`}
+        </div>
+      ) : null}
       {footer}
       {unmatchedPendingApprovals.length > 0 ? (
         <TimelineRowCtx value={sharedState}>

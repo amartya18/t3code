@@ -4347,12 +4347,22 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     setInteractionState((current) => ({ ...current, revealedMessageId: jumpToMessageId }));
   }
   const [appendPendingTurn] = useState(createPendingTurnAppender);
+  const turns = appendPendingTurn(
+    useThreadFeedPresentation(props, expandedTurnIds, expandedWorkGroups, revealedMessageId),
+    { zen: props.toolCallVisibility === "zen" },
+    m,
+  );
+  const homeWorking =
+    props.homeMain && (props.activeWorkStartedAt !== null || turns.at(-1)?.type === "thinking");
   const presentedFeed = appendGuestPendingMessages(
-    appendPendingTurn(
-      useThreadFeedPresentation(props, expandedTurnIds, expandedWorkGroups, revealedMessageId),
-      { zen: props.toolCallVisibility === "zen" },
-      m,
-    ),
+    props.homeMain
+      ? turns.filter(
+          (row) =>
+            row.type !== "pending-fold" &&
+            row.type !== "thinking" &&
+            !(row.type === "run-fold" && row.workingSince !== undefined),
+        )
+      : turns,
     guestShare,
     m,
   );
@@ -4435,7 +4445,13 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     if (!list) return;
     let cancelled = false;
     const positioning =
-      index === -1 ? undefined : list.scrollToIndex({ index, viewPosition: 0.2, animated: false });
+      index === -1
+        ? undefined
+        : list.scrollToIndex({
+            index,
+            viewPosition: 0.2,
+            animated: !!props.homeMain && !reduceMotion,
+          });
     void Promise.resolve(positioning).then(() => {
       if (!cancelled && listRef.current === list) props.onJumpedToMessage?.();
     });
@@ -5337,12 +5353,18 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               </>
             }
             ListFooterComponent={
+              homeWorking ||
               props.pendingHandoff ||
               props.statusLines?.length ||
               gapSeamsByRow.has(null) ||
               props.footer ? (
                 <>
                   {gapControls(null)}
+                  {homeWorking ? (
+                    <Text className="py-1 text-sm text-foreground-muted">
+                      {gt({ context: "thread status" })`Working`}
+                    </Text>
+                  ) : null}
                   {props.pendingHandoff ? (
                     <ThreadHandoffDivider
                       environmentId={props.environmentId}
