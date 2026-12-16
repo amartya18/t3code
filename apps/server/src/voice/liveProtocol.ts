@@ -52,15 +52,18 @@ export const isLiveFailure = Schema.is(LiveFailure);
 export const methodName = (value: unknown) =>
   typeof value === "string" && /^[\w/.-]{1,64}$/.test(value) ? value : "unknown";
 
-// Provider text could carry an address, an account or speech, so free text is logged only as its
-// length plus these Codex CLI 0.177.4 close phrases, which overlap and so go most specific first.
+// Provider errors can contain addresses, account details or speech.
+// List overlapping Codex CLI 0.177.4 phrases most specific first.
 const knownPhrases = [
   "realtime websocket closed unexpectedly without a status code",
   "realtime sideband session ended while reconnecting",
+  "realtime sideband websocket retry loop exhausted",
   "realtime session ended before session.started",
   "timed out closing realtime sideband transport",
   "realtime sideband websocket connect failed",
   "realtime conversation transport closed",
+  "failed to connect realtime websocket",
+  "failed to connect realtime sideband",
   "realtime websocket closed unexpectedly",
   "realtime stream error event received",
   "realtime websocket event stream ended",
@@ -80,10 +83,12 @@ export const safeText = (value: unknown) => {
   if (/^[a-z_]{1,32}$/.test(value)) return value;
   const lower = value.toLowerCase();
   const phrase = knownPhrases.find((known) => lower.includes(known));
-  const code = phrase?.includes("websocket") ? /\bcode=(\d{3,4})\b/.exec(value)?.[1] : undefined;
+  const code = phrase && /\bcode=(\d{3,4})\b/.exec(value)?.[1];
+  const status = phrase && /\b(?:HTTP error:|unexpected status) (\d{3})\b/.exec(value)?.[1];
   const known = [
     phrase,
     code && `code ${code}`,
+    status && `status ${status}`,
     ...knownWords.filter((word) => lower.includes(word) && !phrase?.includes(word)),
   ].filter(Boolean);
   const withheld = `withheld, ${value.length} chars`;

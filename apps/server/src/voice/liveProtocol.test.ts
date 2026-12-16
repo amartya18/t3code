@@ -100,6 +100,14 @@ it("names how realtime ended without logging addresses or speech", () => {
   ).toMatchObject({
     detail: "withheld, 57 chars: realtime websocket closed unexpectedly, code 1006",
   });
+  expect(
+    ended({
+      reason:
+        "stream disconnected: failed to connect realtime websocket: HTTP error: 403 Forbidden",
+    }),
+  ).toMatchObject({
+    detail: "withheld, 84 chars: failed to connect realtime websocket, status 403",
+  });
   expect(ended({ reason: "peer 198.51.100.7 left" })).toMatchObject({
     detail: "withheld, 22 chars",
   });
