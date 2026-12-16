@@ -1404,6 +1404,7 @@ interface MarkdownStyleSets {
   readonly user: MarkdownStyleSet;
   readonly homeUser?: MarkdownStyleSet & { readonly bubbleColor: string };
   readonly assistant: MarkdownStyleSet;
+  readonly homeAssistant?: MarkdownStyleSet & { readonly bubbleColor: string };
 }
 
 interface MarkdownStyleSet {
@@ -1801,8 +1802,26 @@ function useMarkdownStyles(homeMain = false): MarkdownStyleSets {
     ),
     markdownUserBodyColor,
   );
+  const assistantFill = flattenThemeColor(
+    themeColorWithAlpha(theme["--color-foreground"], dark ? 0.1 : 0.08),
+    theme["--color-screen"],
+  );
   return {
     ...styles,
+    homeAssistant: {
+      bubbleColor: assistantFill,
+      nativeTextStyle: {
+        ...styles.assistant.nativeTextStyle,
+        linkColor: themeColorWithContrast(
+          flattenThemeColor(markdownLinkColor, assistantFill),
+          assistantFill,
+        ),
+        inlineCodeColor: themeColorWithContrast(
+          flattenThemeColor(markdownInlineCodeText, assistantFill),
+          assistantFill,
+        ),
+      },
+    },
     homeUser: {
       bubbleColor,
       nativeTextStyle: {
@@ -2968,10 +2987,11 @@ function renderFeedEntry(
 
     const readAloudId = `${props.environmentId}:${props.threadId}:${message.id}`;
     const enterAnimated = isFreshTimestamp(message.createdAt);
+    const { homeAssistant } = markdownStyles;
     return bubble(
       <Animated.View
         className={cn(
-          props.homeMain
+          homeAssistant
             ? [homeAssistantBubble, "border-0"]
             : showAssistantMeta && !(message.runId && props.failedRunIds.has(message.runId))
               ? "mb-5 px-1"
@@ -2979,6 +2999,7 @@ function renderFeedEntry(
           speakerChanged && "mt-1",
           hasWideBlock && "w-full",
         )}
+        style={homeAssistant ? { backgroundColor: homeAssistant.bubbleColor } : undefined}
         {...(enterAnimated ? { entering: FadeIn.duration(220) } : {})}
       >
         {renderedText.trim().length > 0 ? (
@@ -2994,7 +3015,7 @@ function renderFeedEntry(
               environmentId={props.environmentId}
               citationSource={{ threadId: props.threadId, messageId: message.id }}
               onCiteAssistantText={props.onCiteAssistantText}
-              markdownStyles={styles}
+              markdownStyles={homeAssistant ?? styles}
               linkHandlers={props.markdownLinkHandlers}
               reply={message.projectedItem}
               onUseArtifactTemplate={props.onUseArtifactTemplate}
