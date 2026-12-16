@@ -1,7 +1,7 @@
 import { isHomeLaunchedThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 
 import { scopeThreadRef } from "../environment/scoped.ts";
-import type { EnvironmentThreadShell } from "./models.ts";
+import { resolveThreadWorkingStartedAt, type EnvironmentThreadShell } from "./models.ts";
 import { isThreadWorking } from "./threadInbox.ts";
 
 export type HomeChildAttention = "approval" | "question" | "working";
@@ -91,7 +91,7 @@ function presentHomeChild(shell: HomeChildShell, homeRef: ScopedThreadRef): Home
     state === "needs-you"
       ? shell.pendingUserInputAt
       : state === "running"
-        ? shell.latestRun?.startedAt
+        ? (resolveThreadWorkingStartedAt(shell) ?? shell.latestRun?.startedAt)
         : shell.latestRun?.completedAt;
   return {
     ref: scopeThreadRef(shell.environmentId, shell.id),

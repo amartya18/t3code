@@ -144,6 +144,19 @@ describe("selectHomeChildren", () => {
           latestRun: { ...run("running"), startedAt: "2026-06-01T00:05:00.000Z" },
         }),
         shell("home-launched:early", { runtime: runtime("running"), latestRun: run("running") }),
+        shell("home-launched:queued-follow-up", {
+          runtime: {
+            ...runtime("running"),
+            activeRunId: RunId.make("active"),
+            activityStartedAt: "2026-06-01T00:03:00.000Z",
+          },
+          latestRun: {
+            ...run("queued"),
+            requestedAt: "2026-06-01T00:08:00.000Z",
+            startedAt: null,
+            completedAt: null,
+          },
+        }),
         shell("home-launched:asks", {
           hasPendingUserInput: true,
           pendingUserInputAt: "2026-06-01T00:07:00.000Z",
@@ -161,6 +174,7 @@ describe("selectHomeChildren", () => {
     ]);
     expect(children.running.map((child) => [child.title, child.since])).toEqual([
       ["home-launched:early", "2026-06-01T00:01:00.000Z"],
+      ["home-launched:queued-follow-up", "2026-06-01T00:03:00.000Z"],
       ["home-launched:late", "2026-06-01T00:05:00.000Z"],
     ]);
     expect(children.recent.map((child) => [child.title, child.since, child.remote])).toEqual([
