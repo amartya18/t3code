@@ -247,6 +247,7 @@ import * as StorageCleanup from "./storageCleanup.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
 import * as FleetService from "./home/FleetService.ts";
 import * as HomeService from "./home/HomeService.ts";
+import { makeLiveVoice } from "./voice/LiveVoice.ts";
 import { makeVoiceGates } from "./voice/VoiceGates.ts";
 import * as VoiceSendHold from "./voice/VoiceSendHold.ts";
 import { makePrepareTerminalLaunch } from "./workspace/restoreMissingWorktree.ts";
@@ -2143,6 +2144,7 @@ export const layerWsRpc = (
       const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
       const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
       const voiceGates = yield* makeVoiceGates();
+      const liveVoice = yield* makeLiveVoice(currentSession);
       const voiceSendHold = yield* VoiceSendHold.VoiceSendHold;
       const acpRegistryCatalog = yield* AcpRegistrySupport.AcpRegistryCatalog;
       const acpRegistryRuntimeCoordinator =
@@ -4427,6 +4429,7 @@ export const layerWsRpc = (
         [WS_METHODS.homeDisable]: (_input) => home.disable,
         [WS_METHODS.homeStartFresh]: (_input) => home.startFresh,
         [WS_METHODS.homeSetOrchestrator]: (input) => home.setOrchestrator(input.modelSelection),
+        [WS_METHODS.liveVoice]: liveVoice,
         [WS_METHODS.voiceGateOpen]: (input) =>
           Stream.unwrap(
             agentCalls

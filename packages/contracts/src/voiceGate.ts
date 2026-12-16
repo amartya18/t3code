@@ -41,3 +41,23 @@ export type VoiceGateHoldInput = typeof VoiceGateHoldInput.Type;
 export class VoiceGateError extends Schema.TaggedError<VoiceGateError>()("VoiceGateError", {
   message: Schema.String,
 }) {}
+
+export const LiveVoiceInput = Schema.Struct({
+  main: ThreadId,
+  offer: Schema.String.check(Schema.isMaxLength(32_768)),
+  questions: Schema.Array(Schema.String.check(Schema.isMaxLength(600))).check(
+    Schema.isMaxLength(12),
+  ),
+});
+export type LiveVoiceInput = typeof LiveVoiceInput.Type;
+
+export const LiveVoiceEvent = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("answer"), sdp: Schema.String }),
+  Schema.Struct({
+    type: Schema.Literal("transcript"),
+    role: Schema.Literals(["user", "assistant"]),
+    text: Schema.String,
+  }),
+  Schema.Struct({ type: Schema.Literal("ended") }),
+]);
+export type LiveVoiceEvent = typeof LiveVoiceEvent.Type;

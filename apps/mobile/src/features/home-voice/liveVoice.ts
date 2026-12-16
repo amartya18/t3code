@@ -1,0 +1,129 @@
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { type LiveVoiceEvent } from "@t3tools/contracts";
+import { requireOptionalNativeModule, type EventSubscription } from "expo";
+import Constants from "expo-constants";
+import { msg } from "gt-react-native";
+import { useEffect } from "react";
+import * as Dialog from "../../components/ui/Dialog";
+import { m } from "../../i18n/messages";
+import { appAtomRegistry } from "../../state/atom-registry";
+import { homeEnvironment, homeQuestionsAtom } from "../../state/home";
+import {
+  endVoiceSession,
+  updateVoiceSession,
+  voiceSessionAtom,
+  type VoiceSession,
+} from "./voiceSession";
+
+interface NativeCall {
+  start(id: string): Promise<void>;
+  answer(id: string, sdp: string): Promise<void>;
+  audio(id: string, muted: boolean, speaker: boolean): Promise<void>;
+  stop(id: string): Promise<void>;
+  addListener(
+    name: "state",
+    listener: (event: {
+      id: string;
+      state: "offer" | "paused" | "connected" | "ended" | "denied";
+      offer: string;
+    }) => void,
+  ): EventSubscription;
+}
+
+const native =
+  Constants.expoConfig?.extra?.appVariant === "development"
+    ? requireOptionalNativeModule<NativeCall>("T3LiveVoice")
+    : null;
+export const liveVoice = native?.start ? native : null;
+
+function connect(call: NativeCall, thread: VoiceSession["thread"], peer: VoiceSession["peer"]) {
+  const { environmentId, threadId: id } = thread;
+  const controller = new AbortController();
+  const current = () =>
+    !controller.signal.aborted && appAtomRegistry.get(voiceSessionAtom)?.thread === thread;
+  const fail = (denied = false) => {
+    if (!current()) return;
+    endVoiceSession();
+    Dialog.alert(
+      denied
+        ? m(msg("Microphone access is off"))
+        : m(
+            msg(
+              "GPT-Live disconnected. Check your connection and Codex allowance, then call again.",
+            ),
+          ),
+    );
+  };
+  const receive = (event: LiveVoiceEvent) => {
+    if (!current()) return;
+    if (event.type === "answer") void call.answer(id, event.sdp).catch(() => fail());
+    if (event.type === "transcript") {
+      updateVoiceSession(({ live }) => {
+        if (!live) return {};
+        const lineId = String(live.lines.length);
+        const line =
+          event.role === "user"
+            ? { kind: "user" as const, id: lineId, text: event.text }
+            : { kind: "agent" as const, id: lineId, text: event.text, unheard: "" };
+        return { live: { ...live, lines: [...live.lines, line] } };
+      });
+    }
+  };
+  const events = call.addListener("state", (event) => {
+    if (event.id !== id || !current()) return;
+    switch (event.state) {
+      case "offer": {
+        const questions = appAtomRegistry
+          .get(homeQuestionsAtom(scopedThreadKey(peer)))
+          .slice(-12)
+          .map(({ text, source }) => {
+            const options = source.questions?.flatMap((q) => q.options.map((o) => o.label)) ?? [];
+            return [source.title, text, ...options].join(". ").slice(0, 600);
+          });
+        void runAtomCommand(
+          appAtomRegistry,
+          homeEnvironment.liveVoice,
+          {
+            environmentId,
+            input: { payload: { main: peer.threadId, offer: event.offer, questions }, receive },
+          },
+          { signal: controller.signal, reportFailure: false },
+        ).then(() => fail());
+        break;
+      }
+      case "connected":
+      case "paused":
+        updateVoiceSession(({ live, liveAtMs }) =>
+          live
+            ? {
+                liveAtMs: liveAtMs ?? Date.now(),
+                live: { ...live, paused: event.state === "paused" },
+              }
+            : {},
+        );
+        break;
+      case "denied":
+      case "ended":
+        fail(event.state === "denied");
+        break;
+    }
+  });
+  void call.start(id).catch(() => fail());
+  return () => {
+    controller.abort();
+    events.remove();
+    void call.stop(id);
+  };
+}
+
+export function LiveVoiceRunner({ session }: { readonly session: VoiceSession }) {
+  const { thread, peer, muted, speaker } = session;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the native peer and authenticated stream share the call lifetime
+  useEffect(() => (liveVoice ? connect(liveVoice, thread, peer) : undefined), [thread, peer]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- synchronize the native track and audio route
+  useEffect(() => {
+    void liveVoice?.audio(thread.threadId, muted, speaker);
+  }, [thread, muted, speaker]);
+  return null;
+}

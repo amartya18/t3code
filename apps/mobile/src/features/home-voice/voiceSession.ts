@@ -35,6 +35,7 @@ import {
   startHomeUpdateCursor,
   type HomeUpdateCursor,
 } from "./homeUpdates";
+import type { TranscriptLine } from "./voiceTranscript";
 import { VOICE_THREAD_TAG } from "./groupVoiceRelays";
 import type { HomeView } from "./homeView";
 import { voiceCallInstances } from "./voiceInstances";
@@ -58,6 +59,7 @@ export interface VoicePeer extends ScopedThreadRef {
 }
 
 export interface VoiceSession {
+  readonly live?: { readonly lines: readonly TranscriptLine[]; readonly paused: boolean };
   readonly thread: ScopedThreadRef;
   readonly threadCreated: boolean;
   readonly peer: VoicePeer;
@@ -74,15 +76,17 @@ export const voiceSessionAtom = Atom.make<VoiceSession | null>(null).pipe(
 );
 
 export function startVoiceSession(
-  settings: VoiceModeSettings,
+  settings: Pick<VoiceModeSettings, "environmentId">,
   peer: VoicePeer,
   view: HomeView,
   call: AgentCallBrief | null,
   muted: boolean,
+  live = false,
 ) {
   appAtomRegistry.set(voiceSessionAtom, {
     thread: { environmentId: settings.environmentId, threadId: ThreadId.make(uuidv4()) },
     threadCreated: false,
+    ...(live ? { live: { lines: [], paused: false } } : {}),
     peer,
     peerCursor: startHomeUpdateCursor(view, Date.now()),
     call,

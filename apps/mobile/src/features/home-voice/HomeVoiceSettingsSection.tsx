@@ -21,9 +21,11 @@ import { engineConfig, VOICE_SUPPORT } from "./voiceEngine";
 import { setVoiceDiagnostics } from "./voiceDiagnostics";
 import { withLowEffort } from "./voiceInstances";
 import { useVoiceModelOptions, voiceReasoning } from "./voiceModels";
+import { liveVoice } from "./liveVoice";
 import { voiceSessionAtom } from "./voiceSession";
 import {
   agentCallsSettingAtom,
+  liveVoiceSettingAtom,
   PARADEE_VOICES,
   saveVoiceSettings,
   useVoiceModeSettings,
@@ -158,6 +160,7 @@ export function VoiceSessionSheet() {
 export function HomeVoiceSettingsSection() {
   const gt = useGT();
   const settings = useVoiceModeSettings();
+  const live = useAtomValue(liveVoiceSettingAtom);
   const home = useAtomValue(homesAtom)[0];
   const environmentId = settings?.environmentId ?? home?.environmentId;
   const projects = useProjects().filter((project) => project.environmentId === environmentId);
@@ -168,6 +171,15 @@ export function HomeVoiceSettingsSection() {
       title={gt`Voice mode`}
       footer={gt`Starts from the voice button in Home's chat. Saved on this device.`}
     >
+      {liveVoice ? (
+        <ListToggleRow
+          icon={{ ios: "waveform", android: "smartphone" }}
+          label={gt`GPT-Live for Main`}
+          description={gt`Call from Main for up to 10 minutes using your Codex allowance. Audio goes directly to OpenAI, along with recent chat, open questions and replies. T3 saves only the transcript.`}
+          value={live}
+          onValueChange={(on) => void saveVoiceSettings({ liveVoice: on })}
+        />
+      ) : null}
       <MenuRow
         icon="folder"
         label={gt`Project`}

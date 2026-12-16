@@ -5,11 +5,13 @@ import { useAtomValue } from "@effect/atom-react";
 import { useEffect, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
+import { homesAtom, homeEnvironment } from "../../state/home";
+import { liveVoice } from "./liveVoice";
 import { cn } from "../../lib/cn";
 import { openVoiceCall } from "./homeVoiceCall";
 import { VoiceCallSymbol } from "./VoiceCallSymbol";
 import { prepareVoiceOnce, VOICE_SUPPORT } from "./voiceEngine";
-import { useVoiceModeSettings, voiceIdAtom } from "./voiceSettings";
+import { useVoiceModeSettings, voiceIdAtom, liveVoiceSettingAtom } from "./voiceSettings";
 
 export function HomeVoiceSlot(props: {
   readonly thread: EnvironmentThreadShell;
@@ -30,16 +32,29 @@ function HomeVoiceButton(props: {
   const { home, large } = props;
   const gt = useGT();
   const voiceId = useAtomValue(voiceIdAtom);
-  const ready = useVoiceModeSettings() !== null;
+  const enabled = useAtomValue(liveVoiceSettingAtom);
+  const hosts = useAtomValue(homesAtom);
+  const permitted = useAtomValue(homeEnvironment.liveVoice.permissionAtom(home.environmentId));
+  const live =
+    !!liveVoice &&
+    enabled &&
+    hosts.some(
+      (host) =>
+        host.environmentId === home.environmentId &&
+        host.threadId === home.id &&
+        host.orchestratorThreadId !== null,
+    );
+  const ready = useVoiceModeSettings() !== null || live;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads the native voice models before the first call
   useEffect(() => {
-    if (ready) void prepareVoiceOnce(voiceId);
-  }, [ready, voiceId]);
+    if (ready && !live) void prepareVoiceOnce(voiceId);
+  }, [ready, voiceId, live]);
 
   return (
     <Pressable
       accessibilityRole="button"
+      disabled={live && !permitted}
       accessibilityLabel={ready ? gt`Start voice mode` : gt`Voice mode, no Voice project found`}
       className={cn(
         "h-11 shrink-0 items-center justify-center active:opacity-70",
@@ -49,6 +64,7 @@ function HomeVoiceButton(props: {
         void openVoiceCall({
           peer: { environmentId: home.environmentId, threadId: home.id },
           waitMs: 0,
+          live,
         })
       }
     >

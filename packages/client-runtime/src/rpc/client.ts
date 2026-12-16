@@ -94,6 +94,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.agentCallWatch;
 
 export type EnvironmentStreamCommandRpcTag =
+  | typeof WS_METHODS.liveVoice
   | typeof WS_METHODS.chatGptHandoffSubscribe
   | typeof WS_METHODS.cloudInstallRelayClient
   | typeof WS_METHODS.serverUpdateServerWithProgress

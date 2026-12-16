@@ -31,6 +31,7 @@ const StoredVoiceSettings = Schema.Struct({
   diagnostics: Schema.optional(Schema.Boolean),
   diagnosticsAudio: Schema.optional(Schema.Boolean),
   agentCalls: Schema.optional(Schema.Boolean),
+  liveVoice: Schema.optional(Schema.Boolean),
 });
 type StoredVoiceSettings = typeof StoredVoiceSettings.Type;
 const StoredVoiceSettingsJson = Schema.fromJsonString(StoredVoiceSettings);
@@ -118,6 +119,8 @@ export const voiceDiagnosticsSettingsAtom = Atom.make((get) => {
   const { diagnostics = false, diagnosticsAudio = false } = get(storedAtom);
   return { diagnostics, audio: diagnostics && diagnosticsAudio };
 }).pipe(Atom.withLabel("home-voice:diagnostics-settings"));
+
+export const liveVoiceSettingAtom = Atom.make((get) => get(storedAtom).liveVoice === true);
 
 export const agentCallsSettingAtom = Atom.make((get) => get(storedAtom).agentCalls).pipe(
   Atom.withLabel("home-voice:agent-calls"),
