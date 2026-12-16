@@ -167,6 +167,24 @@ it("formats an escalation notice as an update naming only the new kinds", () => 
   });
 });
 
+it("keeps each new kind when some have eased before delivery", () => {
+  const notice = formatPressureNotice(
+    {
+      _tag: "Strained",
+      pressure: { ...calm, cpu: "severe" },
+      atMs: MINUTE,
+      newKinds: ["memory", "cpu"],
+      onset: true,
+    },
+    "host",
+    [],
+    clock,
+  );
+  expect(notice.summary).toBe("host is overloaded");
+  expect(notice.text).toContain("CPU overloaded");
+  expect(notice.text).toContain("Earlier memory pressure has eased.");
+});
+
 it("formats a cleared notice", () => {
   expect(
     formatPressureNotice(
@@ -239,7 +257,10 @@ it.effect(
       yield* routing.offer(cleared);
       yield* read(second.token, onset.id);
       expect(yield* read(second.token)).toBeNull();
-      expect(yield* read(first.token)).toMatchObject({ id: onset.id, edge: { historical: true } });
+      expect(yield* read(first.token)).toMatchObject({
+        id: onset.id,
+        edge: { pressure: calm, newKinds: ["disk"] },
+      });
       yield* read(first.token, onset.id);
       expect(yield* read(first.token)).toEqual(cleared);
       yield* source.auth.revokeMcpClientToken(first.token);

@@ -79,7 +79,6 @@ export const HostPressureNotice = Schema.Struct({
       atMs: PressureTime,
       newKinds: PressureKinds,
       onset: Schema.Boolean,
-      historical: Schema.optionalKey(Schema.Literal(true)),
     }),
     Schema.TaggedStruct("Calm", {
       startedAtMs: PressureTime,
