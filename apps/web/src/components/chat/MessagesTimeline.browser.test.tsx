@@ -37,6 +37,7 @@ import { environmentThreadDetails } from "../../state/threads";
 import { act, fakeTimers, render, stubGlobal } from "../../../test/render";
 import { RevertConfirmHost, openRevertConfirm } from "./ChatOverlayHosts";
 import { MessagesTimeline } from "./MessagesTimeline";
+import { FileReadResult } from "./FileReadResult";
 import { ScrollToEndButton } from "./TimelineOverlays";
 import { useTimelineFollow } from "./useTimelineFollow";
 import { resolveTimelineIsAtEnd } from "./MessagesTimeline.logic";
@@ -560,6 +561,28 @@ describe("MessagesTimeline work rows", () => {
 
     await screen.rerender(timeline(parent));
     await expect.element(group).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("scrolls the chat over an expanded file that fits its viewer", async () => {
+    setup();
+    await using screen = await render(
+      <FileReadResult
+        excerpt={{ path: "notes.txt", startLine: 1, lines: ["North", "South", "West", "East"] }}
+        workspaceRoot={undefined}
+      />,
+    );
+    const chat = screen.container;
+    chat.style.height = "100px";
+    chat.style.overflowY = "auto";
+    const line = screen.getByText("North").element().getBoundingClientRect();
+    await cdp().send("Input.dispatchMouseEvent", {
+      type: "mouseWheel",
+      x: line.left + line.width / 2,
+      y: line.top + line.height / 2,
+      deltaX: 0,
+      deltaY: 40,
+    });
+    await vi.waitFor(() => expect(chat.scrollTop).toBeGreaterThan(0));
   });
 
   it("wraps fetched file reads and highlights more lines as they scroll into view", async () => {
