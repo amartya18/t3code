@@ -81,3 +81,24 @@ it("rejects an unguarded turn, a worker inference attempt, a tool, or exhausted 
   ).toThrow();
   expect(() => session.receive("turn/completed", turn)).toThrow();
 });
+
+it("names how realtime ended without logging addresses or speech", () => {
+  const ended = (params: Record<string, unknown>) => {
+    try {
+      connected().receive("thread/realtime/closed", params);
+    } catch (failure) {
+      return failure;
+    }
+  };
+  expect(ended({ reason: "transport closed" })).toMatchObject({
+    kind: "realtime",
+    method: "thread/realtime/closed",
+    detail: "transport closed",
+  });
+  expect(ended({ reason: "peer 198.51.100.7 left" })).toMatchObject({
+    detail: "withheld, 22 chars",
+  });
+  expect(ended({ reason: 'could not parse "pick blue"' })).toMatchObject({
+    detail: "withheld, 27 chars",
+  });
+});

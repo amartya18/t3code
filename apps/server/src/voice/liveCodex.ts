@@ -11,11 +11,16 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import {
+  isLiveFailure,
+  LiveFailure,
   liveModel,
+  methodName,
   RealtimeSession,
   record,
   requireIncludedUsage,
+  safeText,
   type LiveEvent,
+  type LiveTrace,
 } from "./liveProtocol.ts";
 
 const home = "/home/voice/.codex";
@@ -185,33 +190,51 @@ const pinned = Schema.is(
 );
 const invalid = () => "invalid" as const;
 
-export const openCodex = Effect.fn("LiveVoice.openCodex")(function* () {
+const asFailure = (error: unknown) =>
+  isLiveFailure(error) ? error : new LiveFailure({ kind: "unreadable" });
+
+function replyError(error: unknown) {
+  const { code, message } = record(error);
+  return [typeof code === "number" ? String(code) : undefined, safeText(message)]
+    .filter(Boolean)
+    .join(" ");
+}
+
+export const openCodex = Effect.fn("LiveVoice.openCodex")(function* (trace: LiveTrace) {
   const child = yield* launch;
   const events = yield* Queue.unbounded<LiveEvent, Cause.Done>();
   const session = new RealtimeSession();
   const lock = yield* Semaphore.make(1);
   let id = 0;
   let waiting: Deferred.Deferred<unknown, string> | undefined;
+  let inflight: string | undefined;
   let threadId: string | undefined;
   let stopped = false;
+  trace.stage = () => (inflight ? `${session.stage}, awaiting ${inflight}` : session.stage);
   const send = (body: unknown) =>
     Stream.make(new TextEncoder().encode(encode(body) + "\n")).pipe(Stream.run(child.stdin));
   const abort = Effect.gen(function* () {
     stopped = true;
     if (waiting) yield* Deferred.fail(waiting, "closed");
-    yield* Queue.shutdown(events);
+    yield* Queue.end(events);
     yield* child.kill({ killSignal: "SIGKILL" }).pipe(Effect.ignore);
   });
   const receive = (line: string) => {
     const data = record(decode(line));
     if (typeof data.method === "string") {
-      if (data.id !== undefined) throw new Error();
+      const method = methodName(data.method);
+      if (data.id !== undefined)
+        throw new LiveFailure({ kind: "protocol", method, detail: "server request" });
       const params = record(data.params ?? {});
-      if (threadId && params.threadId && params.threadId !== threadId) throw new Error();
+      if (threadId && params.threadId && params.threadId !== threadId)
+        throw new LiveFailure({ kind: "protocol", method, detail: "other thread" });
       const event = session.receive(data.method, params);
       if (event) Queue.offerUnsafe(events, event);
     } else {
-      if (data.error || data.id !== id || !waiting) throw new Error();
+      if (data.error)
+        throw new LiveFailure({ kind: "reply", method: inflight, detail: replyError(data.error) });
+      if (data.id !== id || !waiting)
+        throw new LiveFailure({ kind: "protocol", method: inflight, detail: "stray reply" });
       const reply = waiting;
       waiting = undefined;
       Deferred.doneUnsafe(reply, Effect.succeed(data.result));
@@ -220,9 +243,16 @@ export const openCodex = Effect.fn("LiveVoice.openCodex")(function* () {
   yield* child.stdout.pipe(
     Stream.decodeText(),
     Stream.splitLines,
-    Stream.runForEach((line) => Effect.try({ try: () => receive(line), catch: invalid })),
+    Stream.runForEach((line) => Effect.try({ try: () => receive(line), catch: asFailure })),
+    Effect.andThen(
+      child.exitCode.pipe(
+        Effect.timeout("1 second"),
+        Effect.match({ onFailure: () => "running", onSuccess: (code) => `code ${code}` }),
+        Effect.flatMap((code) => Effect.fail(new LiveFailure({ kind: "exit", detail: code }))),
+      ),
+    ),
+    Effect.catch((error) => trace.note(asFailure(error))),
     Effect.ensuring(abort),
-    Effect.ignore,
     Effect.forkScoped,
   );
   const request = (method: string, params: unknown) =>
@@ -231,9 +261,16 @@ export const openCodex = Effect.fn("LiveVoice.openCodex")(function* () {
         if (stopped) return yield* Effect.fail("closed");
         const reply = yield* Deferred.make<unknown, string>();
         waiting = reply;
+        inflight = method;
         yield* send({ id: ++id, method, params });
         return yield* Deferred.await(reply);
-      }).pipe(Effect.timeout("8 seconds")),
+      }).pipe(
+        Effect.timeout("8 seconds"),
+        Effect.catchTags({
+          TimeoutError: () => trace.fail(new LiveFailure({ kind: "timeout", method })),
+        }),
+        Effect.ensuring(Effect.sync(() => (inflight = undefined))),
+      ),
     );
   const check = Effect.gen(function* () {
     const response = yield* request("account/read", { refreshToken: false });
@@ -241,11 +278,17 @@ export const openCodex = Effect.fn("LiveVoice.openCodex")(function* () {
     yield* Effect.try({
       try: () => {
         const account = record(record(response).account);
-        if (account.type !== "chatgpt" || account.planType !== "prolite") throw new Error();
+        if (account.type !== "chatgpt" || account.planType !== "prolite") {
+          const plan = `${methodName(account.type)} ${methodName(account.planType)}`;
+          throw new LiveFailure({ kind: "allowance", method: "account/read", detail: plan });
+        }
         requireIncludedUsage(limits);
       },
-      catch: invalid,
-    });
+      catch: (error) =>
+        isLiveFailure(error)
+          ? error
+          : new LiveFailure({ kind: "allowance", method: "account/read", detail: "shape" }),
+    }).pipe(Effect.catch(trace.fail));
   });
   const init = yield* request("initialize", {
     clientInfo: { name: "t3_voice", version: "1" },
@@ -309,7 +352,11 @@ export const openCodex = Effect.fn("LiveVoice.openCodex")(function* () {
     catch: invalid,
   });
   yield* Effect.addFinalizer(() =>
-    request("thread/realtime/stop", { threadId }).pipe(Effect.timeout("700 millis"), Effect.ignore),
+    Effect.sync(() => trace.freeze()).pipe(
+      Effect.andThen(request("thread/realtime/stop", { threadId })),
+      Effect.timeout("700 millis"),
+      Effect.ignore,
+    ),
   );
   const start = Effect.fn("LiveVoice.start")(function* (
     offer: string,
@@ -338,7 +385,7 @@ export const openCodex = Effect.fn("LiveVoice.openCodex")(function* () {
       yield* Effect.sleep("5 seconds");
       if (session.waiting) {
         yield* Effect.sleep("5 seconds");
-        if (session.waiting) return yield* Effect.fail("guard timeout");
+        if (session.waiting) return yield* trace.fail(new LiveFailure({ kind: "guard" }));
       }
     }),
   );

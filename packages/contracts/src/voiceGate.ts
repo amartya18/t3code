@@ -43,6 +43,7 @@ export class VoiceGateError extends Schema.TaggedError<VoiceGateError>()("VoiceG
 }) {}
 
 export const LiveVoiceInput = Schema.Struct({
+  callId: Schema.String.check(Schema.isPattern(/^[\da-f-]{36}$/)),
   main: ThreadId,
   offer: Schema.String.check(Schema.isMaxLength(32_768)),
   questions: Schema.Array(Schema.String.check(Schema.isMaxLength(600))).check(

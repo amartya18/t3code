@@ -99,7 +99,7 @@ function CallControls(props: { readonly session: VoiceSession; readonly paddingB
           <SpeakerButton on={session.speaker} size={58} />
           <MuteButton muted={session.muted} size={58} />
         </View>
-        {session.live ? null : <MicWaveform heights={CALL_WAVE} wave={wave} dot={3} />}
+        <MicWaveform heights={CALL_WAVE} wave={wave} dot={3} />
         <HangUpButton size={58} />
       </View>
     </View>

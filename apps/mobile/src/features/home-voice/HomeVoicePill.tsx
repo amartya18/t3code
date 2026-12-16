@@ -40,13 +40,7 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
   const navigation = useNavigation();
   const offline = useVoiceOffline(session.thread);
   const { selected } = useVoiceModelOptions();
-  const status = offline
-    ? gt`Reconnecting`
-    : session.muted
-      ? gt`Muted`
-      : session.live
-        ? "GPT-Live"
-        : null;
+  const status = offline ? gt`Reconnecting` : session.muted ? gt`Muted` : null;
   const title = gt`Voice session`;
 
   return (

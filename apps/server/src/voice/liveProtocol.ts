@@ -1,4 +1,6 @@
 import type { LiveVoiceEvent } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 export const liveModel = "gpt-live-1.1-codex";
@@ -27,13 +29,103 @@ const included = Schema.Struct({
   rateLimits: bucket,
   rateLimitsByLimitId: Schema.Record(Schema.String, bucket),
 });
+
+export class LiveFailure extends Schema.TaggedError<LiveFailure>()("LiveFailure", {
+  kind: Schema.Literals([
+    "protocol",
+    "realtime",
+    "reply",
+    "exit",
+    "unreadable",
+    "timeout",
+    "allowance",
+    "guard",
+    "changed",
+    "takeover",
+    "cap",
+  ]),
+  method: Schema.optional(Schema.String),
+  detail: Schema.optional(Schema.String),
+}) {}
+export const isLiveFailure = Schema.is(LiveFailure);
+
+export const methodName = (value: unknown) =>
+  typeof value === "string" && /^[\w/.-]{1,64}$/.test(value) ? value : "unknown";
+
+// Provider text could echo an address, an account or speech, so only short plain phrases are kept.
+export const safeText = (value: unknown) =>
+  typeof value !== "string"
+    ? undefined
+    : /^[A-Za-z ,.:()_-]{1,80}$/.test(value)
+      ? value
+      : `withheld, ${value.length} chars`;
+
+const usedOf = (window: { usedPercent: number; windowDurationMins: number | null } | null) =>
+  window ? `${Math.round(window.usedPercent)}% of ${window.windowDurationMins ?? "?"} min` : "none";
+
 export function requireIncludedUsage(value: unknown) {
-  const usage = Schema.decodeUnknownSync(included)(value);
+  const method = "account/rateLimits/read";
+  const decoded = Schema.decodeUnknownOption(included)(value);
+  if (decoded._tag === "None")
+    throw new LiveFailure({ kind: "allowance", method, detail: "shape" });
+  const usage = decoded.value;
   const weekly = usage.rateLimits.primary;
-  if (weekly?.windowDurationMins !== 10080 || weekly.usedPercent >= 50) throw new Error();
+  if (weekly?.windowDurationMins !== 10080 || weekly.usedPercent >= 50)
+    throw new LiveFailure({ kind: "allowance", method, detail: `weekly ${usedOf(weekly)}` });
   for (const [id, limit] of Object.entries(usage.rateLimitsByLimitId)) {
     if (/live|voice|realtime/i.test(id) && (!limit.primary || limit.primary.usedPercent >= 50))
-      throw new Error();
+      throw new LiveFailure({
+        kind: "allowance",
+        method,
+        detail: `${methodName(id)} ${usedOf(limit.primary)}`,
+      });
+  }
+}
+
+/** Keeps the first failure of one call, ignoring what its own cleanup sets off. */
+export class LiveTrace {
+  stage = () => "setup";
+  private first: { failure: LiveFailure; atMs: number; stage: string } | undefined;
+  private answeredAtMs: number | undefined;
+  private frozen = false;
+
+  private readonly startedAtMs: number;
+
+  constructor(startedAtMs: number) {
+    this.startedAtMs = startedAtMs;
+  }
+
+  readonly note = (failure: LiveFailure) =>
+    Effect.map(Clock.currentTimeMillis, (atMs) => {
+      if (this.frozen || this.first) return;
+      this.first = { failure, atMs, stage: this.stage() };
+    });
+
+  readonly fail = (failure: LiveFailure) =>
+    Effect.andThen(this.note(failure), Effect.fail(failure));
+
+  readonly answered = Effect.map(Clock.currentTimeMillis, (atMs) => {
+    this.answeredAtMs ??= atMs;
+  });
+
+  freeze() {
+    this.frozen = true;
+  }
+
+  report(fallback: LiveFailure | string) {
+    return Effect.map(Clock.currentTimeMillis, (nowMs) => {
+      const { atMs = nowMs, stage = this.stage() } = this.first ?? {};
+      const failure = this.first?.failure ?? (isLiveFailure(fallback) ? fallback : undefined);
+      return {
+        reason: failure?.kind ?? String(fallback),
+        method: failure?.method,
+        detail: failure?.detail,
+        stage,
+        elapsedMs: atMs - this.startedAtMs,
+        answerMs:
+          this.answeredAtMs === undefined ? undefined : this.answeredAtMs - this.startedAtMs,
+      };
+    });
   }
 }
 
@@ -43,6 +135,13 @@ export type LiveEvent =
 export function record(value: unknown): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error();
   return value as Record<string, unknown>;
+}
+
+function errorCode(info: unknown) {
+  if (typeof info !== "object" || info === null) return info == null ? undefined : methodName(info);
+  const [name, value] = Object.entries(info)[0] ?? [];
+  const status = (value as { httpStatusCode?: unknown } | undefined)?.httpStatusCode;
+  return `${methodName(name)}${typeof status === "number" ? ` ${status}` : ""}`;
 }
 
 export class RealtimeSession {
@@ -55,6 +154,12 @@ export class RealtimeSession {
     this.phase = "starting";
   }
 
+  get stage() {
+    const turn = this.turn ? ", handoff turn" : "";
+    const pending = this.pending.length ? `, ${this.pending.length} handoff waiting` : "";
+    return this.phase + turn + pending;
+  }
+
   get waiting() {
     return (
       this.phase === "starting" ||
@@ -65,14 +170,25 @@ export class RealtimeSession {
   }
 
   receive(method: string, params: Record<string, unknown>): LiveEvent | undefined {
+    try {
+      return this.read(method, params);
+    } catch (error) {
+      throw isLiveFailure(error)
+        ? error
+        : new LiveFailure({ kind: "protocol", method: methodName(method) });
+    }
+  }
+
+  private read(method: string, params: Record<string, unknown>): LiveEvent | undefined {
     switch (method) {
-      case "account/rateLimits/updated":
-        if (
-          !Schema.is(bucket)(params.rateLimits) ||
-          (params.rateLimits.primary?.usedPercent ?? 100) >= 50
-        )
-          throw new Error();
+      case "account/rateLimits/updated": {
+        const limits = params.rateLimits;
+        if (!Schema.is(bucket)(limits))
+          throw new LiveFailure({ kind: "allowance", method, detail: "shape" });
+        if ((limits.primary?.usedPercent ?? 100) >= 50)
+          throw new LiveFailure({ kind: "allowance", method, detail: usedOf(limits.primary) });
         break;
+      }
       case "account/updated":
         if (params.authMode !== "chatgpt" || params.planType !== "prolite") throw new Error();
         break;
@@ -145,9 +261,18 @@ export class RealtimeSession {
         if (record(params.item).type !== "userMessage") throw new Error();
         break;
       case "thread/realtime/closed":
+        throw new LiveFailure({ kind: "realtime", method, detail: safeText(params.reason) });
       case "thread/realtime/error":
-      case "error":
-        throw new Error();
+        throw new LiveFailure({ kind: "realtime", method, detail: safeText(params.message) });
+      case "error": {
+        const error = record(params.error);
+        const detail = [errorCode(error.codexErrorInfo), safeText(error.message)];
+        throw new LiveFailure({
+          kind: "realtime",
+          method,
+          detail: detail.filter(Boolean).join(": "),
+        });
+      }
     }
   }
 }
