@@ -138,10 +138,17 @@ it("sends a request the realtime model repeats under new ids once until the user
   for (const repeat of ["Pick blue.", " pick  BLUE. "]) expect(delegate(repeat)).toBeUndefined();
   expect(delegate("Pick red.")).toMatchObject({ text: "Pick red." });
   expect(delegate("Pick blue.")).toBeUndefined();
+  session.receive("thread/realtime/transcript/delta", { role: "assistant", delta: " words" });
   session.receive("thread/realtime/transcript/done", { role: "assistant", text: "words" });
   expect(delegate("Pick red.")).toBeUndefined();
-  session.receive("thread/realtime/transcript/done", { role: "user", text: "words" });
+  session.receive("thread/realtime/transcript/delta", { role: "user", delta: " words" });
   expect(delegate("Pick blue.")).toMatchObject({ text: "Pick blue." });
+  expect(delegate("Pick red.")).toMatchObject({ text: "Pick red." });
+  session.receive("thread/realtime/transcript/done", { role: "user", text: "words" });
+  expect(delegate("Pick red.")).toBeUndefined();
+  session.receive("thread/realtime/transcript/done", { role: "user", text: "words" });
+  expect(delegate("Pick red.")).toMatchObject({ text: "Pick red." });
+  expect(session.stage).toContain("repeats withheld: 5");
   expect(session.waiting).toBe(false);
 });
 

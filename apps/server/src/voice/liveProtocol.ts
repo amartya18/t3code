@@ -186,8 +186,11 @@ export class RealtimeSession {
   private readonly seen = new Set<string>();
   private readonly pending: Array<{ type: "handoff"; id: string; text: string } | undefined> = [];
   // Codex CLI 0.177.4 sends no result for client-managed handoffs, so the realtime model
-  // can retry the same request with a new handoff ID.
+  // can retry the same request with a new handoff ID. V3 doesn't link handoffs to utterances,
+  // so new user speech resets deduplication.
   private readonly asked = new Set<string>();
+  private withheld = 0;
+  private sawUserDelta = false;
   private turn: { id: string; blocked: boolean } | undefined;
 
   start() {
@@ -197,7 +200,8 @@ export class RealtimeSession {
   get stage() {
     const turn = this.turn ? ", handoff turn" : "";
     const pending = this.pending.length ? `, ${this.pending.length} handoff waiting` : "";
-    return this.phase + turn + pending;
+    const withheld = this.withheld ? `, repeats withheld: ${this.withheld}` : "";
+    return this.phase + turn + pending + withheld;
   }
 
   get waiting() {
@@ -260,7 +264,9 @@ export class RealtimeSession {
         if (this.seen.has(id)) break;
         this.seen.add(id);
         const request = text.trim().replace(/\s+/g, " ").toLowerCase();
-        this.pending.push(this.asked.has(request) ? undefined : { type: "handoff", id, text });
+        const repeat = this.asked.has(request);
+        if (repeat) this.withheld += 1;
+        this.pending.push(repeat ? undefined : { type: "handoff", id, text });
         this.asked.add(request);
         break;
       }
@@ -287,10 +293,19 @@ export class RealtimeSession {
         this.turn = undefined;
         return this.pending.shift();
       }
+      case "thread/realtime/transcript/delta":
+        if (params.role === "user" && typeof params.delta === "string" && params.delta.trim()) {
+          this.asked.clear();
+          this.sawUserDelta = true;
+        }
+        break;
       case "thread/realtime/transcript/done": {
         const { role, text } = params;
         if ((role === "user" || role === "assistant") && typeof text === "string" && text.trim()) {
-          if (role === "user") this.asked.clear();
+          if (role === "user") {
+            if (!this.sawUserDelta) this.asked.clear();
+            this.sawUserDelta = false;
+          }
           return { type: "transcript", role, text };
         }
         break;
