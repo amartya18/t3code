@@ -184,7 +184,10 @@ function errorCode(info: unknown) {
 export class RealtimeSession {
   private phase: "setup" | "starting" | "started" | "connected" = "setup";
   private readonly seen = new Set<string>();
-  private readonly pending: Array<{ type: "handoff"; id: string; text: string }> = [];
+  private readonly pending: Array<{ type: "handoff"; id: string; text: string } | undefined> = [];
+  // Codex CLI 0.177.4 sends no result for client-managed handoffs, so the realtime model
+  // can retry the same request with a new handoff ID.
+  private readonly asked = new Set<string>();
   private turn: { id: string; blocked: boolean } | undefined;
 
   start() {
@@ -256,7 +259,9 @@ export class RealtimeSession {
           throw new Error();
         if (this.seen.has(id)) break;
         this.seen.add(id);
-        this.pending.push({ type: "handoff", id, text });
+        const request = text.trim().replace(/\s+/g, " ").toLowerCase();
+        this.pending.push(this.asked.has(request) ? undefined : { type: "handoff", id, text });
+        this.asked.add(request);
         break;
       }
       case "turn/started": {
@@ -277,16 +282,17 @@ export class RealtimeSession {
         break;
       }
       case "turn/completed": {
-        const next = this.pending.shift();
-        if (!next || !this.turn?.blocked || this.turn.id !== record(params.turn).id)
+        if (!this.pending.length || !this.turn?.blocked || this.turn.id !== record(params.turn).id)
           throw new Error();
         this.turn = undefined;
-        return next;
+        return this.pending.shift();
       }
       case "thread/realtime/transcript/done": {
         const { role, text } = params;
-        if ((role === "user" || role === "assistant") && typeof text === "string" && text.trim())
+        if ((role === "user" || role === "assistant") && typeof text === "string" && text.trim()) {
+          if (role === "user") this.asked.clear();
           return { type: "transcript", role, text };
+        }
         break;
       }
       case "thread/tokenUsage/updated":

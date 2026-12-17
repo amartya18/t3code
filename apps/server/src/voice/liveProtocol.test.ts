@@ -121,6 +121,30 @@ it("releases a handoff once, only after the matching blocked turn completes", ()
   expect(session.waiting).toBe(false);
 });
 
+it("sends a request the realtime model repeats under new ids once until the user speaks again", () => {
+  const session = connected();
+  let ids = 0;
+  const delegate = (text: string) => {
+    ids += 1;
+    const turnId = `turn-${ids}`;
+    session.receive("thread/realtime/itemAdded", {
+      item: { type: "handoff_request", handoff_id: `delegation-${ids}`, input_transcript: text },
+    });
+    session.receive("turn/started", { turn: { id: turnId } });
+    session.receive("hook/completed", { ...blocked, turnId });
+    return session.receive("turn/completed", { turn: { id: turnId } });
+  };
+  expect(delegate("Pick blue.")).toMatchObject({ type: "handoff", text: "Pick blue." });
+  for (const repeat of ["Pick blue.", " pick  BLUE. "]) expect(delegate(repeat)).toBeUndefined();
+  expect(delegate("Pick red.")).toMatchObject({ text: "Pick red." });
+  expect(delegate("Pick blue.")).toBeUndefined();
+  session.receive("thread/realtime/transcript/done", { role: "assistant", text: "words" });
+  expect(delegate("Pick red.")).toBeUndefined();
+  session.receive("thread/realtime/transcript/done", { role: "user", text: "words" });
+  expect(delegate("Pick blue.")).toMatchObject({ text: "Pick blue." });
+  expect(session.waiting).toBe(false);
+});
+
 it("rejects an unguarded turn, a worker inference attempt, a tool, or exhausted allowance", () => {
   const session = connected();
   session.receive("thread/realtime/itemAdded", handoff);
