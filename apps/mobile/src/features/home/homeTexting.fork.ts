@@ -48,13 +48,23 @@ const textingEntries = (
   latestRun: ThreadFeedLatestRun | null,
 ) => {
   const requests = new Set<string>();
-  return feed.flatMap((entry): Array<ThreadFeedEntry> => {
-    if (
-      entry.type === "message" &&
-      entry.message.role === "assistant" &&
-      !isHomeMainAssistantVisible(entry.message, entry.message.projectedItem?.item, latestRun)
-    )
-      return [];
+  return feed.flatMap((entry, index): Array<ThreadFeedEntry> => {
+    if (entry.type === "message" && entry.message.role === "assistant") {
+      const previous = feed[index - 1];
+      const notice =
+        previous?.type === "activity-group" && previous.activities.length === 1
+          ? previous.activities[0]?.projectedItem.item
+          : undefined;
+      if (
+        !isHomeMainAssistantVisible(
+          entry.message,
+          entry.message.projectedItem?.item,
+          latestRun,
+          notice,
+        )
+      )
+        return [];
+    }
     if (entry.type !== "activity-group") return [entry];
     const first = entry.activities[0]?.projectedItem.item;
     if (isHomeNotice(first)) {

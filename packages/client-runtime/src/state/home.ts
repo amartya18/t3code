@@ -176,6 +176,30 @@ const ACTIVE_RUN_STATUSES: ReadonlySet<OrchestrationV2RunStatus> = new Set([
   "waiting",
 ]);
 
+function repeatsHomeResult(
+  previous: OrchestrationV2TurnItem | undefined,
+  answer: Extract<OrchestrationV2TurnItem, { type: "assistant_message" }>,
+  text: string,
+) {
+  if (
+    previous?.type !== "notification" ||
+    previous.source.kind !== "home" ||
+    previous.source.notice !== "result" ||
+    previous.runId === null ||
+    previous.runId !== answer.runId ||
+    previous.threadId !== answer.threadId ||
+    previous.ordinal + 1 !== answer.ordinal
+  )
+    return false;
+
+  const result = previous.source.text?.trim();
+  if (result === text) return /^[\p{L}\p{M}\p{N} ,!'’?-]+\.?$/u.test(text);
+  return (
+    /^\p{Lu}?\p{Ll}+(?:, \p{Lu}?\p{Ll}+)+\.?$/u.test(text) &&
+    text.toLowerCase().replaceAll(", ", " ").replace(/\.$/, "") === result
+  );
+}
+
 export function isHomeMainAssistantVisible(
   message: {
     readonly runId: RunId | null;
@@ -184,11 +208,23 @@ export function isHomeMainAssistantVisible(
   },
   item: OrchestrationV2TurnItem | undefined,
   latestRun: { readonly runId: RunId; readonly status: OrchestrationV2RunStatus } | null,
+  previous?: OrchestrationV2TurnItem,
 ): boolean {
   if (!message.attachments?.length && !message.text.trim()) return false;
   const assistant = item?.type === "assistant_message" ? item : undefined;
   if (assistant?.delivery === "async") return true;
   if (assistant?.phase === "commentary" && !message.attachments?.length) return false;
+  if (
+    assistant?.phase === "final_answer" &&
+    assistant.status === "completed" &&
+    !assistant.streaming &&
+    !message.attachments?.length &&
+    !assistant.attachments?.length &&
+    message.runId === assistant.runId &&
+    repeatsHomeResult(previous, assistant, message.text.trim())
+  ) {
+    return false;
+  }
   return (
     latestRun === null ||
     latestRun.runId !== (message.runId ?? assistant?.runId) ||

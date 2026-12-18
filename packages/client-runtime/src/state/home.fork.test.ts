@@ -130,6 +130,42 @@ function paperNotice(title: string, ordinal: number) {
   };
 }
 
+it("keeps the linked result without repeating it as a spoken final answer", () => {
+  const runId = RunId.make("handoff");
+  const notice = paperNotice("Studio", 1).item;
+  const result = {
+    ...notice,
+    runId,
+    source: { ...notice.source, notice: "result", text: "sunset summer piano" },
+  } as const;
+  const source = v2MessageRow("Sunset, summer, piano.", 2).item;
+  if (source.type !== "user_message") throw new Error("Expected a message");
+  const final = {
+    ...source,
+    runId,
+    type: "assistant_message",
+    phase: "final_answer",
+    streaming: false,
+  } as const;
+  const visible = (text: string) =>
+    isHomeMainAssistantVisible({ ...final, text }, { ...final, text }, null, result);
+  expect(visible(result.source.text)).toBe(false);
+  expect(visible(final.text)).toBe(false);
+  expect(visible("Sunset, summer, piano. [Listen](https://example.org)")).toBe(true);
+  expect(visible("Sunset, piano, summer.")).toBe(true);
+  expect(isHomeMainAssistantVisible(final, final, null, { ...notice, runId })).toBe(true);
+  expect(
+    isHomeMainAssistantVisible(final, final, null, { ...result, runId: RunId.make("other") }),
+  ).toBe(true);
+  expect(isHomeMainAssistantVisible(final, { ...final, ordinal: 4 }, null, result)).toBe(true);
+  expect(isHomeMainAssistantVisible(final, { ...final, delivery: "async" }, null, result)).toBe(
+    true,
+  );
+  expect(isHomeMainAssistantVisible({ ...final, attachments: [{}] }, final, null, result)).toBe(
+    true,
+  );
+});
+
 it("recovers old Main quotes only for a unique earlier card with its exact local link and text", () => {
   const card = paperNotice("Paper", 1).item;
   const text = "> [Paper](t3-thread://v2/laptop/Paper) · Which finish?\n\nWhy?";

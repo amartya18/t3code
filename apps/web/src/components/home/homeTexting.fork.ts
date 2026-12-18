@@ -43,7 +43,7 @@ function homeTextingRows(
   latestRun: TimelineLatestRun | null,
 ): MessagesTimelineRow[] {
   const seen = new Set<string>();
-  return rows.flatMap((row): Array<MessagesTimelineRow> => {
+  return rows.flatMap((row, index): Array<MessagesTimelineRow> => {
     if (row.kind === "work") {
       const kept = row.groupedEntries.filter((entry) => {
         if (!isTextingEntry(entry)) return false;
@@ -59,7 +59,13 @@ function homeTextingRows(
       return [kept.length === row.groupedEntries.length ? row : { ...row, groupedEntries: kept }];
     }
     if (row.kind === "message" && row.message.role === "assistant") {
-      if (!isHomeMainAssistantVisible(row.message, row.projectedItem?.item, latestRun)) return [];
+      const previous = rows[index - 1];
+      const notice =
+        previous?.kind === "work" && previous.groupedEntries.length === 1
+          ? previous.groupedEntries[0]?.projectedItem?.item
+          : undefined;
+      if (!isHomeMainAssistantVisible(row.message, row.projectedItem?.item, latestRun, notice))
+        return [];
       return [{ ...row, showAssistantMeta: false, showAssistantCopyButton: false }];
     }
     if (row.kind === "event" && REQUEST_CARDS.has(row.projectedItem.item.type)) return [row];
