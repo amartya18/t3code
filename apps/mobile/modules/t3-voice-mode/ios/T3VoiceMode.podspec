@@ -9,7 +9,7 @@ Pod::Spec.new do |s|
   s.source = { :path => '.' }
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
-  s.dependency 'JitsiWebRTC', '155.0.1' if ENV['APP_VARIANT'] == 'development'
+  s.dependency 'JitsiWebRTC', '155.0.1'
   s.source_files = '*.swift'
   s.frameworks = 'Accelerate', 'AVFoundation', 'CoreML', 'CryptoKit'
 

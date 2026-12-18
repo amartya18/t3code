@@ -1,3 +1,5 @@
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Stream the CLI digest without buffering the executable.
+import * as NodeCrypto from "node:crypto";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import type * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
@@ -49,22 +51,59 @@ const trust = [
 
 const encode = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const decode = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
-const launch = Effect.gen(function* () {
+const binaryHash = "3a06dba71debee8e224a2456767df20081b94478eae5341af05a8ba5f132885f";
+const bwrap = "/usr/bin/bwrap";
+const shell = "/usr/bin/dash";
+const libc = "/usr/lib/x86_64-linux-gnu/libc.so.6";
+const loader = "/usr/lib64/ld-linux-x86-64.so.2";
+const networkFiles = [
+  "/etc/resolv.conf",
+  "/etc/hosts",
+  "/etc/ssl/certs",
+  "/usr/share/ca-certificates",
+];
+
+export const voiceInstallation = Effect.fn("LiveVoice.installation")(function* (baseDir: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const { join, isAbsolute } = yield* Path.Path;
+  const env = yield* HostProcess.Environment;
+  const installed = env.CODEX_HOME || join(yield* HostProcess.HomeDirectory, ".codex");
+  if (
+    (yield* HostProcess.Platform) !== "linux" ||
+    (yield* HostProcess.Architecture) !== "x64" ||
+    !isAbsolute(installed)
+  )
+    return yield* Effect.fail("setup");
+  const auth = join(installed, "auth.json");
+  for (const file of [auth, bwrap, shell, libc, loader, ...networkFiles])
+    yield* fs.access(file, { readable: true });
+  const candidates = env.T3CODE_GPT_LIVE_CODEX_PATH
+    ? [env.T3CODE_GPT_LIVE_CODEX_PATH]
+    : [
+        join(baseDir, "tools/codex/0.177.4/bin/codex"),
+        join(installed, "packages/standalone/releases/0.177.4-x86_64-unknown-linux-musl/bin/codex"),
+      ];
+  for (const file of candidates) {
+    if (!isAbsolute(file) || !(yield* fs.exists(file))) continue;
+    const stat = yield* fs.stat(file);
+    if (stat.type === "File" && stat.size === 300_694_200n && (stat.mode & 0o111) !== 0)
+      return { cli: yield* fs.realPath(file), auth };
+  }
+  return yield* Effect.fail("setup");
+});
+
+type Installation = Effect.Success<ReturnType<typeof voiceInstallation>>;
+
+const launch = Effect.fn("LiveVoice.launch")(function* ({ cli, auth }: Installation) {
   const fs = yield* FileSystem.FileSystem;
   const { join } = yield* Path.Path;
-  const host = yield* HostProcess.HomeDirectory;
-  const installed = join(host, ".codex");
-  const cli = yield* fs.realPath(join(host, ".local/bin/codex"));
-  if (
-    cli !==
-    join(installed, "packages/standalone/releases/0.177.4-x86_64-unknown-linux-musl/bin/codex")
-  )
-    return yield* Effect.fail("version");
+  const hash = NodeCrypto.createHash("sha256");
+  yield* fs.stream(cli).pipe(Stream.runForEach((chunk) => Effect.sync(() => hash.update(chunk))));
+  if (hash.digest("hex") !== binaryHash) return yield* Effect.fail("version");
   const hookFile = join(yield* fs.makeTempDirectoryScoped(), "hooks.json");
   yield* fs.writeFileString(hookFile, encode({ hooks }), { mode: 0o600 });
-  const mounts = yield* Effect.forEach(
-    ["/etc/resolv.conf", "/etc/hosts", "/etc/ssl/certs", "/usr/share/ca-certificates"],
-    (path) => fs.realPath(path).pipe(Effect.map((real) => ["--ro-bind", real, path])),
+  const mounts = yield* Effect.forEach(networkFiles, (path) =>
+    fs.realPath(path).pipe(Effect.map((real) => ["--ro-bind", real, path])),
   );
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const disabled = [
@@ -96,7 +135,7 @@ const launch = Effect.gen(function* () {
   ];
   return yield* spawner.spawn(
     ChildProcess.make(
-      "/usr/bin/bwrap",
+      bwrap,
       [
         "--die-with-parent",
         "--new-session",
@@ -142,19 +181,19 @@ const launch = Effect.gen(function* () {
         cli,
         "/bin/codex",
         "--ro-bind",
-        "/usr/bin/dash",
+        shell,
         "/bin/sh",
         "--ro-bind",
-        "/usr/lib/x86_64-linux-gnu/libc.so.6",
+        libc,
         "/lib/libc.so.6",
         "--ro-bind",
-        "/usr/lib64/ld-linux-x86-64.so.2",
+        loader,
         "/lib64/ld-linux-x86-64.so.2",
         "--ro-bind",
         hookFile,
         home + "/hooks.json",
         "--ro-bind",
-        join(installed, "auth.json"),
+        auth,
         home + "/auth.json",
         ...mounts.flat(),
         "/bin/codex",
@@ -188,6 +227,14 @@ export interface HistoryLine {
 const pinned = Schema.is(
   Schema.Struct({ userAgent: Schema.String.check(Schema.isStartingWith("t3_voice/0.177.4 ")) }),
 );
+const signedIn = Schema.is(
+  Schema.Struct({
+    account: Schema.Struct({
+      type: Schema.Literal("chatgpt"),
+      planType: Schema.Literal("prolite"),
+    }),
+  }),
+);
 const invalid = () => "invalid" as const;
 
 const asFailure = (error: unknown) =>
@@ -200,9 +247,18 @@ function replyError(error: unknown) {
     .join(" ");
 }
 
-export const openCodex = Effect.fn("LiveVoice.openCodex")(function* (trace: LiveTrace) {
-  const child = yield* launch;
-  const events = yield* Queue.unbounded<LiveEvent, Cause.Done>();
+export const openCodex = Effect.fn("LiveVoice.openCodex")(function* (
+  trace: LiveTrace,
+  installation: Installation,
+) {
+  return yield* connectCodex(trace, yield* launch(installation));
+});
+
+export const connectCodex = Effect.fn("LiveVoice.connectCodex")(function* (
+  trace: LiveTrace,
+  child: ChildProcessSpawner.ChildProcessHandle,
+) {
+  const events = yield* Queue.bounded<LiveEvent, Cause.Done>(32);
   const session = new RealtimeSession();
   const lock = yield* Semaphore.make(1);
   let id = 0;
@@ -229,7 +285,8 @@ export const openCodex = Effect.fn("LiveVoice.openCodex")(function* (trace: Live
       if (threadId && params.threadId && params.threadId !== threadId)
         throw new LiveFailure({ kind: "protocol", method, detail: "other thread" });
       const event = session.receive(data.method, params);
-      if (event) Queue.offerUnsafe(events, event);
+      if (event && !Queue.offerUnsafe(events, event))
+        throw new LiveFailure({ kind: "backpressure" });
     } else {
       if (data.error)
         throw new LiveFailure({ kind: "reply", method: inflight, detail: replyError(data.error) });
@@ -274,20 +331,18 @@ export const openCodex = Effect.fn("LiveVoice.openCodex")(function* (trace: Live
     );
   const check = Effect.gen(function* () {
     const response = yield* request("account/read", { refreshToken: false });
+    if (!signedIn(response))
+      return yield* trace.fail(
+        new LiveFailure({
+          kind: "allowance",
+          method: "account/read",
+          detail: "unsupported",
+        }),
+      );
     const limits = yield* request("account/rateLimits/read", null);
     yield* Effect.try({
-      try: () => {
-        const account = record(record(response).account);
-        if (account.type !== "chatgpt" || account.planType !== "prolite") {
-          const plan = `${methodName(account.type)} ${methodName(account.planType)}`;
-          throw new LiveFailure({ kind: "allowance", method: "account/read", detail: plan });
-        }
-        requireIncludedUsage(limits);
-      },
-      catch: (error) =>
-        isLiveFailure(error)
-          ? error
-          : new LiveFailure({ kind: "allowance", method: "account/read", detail: "shape" }),
+      try: () => requireIncludedUsage(limits),
+      catch: asFailure,
     }).pipe(Effect.catch(trace.fail));
   });
   const init = yield* request("initialize", {
@@ -362,9 +417,10 @@ export const openCodex = Effect.fn("LiveVoice.openCodex")(function* (trace: Live
     offer: string,
     initialItems: HistoryLine[],
     questions: readonly string[],
+    recent: readonly string[] = [],
   ) {
     yield* check;
-    session.start();
+    session.start(recent);
     yield* request("thread/realtime/start", {
       threadId,
       version: "v3",
@@ -384,8 +440,10 @@ export const openCodex = Effect.fn("LiveVoice.openCodex")(function* (trace: Live
     Effect.gen(function* () {
       yield* Effect.sleep("5 seconds");
       if (session.waiting) {
+        const progress = session.progress;
         yield* Effect.sleep("5 seconds");
-        if (session.waiting) return yield* trace.fail(new LiveFailure({ kind: "guard" }));
+        if (session.waiting && session.progress === progress)
+          return yield* trace.fail(new LiveFailure({ kind: "guard" }));
       }
     }),
   );

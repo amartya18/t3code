@@ -43,7 +43,7 @@ export class VoiceGateError extends Schema.TaggedError<VoiceGateError>()("VoiceG
 }) {}
 
 export const LiveVoiceInput = Schema.Struct({
-  callId: Schema.String.check(Schema.isPattern(/^[\da-f-]{36}$/)),
+  version: Schema.Literal(1),
   main: ThreadId,
   offer: Schema.String.check(Schema.isMaxLength(32_768)),
   questions: Schema.Array(Schema.String.check(Schema.isMaxLength(600))).check(
@@ -59,6 +59,11 @@ export const LiveVoiceEvent = Schema.Union([
     role: Schema.Literals(["user", "assistant"]),
     text: Schema.String,
   }),
-  Schema.Struct({ type: Schema.Literal("ended") }),
+  Schema.Struct({ type: Schema.Literal("heartbeat") }),
+  Schema.Struct({ type: Schema.Literal("repeat") }),
+  Schema.Struct({
+    type: Schema.Literal("ended"),
+    reason: Schema.Literals(["busy", "changed", "setup", "allowance", "disconnected"]),
+  }),
 ]);
 export type LiveVoiceEvent = typeof LiveVoiceEvent.Type;

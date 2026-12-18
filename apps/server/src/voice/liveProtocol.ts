@@ -44,7 +44,7 @@ export class LiveFailure extends Schema.TaggedError<LiveFailure>()("LiveFailure"
     "guard",
     "changed",
     "takeover",
-    "cap",
+    "backpressure",
   ]),
   method: Schema.optional(Schema.String),
   detail: Schema.optional(Schema.String),
@@ -52,10 +52,30 @@ export class LiveFailure extends Schema.TaggedError<LiveFailure>()("LiveFailure"
 export const isLiveFailure = Schema.is(LiveFailure);
 
 export const methodName = (value: unknown) =>
-  typeof value === "string" && /^[\w/.-]{1,64}$/.test(value) ? value : "unknown";
+  typeof value === "string" &&
+  [
+    "account/read",
+    "account/rateLimits/read",
+    "account/rateLimits/updated",
+    "account/updated",
+    "thread/realtime/started",
+    "thread/realtime/sdp",
+    "thread/realtime/itemAdded",
+    "thread/realtime/closed",
+    "thread/realtime/error",
+    "thread/tokenUsage/updated",
+    "hook/started",
+    "hook/completed",
+    "turn/started",
+    "turn/completed",
+    "item/started",
+    "item/completed",
+    "error",
+  ].includes(value)
+    ? value
+    : "unknown";
 
 // Provider errors can contain addresses, account details or speech.
-// List overlapping Codex CLI 0.177.4 phrases most specific first.
 const knownPhrases = [
   "realtime websocket closed unexpectedly without a status code",
   "realtime sideband session ended while reconnecting",
@@ -82,7 +102,7 @@ const knownWords = ["maximum duration", "usage limit", "rate limit", "expired", 
 
 export const safeText = (value: unknown) => {
   if (typeof value !== "string") return undefined;
-  if (/^[a-z_]{1,32}$/.test(value)) return value;
+  if (value === "stopped") return value;
   const lower = value.toLowerCase();
   const phrase = knownPhrases.find((known) => lower.includes(known));
   const code = phrase && /\bcode=(\d{3,4})\b/.exec(value)?.[1];
@@ -114,12 +134,11 @@ export function requireIncludedUsage(value: unknown) {
       throw new LiveFailure({
         kind: "allowance",
         method,
-        detail: `${methodName(id)} none`,
+        detail: "voice none",
       });
   }
 }
 
-/** Keeps the first failure of one call, ignoring what its own cleanup sets off. */
 export class LiveTrace {
   stage = () => "setup";
   private first: { failure: LiveFailure; atMs: number; stage: string } | undefined;
@@ -145,6 +164,10 @@ export class LiveTrace {
     this.answeredAtMs ??= atMs;
   });
 
+  get failure() {
+    return this.first?.failure;
+  }
+
   freeze() {
     this.frozen = true;
   }
@@ -167,33 +190,34 @@ export class LiveTrace {
 }
 
 export type LiveEvent =
-  | Exclude<LiveVoiceEvent, { type: "ended" }>
+  | Exclude<LiveVoiceEvent, { type: "ended" | "heartbeat" }>
   | { type: "handoff"; id: string; text: string };
 export function record(value: unknown): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error();
   return value as Record<string, unknown>;
 }
 
-function errorCode(info: unknown) {
-  if (typeof info !== "object" || info === null) return info == null ? undefined : methodName(info);
-  const [name, value] = Object.entries(info)[0] ?? [];
-  const status = (value as { httpStatusCode?: unknown } | undefined)?.httpStatusCode;
-  return `${methodName(name)}${typeof status === "number" ? ` ${status}` : ""}`;
-}
+const requestKey = (text: string) =>
+  text
+    .normalize("NFKC")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase()
+    .replace(/[.!?。！？]+$/u, "");
 
 export class RealtimeSession {
   private phase: "setup" | "starting" | "started" | "connected" = "setup";
   private readonly seen = new Set<string>();
-  private readonly pending: Array<{ type: "handoff"; id: string; text: string } | undefined> = [];
-  // Codex CLI 0.177.4 sends no result for client-managed handoffs, so the realtime model
-  // can retry the same request with a new handoff ID. V3 doesn't link handoffs to utterances,
-  // so new user speech resets deduplication.
+  private readonly pending: Array<LiveEvent | undefined> = [];
+  // V3 can retry under fresh IDs and doesn't correlate transcript events to requests.
+  // Even a late user delta can belong to the original request.
   private readonly asked = new Set<string>();
   private withheld = 0;
-  private sawUserDelta = false;
+  private completed = 0;
   private turn: { id: string; blocked: boolean } | undefined;
 
-  start() {
+  start(recent: readonly string[] = []) {
+    for (const text of recent) this.asked.add(requestKey(text));
     this.phase = "starting";
   }
 
@@ -202,6 +226,10 @@ export class RealtimeSession {
     const pending = this.pending.length ? `, ${this.pending.length} handoff waiting` : "";
     const withheld = this.withheld ? `, repeats withheld: ${this.withheld}` : "";
     return this.phase + turn + pending + withheld;
+  }
+
+  get progress() {
+    return this.completed;
   }
 
   get waiting() {
@@ -262,12 +290,17 @@ export class RealtimeSession {
         )
           throw new Error();
         if (this.seen.has(id)) break;
+        if (id.length > 256 || this.pending.length >= 16 || this.seen.size >= 4096)
+          throw new LiveFailure({ kind: "guard", method });
         this.seen.add(id);
-        const request = text.trim().replace(/\s+/g, " ").toLowerCase();
-        const repeat = this.asked.has(request);
-        if (repeat) this.withheld += 1;
-        this.pending.push(repeat ? undefined : { type: "handoff", id, text });
-        this.asked.add(request);
+        const request = requestKey(text);
+        if (!request) throw new Error();
+        if (this.asked.has(request)) {
+          this.pending.push(this.withheld++ === 0 ? { type: "repeat" } : undefined);
+        } else {
+          this.pending.push({ type: "handoff", id, text });
+          this.asked.add(request);
+        }
         break;
       }
       case "turn/started": {
@@ -291,21 +324,13 @@ export class RealtimeSession {
         if (!this.pending.length || !this.turn?.blocked || this.turn.id !== record(params.turn).id)
           throw new Error();
         this.turn = undefined;
+        this.completed++;
         return this.pending.shift();
       }
-      case "thread/realtime/transcript/delta":
-        if (params.role === "user" && typeof params.delta === "string" && params.delta.trim()) {
-          this.asked.clear();
-          this.sawUserDelta = true;
-        }
-        break;
       case "thread/realtime/transcript/done": {
         const { role, text } = params;
         if ((role === "user" || role === "assistant") && typeof text === "string" && text.trim()) {
-          if (role === "user") {
-            if (!this.sawUserDelta) this.asked.clear();
-            this.sawUserDelta = false;
-          }
+          if (text.length > 32_768) throw new Error();
           return { type: "transcript", role, text };
         }
         break;
@@ -323,11 +348,10 @@ export class RealtimeSession {
         throw new LiveFailure({ kind: "realtime", method, detail: safeText(params.message) });
       case "error": {
         const error = record(params.error);
-        const detail = [errorCode(error.codexErrorInfo), safeText(error.message)];
         throw new LiveFailure({
           kind: "realtime",
           method,
-          detail: detail.filter(Boolean).join(": "),
+          detail: safeText(error.message),
         });
       }
     }

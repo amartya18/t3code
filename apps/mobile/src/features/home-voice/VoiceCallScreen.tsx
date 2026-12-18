@@ -76,7 +76,11 @@ function VoiceCall(props: { readonly session: VoiceSession }) {
           />
           <View className="px-6">
             <Note>
-              {session.live.paused ? gt`Paused while another app uses audio` : gt`GPT-Live`}
+              {session.live.paused
+                ? gt`Paused while another app uses audio`
+                : session.live.repeat
+                  ? gt`Repeated request held. To send it again, rephrase it or type it in Main.`
+                  : gt`GPT-Live`}
             </Note>
           </View>
         </>

@@ -29,6 +29,10 @@ public final class T3LiveVoiceModule: Module {
       if self.call?.id == id { self.call?.answer(sdp) }
     }.runOnQueue(.main)
 
+    AsyncFunction("heartbeat") { (id: String) in
+      if self.call?.id == id { self.call?.heartbeat() }
+    }.runOnQueue(.main)
+
     AsyncFunction("audio") { (id: String, muted: Bool, speaker: Bool) in
       if self.call?.id == id { self.call?.audio(muted: muted, speaker: speaker) }
     }.runOnQueue(.main)
@@ -51,13 +55,6 @@ public final class T3LiveVoiceModule: Module {
 #if canImport(WebRTC)
 private func elapsedMs(since start: CFTimeInterval) -> Int {
   Int((CACurrentMediaTime() - start) * 1000)
-}
-
-private func code(_ value: Any?) -> String? {
-  guard let text = value as? String, !text.isEmpty, text.count <= 64,
-        text.allSatisfy({ $0.isLetter || $0.isNumber || "_.-".contains($0) })
-  else { return nil }
-  return text
 }
 
 private func name(_ state: RTCPeerConnectionState) -> String {
@@ -96,7 +93,6 @@ private func name(_ state: RTCDataChannelState) -> String {
   }
 }
 
-/// Counters from WebRTC's statistics, with no addresses, ids or audio.
 private struct Media {
   var sent = 0
   var sentAt: CFTimeInterval?
@@ -115,7 +111,7 @@ private struct Media {
       case "media-source":
         let total = value("totalAudioEnergy")
         let duration = value("totalSamplesDuration")
-        if let last = energy, duration > last.duration {
+        if let last = energy, duration > last.duration, total >= last.total {
           level = ((total - last.total) / (duration - last.duration)).squareRoot()
         }
         energy = (total, duration)
@@ -156,6 +152,9 @@ private final class LiveCall: NSObject, RTCPeerConnectionDelegate, RTCDataChanne
   private var routeError: String?
   private var timer: Timer?
   private var ticks = 0
+  private var lastHeartbeat: CFTimeInterval?
+  private var disconnectedAt: CFTimeInterval?
+  private var connected = false
 
   init(emit: @escaping (String, [String: Any]) -> Void) {
     self.emit = emit
@@ -204,15 +203,20 @@ private final class LiveCall: NSObject, RTCPeerConnectionDelegate, RTCDataChanne
       }
     }
     timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.poll() }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 600) { [weak self] in self?.fail("cap") }
     DispatchQueue.main.asyncAfter(deadline: .now() + 35) { [weak self] in
-      guard let self, !self.closed, self.peer?.connectionState != .connected else { return }
+      guard let self, !self.closed, !self.connected else { return }
       self.fail("connect timeout")
     }
   }
 
+  func heartbeat() {
+    lastHeartbeat = CACurrentMediaTime()
+  }
+
   private func poll() {
     guard let peer, !closed else { return }
+    if let lastHeartbeat, elapsedMs(since: lastHeartbeat) > 35_000 { return fail("control timeout") }
+    if let disconnectedAt, elapsedMs(since: disconnectedAt) > 20_000 { return fail("peer timeout") }
     ticks += 1
     let animate = !muted && !interrupted && UIApplication.shared.applicationState == .active
     let log = ticks % 50 == 0
@@ -262,6 +266,7 @@ private final class LiveCall: NSObject, RTCPeerConnectionDelegate, RTCDataChanne
   }
 
   func answer(_ sdp: String) {
+    heartbeat()
     peer?.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: sdp)) { [weak self] error in
       if let error { DispatchQueue.main.async { self?.fail("answer", error) } }
     }
@@ -353,12 +358,11 @@ private final class LiveCall: NSObject, RTCPeerConnectionDelegate, RTCDataChanne
     return final
   }
 
-  private func fail(_ reason: String, _ error: Error? = nil, event: [String: Any] = [:]) {
+  private func fail(_ reason: String, _ error: Error? = nil) {
     guard !closed else { return }
     var final = close("failed")
     final["reason"] = reason
     if let error = error as NSError? { final["error"] = "\(error.domain) \(error.code)" }
-    final.merge(event) { current, _ in current }
     emit("diagnostic", final)
     emit("state", ["state": reason == "denied" ? "denied" : "ended", "offer": ""])
   }
@@ -368,7 +372,12 @@ private final class LiveCall: NSObject, RTCPeerConnectionDelegate, RTCDataChanne
       guard let self, !self.closed else { return }
       self.emit("diagnostic", self.snapshot("peer \(name(newState))"))
       switch newState {
-      case .connected: self.updateConnection()
+      case .connected:
+        self.connected = true
+        self.disconnectedAt = nil
+        self.updateConnection()
+      case .disconnected:
+        if self.disconnectedAt == nil { self.disconnectedAt = CACurrentMediaTime() }
       case .failed, .closed: self.fail("peer \(name(newState))")
       default: break
       }
@@ -397,12 +406,7 @@ private final class LiveCall: NSObject, RTCPeerConnectionDelegate, RTCDataChanne
     let model = (event["session"] as? [String: Any])?["model"] as? String
     if type == "error" || type.contains("limit_reached") || type.contains("quota_exceeded")
       || (model != nil && model != "gpt-live-1.1-codex") {
-      let error = event["error"] as? [String: Any]
-      var detail: [String: Any] = ["event": code(type) ?? "unknown"]
-      if let value = code(error?["type"]) { detail["errorType"] = value }
-      if let value = code(error?["code"]) { detail["errorCode"] = value }
-      if model != nil, model != "gpt-live-1.1-codex" { detail["model"] = code(model) ?? "unknown" }
-      DispatchQueue.main.async { [weak self] in self?.fail("server event", event: detail) }
+      DispatchQueue.main.async { [weak self] in self?.fail("server event") }
     }
   }
 

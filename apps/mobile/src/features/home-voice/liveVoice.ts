@@ -4,11 +4,9 @@ import {
   isAtomCommandInterrupted,
   isAtomCommandOutcomeUnknown,
   runAtomCommand,
-  squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { type LiveVoiceEvent } from "@t3tools/contracts";
 import { requireOptionalNativeModule, type EventSubscription } from "expo";
-import Constants from "expo-constants";
 import { msg } from "gt-react-native";
 import { useEffect } from "react";
 import * as Dialog from "../../components/ui/Dialog";
@@ -25,9 +23,9 @@ import {
 
 interface NativeCall {
   start(id: string): Promise<void>;
+  heartbeat(id: string): Promise<void>;
   answer(id: string, sdp: string): Promise<void>;
   audio(id: string, muted: boolean, speaker: boolean): Promise<void>;
-  /** Resolves to the call's last native state, or an empty object when a failure already reported it. */
   stop(id: string): Promise<Record<string, unknown>>;
   addListener(
     name: "state",
@@ -37,7 +35,6 @@ interface NativeCall {
       offer: string;
     }) => void,
   ): EventSubscription;
-  /** Peer, ICE, data channel, RTP counters and audio route; never SDP, addresses or audio. */
   addListener(
     name: "diagnostic",
     listener: (event: { id: string } & Record<string, unknown>) => void,
@@ -48,18 +45,36 @@ interface NativeCall {
   ): EventSubscription;
 }
 
-const native =
-  Constants.expoConfig?.extra?.appVariant === "development"
-    ? requireOptionalNativeModule<NativeCall>("T3LiveVoice")
-    : null;
-export const liveVoice = native?.start ? native : null;
+const native = requireOptionalNativeModule<NativeCall>("T3LiveVoice");
+export const liveVoice = native?.heartbeat ? native : null;
+
+type EndReason = Extract<LiveVoiceEvent, { type: "ended" }>["reason"] | "denied";
+export function liveVoiceError(reason: EndReason) {
+  switch (reason) {
+    case "denied":
+      return m(msg("Microphone access is off"));
+    case "busy":
+      return m(msg("GPT-Live is in use on another device."));
+    case "changed":
+      return m(msg("Check Main and Orchestrator before calling again."));
+    case "allowance":
+      return m(msg("Codex could not confirm included usage. Check your plan and limits."));
+    case "setup":
+      return m(
+        msg(
+          "GPT-Live is unavailable. Check the server setup, pairing permissions and Codex sign-in.",
+        ),
+      );
+    case "disconnected":
+      return m(msg("GPT-Live disconnected. Call again to reconnect."));
+  }
+}
 
 function outcome(result: AtomCommandResult<unknown, unknown>) {
   if (result._tag === "Success") return "ended";
   if (isAtomCommandInterrupted(result)) return "interrupted";
   if (isAtomCommandOutcomeUnknown(result)) return "lost transport";
-  const error = squashAtomCommandFailure(result);
-  return `failed ${typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "error"}`;
+  return "failed";
 }
 
 function connect(call: NativeCall, thread: VoiceSession["thread"], peer: VoiceSession["peer"]) {
@@ -67,23 +82,23 @@ function connect(call: NativeCall, thread: VoiceSession["thread"], peer: VoiceSe
   const controller = new AbortController();
   const closeLog = openCallLog(thread);
   let answered = false;
+  let sequence = 0;
   const current = () =>
     !controller.signal.aborted && appAtomRegistry.get(voiceSessionAtom)?.thread === thread;
-  const fail = (denied = false) => {
+  const fail = (reason: EndReason = "disconnected") => {
     if (!current()) return;
     endVoiceSession();
-    Dialog.alert(
-      denied
-        ? m(msg("Microphone access is off"))
-        : m(
-            msg(
-              "GPT-Live disconnected. Check your connection and Codex allowance, then call again.",
-            ),
-          ),
-    );
+    Dialog.alert(liveVoiceError(reason));
   };
   const receive = (event: LiveVoiceEvent) => {
     if (!current()) return;
+    if (event.type === "ended") return fail(event.reason);
+    if (event.type === "heartbeat") {
+      void call.heartbeat(id).catch(() => fail());
+    }
+    if (event.type === "repeat") {
+      updateVoiceSession(({ live }) => (live ? { live: { ...live, repeat: true } } : {}));
+    }
     if (event.type === "answer") {
       answered = true;
       voiceLog("live answer");
@@ -92,12 +107,12 @@ function connect(call: NativeCall, thread: VoiceSession["thread"], peer: VoiceSe
     if (event.type === "transcript") {
       updateVoiceSession(({ live }) => {
         if (!live) return {};
-        const lineId = String(live.lines.length);
+        const lineId = String(sequence++);
         const line =
           event.role === "user"
             ? { kind: "user" as const, id: lineId, text: event.text }
             : { kind: "agent" as const, id: lineId, text: event.text, unheard: "" };
-        return { live: { ...live, lines: [...live.lines, line] } };
+        return { live: { ...live, lines: [...live.lines.slice(-499), line] } };
       });
     }
   };
@@ -115,7 +130,12 @@ function connect(call: NativeCall, thread: VoiceSession["thread"], peer: VoiceSe
             const options = source.questions?.flatMap((q) => q.options.map((o) => o.label)) ?? [];
             return [source.title, text, ...options].join(". ").slice(0, 600);
           });
-        const payload = { callId: id, main: peer.threadId, offer: event.offer, questions };
+        const payload = {
+          version: 1 as const,
+          main: peer.threadId,
+          offer: event.offer,
+          questions,
+        };
         const dial = (retry: boolean): Promise<void> =>
           runAtomCommand(
             appAtomRegistry,
@@ -145,7 +165,7 @@ function connect(call: NativeCall, thread: VoiceSession["thread"], peer: VoiceSe
         break;
       case "denied":
       case "ended":
-        fail(event.state === "denied");
+        fail(event.state === "denied" ? "denied" : "disconnected");
         break;
     }
   });
@@ -172,7 +192,12 @@ export function LiveVoiceRunner({ session }: { readonly session: VoiceSession })
   useEffect(() => (liveVoice ? connect(liveVoice, thread, peer) : undefined), [thread, peer]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- synchronize the native track and audio route
   useEffect(() => {
-    void liveVoice?.audio(thread.threadId, muted, speaker);
+    void liveVoice?.audio(thread.threadId, muted, speaker).catch(() => {
+      if (appAtomRegistry.get(voiceSessionAtom)?.thread === thread) {
+        endVoiceSession();
+        Dialog.alert(liveVoiceError("disconnected"));
+      }
+    });
   }, [thread, muted, speaker]);
   return null;
 }

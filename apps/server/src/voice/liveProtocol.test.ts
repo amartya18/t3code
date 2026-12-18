@@ -89,9 +89,9 @@ it("keeps a live call through allowance updates until usage runs out or turns un
     });
 });
 
-function connected() {
+function connected(recent: string[] = []) {
   const session = new RealtimeSession();
-  session.start();
+  session.start(recent);
   session.receive("thread/realtime/started", { version: "v3" });
   expect(session.receive("thread/realtime/sdp", { sdp: "answer" })).toEqual({
     type: "answer",
@@ -121,8 +121,8 @@ it("releases a handoff once, only after the matching blocked turn completes", ()
   expect(session.waiting).toBe(false);
 });
 
-it("sends a request the realtime model repeats under new ids once until the user speaks again", () => {
-  const session = connected();
+it("withholds new-id retries even after delayed or unrelated speech and on redial", () => {
+  const session = connected(["Previous request"]);
   let ids = 0;
   const delegate = (text: string) => {
     ids += 1;
@@ -135,20 +135,21 @@ it("sends a request the realtime model repeats under new ids once until the user
     return session.receive("turn/completed", { turn: { id: turnId } });
   };
   expect(delegate("Pick blue.")).toMatchObject({ type: "handoff", text: "Pick blue." });
-  for (const repeat of ["Pick blue.", " pick  BLUE. "]) expect(delegate(repeat)).toBeUndefined();
+  expect(delegate("Pick blue.")).toEqual({ type: "repeat" });
+  for (let i = 0; i < 69; i++) expect(delegate(" pick  BLUE! ")).toBeUndefined();
   expect(delegate("Pick red.")).toMatchObject({ text: "Pick red." });
   expect(delegate("Pick blue.")).toBeUndefined();
   session.receive("thread/realtime/transcript/delta", { role: "assistant", delta: " words" });
   session.receive("thread/realtime/transcript/done", { role: "assistant", text: "words" });
   expect(delegate("Pick red.")).toBeUndefined();
   session.receive("thread/realtime/transcript/delta", { role: "user", delta: " words" });
-  expect(delegate("Pick blue.")).toMatchObject({ text: "Pick blue." });
-  expect(delegate("Pick red.")).toMatchObject({ text: "Pick red." });
+  expect(delegate("Pick blue.")).toBeUndefined();
   session.receive("thread/realtime/transcript/done", { role: "user", text: "words" });
   expect(delegate("Pick red.")).toBeUndefined();
-  session.receive("thread/realtime/transcript/done", { role: "user", text: "words" });
-  expect(delegate("Pick red.")).toMatchObject({ text: "Pick red." });
-  expect(session.stage).toContain("repeats withheld: 5");
+  session.receive("thread/realtime/transcript/done", { role: "user", text: "Pick blue." });
+  expect(delegate("Pick blue")).toBeUndefined();
+  expect(delegate("Previous request.")).toBeUndefined();
+  expect(delegate("Pick blue again.")).toMatchObject({ text: "Pick blue again." });
   expect(session.waiting).toBe(false);
 });
 

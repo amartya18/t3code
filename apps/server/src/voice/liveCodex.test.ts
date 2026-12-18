@@ -1,17 +1,14 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import * as HostProcess from "@t3tools/shared/HostProcess";
 import type * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as FileSystem from "effect/FileSystem";
-import * as Path from "effect/Path";
 import { ChildProcessSpawner } from "effect/process";
 import * as Queue from "effect/Queue";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
-import { openCodex } from "./liveCodex.ts";
+import { connectCodex } from "./liveCodex.ts";
 import { LiveTrace } from "./liveProtocol.ts";
 
 const allowance = {
@@ -56,6 +53,7 @@ const fakeAppServer = Effect.gen(function* () {
   const out = yield* Queue.unbounded<Uint8Array, Cause.Done>();
   const exit = yield* Deferred.make<ChildProcessSpawner.ExitCode>();
   const requests: string[] = [];
+  const responses = { ...results };
   const waiters: Array<{ method: string; count: number; heard: Deferred.Deferred<void> }> = [];
   const held = new Set<string>();
   const write = (body: unknown) =>
@@ -71,7 +69,7 @@ const fakeAppServer = Effect.gen(function* () {
       if (waiter.method === method && waiter.count === count)
         Deferred.doneUnsafe(waiter.heard, Effect.void);
     if (held.has(method)) return;
-    write({ id, result: results[method] });
+    write({ id, result: responses[method] });
     if (method === "thread/realtime/start") {
       notify("thread/realtime/started", { version: "v3" });
       notify("thread/realtime/sdp", { sdp: "v=0 answer" });
@@ -106,31 +104,12 @@ const fakeAppServer = Effect.gen(function* () {
         yield* Deferred.succeed(waiter.heard, undefined);
       yield* Deferred.await(waiter.heard);
     });
-  return { handle, requests, held, notify, quit, heard };
-});
-
-const withCli = Effect.fn(function* (app: Effect.Success<typeof fakeAppServer>) {
-  const fs = yield* FileSystem.FileSystem;
-  const { join } = yield* Path.Path;
-  const home = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
-  const release = join(
-    home,
-    ".codex/packages/standalone/releases/0.177.4-x86_64-unknown-linux-musl",
-  );
-  yield* fs.makeDirectory(join(release, "bin"), { recursive: true });
-  yield* fs.writeFileString(join(release, "bin/codex"), "");
-  yield* fs.makeDirectory(join(home, ".local/bin"), { recursive: true });
-  yield* fs.symlink(join(release, "bin/codex"), join(home, ".local/bin/codex"));
-  return { home, spawner: ChildProcessSpawner.make(() => Effect.succeed(app.handle)) };
+  return { handle, requests, responses, held, notify, quit, heard };
 });
 
 const callOpen = Effect.fn(function* (trace: LiveTrace) {
   const app = yield* fakeAppServer;
-  const { home, spawner } = yield* withCli(app);
-  const codex = yield* openCodex(trace).pipe(
-    Effect.provideService(HostProcess.HomeDirectory, home),
-    Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-  );
+  const codex = yield* connectCodex(trace, app.handle);
   yield* codex.start("v=0 offer", [], []);
   return { app, codex };
 });
@@ -182,4 +161,16 @@ it.live("names a CLI exit, and leaves a hang-up to the fallback once cleanup sta
     expect(app.requests).toContain("thread/realtime/stop");
     expect(yield* hungUp.report("client")).toMatchObject({ reason: "client" });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live("refuses an API key before reading limits or starting any thread", () =>
+  Effect.gen(function* () {
+    const app = yield* fakeAppServer;
+    app.responses["account/read"] = { account: { type: "apiKey" } };
+    const trace = new LiveTrace(0);
+    yield* Effect.flip(Effect.scoped(connectCodex(trace, app.handle)));
+    expect(app.requests).toEqual(["initialize", "account/read"]);
+    expect(trace.failure?.kind).toBe("allowance");
+    expect(yield* app.handle.exitCode).toBe(137);
+  }).pipe(Effect.provide(NodeServices.layer)),
 );

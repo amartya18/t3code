@@ -2521,6 +2521,7 @@ export const layerWsRpc = (
                 }
               : environment,
           auth,
+          ...(liveVoice.status ? { liveVoice: liveVoice.status } : {}),
           cwd: config.cwd,
           hostname: yield* HostProcess.Hostname,
           keybindingsConfigPath: config.keybindingsConfigPath,
@@ -4429,7 +4430,7 @@ export const layerWsRpc = (
         [WS_METHODS.homeDisable]: (_input) => home.disable,
         [WS_METHODS.homeStartFresh]: (_input) => home.startFresh,
         [WS_METHODS.homeSetOrchestrator]: (input) => home.setOrchestrator(input.modelSelection),
-        [WS_METHODS.liveVoice]: liveVoice,
+        [WS_METHODS.liveVoice]: liveVoice.stream,
         [WS_METHODS.voiceGateOpen]: (input) =>
           Stream.unwrap(
             agentCalls

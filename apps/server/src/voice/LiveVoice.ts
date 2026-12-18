@@ -1,3 +1,5 @@
+import * as DateTime from "effect/DateTime";
+import * as Queue from "effect/Queue";
 import * as Deferred from "effect/Deferred";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -8,9 +10,10 @@ import * as Path from "effect/Path";
 import * as Option from "effect/Option";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
-import * as Hex from "effect/encoding/Hex";
 import * as Schema from "effect/Schema";
 import {
+  clientRpcRequiredScopes,
+  WS_METHODS,
   CommandId,
   MessageId,
   type LiveVoiceInput,
@@ -25,14 +28,15 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as AgentCalls from "../agentCall/AgentCalls.ts";
 import {
+  CLOUD_CONNECT_SUBJECT,
   INTERNAL_ADMINISTRATIVE_BOOTSTRAP_SUBJECT,
   type AuthenticatedSession,
 } from "../auth/EnvironmentAuth.ts";
-import { ServerConfig, telemetryChannel } from "../config.ts";
+import { ServerConfig } from "../config.ts";
 import * as HomeService from "../home/HomeService.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
-import { openCodex, type HistoryLine } from "./liveCodex.ts";
+import { openCodex, voiceInstallation, type HistoryLine } from "./liveCodex.ts";
 import { isLiveFailure, LiveFailure, LiveTrace, type LiveEvent } from "./liveProtocol.ts";
 
 interface VoiceLease {
@@ -79,11 +83,13 @@ const readLine = Schema.decodeUnknownOption(
   ),
 );
 
+const resumeWindowMs = 15 * 60_000;
+
 const resume = Effect.fn("LiveVoice.resume")(function* (file: FileSystem.File) {
   const { size, mtime } = yield* file.stat;
   if (
     size === 0n ||
-    (yield* Clock.currentTimeMillis) - (Option.getOrNull(mtime)?.getTime() ?? 0) > 900_000
+    (yield* Clock.currentTimeMillis) - (Option.getOrNull(mtime)?.getTime() ?? 0) > resumeWindowMs
   )
     return [];
   if (size > 4096n) yield* file.seek(size - 4096n, "start");
@@ -132,14 +138,42 @@ function history(messages: readonly OrchestrationV2ConversationMessage[], previo
   return items.concat(previous);
 }
 
+function endReason(failure: LiveFailure | undefined, fallback: string) {
+  const reason = failure?.kind ?? fallback;
+  if (reason === "busy" || reason === "changed" || reason === "allowance") return reason;
+  if (
+    ["version", "invalid", "unavailable"].includes(reason) ||
+    failure?.method?.startsWith("account/")
+  )
+    return "setup";
+  return "disconnected";
+}
+
 export const makeLiveVoice = Effect.fn("LiveVoice.make")(function* (session: AuthenticatedSession) {
   const config = yield* ServerConfig;
-  const enabled =
-    telemetryChannel === "dev" &&
-    (yield* HostProcess.Environment).T3CODE_GPT_LIVE === "1" &&
+  const enabled = (yield* HostProcess.Environment).T3CODE_GPT_LIVE === "included-only";
+  const paired =
+    session.method !== "browser-session-cookie" &&
     (session.subject === "one-time-token" ||
-      session.subject === INTERNAL_ADMINISTRATIVE_BOOTSTRAP_SUBJECT) &&
-    session.method !== "browser-session-cookie";
+      session.subject === CLOUD_CONNECT_SUBJECT ||
+      session.subject === INTERNAL_ADMINISTRATIVE_BOOTSTRAP_SUBJECT);
+  const permitted =
+    paired &&
+    clientRpcRequiredScopes(WS_METHODS.liveVoice, undefined).every((scope) =>
+      session.scopes.includes(scope),
+    );
+  const installation =
+    enabled && permitted
+      ? yield* voiceInstallation(config.baseDir).pipe(Effect.orElseSucceed(() => undefined))
+      : undefined;
+  const status =
+    !enabled || !paired
+      ? undefined
+      : !permitted
+        ? "permission"
+        : installation
+          ? "available"
+          : "setup";
   const home = yield* HomeService.HomeService;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -149,9 +183,7 @@ export const makeLiveVoice = Effect.fn("LiveVoice.make")(function* (session: Aut
   const crypto = yield* Digest.Digest;
   const random = yield* SecureRandom.SecureRandom;
   const digest = (...keys: string[]) =>
-    crypto
-      .digest(Digest.sha256, new TextEncoder().encode(encode(keys)))
-      .pipe(Effect.map(Hex.encode));
+    crypto.digestHex(Digest.sha256, new TextEncoder().encode(encode(keys)));
   const codexContext = Context.make(FileSystem.FileSystem, fs).pipe(
     Context.add(Path.Path, path),
     Context.add(
@@ -165,7 +197,7 @@ export const makeLiveVoice = Effect.fn("LiveVoice.make")(function* (session: Aut
     trace: LiveTrace,
   ) {
     if (
-      !enabled ||
+      !installation ||
       !offer.startsWith("v=0") ||
       !offer.includes("m=audio ") ||
       offer.includes("m=video ")
@@ -190,16 +222,24 @@ export const makeLiveVoice = Effect.fn("LiveVoice.make")(function* (session: Aut
         noFollow: true,
       });
       const previous = yield* resume(file);
-      const codex = yield* openCodex(trace).pipe(Effect.provideContext(codexContext));
+      const codex = yield* openCodex(trace, installation).pipe(Effect.provideContext(codexContext));
       const { messages } = yield* threads.getThreadRecords(main, ["messages"], {
         recentMessageLimit: 24,
       });
-      yield* codex.start(offer, history(messages, previous), questions);
+      const prefix = `live-voice:${key}:`;
+      const since = (yield* Clock.currentTimeMillis) - resumeWindowMs;
+      const recent = messages
+        .filter(
+          (m) =>
+            m.voiceRelay && m.id.startsWith(prefix) && DateTime.toEpochMillis(m.createdAt) >= since,
+        )
+        .map((m) => m.text);
       const requireCurrent = Effect.gen(function* () {
         if ((yield* current) !== worker)
           return yield* trace.fail(new LiveFailure({ kind: "changed" }));
       });
-      const prefix = `live-voice:${key}:`;
+      yield* requireCurrent;
+      yield* codex.start(offer, history(messages, previous), questions, recent);
       const handle = Effect.fn("LiveVoice.handle")(function* (event: LiveEvent) {
         if (event.type === "transcript") {
           yield* file.writeAll(new TextEncoder().encode(encode(event) + "\n"));
@@ -207,6 +247,7 @@ export const makeLiveVoice = Effect.fn("LiveVoice.make")(function* (session: Aut
         if (event.type === "answer") yield* trace.answered;
         if (event.type !== "handoff") return [event];
         yield* requireCurrent;
+        if (trace.failure) return yield* trace.failure;
         const id = prefix + (yield* digest(event.id));
         yield* threads.sendToThread({
           threadId: main,
@@ -286,53 +327,71 @@ export const makeLiveVoice = Effect.fn("LiveVoice.make")(function* (session: Aut
         Stream.flattenIterable,
         Stream.mergeEffect(news),
         Stream.mergeEffect(monitor),
+        Stream.merge(
+          Stream.tick("5 seconds").pipe(Stream.map(() => ({ type: "heartbeat" }) as const)),
+          { haltStrategy: "left" },
+        ),
       );
     });
-    return Stream.unwrap(run).pipe(
-      Stream.interruptWhen(
+    return { run, lease };
+  });
+
+  const runCall = Effect.fn("LiveVoice.runCall")(function* (
+    input: LiveVoiceInput,
+    trace: LiveTrace,
+    queue: Queue.Enqueue<LiveVoiceEvent>,
+  ) {
+    const { run, lease } = yield* connect(input, trace);
+    yield* Stream.unwrap(run).pipe(
+      Stream.runForEach((event) =>
+        Queue.offer(queue, event).pipe(
+          Effect.timeoutOrElse({
+            duration: "20 seconds",
+            orElse: () => trace.fail(new LiveFailure({ kind: "backpressure" })),
+          }),
+        ),
+      ),
+      Effect.raceFirst(
         Deferred.await(lease.stop).pipe(
           Effect.andThen(trace.note(new LiveFailure({ kind: "takeover" }))),
         ),
       ),
-      Stream.interruptWhen(
-        Effect.sleep("10 minutes").pipe(
-          Effect.andThen(trace.note(new LiveFailure({ kind: "cap" }))),
-        ),
-      ),
     );
-  });
-  const known = ["busy", "changed", "version", "invalid", "closed"];
-  return (input: LiveVoiceInput): Stream.Stream<LiveVoiceEvent> =>
-    Stream.unwrap(
-      Effect.gen(function* () {
-        const trace = new LiveTrace(yield* Clock.currentTimeMillis);
-        let end: LiveFailure | string = "ended";
-        return Stream.unwrap(connect(input, trace)).pipe(
-          Stream.catch((reason) => {
-            end = isLiveFailure(reason)
-              ? reason
-              : known.includes(String(reason))
-                ? String(reason)
-                : "unavailable";
-            return Stream.empty;
-          }),
-          Stream.onExit((exit) =>
-            trace
-              .report(
-                Exit.isSuccess(exit)
-                  ? end
-                  : Cause.hasInterruptsOnly(exit.cause)
-                    ? "client"
-                    : "defect",
-              )
-              .pipe(
-                Effect.flatMap((report) =>
-                  Effect.logInfo("Live voice stopped", { call: input.callId, ...report }),
-                ),
-              ),
-          ),
-          Stream.concat(Stream.make({ type: "ended" } as const)),
-        );
-      }),
+  }, Effect.scoped);
+
+  const stream = (input: LiveVoiceInput): Stream.Stream<LiveVoiceEvent> =>
+    Stream.callback<LiveVoiceEvent>(
+      (queue) =>
+        Effect.gen(function* () {
+          const trace = new LiveTrace(yield* Clock.currentTimeMillis);
+          let end = "ended";
+          yield* runCall(input, trace, queue).pipe(
+            Effect.catch((reason) => {
+              end = isLiveFailure(reason)
+                ? reason.kind
+                : typeof reason === "string" &&
+                    ["busy", "changed", "version", "invalid", "closed"].includes(reason)
+                  ? reason
+                  : "unavailable";
+              return Effect.void;
+            }),
+            Effect.onExit((exit) =>
+              trace
+                .report(
+                  Exit.isSuccess(exit)
+                    ? end
+                    : Cause.hasInterruptsOnly(exit.cause)
+                      ? "client"
+                      : "defect",
+                )
+                .pipe(Effect.flatMap((report) => Effect.logInfo("Live voice stopped", report))),
+            ),
+          );
+          yield* Queue.offer(queue, { type: "ended", reason: endReason(trace.failure, end) }).pipe(
+            Effect.timeoutOption("5 seconds"),
+          );
+        }).pipe(Effect.ensuring(Queue.end(queue)), Effect.forkScoped),
+      { bufferSize: 1 },
     );
+  return { status, stream } as const;
 });

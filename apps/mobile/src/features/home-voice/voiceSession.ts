@@ -59,7 +59,11 @@ export interface VoicePeer extends ScopedThreadRef {
 }
 
 export interface VoiceSession {
-  readonly live?: { readonly lines: readonly TranscriptLine[]; readonly paused: boolean };
+  readonly live?: {
+    readonly lines: readonly TranscriptLine[];
+    readonly paused: boolean;
+    readonly repeat?: boolean;
+  };
   readonly thread: ScopedThreadRef;
   readonly threadCreated: boolean;
   readonly peer: VoicePeer;

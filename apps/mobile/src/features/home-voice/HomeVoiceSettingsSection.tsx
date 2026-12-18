@@ -15,17 +15,20 @@ import { SheetHeader } from "../../components/ui/SheetHeader";
 import { formatBytes } from "@t3tools/shared/formatBytes";
 import { groupByProvider, type ModelOption } from "../../lib/modelOptions";
 import { useProjects } from "../../state/entities";
-import { homesAtom } from "../../state/home";
+import type { EnvironmentId } from "@t3tools/contracts";
+import { serverEnvironment } from "../../state/server";
+import { homesAtom, homeEnvironment } from "../../state/home";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { engineConfig, VOICE_SUPPORT } from "./voiceEngine";
 import { setVoiceDiagnostics } from "./voiceDiagnostics";
 import { withLowEffort } from "./voiceInstances";
 import { useVoiceModelOptions, voiceReasoning } from "./voiceModels";
-import { liveVoice } from "./liveVoice";
+import { liveVoice, liveVoiceError } from "./liveVoice";
 import { voiceSessionAtom } from "./voiceSession";
 import {
   agentCallsSettingAtom,
   liveVoiceSettingAtom,
+  setLiveVoice,
   PARADEE_VOICES,
   saveVoiceSettings,
   useVoiceModeSettings,
@@ -157,11 +160,36 @@ export function VoiceSessionSheet() {
   );
 }
 
+function LiveVoiceRow({ id, hasWorker }: { id: EnvironmentId; hasWorker: boolean }) {
+  const gt = useGT();
+  const enabled = useAtomValue(liveVoiceSettingAtom(id));
+  const config = useAtomValue(serverEnvironment.configValueAtom(id));
+  const permitted = useAtomValue(homeEnvironment.liveVoice.permissionAtom(id));
+  if (!enabled && (!liveVoice || !config?.liveVoice)) return null;
+  const available = liveVoice && config?.liveVoice === "available" && permitted;
+  return (
+    <ListToggleRow
+      icon={{ ios: "waveform", android: "smartphone" }}
+      label={[gt`GPT-Live for Main`, config?.environment.label].filter(Boolean).join(" · ")}
+      description={
+        !available
+          ? liveVoiceError("setup")
+          : !hasWorker
+            ? liveVoiceError("changed")
+            : gt`Outgoing calls use your included Codex allowance. OpenAI receives audio, recent chat, open questions and replies. Your server keeps transcripts and sends requests to Main. T3 does not record audio.`
+      }
+      disabled={!enabled && (!available || !hasWorker)}
+      value={enabled}
+      onValueChange={(on) => void setLiveVoice(id, on)}
+    />
+  );
+}
+
 export function HomeVoiceSettingsSection() {
   const gt = useGT();
   const settings = useVoiceModeSettings();
-  const live = useAtomValue(liveVoiceSettingAtom);
-  const home = useAtomValue(homesAtom)[0];
+  const homes = useAtomValue(homesAtom);
+  const home = homes[0];
   const environmentId = settings?.environmentId ?? home?.environmentId;
   const projects = useProjects().filter((project) => project.environmentId === environmentId);
   const project = projects.find((candidate) => candidate.id === settings?.projectId);
@@ -171,15 +199,9 @@ export function HomeVoiceSettingsSection() {
       title={gt`Voice mode`}
       footer={gt`Starts from the voice button in Home's chat. Saved on this device.`}
     >
-      {liveVoice ? (
-        <ListToggleRow
-          icon={{ ios: "waveform", android: "smartphone" }}
-          label={gt`GPT-Live for Main`}
-          description={gt`Call from Main for up to 10 minutes using your Codex allowance. Audio goes directly to OpenAI, along with recent chat, open questions and replies. T3 saves only the transcript.`}
-          value={live}
-          onValueChange={(on) => void saveVoiceSettings({ liveVoice: on })}
-        />
-      ) : null}
+      {homes.map(({ environmentId: id, orchestratorThreadId }) => (
+        <LiveVoiceRow key={id} id={id} hasWorker={orchestratorThreadId !== null} />
+      ))}
       <MenuRow
         icon="folder"
         label={gt`Project`}
