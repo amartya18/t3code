@@ -4390,9 +4390,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     props.homeMain
       ? turns.filter(
           (row) =>
-            row.type !== "pending-fold" &&
-            row.type !== "thinking" &&
-            !(row.type === "run-fold" && row.workingSince !== undefined),
+            row.type !== "pending-fold" && row.type !== "thinking" && row.type !== "run-fold",
         )
       : turns,
     guestShare,
