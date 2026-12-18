@@ -1,6 +1,7 @@
 import {
   EnvironmentId,
   OrchestrationMessageContext,
+  RunId,
   RuntimeRequestId,
   type ServerSettings,
   ThreadId,
@@ -22,6 +23,7 @@ import {
   homePlainAnswerTarget,
   homeRequestResult,
   homeReplyAtom,
+  isHomeMainAssistantVisible,
   homeAnswerControl,
   type HomeHost,
   homeKey,
@@ -48,6 +50,40 @@ const home = (environmentId: EnvironmentId): HomeHost => ({
 
 const noLinks = () => new Set<EnvironmentId>();
 const decodeContext = Schema.decodeUnknownSync(OrchestrationMessageContext);
+
+it("replaces Working with the settled Main answer without flashing a completed item first", () => {
+  const runId = RunId.make("proof");
+  const active = { runId, status: "running" } as const;
+  const settled = { runId, status: "completed" } as const;
+  const source = v2MessageRow("Proof ready", 1).item;
+  if (source.type !== "user_message") throw new Error("Expected a message");
+  const answer = { ...source, runId, type: "assistant_message", streaming: false } as const;
+  const final = { ...answer, phase: "final_answer" } as const;
+  const progress = { ...answer, phase: "commentary" } as const;
+
+  expect(isHomeMainAssistantVisible(progress, progress, active)).toBe(false);
+  expect(isHomeMainAssistantVisible(final, final, active)).toBe(false);
+  expect(isHomeMainAssistantVisible(answer, answer, active)).toBe(false);
+  expect(isHomeMainAssistantVisible(progress, progress, settled)).toBe(false);
+  expect(isHomeMainAssistantVisible(final, final, settled)).toBe(true);
+  const silent = { runId, text: "" };
+  const image = { ...silent, attachments: [{ id: "proof" }] };
+  expect(isHomeMainAssistantVisible(silent, final, settled)).toBe(false);
+  expect(isHomeMainAssistantVisible(image, final, active)).toBe(false);
+  expect(isHomeMainAssistantVisible(image, final, settled)).toBe(true);
+  expect(isHomeMainAssistantVisible(answer, answer, { runId, status: "failed" })).toBe(true);
+  expect(isHomeMainAssistantVisible(answer, answer, { ...active, runId: RunId.make("next") })).toBe(
+    true,
+  );
+  expect(
+    isHomeMainAssistantVisible(
+      answer,
+      { ...answer, phase: "partial_answer" },
+      { runId, status: "interrupted" },
+    ),
+  ).toBe(true);
+  expect(isHomeMainAssistantVisible(answer, { ...answer, delivery: "async" }, active)).toBe(true);
+});
 
 it("recovers the precise Main reply after reload without making pasted quotes navigable", () => {
   const threadId = home(laptop).threadId;

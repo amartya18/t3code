@@ -5,6 +5,9 @@ import {
   MessageId,
   type OrchestrationV2GetTurnItemInput,
   type OrchestrationV2GetTurnItemResult,
+  type OrchestrationV2RunStatus,
+  type OrchestrationV2TurnItem,
+  type RunId,
   TurnItemId,
   isHomeLaunchedThreadId,
   isHomeOrchestratorThreadId,
@@ -164,6 +167,34 @@ const NO_LINKS: ReadonlySet<EnvironmentId> = new Set();
 /** Main: Home's thread while an Orchestrator runs behind it. */
 export const isHomeMain = (home: ServerSettings["home"], threadId: ThreadId | undefined) =>
   home.orchestratorThreadId !== null && home.threadId === threadId;
+
+const ACTIVE_RUN_STATUSES: ReadonlySet<OrchestrationV2RunStatus> = new Set([
+  "preparing",
+  "queued",
+  "starting",
+  "running",
+  "waiting",
+]);
+
+export function isHomeMainAssistantVisible(
+  message: {
+    readonly runId: RunId | null;
+    readonly text: string;
+    readonly attachments?: ReadonlyArray<unknown> | undefined;
+  },
+  item: OrchestrationV2TurnItem | undefined,
+  latestRun: { readonly runId: RunId; readonly status: OrchestrationV2RunStatus } | null,
+): boolean {
+  if (!message.attachments?.length && !message.text.trim()) return false;
+  const assistant = item?.type === "assistant_message" ? item : undefined;
+  if (assistant?.delivery === "async") return true;
+  if (assistant?.phase === "commentary" && !message.attachments?.length) return false;
+  return (
+    latestRun === null ||
+    latestRun.runId !== (message.runId ?? assistant?.runId) ||
+    !ACTIVE_RUN_STATUSES.has(latestRun.status)
+  );
+}
 
 export const homeKey = (home: Pick<HomeHost, "environmentId" | "threadId">) =>
   scopedThreadKey(scopeThreadRef(home.environmentId, home.threadId));

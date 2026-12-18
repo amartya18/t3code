@@ -3406,6 +3406,7 @@ function useThreadFeedPresentation(
     useVoiceRelayFeed(props.feed, props.environmentId, props.threadId),
     props.environmentId,
     props.threadId,
+    props.latestRun,
   );
   return appendPendingThreadMessages(
     deriveThreadFeedPresentation(

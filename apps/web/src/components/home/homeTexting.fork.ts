@@ -1,9 +1,13 @@
-import { homeRequestKey, isHomeMain } from "@t3tools/client-runtime/state/home";
+import {
+  homeRequestKey,
+  isHomeMain,
+  isHomeMainAssistantVisible,
+} from "@t3tools/client-runtime/state/home";
 import { isHomeThreadId, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
 
 import { useEnvironmentSettings } from "~/hooks/useSettings";
 import type { WorkLogEntry } from "../../session-logic";
-import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
+import type { MessagesTimelineRow, TimelineLatestRun } from "../chat/MessagesTimeline.logic";
 
 /** While an Orchestrator runs, Main shows only the conversation, its notices and errors. */
 export function useHomeTexting(environmentId: EnvironmentId, threadId: ThreadId | undefined) {
@@ -34,7 +38,10 @@ const REQUEST_CARDS: ReadonlySet<string> = new Set([
   "handoff_request",
 ]);
 
-function homeTextingRows(rows: MessagesTimelineRow[]): MessagesTimelineRow[] {
+function homeTextingRows(
+  rows: MessagesTimelineRow[],
+  latestRun: TimelineLatestRun | null,
+): MessagesTimelineRow[] {
   const seen = new Set<string>();
   return rows.flatMap((row): Array<MessagesTimelineRow> => {
     if (row.kind === "work") {
@@ -52,7 +59,7 @@ function homeTextingRows(rows: MessagesTimelineRow[]): MessagesTimelineRow[] {
       return [kept.length === row.groupedEntries.length ? row : { ...row, groupedEntries: kept }];
     }
     if (row.kind === "message" && row.message.role === "assistant") {
-      if (!row.message.text.trim() && !row.message.attachments?.length) return [];
+      if (!isHomeMainAssistantVisible(row.message, row.projectedItem?.item, latestRun)) return [];
       return [{ ...row, showAssistantMeta: false, showAssistantCopyButton: false }];
     }
     if (row.kind === "event" && REQUEST_CARDS.has(row.projectedItem.item.type)) return [row];
@@ -65,9 +72,10 @@ export function useHomeTextingRows(
   environmentId: EnvironmentId,
   threadId: ThreadId | undefined,
   rows: MessagesTimelineRow[],
+  latestRun: TimelineLatestRun | null,
 ) {
   const texting = useHomeTexting(environmentId, threadId);
-  if (texting) return { texting, shownRows: homeTextingRows(rows) };
+  if (texting) return { texting, shownRows: homeTextingRows(rows, latestRun) };
   if (!threadId || !isHomeThreadId(threadId)) return { texting, shownRows: rows };
   const notices = new Set<string>();
   const shownRows = rows.filter((row) => {

@@ -1,6 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
-import { homeRequestKey, isHomeMain } from "@t3tools/client-runtime/state/home";
-import type { ThreadFeedEntry } from "@t3tools/client-runtime/work-log/thread-feed";
+import {
+  homeRequestKey,
+  isHomeMain,
+  isHomeMainAssistantVisible,
+} from "@t3tools/client-runtime/state/home";
+import type {
+  ThreadFeedEntry,
+  ThreadFeedLatestRun,
+} from "@t3tools/client-runtime/work-log/thread-feed";
 import type {
   EnvironmentId,
   HomeNoticeNotificationSource,
@@ -36,14 +43,16 @@ const TEXTING_ITEMS: ReadonlySet<OrchestrationV2TurnItem["type"]> = new Set([
 const keepsActivity = (activity: { projectedItem: { item: OrchestrationV2TurnItem } }) =>
   isHomeNotice(activity.projectedItem.item) || TEXTING_ITEMS.has(activity.projectedItem.item.type);
 
-const textingEntries = (feed: ReadonlyArray<ThreadFeedEntry>) => {
+const textingEntries = (
+  feed: ReadonlyArray<ThreadFeedEntry>,
+  latestRun: ThreadFeedLatestRun | null,
+) => {
   const requests = new Set<string>();
   return feed.flatMap((entry): Array<ThreadFeedEntry> => {
     if (
       entry.type === "message" &&
       entry.message.role === "assistant" &&
-      !entry.message.text.trim() &&
-      !entry.message.attachments.length
+      !isHomeMainAssistantVisible(entry.message, entry.message.projectedItem?.item, latestRun)
     )
       return [];
     if (entry.type !== "activity-group") return [entry];
@@ -65,6 +74,7 @@ export function useHomeTextingFeed(
   feed: ReadonlyArray<ThreadFeedEntry>,
   environmentId: EnvironmentId,
   threadId: ThreadId,
+  latestRun: ThreadFeedLatestRun | null,
 ): ReadonlyArray<ThreadFeedEntry> {
-  return useHomeTexting(environmentId, threadId) ? textingEntries(feed) : feed;
+  return useHomeTexting(environmentId, threadId) ? textingEntries(feed, latestRun) : feed;
 }

@@ -767,6 +767,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     activeThreadEnvironmentId,
     citationThreadRef?.threadId,
     rawRows,
+    latestRun,
   );
   const rows = useStableRows(shownRows, listIdentityKey);
   const readAloudSettings = useClientSettings((settings) => settings.readAloud);
