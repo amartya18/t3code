@@ -31,6 +31,8 @@ import {
   type EnvironmentRpcStreamFailure,
   type EnvironmentRpcStreamValue,
   type EnvironmentSubscriptionRpcTag,
+  type EnvironmentStreamCommandRpcTag,
+  runStreamGuarded,
   type EnvironmentUnaryRpcTag,
   EnvironmentRpcUnavailableError,
   isLostTransportCause,
@@ -1114,6 +1116,36 @@ export function createEnvironmentRpcSubscriptionAtomFamily<
         : options.transform(stream);
     },
   });
+}
+
+export function createEnvironmentRpcStreamCommand<
+  R,
+  ER,
+  Tag extends EnvironmentStreamCommandRpcTag,
+>(runtime: Atom.AtomRuntime<EnvironmentRegistry.EnvironmentRegistry | R, ER>, tag: Tag) {
+  return {
+    ...createEnvironmentCommand(runtime, {
+      label: tag,
+      execute: (
+        {
+          payload,
+          receive,
+        }: {
+          payload: EnvironmentRpcInput<Tag>;
+          receive: (event: EnvironmentRpcStreamValue<Tag>) => void;
+        },
+        registry,
+      ) =>
+        runStreamGuarded(tag, payload).pipe(
+          Stream.runForEach((event) => Effect.sync(() => receive(event))),
+          Effect.provideService(RpcPermissionGuard, {
+            authorize: (id, method, input) =>
+              createCommandPermissions(runtime, method).authorize(registry, id, input),
+          }),
+        ),
+    }),
+    permissionAtom: createCommandPermissions(runtime, tag).permissionAtom,
+  };
 }
 
 export function createEnvironmentRpcCommand<

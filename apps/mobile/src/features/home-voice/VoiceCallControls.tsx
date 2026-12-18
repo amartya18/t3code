@@ -24,6 +24,7 @@ import { voiceEngine } from "../../../modules/t3-voice-mode";
 import { AppText } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
 import { micWaveEnergy, smoothMicLevel, SWEEPS, waveBar, type WaveMoment } from "./callWave";
+import { liveVoice } from "./liveVoice";
 import { voiceSpeechAtom } from "./useVoiceSpeech";
 import { VoiceCallSymbol } from "./VoiceCallSymbol";
 import { endVoiceSession, updateVoiceSession, type VoiceSession } from "./voiceSession";
@@ -177,12 +178,16 @@ export function useVoiceWave(): VoiceWave {
   useEffect(() => {
     let smoothed = 0;
     let lastAtMs = 0;
-    const subscription = voiceEngine?.addListener("micLevel", (event) => {
+    const hear = (event: { readonly level: number; readonly atMs: number }) => {
       smoothed = smoothMicLevel(smoothed, event.level, event.atMs - lastAtMs);
       lastAtMs = event.atMs;
       level.set(smoothed);
-    });
-    return () => subscription?.remove();
+    };
+    const subscriptions = [
+      voiceEngine?.addListener("micLevel", hear),
+      liveVoice?.addListener("micLevel", hear),
+    ];
+    return () => subscriptions.forEach((subscription) => subscription?.remove());
   }, [level]);
 
   useAnimatedReaction(

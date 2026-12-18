@@ -407,6 +407,8 @@ import {
   HomeUnavailableError,
 } from "./home.ts";
 import {
+  LiveVoiceInput,
+  LiveVoiceEvent,
   VoiceGateAnswer,
   VoiceGateAskInput,
   VoiceGateError,
@@ -645,6 +647,7 @@ export const WS_METHODS = {
   homeStartFresh: "home.startFresh",
   homeSetOrchestrator: "home.setOrchestrator",
 
+  liveVoice: "voice.live",
   voiceGateOpen: "voiceGate.open",
   voiceGateAsk: "voiceGate.ask",
   voiceGateHold: "voiceGate.hold",
@@ -2336,6 +2339,13 @@ const WsHomeSetOrchestratorRpc = Rpc.make(WS_METHODS.homeSetOrchestrator, {
   error: Schema.Union([HomeUnavailableError, EnvironmentAuthorizationError]),
 });
 
+const WsLiveVoiceRpc = Rpc.make(WS_METHODS.liveVoice, {
+  payload: LiveVoiceInput,
+  success: LiveVoiceEvent,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
 const WsVoiceGateOpenRpc = Rpc.make(WS_METHODS.voiceGateOpen, {
   payload: VoiceGateOpenInput,
   success: VoiceGateStatus,
@@ -3077,6 +3087,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsHomeDisableRpc,
   WsHomeStartFreshRpc,
   WsHomeSetOrchestratorRpc,
+  WsLiveVoiceRpc,
   WsVoiceGateOpenRpc,
   WsVoiceGateAskRpc,
   WsVoiceGateHoldRpc,

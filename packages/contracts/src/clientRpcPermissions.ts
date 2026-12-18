@@ -36,6 +36,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   // A call reaches the person who runs these threads: taking one, or ending one, acts for them.
   [WS_METHODS.notificationsRegisterVoipToken]: AuthOrchestrationOperateScope,
   [WS_METHODS.notificationsClearVoipToken]: AuthOrchestrationOperateScope,
+  [WS_METHODS.liveVoice]: AuthOrchestrationOperateScope,
   [WS_METHODS.agentCallAnswer]: AuthOrchestrationOperateScope,
   [WS_METHODS.agentCallReport]: AuthOrchestrationOperateScope,
   [WS_METHODS.agentCallWatch]: AuthOrchestrationReadScope,
@@ -136,6 +137,8 @@ export function clientRpcRequiredScopes(
   method: string,
   input: unknown,
 ): readonly AuthEnvironmentScope[] {
+  if (method === WS_METHODS.liveVoice)
+    return [AuthOrchestrationReadScope, AuthOrchestrationOperateScope, AuthProvidersManageScope];
   if (method === WS_METHODS.gitPreparePullRequestThread && input !== undefined) {
     const payload = decodePrepareThread(input);
     if (payload.mode === "worktree" && payload.threadId !== undefined)

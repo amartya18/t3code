@@ -57,8 +57,8 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
       >
         <View className="size-11 items-center justify-center rounded-full bg-subtle-strong">
           <ProviderIcon
-            provider={selected?.providerDriver}
-            iconUrl={selected?.providerIconUrl}
+            provider={session.live ? "codex" : selected?.providerDriver}
+            iconUrl={session.live ? undefined : selected?.providerIconUrl}
             size={20}
           />
         </View>
@@ -75,7 +75,7 @@ function MinimizedCall(props: { readonly session: VoiceSession; readonly top: nu
           </View>
         </View>
       </Pressable>
-      <SessionSettingsButton size={40} />
+      {session.live ? null : <SessionSettingsButton size={40} />}
       <MuteButton muted={session.muted} size={40} />
       <HangUpButton size={40} />
     </View>
