@@ -23,6 +23,7 @@ import {
 import type { DraftComposerImageAttachment } from "../lib/composerImages";
 import type { QueuedRunEdit } from "./queued-run-edit";
 import type { PendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
+import { homeReplyAtom } from "@t3tools/client-runtime/state/home";
 import { sendApprovalFeedback } from "@t3tools/client-runtime/state/thread-requests";
 import { DateTime } from "effect";
 import { AsyncResult, type Atom } from "effect/reactivity";
@@ -31,6 +32,7 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 const state = vi.hoisted(() => ({
   grantedEnvironments: new Set<string>(),
   connectionState: "connected",
+  drafts: new Map<string, string>(),
   draft: {
     text: "Keep my draft",
     attachments: [] as DraftComposerImageAttachment[],
@@ -156,6 +158,9 @@ vi.mock("@effect/atom-react", async () => {
   return { useAtomValue: <A>(atom: Atom.Atom<A>) => appAtomRegistry.get(atom) };
 });
 vi.mock("./entities", () => ({ useEnvironmentServerConfig: () => null }));
+vi.mock("./home", async () => ({
+  homeComposerReplyAtom: (await import("@t3tools/client-runtime/state/home")).homeReplyAtom,
+}));
 vi.mock("./orchestration", () => ({ orchestrationEnvironment: {} }));
 vi.mock("./query", () => ({ useEnvironmentQuery: () => ({ data: undefined }) }));
 vi.mock("./session", () => ({
@@ -215,14 +220,15 @@ vi.mock("./use-composer-drafts", async () => {
   return {
     composerDraftsAtom: Atom.make({}),
     composerContextImportsAtom: Atom.make({}),
-    getComposerDraftSnapshot: () => state.draft,
+    getComposerDraftSnapshot: (key: string) => ({
+      ...state.draft,
+      text: state.drafts.get(key) ?? state.draft.text,
+    }),
     isFreshSessionPending: () => state.freshPending,
     setFreshSessionPending: state.setFreshPending,
     clearComposerDraftContent: state.clearDraft,
     clearComposerDraft: state.clearDraft,
-    setComposerDraftText: (_key: string, text: string) => {
-      state.draft.text = text;
-    },
+    setComposerDraftText: (key: string, text: string) => state.drafts.set(key, text),
     updateComposerDraftSettings: state.updateSettings,
     ensureComposerDraftsLoaded: () => {},
     scheduleUnusedComposerAttachmentCleanup: () => {},
@@ -279,7 +285,8 @@ beforeEach(() => {
   state.questionDrafts = {};
   state.compactModel = null;
   state.compactDueAt = "";
-  state.thread.latestRun = null;
+  state.thread = { ...state.thread, id: "thread", latestRun: null };
+  state.drafts.clear();
   state.projection = null;
   state.serverConfig = {
     providers: [{ instanceId: "codex", driver: "codex", enabled: true }],
@@ -303,6 +310,81 @@ beforeEach(() => {
 });
 
 describe("mobile task permissions", () => {
+  it("keeps a Main quote separate while sending to Orchestrator and back", async () => {
+    state.grantedEnvironments.add("secondary");
+    const main = ThreadId.make("home:main");
+    const orchestrator = ThreadId.make("orchestrator");
+    state.serverConfig = {
+      ...state.serverConfig!,
+      settings: {
+        ...DEFAULT_SERVER_SETTINGS,
+        home: {
+          ...DEFAULT_SERVER_SETTINGS.home,
+          threadId: main,
+          orchestratorThreadId: orchestrator,
+        },
+      },
+    };
+    const select = (id: ThreadId) => {
+      state.thread = { ...state.thread, id };
+      return useThreadComposerState(NO_SIDE_CHATS);
+    };
+    const target = homeReplyAtom("secondary:home:main");
+    const reply = {
+      id: "card",
+      title: "Ink",
+      text: "Which ink?",
+      source: {
+        kind: "home",
+        notice: "ask",
+        environmentId: EnvironmentId.make("secondary"),
+        threadId: ThreadId.make("ink"),
+        title: "Ink",
+      },
+    } as const;
+    const clear = (key: string) => state.drafts.delete(key);
+    state.clearDraft.mockImplementationOnce(clear).mockImplementationOnce(clear);
+    select(main).onChangeDraftMessage("Main only 42");
+    appAtomRegistry.set(target, reply);
+    select(main).onChangeDraftMessage("Blue");
+    const direct = select(orchestrator);
+    expect(direct.homeReply).toBeNull();
+    direct.onChangeDraftMessage("Orch only");
+    const quoted = select(main);
+    expect(quoted.homeReply).toEqual(reply);
+    await direct.onSendMessage();
+    expect(state.enqueue).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        environmentId: "secondary",
+        threadId: orchestrator,
+        text: "Orch only",
+      }),
+    );
+    expect(state.drafts.has("secondary:orchestrator")).toBe(false);
+    expect(appAtomRegistry.get(target)).toEqual(reply);
+    await quoted.onSendMessage();
+    expect(state.enqueue).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        environmentId: "secondary",
+        threadId: main,
+        text: "> [Ink](t3-thread://v2/secondary/ink) · Which ink?\n\nBlue",
+        context: expect.objectContaining({
+          records: [
+            expect.objectContaining({
+              kind: "home-reply",
+              contextId: "message",
+              payload: { threadId: main, itemId: "card" },
+            }),
+          ],
+        }),
+      }),
+    );
+    expect(appAtomRegistry.get(target)).toBeNull();
+    expect([...state.drafts]).toEqual([["secondary:home:main", "Main only 42"]]);
+  });
+
   it("consumes an approval reply without queueing a parent message", async () => {
     state.grantedEnvironments.add("secondary");
     const composer = useThreadComposerState(NO_SIDE_CHATS);
@@ -333,7 +415,7 @@ describe("mobile task permissions", () => {
     expect(state.enqueue).not.toHaveBeenCalled();
     expect(state.clearDraft).not.toHaveBeenCalled();
     composer.onChangeDraftMessage("Edited locally");
-    expect(state.draft.text).toBe("Edited locally");
+    expect(state.drafts.get("secondary:thread")).toBe("Edited locally");
   });
 
   it("compacts a stale thread before sending unless kept or a fresh session is armed", async () => {

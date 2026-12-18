@@ -1587,6 +1587,7 @@ function ThreadRouteContent(
         canStopThread={stopTarget !== null}
         queuedRunEdit={composer.queuedRunEdit}
         composerDraftKey={composer.composerDraftKey}
+        homeReply={composer.homeReply}
         followUpBehavior={composer.followUpBehavior}
         canSteerActiveTurn={composer.canSteerActiveTurn}
         isSavingQueuedEdit={composer.isSavingQueuedEdit}

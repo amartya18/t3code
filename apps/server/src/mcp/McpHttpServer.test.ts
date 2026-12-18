@@ -6,6 +6,7 @@ import { NodeHttpServer } from "@effect/platform-node";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
+  DEFAULT_HOME_SETTINGS,
   DeviceId,
   EnvironmentId,
   OrchestratorMcpFailure,
@@ -1439,6 +1440,100 @@ it.effect("offers agent feedback tools only while the setting is on, to every cl
       for (const token of ["agentToken", "cliToken"]) {
         expect(yield* listed(token)).toEqual(["t3_feedback"]);
       }
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("keeps fleet tools from Main while an Orchestrator runs behind it", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const main = ThreadId.make("home:main");
+      const scopeOf = (threadId: ThreadId): McpInvocationContext.McpThreadInvocationScope => ({
+        environmentId,
+        requestNamespace: threadId,
+        thread: {
+          threadId,
+          providerSessionId: threadId,
+          providerInstanceId: ProviderInstanceId.make("codex"),
+        },
+        client: undefined,
+        capabilities: new Set(["orchestration"]),
+        issuedAt: 1,
+      });
+      const FleetToolkit = Toolkit.make(
+        Tool.make("fleet_tool", {
+          description: "Launches work.",
+          success: Schema.Struct({ ok: Schema.Boolean }),
+          failure: OrchestratorMcpFailure,
+          failureMode: "return",
+        }).annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromMain),
+      );
+      const settingsContext = yield* Layer.build(ServerSettings.layerTest());
+      const settings = Context.get(settingsContext, ServerSettings.ServerSettingsService);
+      const serverLayer = McpHttpServer.layerMcpTransport(
+        Layer.mergeAll(
+          McpHttpServer.toolkitRegistration(
+            FleetToolkit,
+            McpToolAccess.toLayer(FleetToolkit, {
+              fleet_tool: McpToolAccess.reads(() => Effect.succeed({ ok: true })),
+            }),
+          ),
+          McpHttpServer.layerToolSearch,
+        ),
+      ).pipe(
+        Layer.provide(Layer.succeedContext(settingsContext)),
+        Layer.provide(McpToolAccessTestkit.liveThreadsLayer),
+        Layer.provide(
+          Layer.mock(McpSessionRegistry.McpSessionRegistry)({
+            resolve: (token) => Effect.succeed(scopeOf(ThreadId.make(token))),
+          }),
+        ),
+      );
+      yield* HttpRouter.serve(serverLayer, { disableListenLog: true, disableLogger: true }).pipe(
+        Layer.build,
+      );
+      const httpClient = yield* HttpClient.HttpClient;
+      const listed = (threadId: ThreadId) =>
+        Effect.gen(function* () {
+          const headers = {
+            accept: "application/json, text/event-stream",
+            authorization: `Bearer ${threadId}`,
+          };
+          const initialize = yield* httpClient.post("/mcp", {
+            headers,
+            body: HttpBody.text(
+              `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"1.0.0"}}}`,
+              "application/json",
+            ),
+          });
+          const response = yield* httpClient.post("/mcp", {
+            headers: {
+              ...headers,
+              "mcp-session-id": initialize.headers["mcp-session-id"]!,
+              "mcp-protocol-version": "2025-06-18",
+            },
+            body: HttpBody.text(
+              `{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`,
+              "application/json",
+            ),
+          });
+          const body = (yield* response.json) as {
+            readonly result: { readonly tools: ReadonlyArray<{ readonly name: string }> };
+          };
+          return body.result.tools.map((tool) => tool.name);
+        });
+
+      yield* settings.updateSettings({ home: { ...DEFAULT_HOME_SETTINGS, threadId: main } });
+      expect(yield* listed(main)).toEqual(["fleet_tool"]);
+      yield* settings.updateSettings({
+        home: {
+          ...DEFAULT_HOME_SETTINGS,
+          threadId: main,
+          orchestratorThreadId: ThreadId.make("home-orchestrator:o"),
+        },
+      });
+      expect(yield* listed(main)).toEqual([]);
+      expect(yield* listed(ThreadId.make("home-orchestrator:o"))).toEqual(["fleet_tool"]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

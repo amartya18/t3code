@@ -399,7 +399,13 @@ import {
   DeviceSession,
   DeviceShutdownInput,
 } from "./device.ts";
-import { HomeEnableInput, HomeThreadResult, HomeUnavailableError } from "./home.ts";
+import {
+  HomeEnableInput,
+  HomeOrchestratorSetInput,
+  HomeOrchestratorSetResult,
+  HomeThreadResult,
+  HomeUnavailableError,
+} from "./home.ts";
 import {
   VoiceGateAnswer,
   VoiceGateAskInput,
@@ -637,6 +643,7 @@ export const WS_METHODS = {
   homeEnable: "home.enable",
   homeDisable: "home.disable",
   homeStartFresh: "home.startFresh",
+  homeSetOrchestrator: "home.setOrchestrator",
 
   voiceGateOpen: "voiceGate.open",
   voiceGateAsk: "voiceGate.ask",
@@ -2323,6 +2330,12 @@ const WsHomeStartFreshRpc = Rpc.make(WS_METHODS.homeStartFresh, {
   error: Schema.Union([HomeUnavailableError, EnvironmentAuthorizationError]),
 });
 
+const WsHomeSetOrchestratorRpc = Rpc.make(WS_METHODS.homeSetOrchestrator, {
+  payload: HomeOrchestratorSetInput,
+  success: HomeOrchestratorSetResult,
+  error: Schema.Union([HomeUnavailableError, EnvironmentAuthorizationError]),
+});
+
 const WsVoiceGateOpenRpc = Rpc.make(WS_METHODS.voiceGateOpen, {
   payload: VoiceGateOpenInput,
   success: VoiceGateStatus,
@@ -3063,6 +3076,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsHomeEnableRpc,
   WsHomeDisableRpc,
   WsHomeStartFreshRpc,
+  WsHomeSetOrchestratorRpc,
   WsVoiceGateOpenRpc,
   WsVoiceGateAskRpc,
   WsVoiceGateHoldRpc,

@@ -1,5 +1,7 @@
 import { formatModelSlugName } from "@t3tools/shared/model";
 import type { ThreadGroupRow } from "@t3tools/client-runtime/state/thread-groups";
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { homeWorkerQuestionAtom } from "../../state/home";
 import { useAtomValue } from "@effect/atom-react";
 import * as Dialog from "../../components/ui/Dialog";
 import type { ThreadRowProviderInstance } from "./thread-provider-instance";
@@ -1228,7 +1230,12 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const rowAppearance = getThreadListV2RowAppearance(theme, sidebarPane, selected);
 
   const rawStatus = resolveThreadListV2Status(thread);
-  const status = resolveThreadListV2RowStatus(thread);
+  const question = useAtomValue(
+    homeWorkerQuestionAtom(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))),
+  );
+  const status = resolveThreadListV2RowStatus(
+    question ? { ...thread, hasPendingUserInput: true } : thread,
+  );
   const isUnread = status === "ready" && threadHasUnseenCompletion(thread);
   const showsWoke = status === "ready" && props.wokeAt !== null;
   const liveSyncing = useAtomValue(staleThreadRowEnvironmentIdsAtom, (ids) =>

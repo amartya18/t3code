@@ -56,6 +56,7 @@ import {
   memo,
   use,
   useContext,
+  useImperativeHandle,
   useLayoutEffect,
   useEffect,
   useEffectEvent,
@@ -67,6 +68,7 @@ import {
 import {
   LegendList,
   type LegendListRef,
+  type LegendListRenderItemProps,
   type MaintainScrollAtEndOptions,
 } from "@legendapp/list/react";
 import { type PendingApproval, type TimelineEntry } from "../../session-logic";
@@ -139,6 +141,7 @@ import {
   WorkGroupSection,
   WorkingTimelineRow,
   ThinkingTimelineRow,
+  LiveActivityRow,
   LiveWorkEntryTimelineRow,
   WorkGroupToggleTimelineRow,
 } from "./TimelineWorkGroupRows";
@@ -163,6 +166,8 @@ import {
 import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
+import { HomeBubble, useHomeMessageJump } from "../home/HomeReply.fork";
+import { useHomeTextingRows } from "../home/homeTexting.fork";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useAtomValue } from "@effect/atom-react";
 import { serverEnvironment } from "../../state/server";
@@ -291,6 +296,7 @@ interface MessagesTimelineProps {
   footerStatus?: ReactNode;
 
   listRef: React.RefObject<LegendListRef | null>;
+  homeJumpRef?: React.RefObject<((id: string) => void) | null>;
   timelineEntries: ReadonlyArray<TimelineEntry>;
   latestRun: TimelineLatestRun | null;
   /** The run the screen reader announcer follows; see announcedRun. */
@@ -425,6 +431,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   awaitingUser = null,
   awaitingRequestId = null,
   listRef,
+  homeJumpRef,
   timelineEntries,
   findOpen = false,
   findExpanded = false,
@@ -756,7 +763,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
     toolCallVisibility,
     revealedMessageId,
   });
-  const rows = useStableRows(rawRows, listIdentityKey);
+  const { texting, shownRows } = useHomeTextingRows(
+    activeThreadEnvironmentId,
+    citationThreadRef?.threadId,
+    rawRows,
+    latestRun,
+  );
+  const rows = useStableRows(shownRows, listIdentityKey);
   const readAloudSettings = useClientSettings((settings) => settings.readAloud);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Lends the read-aloud player a way back to a reply that virtualization unmounted.
   useEffect(
@@ -842,6 +855,14 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const listOpenedOn = nextOpening.mounted ? nextOpening.identity : null;
   const viewportRef = useRef<TimelineViewport | null>(null);
   const navigateTimeline = () => viewportRef.current?.navigate({ releasesFollow: true });
+  const jumpToHomeSource = useHomeMessageJump(
+    listRef,
+    texting ? routeThreadKey : null,
+    rows,
+    historyControls,
+    navigateTimeline,
+  );
+  useImperativeHandle(homeJumpRef, () => jumpToHomeSource.jump);
   const restoreReady = restoringThreadPosition && rows.length > 0;
   // Z: syncs LegendList's scroll position with which thread it shows. The list
   // is not keyed per thread and reports no "new data" event, and the restore
@@ -1624,7 +1645,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
             />
           ))
       : null;
-  const renderItem = ({ item }: { item: MessagesTimelineRow }) => (
+  const renderItem = ({ item, data, index }: LegendListRenderItemProps<MessagesTimelineRow>) => (
     <TimelineRowCtx value={sharedState}>
       {gapControls(item.id)}
       <div
@@ -1640,13 +1661,33 @@ const ConversationTimeline = memo(function ConversationTimeline({
           data-timeline-root="true"
         >
           <AudioPreviewUnmountContext value={onAudioUnmount}>
-            <TimelineRowContent row={item} />
+            {texting &&
+            item.kind === "message" &&
+            (item.message.role === "assistant" ||
+              (item.message.role === "user" && item.message.createdBy === "user")) ? (
+              <HomeBubble
+                previousRow={data[index - 1]}
+                onJump={jumpToHomeSource}
+                canReply={!item.message.streaming}
+                mine={item.message.role === "user"}
+                target={{
+                  id: item.message.id,
+                  text: item.message.text,
+                  title: item.message.role === "user" ? gt`You` : gt`Main`,
+                }}
+              >
+                <TimelineRowContent row={item} main />
+              </HomeBubble>
+            ) : (
+              <TimelineRowContent row={item} />
+            )}
           </AudioPreviewUnmountContext>
         </div>
       </div>
     </TimelineRowCtx>
   );
   const listExtraData = {
+    texting,
     identity: listIdentityKey,
     rowCount: rows.length,
     sharedState,
@@ -1660,6 +1701,16 @@ const ConversationTimeline = memo(function ConversationTimeline({
       status={footerStatus}
     >
       {gapControls(null)}
+      {texting && isWorking && !awaitingUser ? (
+        <div className="chat-content-lane">
+          <LiveActivityRow
+            iconName="brain"
+            label={gt({ context: "thread status" })`Working`}
+            active
+            shimmer
+          />
+        </div>
+      ) : null}
       {footer}
       {unmatchedPendingApprovals.length > 0 ? (
         <TimelineRowCtx value={sharedState}>
@@ -1773,7 +1824,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
               // A restore owns the scroll position until it lands. Anchoring would
               // move it for the previous thread's header as the list swaps threads.
               maintainVisibleContentPosition={
-                findActive || citationPositioning || restoringThreadPosition
+                findActive ||
+                citationPositioning ||
+                jumpToHomeSource.positioning ||
+                restoringThreadPosition
                   ? false
                   : maintainVisibleContentPosition
               }
@@ -1964,7 +2018,13 @@ function getItemType(item: MessagesTimelineRow) {
     : `message:${item.message.id}`;
 }
 
-const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: TimelineRow }) {
+const TimelineRowContent = memo(function TimelineRowContent({
+  row,
+  main,
+}: {
+  row: TimelineRow;
+  main?: boolean;
+}) {
   const isExpandedToolGroup = row.kind === "work" && row.isExpandedToolGroup;
   const isWorkLogEvent =
     row.kind === "event" &&
@@ -1982,7 +2042,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
   return (
     <div
       className={cn(
-        isWorkLogRow || isWorkLogEvent
+        main || isWorkLogRow || isWorkLogEvent
           ? undefined
           : row.kind === "turn-fold" || row.kind === "working"
             ? "pb-1.5"

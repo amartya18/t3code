@@ -179,13 +179,15 @@ const handlers = {
   ),
   create_threads: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
+      const scope = yield* McpInvocationContext.McpInvocationContext;
       // These threads share the caller's folder, and Home's folder makes them act as Home.
       if (yield* callerIsHome())
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
-          message: "Home launches threads with t3_thread_launch and a projectId or scratch:true.",
+          message: scope.mainOfOrchestrator
+            ? "The Orchestrator launches threads while it is on. Hand it the job with t3_orchestrator_send."
+            : "Home launches threads with t3_thread_launch and a projectId or scratch:true.",
         });
-      const scope = yield* McpInvocationContext.McpInvocationContext;
       const service = yield* OrchestratorMcpService.OrchestratorMcpService;
       return yield* service.createThreads(scope, input);
     }),

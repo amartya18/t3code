@@ -272,3 +272,41 @@ it("sends the autocorrection the Send tap accepted, and its late event cannot re
   });
   expect(getComposerDraftSnapshot(DRAFT_KEY).text).toBe("");
 });
+
+it.each([
+  ["a:home:main", "a:orchestrator", "Main only 42", " plus Orch"],
+  ["b:orchestrator", "b:home:main", "Orch only 42", " plus Main"],
+])(
+  "keeps late edits from %s out of %s across thread remounts",
+  async (source, destination, original, addition) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    using _globals = { [Symbol.dispose]: () => vi.unstubAllGlobals() };
+    const editor = createRef<ComposerEditorHandle>();
+    const root = createRoot(document.createElement("div"));
+    await using _root = { [Symbol.asyncDispose]: async () => act(() => root.unmount()) };
+    const show = (key: string) =>
+      act(async () =>
+        root.render(
+          <RegistryContext.Provider value={appAtomRegistry}>
+            <ThreadComposer key={key} draftKey={key} editorRef={editor} />
+          </RegistryContext.Provider>,
+        ),
+      );
+    await show(source);
+    await act(async () => emit(original));
+    const late = pend(original);
+    await show(destination);
+    await act(async () => native.deliver!(late));
+    expect(native.text).toBe("");
+    await act(async () => emit(native.text + addition));
+    await show(source);
+    expect(native.text).toBe(original);
+    await show(destination);
+    await act(async () => editor.current!.flushPendingInput());
+    expect(getComposerDraftSnapshot(destination).text).toBe(addition);
+    await act(async () => clearComposerDraftContent(destination));
+    expect(native.text).toBe("");
+    await show(source);
+    expect(native.text).toBe(original);
+  },
+);

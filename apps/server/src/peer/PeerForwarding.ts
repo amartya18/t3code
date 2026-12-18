@@ -1,5 +1,6 @@
 import {
   type EnvironmentId,
+  isHomeOrchestratorThreadId,
   OrchestratorMcpFailure,
   type OrchestratorMcpEnvironmentLinksResult,
   OrchestratorMcpThreadInterruptInput,
@@ -32,6 +33,7 @@ import {
   validateThreadWaitTimeoutMs,
 } from "../mcp/threadAccess.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 import * as PeerMcpClient from "./PeerMcpClient.ts";
 
@@ -117,6 +119,7 @@ const make = Effect.gen(function* () {
   const links = yield* PeerLinks.PeerLinks;
   const crypto = yield* Digest.Digest;
   const threads = yield* ThreadManagement.ThreadManagementService;
+  const settings = yield* ServerSettings.ServerSettingsService;
 
   /**
    * The caller's own limits and thread, which travel with every forwarded call: the peer sees only the
@@ -189,14 +192,31 @@ const make = Effect.gen(function* () {
     if (typeof args.clientRequestId === "string") {
       args.clientRequestId = yield* scopedRequestId(scope.requestNamespace, args.clientRequestId);
     }
-    // So a message sent there names the thread that sent it, even to a client that cannot reach here.
+    let senderThread = caller;
+    if (
+      toolName === "t3_thread_launch" &&
+      caller !== undefined &&
+      isHomeOrchestratorThreadId(caller.id)
+    ) {
+      const { home } = yield* settings.getSettings.pipe(Effect.mapError(unavailable));
+      if (home.threadId === null || home.orchestratorThreadId !== caller.id) {
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message: "Only Home's current Orchestrator can launch for Home.",
+        });
+      }
+      const owner = yield* threads.getThreadShell(home.threadId).pipe(Effect.mapError(unavailable));
+      if (owner === null || owner.deletedAt !== null || owner.archivedAt !== null)
+        return yield* unavailable();
+      senderThread = owner;
+    }
     const sender =
-      caller === undefined
+      senderThread === undefined
         ? undefined
         : {
             environmentId: scope.environmentId,
-            threadId: caller.id,
-            title: caller.title,
+            threadId: senderThread.id,
+            title: senderThread.title,
           };
     return yield* peers.call({
       environmentId,

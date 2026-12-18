@@ -4024,6 +4024,44 @@
       }
     ]
   ],
+  "ef53ba600559cc05": ["Активность ", ["age"], " назад"],
+  "196eb7b6838b4e7b": "Вопрос от Home",
+  "a4808ea0b0420407": ["Home задал вопрос ", ["age"], " назад"],
+  "2266c42281ce991d": "Home ждёт одобрения",
+  "10aff80ca609737f": ["Вопрос ", ["age"], " назад"],
+  "9668116b5e6ab9c9": ["Вопрос ", ["age"]],
+  "915a467fb8233424": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Ещё ", ["count"], " ждёт вас"],
+        "few": ["Ещё ", ["count"], " ждут вас"],
+        "many": ["Ещё ", ["count"], " ждут вас"],
+        "other": ["Ещё ", ["count"], " ждут вас"]
+      }
+    ]
+  ],
+  "eb61a3b5f74c6a29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " ждёт вас"],
+        "few": [["count"], " ждут вас"],
+        "many": [["count"], " ждут вас"],
+        "other": [["count"], " ждут вас"]
+      }
+    ]
+  ],
+  "c9d0cf55942f6033": ["первый ", ["age"], " назад"],
+  "1e71a49cde6dd565": ["первый ", ["age"]],
+  "b68af0dcf56ec1c2": ["С ошибкой: ", ["count"]],
+  "fcec2af28d2309e2": ["выполняется: ", ["count"]],
+  "82c284fcc8b3ffcb": ["Завершено: ", ["count"]],
+  "01ce33d469ac51b4": ["Начато ", ["age"], " назад"],
+  "1d586ba63a2587a4": ["Завершено ", ["age"], " назад"],
+  "bd34bb06956a4c5f": ["Простой ", ["age"]],
   "12ebc88b678d7a97": "Просмотр issue для этого хоста пока недоступен.",
   "bee6095ec0820dd2": "Не подключено. Добавьте персональный API-ключ, чтобы видеть его issue.",
   "6c9e9697e0097edd": "Не подключено. Добавьте API-токен, чтобы видеть его issue.",
@@ -4182,7 +4220,6 @@
   ],
   "a70213a92747bc79": ["Работают: ", ["count"]],
   "5cd31e4a180d5252": ["Готово: ", ["count"]],
-  "b68af0dcf56ec1c2": ["С ошибкой: ", ["count"]],
   "6b5f4968cdc321b8": ["Остановлено: ", ["count"]],
   "b0ae5317e8dcfc58": ["Простаивают: ", ["count"]],
   "0c09a0edd1762e4d": "Не сообщается",
@@ -10601,6 +10638,8 @@
   "5c0eb4217bb673bd": "Используется тариф ChatGPT",
   "5ccdfad88d67abce": "Навигация по треду",
   "e250dd3ecc9f364a": ["Открыть родительский тред: ", ["title"]],
+  "07666d7c51844529": "Main",
+  "126cbf095a74fc95": "Orchestrator",
   "8db02b98d4297404": ["Действия с тредом «", ["title"], "»"],
   "6776c8c65bce6d94": [
     "Новый тред в ",
@@ -14072,6 +14111,29 @@
   ],
   "37e8aca9f358a91f": "Недавние",
   "191733cdbbea0571": "Ещё",
+  "06618f0d58e528e7": "· ошибка",
+  "b18e3e588eda37c4": "Одобрено",
+  "b3b64259d6648e1d": "Отклонить",
+  "a2c95c83095cc6a7": ["Ответ · ", ["answer"]],
+  "8add4081e25298b3": "Отвечено",
+  "3c1b66a2c683daa3": "Отправить",
+  "870c66a90989a606": ["Ответить на ", ["message"]],
+  "9a726dafca1759f6": "Ответить",
+  "844f581f32518746": ["Ответ для ", ["name"]],
+  "d8c9c22a750ca3f3": "Вернуться в Main",
+  "a42873ec14e92426": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " вопрос"],
+        "other": [["count"], " вопросов"],
+        "few": [["count"], " вопроса"],
+        "many": [["count"], " вопросов"]
+      }
+    ]
+  ],
+  "c5c31e615525e9fd": "Перейти к вопросу",
   "bbb158c9f8808458": "Не удалось опубликовать комментарий",
   "c0a2d58ea50122a3": "Трекер отклонил запрос.",
   "687d9e0b04e5d23e": "Добавить комментарий",
@@ -18837,6 +18899,7 @@
   "ea08337bcadd35b4": "Шрифты не найдены.",
   "a3cd03ccbda92e4f": "One agent that acts across your projects on the environment it runs on and the environments it links to. It can answer questions and approve requests for you there.",
   "c68ee0f99b6b4fe1": "Could not add Home",
+  "e853c356b10f8647": "Could not change the Orchestrator",
   "7d5b626fff81c91c": "Could not start a fresh Home",
   "a5847c9d0b729e43": "Could not remove Home",
   "a63a0194eb393028": "Could not open instructions",
@@ -18849,6 +18912,8 @@
   "c64ab020a8d1c210": "Модель",
   "7244f96c2b818e8a": "No providers available.",
   "3bbc04e8191c1a1e": "Home always runs in full access. Choose a model you trust with that.",
+  "67291c0a2e6d57da": "A second agent behind Home that launches, watches and settles threads. Home then talks with you and passes on only what needs you. Turning it on or off starts Home fresh.",
+  "22d4834759e9a2f9": "Open",
   "87786e84135fb7d3": [["environment"], " is offline. Reconnect to manage this Home."],
   "f414a262d92484df": "Start fresh",
   "a59356faa1b41ee6": "Clears Home's memory of this chat. The history stays visible.",
@@ -18861,6 +18926,7 @@
   "ed53915ccd6a7360": "Remove Home?",
   "6dde712dc0cd3ff5": "Add Home",
   "3a317b8be2aa8adb": "Open Home",
+  "a780192787ba0339": "Turn off",
   "5fc35138b0ff1aea": "Start fresh",
   "900d12ecd201bcd3": "Remove Home",
   "552e844450a93349": "Данные профиля браузера недоступны для очистки.",
@@ -23726,43 +23792,6 @@
   "3d9a2f6b9c114039": "Провайдеры",
   "f4baf8deafbb227d": "Пропущено",
   "f938bb483eb3d189": "перезапуск последним",
-  "ef53ba600559cc05": ["Активность ", ["age"], " назад"],
-  "196eb7b6838b4e7b": "Вопрос от Home",
-  "a4808ea0b0420407": ["Home задал вопрос ", ["age"], " назад"],
-  "2266c42281ce991d": "Home ждёт одобрения",
-  "10aff80ca609737f": ["Вопрос ", ["age"], " назад"],
-  "9668116b5e6ab9c9": ["Вопрос ", ["age"]],
-  "915a467fb8233424": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Ещё ", ["count"], " ждёт вас"],
-        "few": ["Ещё ", ["count"], " ждут вас"],
-        "many": ["Ещё ", ["count"], " ждут вас"],
-        "other": ["Ещё ", ["count"], " ждут вас"]
-      }
-    ]
-  ],
-  "eb61a3b5f74c6a29": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " ждёт вас"],
-        "few": [["count"], " ждут вас"],
-        "many": [["count"], " ждут вас"],
-        "other": [["count"], " ждут вас"]
-      }
-    ]
-  ],
-  "c9d0cf55942f6033": ["первый ", ["age"], " назад"],
-  "1e71a49cde6dd565": ["первый ", ["age"]],
-  "fcec2af28d2309e2": ["выполняется: ", ["count"]],
-  "82c284fcc8b3ffcb": ["Завершено: ", ["count"]],
-  "01ce33d469ac51b4": ["Начато ", ["age"], " назад"],
-  "1d586ba63a2587a4": ["Завершено ", ["age"], " назад"],
-  "bd34bb06956a4c5f": ["Простой ", ["age"]],
   "c7a96a282279387e": "обновите T3 Code на этом компьютере",
   "4a537961b4c9ed6d": "не подключено",
   "b65827a0bb2842d9": "нужно обновить вручную",

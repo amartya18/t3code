@@ -244,6 +244,9 @@ import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { HomeVoicePill } from "../home-voice/HomeVoicePill";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
 import { ThreadGuestShareBar } from "./ThreadGuestShareBar";
+import { HomeReplyPreview } from "../home/HomeReply.fork";
+import { useHomeAnswerViewport } from "../home/homeAnswerViewport.fork";
+import { isHomeMain, homeReplyAtom, type HomeReply } from "@t3tools/client-runtime/state/home";
 import { HomeChildrenPills } from "../home/HomeChildrenPills";
 import { ThreadSideChatsRow } from "./ThreadSideChatsRow";
 import { ReadAloudBar } from "../read-aloud/ReadAloudBar";
@@ -313,6 +316,7 @@ export interface ThreadDetailScreenProps {
   readonly canStopThread: boolean;
   readonly queuedRunEdit: QueuedRunEdit | null;
   readonly composerDraftKey: string | null;
+  readonly homeReply?: HomeReply | null;
   readonly followUpBehavior: FollowUpBehavior;
   readonly canSteerActiveTurn: boolean;
   readonly isSavingQueuedEdit: boolean;
@@ -566,6 +570,14 @@ function ThreadDetailBody(
   const nativeMetrics = usesNativeWorkspaceColumns ? columnMetrics : screenMetrics;
   const controlInsets = deriveBottomControlInsets(nativeMetrics);
   const selectedThreadKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
+  const home = props.serverConfig?.settings.home;
+  const main = home !== undefined && isHomeMain(home, props.selectedThread.id);
+  const homeThreadId =
+    home?.orchestratorThreadId === props.selectedThread.id
+      ? home.threadId
+      : isHomeThreadId(props.selectedThread.id)
+        ? props.selectedThread.id
+        : null;
   const childThreadInputs = useChildThreadInputs({
     environmentId: props.environmentId,
     threadId: props.selectedThread.id,
@@ -1427,6 +1439,11 @@ function ThreadDetailBody(
   ) => {
     const scope = threadScope.current.signal;
     const targetThreadKey = selectedThreadKey;
+    if (
+      props.homeReply &&
+      (props.activePendingApprovals.length > 0 || props.activePendingUserInput)
+    )
+      return null;
     const hasUserMessage = selectedThreadFeed.some(
       (entry) => entry.type === "message" && entry.message.role === "user",
     );
@@ -1469,6 +1486,7 @@ function ThreadDetailBody(
     let dismissingKeyboard = false;
     const messageId = await props.onSendMessage(followUp, declineBeforeDispatch, () => {
       if (
+        main ||
         scope.aborted ||
         Platform.OS !== "ios" ||
         !hasUserMessage ||
@@ -1493,7 +1511,7 @@ function ThreadDetailBody(
       deliveryDeferred: props.connectionStateLabel !== "connected",
     });
     setAnchorMessageId(nextAnchorMessageId);
-    if (!dismissingKeyboard) composerEditorRef.current?.blur();
+    if (!main && !dismissingKeyboard) composerEditorRef.current?.blur();
     const followSubmission =
       contentPresentationKind === "ready" &&
       (dismissingKeyboard || nextAnchorMessageId === messageId);
@@ -1502,7 +1520,8 @@ function ThreadDetailBody(
       requestAnimationFrame(() => {
         if (scope.aborted) return;
         // Scrolling freezes the keyboard inset, so wait until dismissal has removed it.
-        void KeyboardController.dismiss()
+        const ready = main ? Promise.resolve() : KeyboardController.dismiss();
+        void ready
           .then(() => {
             if (!followSubmission || scope.aborted) return;
             return scrollMessageToEnd({ animated: !reduceMotion, closeKeyboard: false });
@@ -1585,7 +1604,17 @@ function ThreadDetailBody(
     });
   };
 
-  const showScrollToEndButton = !props.draftMode && contentPresentationKind === "ready" && !isAtEnd;
+  const homeAnswer = useHomeAnswerViewport(
+    listRef,
+    navigationHeaderHeight,
+    combinedContentInsetEndAdjustment,
+    composerKeyboardOffset,
+  );
+  const showScrollToEndButton =
+    !props.draftMode &&
+    contentPresentationKind === "ready" &&
+    !isAtEnd &&
+    !(main && homeAnswer.editing);
   const { themeAppearance } = useAppearancePreferences();
   const isDarkMode = themeAppearance === "dark";
 
@@ -1666,6 +1695,8 @@ function ThreadDetailBody(
         )
       ) : showContent ? (
         <View
+          ref={main ? homeAnswer.viewport : undefined}
+          onLayout={main && homeAnswer.editing ? homeAnswer.reveal : undefined}
           style={{ flex: 1 }}
           onTouchStart={handleFeedTouchStart}
           onTouchMove={handleFeedTouchMove}
@@ -1757,6 +1788,21 @@ function ThreadDetailBody(
                     onHeaderMaterialVisibilityChange={props.onHeaderMaterialVisibilityChange}
                     onIsAtEndChange={setIsAtEnd}
                     skills={selectedProviderSkills}
+                    homeMain={main}
+                    homeAnswer={main ? homeAnswer : undefined}
+                    onHomeReply={
+                      main &&
+                      props.canOperateThread &&
+                      canCiteAssistantText &&
+                      props.queuedRunEdit === null &&
+                      !props.activePendingApproval
+                        ? (target) => {
+                            void Haptics.selectionAsync();
+                            appAtomRegistry.set(homeReplyAtom(selectedThreadKey), target);
+                            requestAnimationFrame(() => composerEditorRef.current?.focus());
+                          }
+                        : undefined
+                    }
                     onCiteAssistantText={canCiteAssistantText ? handleCiteAssistantText : undefined}
                     onAttachPreviewFile={
                       props.canOperateThread &&
@@ -1943,10 +1989,17 @@ function ThreadDetailBody(
                       threadRef={props.selectedThreadDetailRef}
                       canOperateThread={props.canOperateThread}
                     />
-                    {isHomeThreadId(props.selectedThread.id) ? (
+                    {homeThreadId ? (
                       <HomeChildrenPills
                         environmentId={props.environmentId}
-                        threadId={props.selectedThread.id}
+                        threadId={homeThreadId}
+                      />
+                    ) : null}
+                    {props.homeReply ? (
+                      <HomeReplyPreview
+                        threadKey={selectedThreadKey}
+                        reply={props.homeReply}
+                        onCancel={() => appAtomRegistry.set(homeReplyAtom(selectedThreadKey), null)}
                       />
                     ) : null}
                     {props.draftMode ? null : (

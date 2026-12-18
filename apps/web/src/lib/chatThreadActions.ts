@@ -1,12 +1,12 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
+import { isHomeProject } from "@t3tools/client-runtime/state/projects";
 import {
   type EnvironmentId,
   type ModelSelection,
   type ProjectId,
   type ScopedProjectRef,
-  isHomeThreadId,
+  isHomeAgentThreadId,
 } from "@t3tools/contracts";
 import type { ComposerThreadDraftState, DraftThreadEnvMode } from "../composerDraftStore";
 
@@ -86,14 +86,9 @@ export function defaultNewThreadProjectRef(
   }>,
   homeWorkspaceRoots: ReadonlyMap<EnvironmentId, string>,
 ): ScopedProjectRef | null {
-  const project = projects.find((candidate) => {
-    const homeRoot = homeWorkspaceRoots.get(candidate.environmentId);
-    return (
-      homeRoot === undefined ||
-      normalizeProjectPathForComparison(candidate.workspaceRoot) !==
-        normalizeProjectPathForComparison(homeRoot)
-    );
-  });
+  const project = projects.find(
+    (candidate) => !isHomeProject(candidate, homeWorkspaceRoots.get(candidate.environmentId)),
+  );
   return project ? scopeProjectRef(project.environmentId, project.id) : null;
 }
 
@@ -121,8 +116,8 @@ export function resolveThreadActionProjectRef(
   // Home's folder belongs to Home alone, so a new thread from Home, or from a
   // draft in Home's composer, uses the default project.
   if (
-    isHomeThreadId(context.activeThread?.id ?? "") ||
-    isHomeThreadId(context.activeDraftThread?.threadId ?? "")
+    isHomeAgentThreadId(context.activeThread?.id ?? "") ||
+    isHomeAgentThreadId(context.activeDraftThread?.threadId ?? "")
   ) {
     return context.defaultProjectRef;
   }

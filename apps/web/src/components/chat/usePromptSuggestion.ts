@@ -6,6 +6,7 @@ import { useServerConfigs } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
 import { offeredPromptSuggestion } from "@t3tools/client-runtime/state/thread-activity-announcement";
+import { useHomeTexting } from "../home/homeTexting.fork";
 
 // Dismissed suggestions, keyed by environment and run, shared by every mounted composer and kept
 // across remounts. Run ids derive from thread ids, which can repeat across environments.
@@ -36,7 +37,9 @@ export function usePromptSuggestion(
   runs: ReadonlyArray<OrchestrationV2Run>,
 ): { readonly suggestion: string | null; readonly dismiss: () => void } {
   // Older servers decode the missing setting as false, so true also proves the method exists.
-  const enabled = useServerConfigs().get(environmentId)?.settings.promptSuggestionsEnabled === true;
+  const homeMain = useHomeTexting(environmentId, thread?.id);
+  const enabled =
+    useServerConfigs().get(environmentId)?.settings.promptSuggestionsEnabled === true && !homeMain;
   const { data } = useEnvironmentQuery(
     // A local draft has no run, and so no suggestion, until its first send.
     enabled && thread?.latestRun

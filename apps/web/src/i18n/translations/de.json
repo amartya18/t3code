@@ -3491,6 +3491,40 @@
       }
     ]
   ],
+  "ef53ba600559cc05": ["Zuletzt vor ", ["age"], " aktiv"],
+  "196eb7b6838b4e7b": "Home fragt",
+  "a4808ea0b0420407": ["Home fragte vor ", ["age"]],
+  "2266c42281ce991d": "Home braucht Freigabe",
+  "10aff80ca609737f": ["Vor ", ["age"], " gefragt"],
+  "9668116b5e6ab9c9": ["Gefragt ", ["age"]],
+  "915a467fb8233424": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " weiterer braucht dich"],
+        "other": [["count"], " weitere brauchen dich"]
+      }
+    ]
+  ],
+  "eb61a3b5f74c6a29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " braucht dich"],
+        "other": [["count"], " brauchen dich"]
+      }
+    ]
+  ],
+  "c9d0cf55942f6033": ["älteste vor ", ["age"]],
+  "1e71a49cde6dd565": ["älteste ", ["age"]],
+  "b68af0dcf56ec1c2": [["count"], " fehlgeschlagen"],
+  "fcec2af28d2309e2": [["count"], " laufen"],
+  "82c284fcc8b3ffcb": [["count"], " fertig"],
+  "01ce33d469ac51b4": ["Vor ", ["age"], " gestartet"],
+  "1d586ba63a2587a4": ["Vor ", ["age"], " beendet"],
+  "bd34bb06956a4c5f": ["Inaktiv seit ", ["age"]],
   "12ebc88b678d7a97": "Issues dieses Hosts können noch nicht angezeigt werden.",
   "bee6095ec0820dd2": "Nicht verbunden. Füge deinen persönlichen API-Schlüssel hinzu, um die Issues aufzulisten.",
   "6c9e9697e0097edd": "Nicht verbunden. Füge dein API-Token hinzu, um die Issues aufzulisten.",
@@ -3639,7 +3673,6 @@
   ],
   "a70213a92747bc79": [["count"], " arbeiten"],
   "5cd31e4a180d5252": [["count"], " fertig"],
-  "b68af0dcf56ec1c2": [["count"], " fehlgeschlagen"],
   "6b5f4968cdc321b8": [["count"], " gestoppt"],
   "b0ae5317e8dcfc58": [["count"], " inaktiv"],
   "0c09a0edd1762e4d": "Nicht gemeldet",
@@ -9811,6 +9844,8 @@
   "5c0eb4217bb673bd": "ChatGPT-Abo wird verwendet",
   "5ccdfad88d67abce": "Thread-Pfad",
   "e250dd3ecc9f364a": ["Übergeordneten Thread öffnen: ", ["title"]],
+  "07666d7c51844529": "Main",
+  "126cbf095a74fc95": "Orchestrator",
   "8db02b98d4297404": ["Thread-Aktionen für ", ["title"]],
   "6776c8c65bce6d94": [
     "Neuer Thread in ",
@@ -13202,6 +13237,27 @@
   ],
   "37e8aca9f358a91f": "Zuletzt",
   "191733cdbbea0571": "Mehr",
+  "06618f0d58e528e7": "· fehlgeschlagen",
+  "b18e3e588eda37c4": "Genehmigt",
+  "b3b64259d6648e1d": "Ablehnen",
+  "a2c95c83095cc6a7": ["Beantwortet · ", ["answer"]],
+  "8add4081e25298b3": "Beantwortet",
+  "3c1b66a2c683daa3": "Senden",
+  "870c66a90989a606": ["Auf ", ["message"], " antworten"],
+  "9a726dafca1759f6": "Antworten",
+  "844f581f32518746": ["Antwort an ", ["name"]],
+  "d8c9c22a750ca3f3": "Zurück zu Main",
+  "a42873ec14e92426": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Frage"],
+        "other": [["count"], " Fragen"]
+      }
+    ]
+  ],
+  "c5c31e615525e9fd": "Zu einer Frage springen",
   "bbb158c9f8808458": "Der Kommentar konnte nicht gepostet werden",
   "c0a2d58ea50122a3": "Der Tracker hat es abgelehnt.",
   "687d9e0b04e5d23e": "Kommentar hinzufügen",
@@ -17687,6 +17743,7 @@
   "ea08337bcadd35b4": "Keine Schriften gefunden.",
   "a3cd03ccbda92e4f": "One agent that acts across your projects on the environment it runs on and the environments it links to. It can answer questions and approve requests for you there.",
   "c68ee0f99b6b4fe1": "Could not add Home",
+  "e853c356b10f8647": "Could not change the Orchestrator",
   "7d5b626fff81c91c": "Could not start a fresh Home",
   "a5847c9d0b729e43": "Could not remove Home",
   "a63a0194eb393028": "Could not open instructions",
@@ -17699,6 +17756,8 @@
   "c64ab020a8d1c210": "Modell",
   "7244f96c2b818e8a": "No providers available.",
   "3bbc04e8191c1a1e": "Home always runs in full access. Choose a model you trust with that.",
+  "67291c0a2e6d57da": "A second agent behind Home that launches, watches and settles threads. Home then talks with you and passes on only what needs you. Turning it on or off starts Home fresh.",
+  "22d4834759e9a2f9": "Open",
   "87786e84135fb7d3": [["environment"], " is offline. Reconnect to manage this Home."],
   "f414a262d92484df": "Start fresh",
   "a59356faa1b41ee6": "Clears Home's memory of this chat. The history stays visible.",
@@ -17711,6 +17770,7 @@
   "ed53915ccd6a7360": "Remove Home?",
   "6dde712dc0cd3ff5": "Add Home",
   "3a317b8be2aa8adb": "Open Home",
+  "a780192787ba0339": "Turn off",
   "5fc35138b0ff1aea": "Start fresh",
   "900d12ecd201bcd3": "Remove Home",
   "552e844450a93349": "Es sind keine Browser-Profildaten zum Löschen verfügbar.",
@@ -22363,39 +22423,6 @@
   "3d9a2f6b9c114039": "Anbieter",
   "f4baf8deafbb227d": "Übersprungen",
   "f938bb483eb3d189": "startet zuletzt neu",
-  "ef53ba600559cc05": ["Zuletzt vor ", ["age"], " aktiv"],
-  "196eb7b6838b4e7b": "Home fragt",
-  "a4808ea0b0420407": ["Home fragte vor ", ["age"]],
-  "2266c42281ce991d": "Home braucht Freigabe",
-  "10aff80ca609737f": ["Vor ", ["age"], " gefragt"],
-  "9668116b5e6ab9c9": ["Gefragt ", ["age"]],
-  "915a467fb8233424": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " weiterer braucht dich"],
-        "other": [["count"], " weitere brauchen dich"]
-      }
-    ]
-  ],
-  "eb61a3b5f74c6a29": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " braucht dich"],
-        "other": [["count"], " brauchen dich"]
-      }
-    ]
-  ],
-  "c9d0cf55942f6033": ["älteste vor ", ["age"]],
-  "1e71a49cde6dd565": ["älteste ", ["age"]],
-  "fcec2af28d2309e2": [["count"], " laufen"],
-  "82c284fcc8b3ffcb": [["count"], " fertig"],
-  "01ce33d469ac51b4": ["Vor ", ["age"], " gestartet"],
-  "1d586ba63a2587a4": ["Vor ", ["age"], " beendet"],
-  "bd34bb06956a4c5f": ["Inaktiv seit ", ["age"]],
   "c7a96a282279387e": "T3 Code auf diesem Rechner aktualisieren",
   "4a537961b4c9ed6d": "nicht verbunden",
   "b65827a0bb2842d9": "erfordert manuelles Update",

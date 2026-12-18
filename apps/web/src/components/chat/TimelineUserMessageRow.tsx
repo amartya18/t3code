@@ -37,6 +37,8 @@ import {
   isImageAttachment,
   isVideoAttachment,
 } from "../../types";
+import { HomeMessageJump, HomeSentQuote } from "../home/HomeReply.fork";
+import { sentHomeReply } from "@t3tools/client-runtime/state/home";
 import ChatMarkdown from "../ChatMarkdown";
 import {
   ArrowRightIcon,
@@ -622,7 +624,29 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
     senderRef !== null &&
     (row.message.linkedSender === undefined || linkedSenderEnvironment !== null);
   const resolvedContext = resolveUserMessageContext({ ...row.message, text: userMessage.text });
-  const body = splitUserMessageFileQuotes(resolvedContext.text, resolvedContext.records);
+  const main = use(HomeMessageJump);
+  const bubbleBackground =
+    main && userMessage.attribution === null
+      ? cn(
+          "bg-(--home-user-bubble) [--home-user-bubble:color-mix(in_srgb,var(--primary)_16%,var(--background))]",
+          "dark:[--home-user-bubble:color-mix(in_srgb,var(--primary)_38%,var(--message-surface))]",
+          "dark:[--home-link:color-mix(in_srgb,var(--info-foreground)_80%,var(--foreground))] dark:[&_.user-message-markdown]:[--info-foreground:var(--home-link)]",
+          "[&_blockquote]:[border-inline-start-color:color-mix(in_srgb,var(--primary)_74%,var(--foreground))]!",
+        )
+      : "bg-message";
+  const reply =
+    main && ctx.threadRef
+      ? sentHomeReply(
+          row.message,
+          ctx.threadRef.threadId,
+          resolvedContext.text,
+          main.legacy?.get(row.message.id),
+        )
+      : null;
+  const body = splitUserMessageFileQuotes(
+    reply?.body ?? resolvedContext.text,
+    resolvedContext.records,
+  );
   const annotationImages = new Map(
     resolvedContext.records.flatMap((candidate) => {
       const record = asKnownContextRecord(candidate);
@@ -1035,7 +1059,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   );
   return (
     <div
-      className="group @container flex flex-col items-end gap-1"
+      className={cn("group flex flex-col items-end gap-1", !main && "@container")}
       data-user-message-attribution={folded ? "agent" : undefined}
     >
       {userMessage.attribution === "t3code" ? (
@@ -1088,13 +1112,14 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
       ) : null}
       <div
         className={cn(
-          "relative min-w-0 max-w-[80%] rounded-2xl text-message-foreground",
+          "relative min-w-0 rounded-2xl text-message-foreground",
+          main ? "max-w-full" : "max-w-[80%]",
           (mediaAboveText || filesAboveText || row.groupedWithPrevious) && "rounded-tr-md",
           row.groupedWithNext && "rounded-br-md",
           BUBBLE_CHIP_CLASS_NAME,
           userMessage.attribution === "guest"
             ? guestBubbleClassName(false)
-            : !mediaOnly && !fileCardsOnly && !audioOnly && "bg-message",
+            : !mediaOnly && !fileCardsOnly && !audioOnly && bubbleBackground,
           !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "p-3",
           folded && expanded && "w-full",
         )}
@@ -1239,6 +1264,15 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             ) : null}
             {fileCardsOnly || audioOnly ? null : (
               <div onCopyCapture={onBodyCopyCapture}>
+                {reply ? (
+                  <HomeSentQuote id={reply.id}>
+                    <UserMessageBody
+                      text={reply.quote}
+                      skills={ctx.skills}
+                      markdownCwd={ctx.markdownCwd}
+                    />
+                  </HomeSentQuote>
+                ) : null}
                 <CollapsibleUserMessageBody
                   text={body.text}
                   quotes={body.quotes}
@@ -1251,7 +1285,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
             )}
           </div>
         ) : null}
-        {floatActions ? (
+        {!main && floatActions ? (
           <div
             className={cn(
               "absolute end-full top-1/2 me-2 hidden w-max max-w-[calc(20cqw-0.5rem)] -translate-y-1/2 @min-[37rem]:flex",
@@ -1263,7 +1297,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         ) : null}
       </div>
       <UserMessageProjectedStatus row={row} />
-      {!folded || expanded ? (
+      {!main && (!folded || expanded) ? (
         <div
           className={cn(
             "flex w-full max-w-[80%] justify-end pe-1",

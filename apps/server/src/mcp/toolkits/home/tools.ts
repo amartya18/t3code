@@ -1,5 +1,6 @@
 import {
   HomeSendInput,
+  OrchestratorSendInput,
   HomeSendResult,
   HomeReadInput,
   HomeReadResult,
@@ -8,6 +9,8 @@ import {
   HomeThreadReadInput,
   HomeThreadReadResult,
   HomeWatch,
+  MainNotifyInput,
+  MainNotifyResult,
   OrchestratorMcpFailure,
   ThreadId,
 } from "@t3tools/contracts";
@@ -42,7 +45,10 @@ const ThreadWatchTool = Tool.make("t3_thread_watch", {
   success: Schema.Struct({ watchAll: Schema.Boolean, watches: Schema.Array(HomeWatch) }),
 })
   .annotate(Tool.Destructive, false)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+  .annotate(
+    McpSchema.EnabledWhen,
+    () => McpInvocationContext.hiddenFromOutsideClients() && McpInvocationContext.hiddenFromMain(),
+  );
 
 const HomeReadTool = Tool.make("t3_home_read", {
   failure: OrchestratorMcpFailure,
@@ -72,13 +78,49 @@ const HomeSendTool = Tool.make("t3_home_send", {
     ...homeRoutingDependencies,
   ],
   description:
-    "Message Home, the user's coordinator agent that starts and tracks work across their projects. Finds Home's thread for you. If Home is idle, the message starts a turn. If Home is working, it joins that turn at Home's next tool call, without cutting off its reply or its planned tool calls. Read the reply with t3_home_read.",
+    "Message Home, the user's coordinator agent that starts and tracks work across their projects. Finds Home's thread for you. If Home is idle, the message starts a turn. If Home is working, it joins that turn at Home's next tool call, without cutting off its reply or its planned tool calls. Read the reply with t3_home_read. A thread Home launched reaches Home's Orchestrator instead while one runs, and it answers by messaging that thread.",
   parameters: HomeSendInput,
   success: HomeSendResult,
 })
   .annotate(Tool.Title, "Message Home")
   .annotate(Tool.Destructive, false)
   .annotate(Tool.OpenWorld, true);
+
+const MainNotifyTool = Tool.make("t3_main_notify", {
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    ...homeRoutingDependencies,
+  ],
+  description:
+    'Orchestrator only. Hand Main, the Home chat the user talks in, an ask (a thread needs the user), a failure, or a result the user asked for; each wakes Main. `kind: "log"` writes to Main\'s quiet log without waking it. An ask with a requestId reaches Main once; `delivered: false` means Main already has it.',
+  parameters: MainNotifyInput,
+  success: MainNotifyResult,
+})
+  .annotate(Tool.Title, "Notify Main")
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.homeOrchestratorOnly);
+
+const OrchestratorSendTool = Tool.make("t3_orchestrator_send", {
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    OrchestratorMcpService.OrchestratorMcpService,
+    ...homeRoutingDependencies,
+  ],
+  description:
+    "Home only, while an Orchestrator runs behind it. Pass work to the Orchestrator. If it is idle, the message starts a turn. If it is working, it joins that turn at its next tool call. Doesn't wait for a reply.",
+  parameters: OrchestratorSendInput,
+  success: HomeSendResult,
+})
+  .annotate(Tool.Title, "Message the Orchestrator")
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.mainOfOrchestratorOnly);
 
 const shownOnVoiceCalls = (): boolean => {
   const fiber = Fiber.getCurrent();
@@ -157,4 +199,6 @@ export const HomeToolkit = Toolkit.make(
   HomeThreadReadTool,
   HomeSearchTool,
   VoiceRelayTool,
+  MainNotifyTool,
+  OrchestratorSendTool,
 );

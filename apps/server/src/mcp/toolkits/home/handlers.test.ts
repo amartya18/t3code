@@ -95,6 +95,7 @@ const declaredFailure = (result: McpSchema.CallToolResult) => {
 /** Home's thread, and an orchestrator that records each command id once, as its receipts do. */
 const setup = (options: {
   readonly home: "on" | "off";
+  readonly orchestrator?: ThreadId;
   readonly delivery?: OrchestratorMcpThreadSendResult["delivery"];
   readonly voiceRun?: { readonly activeRunId: RunId; readonly stopAsked: boolean };
   readonly placedCalls?: ReadonlyArray<{
@@ -104,6 +105,7 @@ const setup = (options: {
   }>;
 }) => {
   const sent = new Map<string, ThreadManagement.ThreadManagementSendInput>();
+  const notices: Array<HomeService.MainNotice> = [];
   const fleet: Array<FleetInvokeInput> = [];
   const shell = McpToolAccessTestkit.liveThreadShell(homeThreadId);
   const layer = Layer.mergeAll(
@@ -119,6 +121,12 @@ const setup = (options: {
           options.home === "on"
             ? Effect.succeed(homeThreadId)
             : Effect.fail(new HomeUnavailableError({ message: offNote })),
+        isOrchestrator: (threadId) => Effect.succeed(threadId === options.orchestrator),
+        notifyMain: (notice) => Effect.sync(() => (notices.push(notice), true)),
+        liveOrchestratorThreadId:
+          options.orchestrator === undefined
+            ? Effect.fail(new HomeUnavailableError({ message: "The Orchestrator is off." }))
+            : Effect.succeed(options.orchestrator),
       }),
     ),
     Layer.provide(
@@ -182,7 +190,7 @@ const setup = (options: {
     Layer.provide(HandoffTestkit.layerUnused),
     Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
   );
-  return { layer, sent, fleet };
+  return { layer, sent, fleet, notices };
 };
 
 const call = (name: string, args: Record<string, unknown>, scope = clientScope()) =>
@@ -216,6 +224,72 @@ it.effect.each([
     ]);
   }).pipe(Effect.provide(layer));
 });
+
+it.effect("only the Orchestrator notifies Main, and only Main messages the Orchestrator", () => {
+  const { layer, sent } = setup({
+    home: "on",
+    voiceRun: { activeRunId: RunId.make("run:voice"), stopAsked: false },
+  });
+  return Effect.gen(function* () {
+    const notice = { kind: "ask", threadId: voiceThreadId, text: "Ship it?", why: "" };
+    // Other threads aren't offered either tool; the handlers still refuse a caller that is.
+    expect(Exit.isFailure(yield* Effect.exit(call("t3_main_notify", notice, homeScope)))).toBe(
+      true,
+    );
+    const asOrchestrator = { ...homeScope, homeOrchestrator: true };
+    const asMain = { ...homeScope, mainOfOrchestrator: true };
+    expect(declaredFailure(yield* call("t3_main_notify", notice, asOrchestrator))).toMatchObject({
+      code: "capability_denied",
+      message: "Only the Orchestrator notifies Main.",
+    });
+    expect(
+      declaredFailure(
+        yield* call(
+          "t3_orchestrator_send",
+          { message: "Go." },
+          { ...voiceScope, mainOfOrchestrator: true },
+        ),
+      ),
+    ).toMatchObject({ code: "capability_denied", message: "Only Home messages its Orchestrator." });
+    expect(
+      declaredFailure(yield* call("t3_orchestrator_send", { message: "Go." }, asMain)),
+    ).toMatchObject({ code: "thread_not_found", message: "The Orchestrator is off." });
+    expect(sent.size).toBe(0);
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect(
+  "while an Orchestrator runs, Main's handovers and launched threads' notes reach it",
+  () => {
+    const orchestrator = ThreadId.make("home-orchestrator:1");
+    const { layer, sent, notices } = setup({ home: "on", orchestrator });
+    return Effect.gen(function* () {
+      const launched = {
+        ...homeScope,
+        thread: { ...homeScope.thread!, threadId: ThreadId.make("home-launched:a") },
+      };
+      const orchestratorScope = {
+        ...homeScope,
+        thread: { ...homeScope.thread!, threadId: orchestrator },
+        homeOrchestrator: true,
+      };
+      const asMain = { ...homeScope, mainOfOrchestrator: true };
+      expect(
+        declaredFailure(yield* call("create_threads", { threads: [{ prompt: "Go." }] }, asMain)),
+      ).toMatchObject({ message: expect.stringContaining("t3_orchestrator_send") });
+      const merged = { kind: "log", threadId: launched.thread.threadId, text: "PR #7 merged." };
+      expect((yield* call("t3_main_notify", merged, orchestratorScope)).isError).toBe(false);
+      expect(notices).toEqual([{ ...merged, why: "" }]);
+      const handover = { message: "Go.", wantsBack: "Tell me when it merges." };
+      expect((yield* call("t3_orchestrator_send", handover, asMain)).isError).toBe(false);
+      expect((yield* send({ message: "Blocked." }, launched)).isError).toBe(false);
+      expect([...sent.values()]).toMatchObject([
+        { threadId: orchestrator, text: "Go.\n\nWants back: Tell me when it merges." },
+        { threadId: orchestrator, text: "Blocked." },
+      ]);
+    }).pipe(Effect.provide(layer));
+  },
+);
 
 it.effect("a retry with the same clientRequestId reaches Home once", () => {
   const { layer, sent } = setup({ home: "on" });

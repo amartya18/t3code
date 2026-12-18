@@ -13,7 +13,7 @@ import { homeRowLines, homeRowSummary } from "./sidebar/homeRow.fork";
 import { makeThreadFixture } from "../test-fixtures";
 
 describe("sidebar Home thread", () => {
-  it("hides only each environment's current Home thread, which has its own row", () => {
+  it("hides each environment's current Home thread and the Orchestrator's, which open from Home", () => {
     const environmentId = EnvironmentId.make("environment-primary");
     const otherEnvironmentId = EnvironmentId.make("environment-remote");
     const homeThreadId = ThreadId.make("home:current");
@@ -28,10 +28,14 @@ describe("sidebar Home thread", () => {
       id: otherHomeThreadId,
       environmentId: otherEnvironmentId,
     });
+    const orchestrator = makeThreadFixture({
+      id: ThreadId.make("home-orchestrator:current"),
+      environmentId,
+    });
 
     expect(
       withoutHomeThreads(
-        [current, older, sameIdElsewhere, otherHome],
+        [current, older, sameIdElsewhere, otherHome, orchestrator],
         [
           { environmentId, threadId: homeThreadId },
           { environmentId: otherEnvironmentId, threadId: otherHomeThreadId },

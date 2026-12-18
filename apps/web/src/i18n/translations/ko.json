@@ -3068,6 +3068,40 @@
       }
     ]
   ],
+  "ef53ba600559cc05": ["마지막 활동 ", ["age"], " 전"],
+  "196eb7b6838b4e7b": "홈에서 질문함",
+  "a4808ea0b0420407": ["홈에서 ", ["age"], " 전에 질문함"],
+  "2266c42281ce991d": "홈 승인 필요",
+  "10aff80ca609737f": [["age"], " 전 질문"],
+  "9668116b5e6ab9c9": ["질문 ", ["age"]],
+  "915a467fb8233424": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["외 ", ["count"], "개 응답 필요"],
+        "other": ["외 ", ["count"], "개 응답 필요"]
+      }
+    ]
+  ],
+  "eb61a3b5f74c6a29": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], "개 응답 필요"],
+        "other": [["count"], "개 응답 필요"]
+      }
+    ]
+  ],
+  "c9d0cf55942f6033": ["가장 오래된 질문 ", ["age"], " 전"],
+  "1e71a49cde6dd565": ["최장 ", ["age"]],
+  "b68af0dcf56ec1c2": [["count"], "개 실패"],
+  "fcec2af28d2309e2": [["count"], "개 실행 중"],
+  "82c284fcc8b3ffcb": [["count"], "개 완료"],
+  "01ce33d469ac51b4": [["age"], " 전 시작"],
+  "1d586ba63a2587a4": [["age"], " 전 완료"],
+  "bd34bb06956a4c5f": ["대기 ", ["age"]],
   "12ebc88b678d7a97": "이 호스트의 이슈는 아직 탐색할 수 없습니다.",
   "bee6095ec0820dd2": "연결되지 않았습니다. 이슈 목록을 보려면 개인 API 키를 추가하세요.",
   "6c9e9697e0097edd": "연결되지 않았습니다. 이슈 목록을 보려면 API 토큰을 추가하세요.",
@@ -3221,7 +3255,6 @@
   ],
   "a70213a92747bc79": [["count"], "개 작업 중"],
   "5cd31e4a180d5252": [["count"], "개 완료"],
-  "b68af0dcf56ec1c2": [["count"], "개 실패"],
   "6b5f4968cdc321b8": [["count"], "개 중지됨"],
   "b0ae5317e8dcfc58": [["count"], "개 유휴"],
   "0c09a0edd1762e4d": "보고되지 않음",
@@ -9127,6 +9160,8 @@
   "5c0eb4217bb673bd": "ChatGPT 요금제 사용 중",
   "5ccdfad88d67abce": "스레드 탐색 경로",
   "e250dd3ecc9f364a": ["상위 스레드 열기: ", ["title"]],
+  "07666d7c51844529": "Main",
+  "126cbf095a74fc95": "Orchestrator",
   "8db02b98d4297404": [["title"], " 스레드 작업"],
   "6776c8c65bce6d94": [
     {
@@ -12364,6 +12399,27 @@
   ],
   "37e8aca9f358a91f": "최근",
   "191733cdbbea0571": "더 보기",
+  "06618f0d58e528e7": "· 실패",
+  "b18e3e588eda37c4": "승인됨",
+  "b3b64259d6648e1d": "거절",
+  "a2c95c83095cc6a7": ["답변 완료 · ", ["answer"]],
+  "8add4081e25298b3": "답변함",
+  "3c1b66a2c683daa3": "보내기",
+  "870c66a90989a606": [["message"], "에 답장"],
+  "9a726dafca1759f6": "답장",
+  "844f581f32518746": [["name"], "에 답장 중"],
+  "d8c9c22a750ca3f3": "Main으로 돌아가기",
+  "a42873ec14e92426": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["질문 ", ["count"], "개"],
+        "other": ["질문 ", ["count"], "개"]
+      }
+    ]
+  ],
+  "c5c31e615525e9fd": "질문으로 이동",
   "bbb158c9f8808458": "댓글을 게시할 수 없습니다",
   "c0a2d58ea50122a3": "트래커가 거부했습니다.",
   "687d9e0b04e5d23e": "댓글 추가",
@@ -16636,6 +16692,7 @@
   "ea08337bcadd35b4": "글꼴이 없습니다.",
   "a3cd03ccbda92e4f": "One agent that acts across your projects on the environment it runs on and the environments it links to. It can answer questions and approve requests for you there.",
   "c68ee0f99b6b4fe1": "Could not add Home",
+  "e853c356b10f8647": "Could not change the Orchestrator",
   "7d5b626fff81c91c": "Could not start a fresh Home",
   "a5847c9d0b729e43": "Could not remove Home",
   "a63a0194eb393028": "Could not open instructions",
@@ -16648,6 +16705,8 @@
   "c64ab020a8d1c210": "모델",
   "7244f96c2b818e8a": "No providers available.",
   "3bbc04e8191c1a1e": "Home always runs in full access. Choose a model you trust with that.",
+  "67291c0a2e6d57da": "A second agent behind Home that launches, watches and settles threads. Home then talks with you and passes on only what needs you. Turning it on or off starts Home fresh.",
+  "22d4834759e9a2f9": "Open",
   "87786e84135fb7d3": [["environment"], " is offline. Reconnect to manage this Home."],
   "f414a262d92484df": "Start fresh",
   "a59356faa1b41ee6": "Clears Home's memory of this chat. The history stays visible.",
@@ -16660,6 +16719,7 @@
   "ed53915ccd6a7360": "Remove Home?",
   "6dde712dc0cd3ff5": "Add Home",
   "3a317b8be2aa8adb": "Open Home",
+  "a780192787ba0339": "Turn off",
   "5fc35138b0ff1aea": "Start fresh",
   "900d12ecd201bcd3": "Remove Home",
   "552e844450a93349": "지울 브라우저 프로필 데이터가 없습니다.",
@@ -21175,39 +21235,6 @@
   "3d9a2f6b9c114039": "제공자",
   "f4baf8deafbb227d": "건너뜀",
   "f938bb483eb3d189": "마지막에 다시 시작",
-  "ef53ba600559cc05": ["마지막 활동 ", ["age"], " 전"],
-  "196eb7b6838b4e7b": "홈에서 질문함",
-  "a4808ea0b0420407": ["홈에서 ", ["age"], " 전에 질문함"],
-  "2266c42281ce991d": "홈 승인 필요",
-  "10aff80ca609737f": [["age"], " 전 질문"],
-  "9668116b5e6ab9c9": ["질문 ", ["age"]],
-  "915a467fb8233424": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["외 ", ["count"], "개 응답 필요"],
-        "other": ["외 ", ["count"], "개 응답 필요"]
-      }
-    ]
-  ],
-  "eb61a3b5f74c6a29": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], "개 응답 필요"],
-        "other": [["count"], "개 응답 필요"]
-      }
-    ]
-  ],
-  "c9d0cf55942f6033": ["가장 오래된 질문 ", ["age"], " 전"],
-  "1e71a49cde6dd565": ["최장 ", ["age"]],
-  "fcec2af28d2309e2": [["count"], "개 실행 중"],
-  "82c284fcc8b3ffcb": [["count"], "개 완료"],
-  "01ce33d469ac51b4": [["age"], " 전 시작"],
-  "1d586ba63a2587a4": [["age"], " 전 완료"],
-  "bd34bb06956a4c5f": ["대기 ", ["age"]],
   "c7a96a282279387e": "해당 기기에서 T3 Code를 업데이트하세요",
   "4a537961b4c9ed6d": "연결되지 않음",
   "b65827a0bb2842d9": "수동 업데이트 필요",

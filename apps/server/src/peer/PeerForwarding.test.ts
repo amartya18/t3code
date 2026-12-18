@@ -65,7 +65,9 @@ interface Seen {
   readonly sends: ReadonlyArray<ThreadManagement.ThreadManagementSendInput>;
   readonly waits: ReadonlyArray<ThreadManagement.ThreadManagementWaitInput>;
   readonly reads: ReadonlyArray<ProjectionTimelinePageOptions>;
-  readonly launches: ReadonlyArray<ThreadLaunch.ThreadLaunchInput>;
+  readonly launches: ReadonlyArray<
+    ThreadLaunch.ThreadLaunchInput & { senderId: ThreadId | undefined }
+  >;
   readonly projects: ReadonlyArray<ProjectService.ProjectCreateInput>;
   readonly clones: ReadonlyArray<SourceControlCloneRepositoryInput>;
   /** Commands dispatched and delegated-task stops, as `<type> <threadId>`. */
@@ -173,7 +175,16 @@ const boxLaunches = (seen: Ref.Ref<Seen>) =>
   Layer.mock(ThreadLaunch.ThreadLaunchService)({
     defaultWorkspaceStrategy: () => Effect.succeed({ type: "root" }),
     launch: (input) =>
-      Ref.update(seen, (current) => ({ ...current, launches: [...current.launches, input] })).pipe(
+      Effect.serviceOption(McpInvocationContext.McpInvocationContext).pipe(
+        Effect.flatMap((scope) =>
+          Ref.update(seen, (current) => ({
+            ...current,
+            launches: [
+              ...current.launches,
+              { ...input, senderId: Option.getOrUndefined(scope)?.client?.senderThread?.threadId },
+            ],
+          })),
+        ),
         Effect.as({
           threadId: input.threadId,
           projection: {
@@ -307,8 +318,16 @@ const mcpClient = McpSchema.McpServerClient.of({
  * Environment A: its own orchestrator toolkit with forwarding, and a thread
  * caller whose modes the test picks. Its local threads never matter here.
  */
-const laptopFor = Effect.fn("test.laptopFor")(function* (homeThread?: ThreadId) {
-  const linking = yield* layerLinkingEnvironment(laptop).pipe(Layer.build);
+const laptopFor = Effect.fn("test.laptopFor")(function* (
+  homeThread?: ThreadId,
+  orchestrator?: ThreadId,
+) {
+  const settings = ServerSettings.layerTest({
+    home: { threadId: homeThread ?? null, orchestratorThreadId: orchestrator ?? null },
+  });
+  const linking = yield* layerLinkingEnvironment(laptop, undefined, undefined, settings).pipe(
+    Layer.build,
+  );
   const layerHere = Layer.mergeAll(
     McpHttpServer.layerOrchestratorToolkit,
     McpHttpServer.layerProjectRegistration,
@@ -337,7 +356,8 @@ const laptopFor = Effect.fn("test.laptopFor")(function* (homeThread?: ThreadId) 
         ? notHomeLayer
         : Layer.mergeAll(
             Layer.mock(HomeService.HomeService)({
-              isHome: (threadId) => Effect.succeed(threadId === homeThread),
+              isHome: (threadId) =>
+                Effect.succeed(threadId === homeThread || threadId === orchestrator),
             }),
             Layer.mock(FleetService.FleetService)({
               execute: () =>
@@ -381,7 +401,7 @@ const laptopFor = Effect.fn("test.laptopFor")(function* (homeThread?: ThreadId) 
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
-        ServerSettings.layerTest(),
+        settings,
         // No thread here delegated to the box, so a send there is no follow-up.
         Layer.mock(RemoteDelegation.RemoteDelegation)({
           followUp: (_scope, _environmentId, _request, sent) => Effect.succeed(sent),
@@ -704,7 +724,8 @@ it.effect("Home's launch in a linked environment stays Home's; Home waits on and
       const linkSession = yield* Ref.make("");
       const b = yield* serveBox(seen, linkSession);
       const home = ThreadId.make("home:laptop");
-      const a = yield* laptopFor(home);
+      const orchestrator = ThreadId.make("home-orchestrator:laptop");
+      const a = yield* laptopFor(home, orchestrator);
       yield* linkTo(a.links, b, "full-access");
       yield* Ref.set(linkSession, (yield* b.linkedSessions)[0]!.sessionId);
 
@@ -719,9 +740,16 @@ it.effect("Home's launch in a linked environment stays Home's; Home waits on and
         });
       expect(failureOf(yield* launch("thread:laptop-plan", "launch-0"))).toBeUndefined();
       expect(failureOf(yield* launch(home, "launch-1"))).toBeUndefined();
-      const [notHomes, homes] = (yield* Ref.get(seen)).launches;
+      expect(failureOf(yield* launch(orchestrator, "launch-1"))).toBeUndefined();
+      const [notHomes, homes, orchestrated] = (yield* Ref.get(seen)).launches;
       expect(notHomes?.threadId).not.toContain(HOME_LAUNCHED_THREAD_ID_PREFIX);
       expect(homes?.threadId).toMatch(new RegExp(`^${HOME_LAUNCHED_THREAD_ID_PREFIX}`));
+      expect(orchestrated?.senderId).toBe(home);
+      expect(orchestrated?.threadId).toMatch(/^home-launched:/);
+      expect(orchestrated?.threadId).not.toBe(homes?.threadId);
+      expect(failureOf(yield* launch("home-orchestrator:former", "launch-0"))).toMatchObject({
+        code: "capability_denied",
+      });
 
       const waited = yield* a.call(home, "t3_thread_wait", {
         environmentId: box.environmentId,
@@ -730,7 +758,7 @@ it.effect("Home's launch in a linked environment stays Home's; Home waits on and
       expect(failureOf(waited)).toBeUndefined();
       expect(waited.structuredContent).toMatchObject({ threadId: boxThread, timedOut: false });
 
-      const sent = yield* a.call(home, "t3_thread_send", {
+      const sent = yield* a.call(orchestrator, "t3_thread_send", {
         environmentId: box.environmentId,
         threadId: boxThread,
         message: "Carry on there.",
@@ -738,7 +766,7 @@ it.effect("Home's launch in a linked environment stays Home's; Home waits on and
       expect(failureOf(sent)).toBeUndefined();
       expect(sent.structuredContent).toMatchObject({ threadId: boxThread, delivery: "started" });
       expect((yield* Ref.get(seen)).sends).toMatchObject([
-        { threadId: boxThread, text: "Carry on there." },
+        { threadId: boxThread, text: "Carry on there.", linkedSender: { threadId: orchestrator } },
       ]);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),

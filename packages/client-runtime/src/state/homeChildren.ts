@@ -1,6 +1,7 @@
 import { isHomeLaunchedThreadId, type ScopedThreadRef } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 
-import { scopeThreadRef } from "../environment/scoped.ts";
+import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
 import { resolveThreadWorkingStartedAt, type EnvironmentThreadShell } from "./models.ts";
 import { isThreadWorking } from "./threadInbox.ts";
 
@@ -13,17 +14,22 @@ export type HomeChildShell = Pick<
   | "id"
   | "title"
   | "archivedAt"
+  | "settledOverride"
   | "hasActionableProposedPlan"
   | "hasPendingApprovals"
   | "hasPendingUserInput"
   | "pendingSubagentRequest"
   | "pendingUserInputAt"
   | "interactionMode"
+  | "latestUserMessageAt"
+  | "latestUserAuthoredMessageAt"
   | "runtime"
   | "latestRun"
   | "updatedAt"
   | "pullRequests"
->;
+> & {
+  readonly source: Pick<EnvironmentThreadShell["source"], "pendingRuntimeRequest">;
+};
 
 export interface HomeChild {
   readonly ref: ScopedThreadRef;
@@ -33,6 +39,14 @@ export interface HomeChild {
   readonly since: string;
   readonly askedAt?: string;
   readonly remote: boolean;
+}
+
+/** An ask card in Main that is still open. */
+export interface HomeOpenAsk {
+  readonly ref: ScopedThreadRef;
+  readonly title: string;
+  readonly since: string;
+  readonly need?: "approval";
 }
 
 export interface HomePullRequest {
@@ -87,9 +101,14 @@ function presentHomeChild(shell: HomeChildShell, homeRef: ScopedThreadRef): Home
   const failed = shell.runtime?.status === "failed" || shell.latestRun?.status === "failed";
   const state: HomeChildState =
     need !== null ? "needs-you" : attention === "working" ? "running" : failed ? "failed" : "done";
+  const request = shell.source.pendingRuntimeRequest;
+  const pendingAt =
+    shell.hasPendingApprovals && request
+      ? DateTime.formatIso(request.createdAt)
+      : shell.pendingUserInputAt;
   const since =
     state === "needs-you"
-      ? shell.pendingUserInputAt
+      ? pendingAt
       : state === "running"
         ? (resolveThreadWorkingStartedAt(shell) ?? shell.latestRun?.startedAt)
         : shell.latestRun?.completedAt;
@@ -106,13 +125,68 @@ function presentHomeChild(shell: HomeChildShell, homeRef: ScopedThreadRef): Home
 
 const oldestFirst = (left: HomeChild, right: HomeChild) => left.since.localeCompare(right.since);
 
+/** The Orchestrator, only while it waits on the user: its question is Main's to show. */
+export const orchestratorAsking = (shell: HomeChildShell | undefined): Array<HomeChildShell> => {
+  if (shell === undefined) return [];
+  const attention = homeChildAttention(shell);
+  return attention === "approval" || attention === "question" ? [shell] : [];
+};
+
+const asNeed = (ask: HomeOpenAsk) =>
+  ask.need === "approval"
+    ? { state: "needs-you" as const, need: "approval" as const, since: ask.since }
+    : {
+        state: "needs-you" as const,
+        need: "question" as const,
+        since: ask.since,
+        askedAt: ask.since,
+      };
+
+/** Each thread with an open ask needs you, so the count matches the cards and its list. */
+function withOpenAsks(
+  children: ReadonlyArray<HomeChild>,
+  openAsks: ReadonlyArray<HomeOpenAsk>,
+  homeRef: ScopedThreadRef,
+): Array<HomeChild> {
+  const asks = new Map<string, HomeOpenAsk>();
+  for (const ask of openAsks) {
+    const key = scopedThreadKey(ask.ref);
+    const earlier = asks.get(key);
+    if (earlier === undefined || ask.since < earlier.since) asks.set(key, ask);
+  }
+  const merged = children.map((child) => {
+    const ask = asks.get(scopedThreadKey(child.ref));
+    if (ask === undefined) return child;
+    asks.delete(scopedThreadKey(child.ref));
+    return child.state === "needs-you" ? child : { ...child, ...asNeed(ask) };
+  });
+  for (const ask of asks.values()) {
+    merged.push({
+      ref: ask.ref,
+      title: ask.title,
+      ...asNeed(ask),
+      remote: ask.ref.environmentId !== homeRef.environmentId,
+    });
+  }
+  return merged;
+}
+
 export function selectHomeChildren(
   shells: ReadonlyArray<HomeChildShell>,
   homeRef: ScopedThreadRef,
+  orchestrator?: HomeChildShell,
+  openAsks: ReadonlyArray<HomeOpenAsk> = [],
 ): HomeChildren {
   const launched = shells.filter(isHomeChild);
-  if (launched.length === 0) return EMPTY_HOME_CHILDREN;
-  const children = launched.map((shell) => presentHomeChild(shell, homeRef));
+  const asking = orchestratorAsking(orchestrator);
+  if (launched.length === 0 && asking.length === 0 && openAsks.length === 0) {
+    return EMPTY_HOME_CHILDREN;
+  }
+  const children = withOpenAsks(
+    [...asking, ...launched].map((shell) => presentHomeChild(shell, homeRef)),
+    openAsks,
+    homeRef,
+  );
   const openPullRequests = new Map<string, HomePullRequest & { readonly at: number }>();
   for (const shell of launched) {
     for (const link of shell.pullRequests) {

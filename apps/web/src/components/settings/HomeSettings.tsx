@@ -460,6 +460,71 @@ function HomeAddRow(props: { environment: EnvironmentPresentation; onCancel: () 
   );
 }
 
+function OrchestratorRow({ environmentId }: { environmentId: EnvironmentId }) {
+  const gt = useGT();
+  const orchestratorThreadId = useEnvironmentSettings(
+    environmentId,
+    (settings) => settings.home.orchestratorThreadId,
+  );
+  const { selection, picker } = useHomeModel(environmentId);
+  const setOrchestrator = useAtomCommand(homeEnvironment.setOrchestrator, {
+    reportFailure: false,
+  });
+  const navigateToThread = useNavigateToThread();
+  const [pending, setPending] = useState(false);
+
+  const change = async (modelSelection: ModelSelection | null) => {
+    setPending(true);
+    const result = await setOrchestrator({ environmentId, input: { modelSelection } });
+    setPending(false);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      reportHomeFailure(
+        m(msg("Could not change the Orchestrator")),
+        squashAtomCommandFailure(result),
+      );
+    }
+  };
+
+  return (
+    <SettingsRow
+      title={gt`Orchestrator`}
+      description={gt`A second agent behind Home that launches, watches and settles threads. Home then talks with you and passes on only what needs you. Turning it on or off starts Home fresh.`}
+      control={
+        orchestratorThreadId === null ? (
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            {picker}
+            <Button
+              size="sm"
+              disabled={pending || selection === null}
+              onClick={() => void change(selection)}
+            >
+              <T>Turn on</T>
+            </Button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void navigateToThread(environmentId, orchestratorThreadId)}
+            >
+              {gt({ context: "verb, opens the Orchestrator's thread" })`Open`}
+            </Button>
+            <Button
+              size="sm"
+              variant="destructive-outline"
+              disabled={pending}
+              onClick={() => void change(null)}
+            >
+              <T>Turn off</T>
+            </Button>
+          </div>
+        )
+      }
+    />
+  );
+}
+
 function useHomeModelLabel(home: HomeHost) {
   const thread = useThreadShell(scopeThreadRef(home.environmentId, home.threadId));
   const providers =
@@ -539,6 +604,7 @@ function HomeActionRows(props: { home: HomeHost; environment: EnvironmentPresent
 
   return (
     <>
+      <OrchestratorRow environmentId={environmentId} />
       <SettingsRow
         title={gt`Start fresh`}
         description={gt`Clears Home's memory of this chat. The history stays visible.`}

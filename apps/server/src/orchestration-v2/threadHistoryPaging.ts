@@ -1115,6 +1115,7 @@ function isRetainedDependency(
 ): boolean {
   return (
     item.type === "run_interrupt_request" ||
+    (item.type === "notification" && item.source.kind === "home" && item.source.notice === "ask") ||
     ((item.type === "user_input_request" || item.type === "approval_request") &&
       pendingRequestIds.has(String(item.requestId)))
   );

@@ -68,7 +68,11 @@ import {
 import * as Haptics from "expo-haptics";
 import { KeyboardAwareLegendList } from "@legendapp/list/keyboard";
 import { KeyboardController } from "react-native-keyboard-controller";
-import { useViewabilityAmount, type LegendListRef } from "@legendapp/list/react-native";
+import {
+  useViewabilityAmount,
+  type LegendListRef,
+  type LegendListRenderItemProps,
+} from "@legendapp/list/react-native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { HandoffEndpoints } from "@t3tools/client-runtime/handoff";
 import {
@@ -206,7 +210,12 @@ import { MARKDOWN_IMAGE_MAX_WIDTH, resolveMarkdownImageDisplaySize } from "./mar
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { inlineFilePreviewKind, isPdfFile } from "../../lib/filePreview";
 import { ThreadInlineFilePreview } from "./ThreadInlineFilePreview";
-import { flattenThemeColor, themeColorWithContrast } from "../../lib/mobileTheme";
+import {
+  DEFAULT_MOBILE_THEME_ID,
+  flattenThemeColor,
+  themeColorWithAlpha,
+  themeColorWithContrast,
+} from "../../lib/mobileTheme";
 import { PresentationSource } from "../../components/ui/NativePresentation";
 import { NativeScrollViewMarker } from "../../native/NativeScrollViewMarker";
 import Animated, { FadeIn, FadeInDown, type SharedValue } from "react-native-reanimated";
@@ -332,6 +341,13 @@ import { resolveThreadFeedFixedItemSize } from "./thread-feed-item-size";
 import { voiceCallCard } from "../home-voice/groupVoiceRelays";
 import { useVoiceRelayFeed } from "../home-voice/useVoiceRelayFeed";
 import { VoiceCallCardRow } from "../home-voice/VoiceCallCardRow";
+import { useAtomValue } from "@effect/atom-react";
+import { legacyHomeRepliesAtom } from "../../state/home";
+import { sentHomeReply, type HomeReply } from "@t3tools/client-runtime/state/home";
+import { homeAssistantBubble, HomeReplyGesture, HomeSentQuote } from "../home/HomeReply.fork";
+import { HomeNoticeCard } from "../home/HomeNoticeCard.fork";
+import type { HomeAnswerViewport } from "../home/homeAnswerViewport.fork";
+import { isHomeNotice, useHomeTextingFeed } from "../home/homeTexting.fork";
 import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
 import { htmlRenderRowHeight, ThreadHtmlRender } from "./HtmlRenderWebView";
 import { ThreadMcpApp } from "./McpAppWebView";
@@ -503,6 +519,9 @@ export interface ThreadFeedProps {
   readonly onIsAtEndChange?: (isAtEnd: boolean) => void;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
+  readonly homeMain?: boolean;
+  readonly homeAnswer?: HomeAnswerViewport;
+  readonly onHomeReply?: (target: HomeReply) => void;
   readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
   readonly onAttachPreviewFile?: AttachPreviewFile | undefined;
 }
@@ -1383,7 +1402,9 @@ interface MarkdownLinkHandlers {
 
 interface MarkdownStyleSets {
   readonly user: MarkdownStyleSet;
+  readonly homeUser?: MarkdownStyleSet & { readonly bubbleColor: string };
   readonly assistant: MarkdownStyleSet;
+  readonly homeAssistant?: MarkdownStyleSet & { readonly bubbleColor: string };
 }
 
 interface MarkdownStyleSet {
@@ -1693,8 +1714,9 @@ function MarkdownDetailsFold(props: {
   );
 }
 
-function useMarkdownStyles(): MarkdownStyleSets {
-  const { appearance, fontFamilies, monoFontFamily } = useAppearancePreferences();
+function useMarkdownStyles(homeMain = false): MarkdownStyleSets {
+  const { appearance, fontFamilies, monoFontFamily, themeAppearance, themeId } =
+    useAppearancePreferences();
   const nativeMarkdownTypography = resolveNativeMarkdownTypography(appearance.baseFontSize);
   const theme = useUniwindTheme();
   const markdownBodyColor = theme["--color-md-body"];
@@ -1718,7 +1740,7 @@ function useMarkdownStyles(): MarkdownStyleSets {
   const regularFontFamily = fontFamilies.regular;
   const boldFontFamily = fontFamilies.bold;
 
-  return {
+  const styles = {
     user: {
       nativeTextStyle: {
         color: markdownUserBodyColor,
@@ -1763,6 +1785,57 @@ function useMarkdownStyles(): MarkdownStyleSets {
         headingFontFamily: boldFontFamily,
         boldFontFamily,
         monoFontFamily,
+      },
+    },
+  };
+  if (!homeMain) return styles;
+
+  const primary = theme["--color-primary"];
+  const dark = themeAppearance === "dark";
+  const standard = themeId === DEFAULT_MOBILE_THEME_ID;
+  const messageSurface = standard ? "#1e1e1e" : theme["--color-user-bubble"];
+  const foreground = standard && !dark ? "#18181b" : theme["--color-foreground"];
+  const bubbleColor = themeColorWithContrast(
+    flattenThemeColor(
+      themeColorWithAlpha(primary, dark ? 0.38 : 0.16),
+      dark ? messageSurface : theme["--color-screen"],
+    ),
+    markdownUserBodyColor,
+  );
+  const assistantFill = flattenThemeColor(
+    themeColorWithAlpha(theme["--color-foreground"], dark ? 0.1 : 0.08),
+    theme["--color-screen"],
+  );
+  return {
+    ...styles,
+    homeAssistant: {
+      bubbleColor: assistantFill,
+      nativeTextStyle: {
+        ...styles.assistant.nativeTextStyle,
+        linkColor: themeColorWithContrast(
+          flattenThemeColor(markdownLinkColor, assistantFill),
+          assistantFill,
+        ),
+        inlineCodeColor: themeColorWithContrast(
+          flattenThemeColor(markdownInlineCodeText, assistantFill),
+          assistantFill,
+        ),
+      },
+    },
+    homeUser: {
+      bubbleColor,
+      nativeTextStyle: {
+        ...styles.user.nativeTextStyle,
+        linkColor: themeColorWithContrast(markdownLinkColor, bubbleColor),
+        inlineCodeColor: themeColorWithContrast(
+          flattenThemeColor(markdownUserInlineCodeText, bubbleColor),
+          bubbleColor,
+        ),
+        quoteMarkerColor: themeColorWithContrast(
+          flattenThemeColor(themeColorWithAlpha(primary, 0.74), foreground),
+          bubbleColor,
+          3,
+        ),
       },
     },
   };
@@ -2113,11 +2186,14 @@ function RunFoldButton({
 }
 
 function renderFeedEntry(
-  info: { item: ThreadFeedRow; index: number },
+  info: LegendListRenderItemProps<GroupedThreadFeedRow>,
   props: Pick<
     ThreadFeedProps,
     | "environmentId"
     | "onUseArtifactTemplate"
+    | "homeMain"
+    | "homeAnswer"
+    | "onHomeReply"
     | "onCiteAssistantText"
     | "skills"
     | "dispatchingMessageId"
@@ -2128,6 +2204,7 @@ function renderFeedEntry(
   > & {
     /** The fold row of the turn the worktree setup handed off to. */
     readonly setupFoldRowId: string | null;
+    readonly legacyReplies: ReadonlyMap<string, string> | null;
     readonly setupDetailsOpen: boolean;
     readonly onOpenSetupDetails: () => void;
     readonly pendingFoldMessageId: string | null;
@@ -2360,6 +2437,20 @@ function renderFeedEntry(
     );
   }
 
+  const homeNotice = entry.type === "activity-group" ? entry.activities[0] : undefined;
+  if (homeNotice !== undefined && isHomeNotice(homeNotice.projectedItem.item)) {
+    return (
+      <HomeNoticeCard
+        key={homeNotice.projectedItem.item.id}
+        onReply={props.onHomeReply}
+        setAnswerEditor={props.homeAnswer?.setEditor}
+        item={homeNotice.projectedItem.item}
+        createdAt={homeNotice.createdAt}
+        mainEnvironmentId={props.environmentId}
+      />
+    );
+  }
+
   if (entry.type === "activity-group" && isSecretRequestActivityGroup(entry)) {
     return (
       <SecretRequestCard
@@ -2523,7 +2614,42 @@ function renderFeedEntry(
         />
       );
     }
+    const previous = props.homeMain ? info.data[info.index - 1] : undefined;
+    const speakerChanged = previous?.type === "message" && previous.message.role !== message.role;
+    const bubble = (content: ReactNode) =>
+      props.onHomeReply && renderedText.trim() && !message.streaming && !entry.pendingMessage ? (
+        <HomeReplyGesture
+          target={{
+            id: message.id,
+            title: isUser ? m(msg("You")) : m(msg("Main")),
+            text: renderedText,
+          }}
+          onReply={props.onHomeReply}
+        >
+          {content}
+        </HomeReplyGesture>
+      ) : (
+        content
+      );
     if (isUser) {
+      const homeUser = presentation.attribution === null ? markdownStyles.homeUser : undefined;
+      const bubbleColor = homeUser?.bubbleColor ?? userBubbleColor;
+      const reply = props.homeMain
+        ? sentHomeReply(message, props.threadId, renderedText, props.legacyReplies?.get(message.id))
+        : null;
+      const userContent = (text: string) => (
+        <UserMessageContent
+          text={text}
+          environmentId={props.environmentId}
+          context={message.context}
+          markdownStyles={homeUser ?? styles}
+          reviewCommentColors={props.reviewCommentColors}
+          skills={props.skills}
+          linkHandlers={props.markdownLinkHandlers}
+          renderImage={props.renderMarkdownImage}
+          onCancelPendingWorkRowCopy={props.onCancelPendingWorkRowCopy}
+        />
+      );
       const enterAnimated = isFreshTimestamp(message.createdAt);
       const foldRowId = presentation.attribution === "agent" ? `agent:${message.id}` : null;
       // A linked environment's agent sent it from a thread there.
@@ -2578,10 +2704,14 @@ function renderFeedEntry(
         (foldRowId !== null ||
           presentation.text.trim().length > 0 ||
           visibleAttachments.length + pendingBubbleAttachments.length > 0);
-      return (
+      return bubble(
         <Animated.View
           // A prompt sits close to its own response; the answer's margin separates turns.
-          className={cn("items-end", props.userMessageGrouping.groupedWithNext ? "mb-1" : "mb-2")}
+          className={cn(
+            "items-end",
+            props.userMessageGrouping.groupedWithNext ? "mb-1" : "mb-2",
+            speakerChanged && "mt-1",
+          )}
           {...(enterAnimated ? { entering: FadeInDown.duration(220) } : {})}
         >
           {presentation.attribution === "t3code" ? (
@@ -2641,7 +2771,7 @@ function renderFeedEntry(
             <View
               className="min-w-0 rounded-[20px]"
               style={{
-                backgroundColor: userBubbleColor,
+                backgroundColor: bubbleColor,
                 maxWidth: props.duoColumns ? "85%" : props.userBubbleMaxWidth,
                 ...(!bubbleBodyVisible
                   ? null
@@ -2752,19 +2882,18 @@ function renderFeedEntry(
                         onToggle={() =>
                           props.onToggleUserMessage(`message:${message.id}`, entry.id)
                         }
-                        bubbleColor={userBubbleColor}
+                        bubbleColor={bubbleColor}
+                        toggleLabelColor={homeUser?.nativeTextStyle.inlineCodeColor}
                       >
-                        <UserMessageContent
-                          text={renderedText}
-                          environmentId={props.environmentId}
-                          context={message.context}
-                          markdownStyles={styles}
-                          reviewCommentColors={props.reviewCommentColors}
-                          skills={props.skills}
-                          linkHandlers={props.markdownLinkHandlers}
-                          renderImage={props.renderMarkdownImage}
-                          onCancelPendingWorkRowCopy={props.onCancelPendingWorkRowCopy}
-                        />
+                        {reply ? (
+                          <HomeSentQuote
+                            threadKey={scopedThreadKey(props.environmentId, props.threadId)}
+                            id={reply.id}
+                          >
+                            {userContent(reply.quote)}
+                          </HomeSentQuote>
+                        ) : null}
+                        {userContent(reply?.body ?? renderedText)}
                       </CollapsibleUserMessageBody>
                     </MarkdownImageAvailableWidthContext>
                   ) : null}
@@ -2772,7 +2901,7 @@ function renderFeedEntry(
               ) : null}
             </View>
           ) : null}
-          {bubbleBodyVisible ? (
+          {bubbleBodyVisible && (!props.homeMain || entry.pendingMessage || senderRef) ? (
             <View className="mt-1 flex-row items-center justify-end gap-1 pr-0.5">
               {foldRowId !== null && senderRef ? (
                 <OpenSenderThreadButton
@@ -2848,7 +2977,7 @@ function renderFeedEntry(
               ) : null}
             </View>
           ) : null}
-        </Animated.View>
+        </Animated.View>,
       );
     }
 
@@ -2858,24 +2987,35 @@ function renderFeedEntry(
 
     const readAloudId = `${props.environmentId}:${props.threadId}:${message.id}`;
     const enterAnimated = isFreshTimestamp(message.createdAt);
-    return (
+    const { homeAssistant } = markdownStyles;
+    return bubble(
       <Animated.View
         className={cn(
-          showAssistantMeta && !(message.runId && props.failedRunIds.has(message.runId))
-            ? "mb-5 px-1"
-            : "mb-1 px-1",
+          homeAssistant
+            ? [homeAssistantBubble, "border-0"]
+            : showAssistantMeta && !(message.runId && props.failedRunIds.has(message.runId))
+              ? "mb-5 px-1"
+              : "mb-1 px-1",
+          speakerChanged && "mt-1",
           hasWideBlock && "w-full",
         )}
+        style={homeAssistant ? { backgroundColor: homeAssistant.bubbleColor } : undefined}
         {...(enterAnimated ? { entering: FadeIn.duration(220) } : {})}
       >
         {renderedText.trim().length > 0 ? (
-          <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
+          <MarkdownImageAvailableWidthContext
+            value={
+              props.homeMain
+                ? props.userBubbleMaxWidth - USER_BUBBLE_HORIZONTAL_PADDING * 2
+                : props.markdownContentWidth
+            }
+          >
             <AssistantMarkdownContent
               markdown={renderedText}
               environmentId={props.environmentId}
               citationSource={{ threadId: props.threadId, messageId: message.id }}
               onCiteAssistantText={props.onCiteAssistantText}
-              markdownStyles={styles}
+              markdownStyles={homeAssistant ?? styles}
               linkHandlers={props.markdownLinkHandlers}
               reply={message.projectedItem}
               onUseArtifactTemplate={props.onUseArtifactTemplate}
@@ -2892,7 +3032,7 @@ function renderFeedEntry(
           onPressPreview={props.onPressPreview}
           onPlaybackStart={props.onPlaybackStart}
         />
-        {showAssistantMeta ? (
+        {showAssistantMeta && !props.homeMain ? (
           <View className="mt-1 flex-row items-center gap-1">
             <CopyTextButton
               accessibilityLabel={m(msg("Copy message"))}
@@ -2929,7 +3069,7 @@ function renderFeedEntry(
             </Text>
           </View>
         ) : null}
-      </Animated.View>
+      </Animated.View>,
     );
   }
 
@@ -3262,7 +3402,12 @@ function useThreadFeedPresentation(
   const [feedCache] = useState(createThreadFeedCache);
   const messages = useMessages();
   const locale = useLocale();
-  const feed = useVoiceRelayFeed(props.feed, props.environmentId, props.threadId);
+  const feed = useHomeTextingFeed(
+    useVoiceRelayFeed(props.feed, props.environmentId, props.threadId),
+    props.environmentId,
+    props.threadId,
+    props.latestRun,
+  );
   return appendPendingThreadMessages(
     deriveThreadFeedPresentation(
       feed,
@@ -4101,7 +4246,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       />
     ) : null;
   };
-  const markdownStyles = useMarkdownStyles();
+  const markdownStyles = useMarkdownStyles(props.homeMain);
   const renderReasoning = (text: string, sourceId?: MessageId) => (
     <AssistantMarkdownContent
       markdown={text}
@@ -4166,6 +4311,15 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     onHeaderMaterialVisibilityChange?.(visible);
   };
   const feedThreadKey = scopedThreadKey(props.environmentId, props.threadId);
+  const legacyReplies = useAtomValue(
+    legacyHomeRepliesAtom(
+      props.homeMain &&
+        !props.historyControls?.hasMoreHistory &&
+        !props.historyControls?.gaps.length
+        ? feedThreadKey
+        : null,
+    ),
+  );
   const [loadedListKey, setLoadedListKey] = useState<string | null>(null);
   const [landedListKey, setLandedListKey] = useState<string | null>(null);
   // LegendList reports ready, and shows its rows, while rows measured during its initial scroll can
@@ -4226,12 +4380,20 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     setInteractionState((current) => ({ ...current, revealedMessageId: jumpToMessageId }));
   }
   const [appendPendingTurn] = useState(createPendingTurnAppender);
+  const turns = appendPendingTurn(
+    useThreadFeedPresentation(props, expandedTurnIds, expandedWorkGroups, revealedMessageId),
+    { zen: props.toolCallVisibility === "zen" },
+    m,
+  );
+  const homeWorking =
+    props.homeMain && (props.activeWorkStartedAt !== null || turns.at(-1)?.type === "thinking");
   const presentedFeed = appendGuestPendingMessages(
-    appendPendingTurn(
-      useThreadFeedPresentation(props, expandedTurnIds, expandedWorkGroups, revealedMessageId),
-      { zen: props.toolCallVisibility === "zen" },
-      m,
-    ),
+    props.homeMain
+      ? turns.filter(
+          (row) =>
+            row.type !== "pending-fold" && row.type !== "thinking" && row.type !== "run-fold",
+        )
+      : turns,
     guestShare,
     m,
   );
@@ -4240,7 +4402,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const jumpRunId =
     jumpReady &&
     !presentedFeed.some((entry) => threadFeedEntryMatchesSource(entry, jumpToMessageId))
-      ? messageFoldRunId(props.feed, jumpToMessageId, presentedFeed, props.latestRun)
+      ? messageFoldRunId(props.feed, jumpToMessageId, turns, props.latestRun)
       : null;
   if (jumpRunId && !expandedTurnIds.has(jumpRunId)) {
     setInteractionState((current) => ({
@@ -4314,7 +4476,13 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     if (!list) return;
     let cancelled = false;
     const positioning =
-      index === -1 ? undefined : list.scrollToIndex({ index, viewPosition: 0.2, animated: false });
+      index === -1
+        ? undefined
+        : list.scrollToIndex({
+            index,
+            viewPosition: 0.2,
+            animated: !!props.homeMain && !reduceMotion,
+          });
     void Promise.resolve(positioning).then(() => {
       if (!cancelled && listRef.current === list) props.onJumpedToMessage?.();
     });
@@ -4678,6 +4846,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   };
 
   const handleItemSizeChanged = (info: { readonly itemKey: string; readonly size: number }) => {
+    if (props.homeAnswer?.editing && !isDraggingRef.current) props.homeAnswer.reveal();
     if (disclosureMotionRef.current && !disclosureMotionRef.current.playing) {
       settleDisclosureAfterLayout();
     }
@@ -4845,7 +5014,11 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         if (entry.activities[0]?.projectedItem.item.type === "subagent") {
           return undefined;
         }
-        if (isContextCompactionActivityGroup(entry) || isContextHandoffActivityGroup(entry)) {
+        if (
+          isContextCompactionActivityGroup(entry) ||
+          isContextHandoffActivityGroup(entry) ||
+          isHomeNotice(entry.activities[0]?.projectedItem.item)
+        ) {
           return undefined;
         }
         if (
@@ -4934,7 +5107,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     reflowAnchorRef,
   ]);
 
-  const renderItem = (info: { item: GroupedThreadFeedRow; index: number }) => (
+  const renderItem = (info: LegendListRenderItemProps<GroupedThreadFeedRow>) => (
     <DisclosureRow
       key={info.item.id}
       itemKey={info.item.id}
@@ -4981,6 +5154,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           ) : null}
           {renderFeedEntry(info, {
             m,
+            homeMain: props.homeMain,
+            homeAnswer: props.homeAnswer,
+            legacyReplies,
+            onHomeReply: props.onHomeReply,
             userMessageGrouping: info.item.userMessageGrouping,
             formatMessageTime,
             environmentId: props.environmentId,
@@ -5091,7 +5268,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             keyboardOffset={props.keyboardOffset}
             {...(usesNativeAutomaticInsets ? { contentInset: { top: anchorTopInset } } : {})}
             freeze={props.freeze}
-            maintainScrollAtEnd={jumpReady ? false : THREAD_FEED_MAINTAIN_SCROLL_AT_END}
+            maintainScrollAtEnd={
+              jumpReady || props.homeAnswer?.editing ? false : THREAD_FEED_MAINTAIN_SCROLL_AT_END
+            }
             maintainScrollAtEndThreshold={THREAD_FEED_MAINTAIN_SCROLL_AT_END_THRESHOLD}
             maintainVisibleContentPosition
             data={groupedFeed}
@@ -5123,7 +5302,13 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             // Android scrolls a tapped selectable message into view when it takes focus, which reads
             // as a user scroll and drops end following before the keyboard closes.
             scrollsChildToFocus={false}
-            keyboardLiftBehavior={props.sendingWithKeyboard ? "persistent" : "whenAtEnd"}
+            keyboardLiftBehavior={
+              props.homeAnswer?.editing
+                ? "never"
+                : props.sendingWithKeyboard
+                  ? "persistent"
+                  : "whenAtEnd"
+            }
             // Seed the initial viewport before native onLayout.
             {...(viewportHeight > 0 && viewportWidth > 0
               ? { estimatedListSize: { height: viewportHeight, width: viewportWidth } }
@@ -5170,10 +5355,14 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                 reflowSettleFrameRef.current = null;
               }
             }}
-            onScrollEndDrag={() => {
+            onScrollEndDrag={(event) => {
               isDraggingRef.current = false;
               keyboardDismissDragOriginRef.current = null;
+              if (props.homeAnswer?.editing && !event.nativeEvent.velocity?.y) {
+                props.homeAnswer.reveal();
+              }
             }}
+            onMomentumScrollEnd={props.homeAnswer?.editing ? props.homeAnswer.reveal : undefined}
             scrollEventThrottle={16}
             ListHeaderComponent={
               <>
@@ -5195,12 +5384,20 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               </>
             }
             ListFooterComponent={
+              homeWorking ||
               props.pendingHandoff ||
               props.statusLines?.length ||
               gapSeamsByRow.has(null) ||
               props.footer ? (
                 <>
                   {gapControls(null)}
+                  {homeWorking ? (
+                    <ThreadThinkingRow
+                      rowSizing={workRowSizing}
+                      iconSubtleColor={iconSubtleColor}
+                      label={gt({ context: "thread status" })`Working`}
+                    />
+                  ) : null}
                   {props.pendingHandoff ? (
                     <ThreadHandoffDivider
                       environmentId={props.environmentId}

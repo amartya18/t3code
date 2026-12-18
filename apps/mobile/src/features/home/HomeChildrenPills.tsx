@@ -18,7 +18,7 @@ import { SheetHeader } from "../../components/ui/SheetHeader";
 import { cn } from "../../lib/cn";
 import { relativeTime } from "../../lib/time";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
-import { homeChildrenAtom } from "../../state/home";
+import { homeStatusAtom } from "../../state/home";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { DONE_STATUS_LABEL, STATUS_LABEL_BY_STATUS } from "../threads/thread-list-v2-items";
@@ -83,7 +83,7 @@ export function HomeChildrenPills(props: {
 }) {
   const gt = useGT();
   const navigation = useNavigation();
-  const home = useAtomValue(homeChildrenAtom(shownHomeKey(props)));
+  const home = useAtomValue(homeStatusAtom(shownHomeKey(props)));
   const needs = home.needsYou.length;
   const running = home.running.length;
   const prs = home.openPullRequests.length;
@@ -96,6 +96,7 @@ export function HomeChildrenPills(props: {
       threadId: props.threadId,
     });
   };
+  if (!home.total && !prs) return null;
   return (
     <ScrollView
       horizontal
@@ -143,7 +144,7 @@ export function HomeChildrenSheet({
   const gt = useGT();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const home = useAtomValue(homeChildrenAtom(shownHomeKey(route.params)));
+  const home = useAtomValue(homeStatusAtom(shownHomeKey(route.params)));
   const [tab, setTab] = useState<Tab>(route.params.tab);
   return (
     <View collapsable={false} className="flex-1 bg-sheet">

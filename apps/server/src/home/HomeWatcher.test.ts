@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
+  HomeUnavailableError,
   type HomeSettings,
   type HomeWatchEvent,
   type OrchestrationV2ThreadShell,
@@ -14,15 +15,34 @@ import {
 import * as DateTime from "effect/DateTime";
 import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
-import type * as PeerMcpClient from "../peer/PeerMcpClient.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as PeerLinks from "../peer/PeerLinks.ts";
+import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
+import * as DirectAgentActivity from "../relay/DirectAgentActivity.ts";
+import * as ServerSettings from "../serverSettings.ts";
 
-import { readLatestReply } from "./agentStatus.ts";
+import { readAsk, readLatestReply } from "./agentStatus.ts";
+import * as HomeService from "./HomeService.ts";
 import {
+  askFloor,
   diffWatchedThreads,
+  layer as HomeWatcherLayer,
   makeLinkedWatcher,
+  orchestratorAsks,
+  orchestratorFailure,
+  reportedThreadIds,
   viewOfShell,
   type WatchedThreadState,
+  withAsks,
   withLatestReplies,
 } from "./HomeWatcher.ts";
 
@@ -52,6 +72,7 @@ const watching = (...ids: Array<string>): HomeSettings => ({
   parkedThreadId: null,
   watchAll: false,
   watches: ids.map((id) => ({ environmentId: hub, threadId: ThreadId.make(id) })),
+  orchestratorThreadId: null,
 });
 
 const done = (id: string, atMs: number, overrides: Partial<OrchestrationV2ThreadShell> = {}) =>
@@ -123,6 +144,8 @@ describe("diffWatchedThreads", () => {
         status: "completed",
         latestRunCompletedAt: DateTime.makeUnsafe(1_000),
       });
+      const waiting = { ...doneShell, pendingRuntimeRequest: askedShell.pendingRuntimeRequest };
+      expect(run(asked.next, [waiting], home).events).toEqual([]);
       const done = run(asked.next, [doneShell], home);
       expect(done.events).toMatchObject([{ threadId: "a", kind: "completed" }]);
       const [reported] = yield* withLatestReplies(done.events, () =>
@@ -299,8 +322,17 @@ describe("makeLinkedWatcher", () => {
       projects: [] as Array<{ id: string; title: string }>,
       projectCalls: 0,
       homeOn: true,
+      orchestratorOn: false,
       cardOn: false,
+      questionOpen: true,
+      questionIds: [] as Array<RuntimeRequestId>,
+      questionListFails: false,
+      pending: undefined as
+        | Array<{ requestId: RuntimeRequestId; kind: "question" | "approval" | "card" }>
+        | undefined,
     };
+    const floors: Array<Effect.Effect<void>> = [];
+    const notices: Array<HomeService.MainNotice> = [];
     const reports: Array<ReadonlyArray<HomeWatchEvent>> = [];
     const card: Array<{ threadId: ThreadId; state: RelayAgentActivityState | null }> = [];
     const links = { names: [{ environmentId: laptop, label: "Laptop" }] };
@@ -308,8 +340,38 @@ describe("makeLinkedWatcher", () => {
       call: (input: Parameters<PeerMcpClient.PeerMcpClient["Service"]["call"]>[0]) => {
         if (input.tool === "t3_thread_read") {
           return Effect.succeed({
-            items: [{ type: "assistant_message", runId: "run-1", text: "All  tests pass." }],
+            items: [
+              {
+                itemId: "card-1",
+                type: "secret_request",
+                text: "Asked the user for GitHub token: pending.",
+              },
+              { type: "assistant_message", runId: "run-1", text: "All  tests pass." },
+            ],
           });
+        }
+        if (input.tool === "t3_pending_request" && input.arguments.action === "list") {
+          return remote.questionListFails
+            ? Effect.fail(
+                new OrchestratorMcpFailure({ code: "orchestration_error", message: "Link down." }),
+              )
+            : Effect.succeed({
+                requestIds: remote.questionIds,
+                ...(remote.pending === undefined ? {} : { pending: remote.pending }),
+              });
+        }
+        if (input.tool === "t3_pending_request") {
+          return remote.questionOpen && input.arguments.requestId !== "card-1"
+            ? Effect.succeed({
+                requestId: RuntimeRequestId.make("request-question"),
+                questions: [{ id: "q", header: "Pick", question: "Ship it?", options: [] }],
+              })
+            : Effect.fail(
+                new OrchestratorMcpFailure({
+                  code: "invalid_request",
+                  message: "The user-input request was already answered.",
+                }),
+              );
         }
         if (input.tool === "t3_project_list") {
           remote.projectCalls += 1;
@@ -328,16 +390,30 @@ describe("makeLinkedWatcher", () => {
       links: {
         names: Effect.sync(() => links.names),
       },
-      home: { report: ({ events }) => Effect.sync(() => void reports.push(events)) },
+      home: {
+        report: ({ events }) =>
+          Effect.sync(() => (reports.push(events), remote.orchestratorOn ? events : [])),
+        notifyMain: (notice) => Effect.sync(() => (notices.push(notice), true)),
+      },
       homeOn: Effect.sync(() => remote.homeOn),
+      orchestratorOn: Effect.sync(() => remote.orchestratorOn),
+      orchestratorStopped: Effect.suspend(() =>
+        remote.orchestratorOn ? Effect.never : Effect.void,
+      ),
       activity: {
         publish: (change) => Effect.sync(() => void card.push(change)),
         isEnabled: Effect.sync(() => remote.cardOn),
       },
       localEnvironmentId: hub,
       startedAtMs: 1_000,
+      fork: (floor) => Effect.sync(() => void floors.push(Effect.ignore(floor))),
     });
-    return { remote, reports, card, links, watcher };
+    const runFloors = Effect.gen(function* () {
+      const running = yield* Effect.forEach(floors.splice(0), (floor) => Effect.forkChild(floor));
+      yield* TestClock.adjust("3 minutes");
+      yield* Effect.forEach(running, Fiber.join);
+    });
+    return { remote, reports, card, links, watcher, notices, runFloors };
   };
 
   it.effect("wakes Home once per change of a thread it launched there, then stops polling", () =>
@@ -357,6 +433,8 @@ describe("makeLinkedWatcher", () => {
             threadId: "home-launched:a",
             title: "Thread home-launched:a",
             kind: "approval",
+            requestId: "request-approval",
+            ask: "Ship it?",
           },
         ],
         [expect.objectContaining({ kind: "completed", detail: "All tests pass." })],
@@ -367,6 +445,20 @@ describe("makeLinkedWatcher", () => {
       yield* watcher.homeMayHaveLaunched;
       yield* watcher.poll;
       expect([remote.listCalls, reports.length]).toEqual([4, 2]);
+    }),
+  );
+
+  it.effect("keeps polling a finished thread there while a request still waits on it", () =>
+    Effect.gen(function* () {
+      const { remote, watcher } = setup();
+      remote.listed = [item("home-launched:a", { status: "completed", ...waitingOn("approval") })];
+      yield* watcher.poll;
+      yield* watcher.poll;
+      expect(remote.listCalls).toBe(2);
+      remote.listed = [item("home-launched:a", { status: "completed" })];
+      yield* watcher.poll;
+      yield* watcher.poll;
+      expect(remote.listCalls).toBe(3);
     }),
   );
 
@@ -385,17 +477,182 @@ describe("makeLinkedWatcher", () => {
     }),
   );
 
-  it.effect("repeats nothing after a restart", () =>
+  it.effect(
+    "repeats nothing after a restart or Home coming back, but floors the asks still waiting",
+    () =>
+      Effect.gen(function* () {
+        const { remote, reports, watcher, notices, runFloors } = setup();
+        remote.orchestratorOn = true;
+        const before = { createdAt: DateTime.formatIso(DateTime.makeUnsafe(500)) };
+        remote.listed = [
+          item("home-launched:a", { ...before, status: "completed" }),
+          item("home-launched:b", { ...before, ...waitingOn("question") }),
+        ];
+        yield* watcher.poll;
+        yield* watcher.poll;
+        yield* runFloors;
+        const floored = expect.objectContaining({
+          kind: "ask",
+          threadId: "home-launched:b",
+          requestId: "request-question",
+          text: "Ship it?",
+        });
+        expect(notices).toEqual([floored]);
+
+        yield* watcher.homeMayHaveLaunched;
+        yield* watcher.poll;
+        yield* runFloors;
+        expect(reports).toEqual([]);
+        expect(notices).toEqual([floored, floored]);
+      }),
+  );
+
+  it.effect("asks the linked machine again before the floor hands Main an ask", () =>
     Effect.gen(function* () {
-      const { remote, reports, watcher } = setup();
-      const before = { createdAt: DateTime.formatIso(DateTime.makeUnsafe(500)) };
+      const { remote, watcher, notices, runFloors } = setup();
+      remote.orchestratorOn = true;
+      remote.listed = [item("home-launched:a"), item("home-launched:b")];
+      yield* watcher.poll;
       remote.listed = [
-        item("home-launched:a", { ...before, status: "completed" }),
-        item("home-launched:b", { ...before, ...waitingOn("question") }),
+        item("home-launched:a", waitingOn("question")),
+        item("home-launched:b", waitingOn("approval")),
       ];
       yield* watcher.poll;
+      // Both were answered after that poll; the approval's thread was settled too.
+      remote.questionOpen = false;
+      remote.listed = [];
+      yield* runFloors;
+      expect(notices).toEqual([]);
+
+      const pendingOn = (requestId: string, kind: "question" | "approval") =>
+        item("home-launched:b", {
+          pendingRequest: { requestId: RuntimeRequestId.make(requestId), kind },
+        });
+      remote.listed = [pendingOn("deploy", "approval")];
       yield* watcher.poll;
-      expect(reports).toEqual([]);
+      // The listing shows an approval before any question, so a question there means it is gone.
+      remote.listed = [pendingOn("later", "question")];
+      yield* runFloors;
+      expect(notices).toEqual([]);
+
+      remote.listed = [pendingOn("release", "approval")];
+      yield* watcher.poll;
+      // A newer approval hides whether this one is still pending, so Main is told.
+      remote.listed = [pendingOn("newer", "approval")];
+      yield* runFloors;
+      expect(notices).toEqual([
+        expect.objectContaining({ threadId: "home-launched:b", requestId: "release" }),
+      ]);
+
+      remote.listed = [pendingOn("final", "approval")];
+      yield* watcher.poll;
+      remote.orchestratorOn = false;
+      yield* runFloors;
+      expect(notices.map((notice) => notice.requestId)).toEqual(["release", "final"]);
+    }),
+  );
+
+  it.effect("floors every question a thread there waits on, not only the request it shows", () =>
+    Effect.gen(function* () {
+      const { remote, watcher, notices, runFloors } = setup();
+      remote.orchestratorOn = true;
+      remote.listed = [item("home-launched:a")];
+      yield* watcher.poll;
+      // A question and an approval arrive before the next poll; the listing shows the approval.
+      remote.questionIds = [RuntimeRequestId.make("request-question")];
+      remote.listed = [item("home-launched:a", waitingOn("approval"))];
+      yield* watcher.poll;
+      yield* watcher.poll;
+      yield* runFloors;
+      expect(notices.map((notice) => notice.requestId).toSorted()).toEqual([
+        "request-approval",
+        "request-question",
+      ]);
+
+      // Another question arrives while the approval stays shown, so the listing does not change;
+      // listing its questions fails once and is tried again.
+      remote.questionIds = [
+        RuntimeRequestId.make("request-question"),
+        RuntimeRequestId.make("later"),
+      ];
+      remote.questionListFails = true;
+      yield* watcher.poll;
+      remote.questionListFails = false;
+      yield* watcher.poll;
+      yield* runFloors;
+      expect(notices.slice(2).map((notice) => notice.requestId)).toContain("later");
+    }),
+  );
+
+  it.effect("floors every approval and card a thread there waits on, behind the one it shows", () =>
+    Effect.gen(function* () {
+      const { remote, watcher, notices, runFloors } = setup();
+      remote.orchestratorOn = true;
+      remote.listed = [item("home-launched:a")];
+      yield* watcher.poll;
+      const waits = (requestId: string, kind: "question" | "approval" | "card") => ({
+        requestId: RuntimeRequestId.make(requestId),
+        kind,
+      });
+      // Two approvals and a secret card arrive between polls; the listing shows only the last.
+      remote.pending = [
+        waits("first", "approval"),
+        waits("card-1", "card"),
+        waits("shown", "approval"),
+      ];
+      remote.listed = [
+        item("home-launched:a", {
+          pendingRequest: { requestId: RuntimeRequestId.make("shown"), kind: "approval" },
+        }),
+      ];
+      yield* watcher.poll;
+      yield* runFloors;
+      expect(notices.map((notice) => [notice.requestId, notice.text]).toSorted()).toEqual([
+        ["card-1", "Asked the user for GitHub token: pending."],
+        ["first", "Ship it?"],
+        ["shown", "Ship it?"],
+      ]);
+    }),
+  );
+
+  it.effect("tells Main only of the very request still waiting there, while the link lasts", () =>
+    Effect.gen(function* () {
+      const { remote, watcher, links, notices, runFloors } = setup();
+      remote.orchestratorOn = true;
+      remote.listed = [item("home-launched:a")];
+      yield* watcher.poll;
+      const approval = (requestId: string) => ({
+        requestId: RuntimeRequestId.make(requestId),
+        kind: "approval" as const,
+      });
+      remote.pending = [approval("first"), approval("second")];
+      remote.listed = [item("home-launched:a", { pendingRequest: approval("second") })];
+      yield* watcher.poll;
+      // The first was answered; the second still shows.
+      remote.pending = [approval("second")];
+      yield* runFloors;
+      expect(notices.map((notice) => notice.requestId)).toEqual(["second"]);
+
+      remote.pending = [approval("answered")];
+      remote.listed = [item("home-launched:a", { pendingRequest: approval("answered") })];
+      yield* watcher.poll;
+      // It was answered and a newer approval shows, but listing what waits there fails: unknown, so not sent.
+      remote.pending = [approval("newer")];
+      remote.listed = [item("home-launched:a", { pendingRequest: approval("newer") })];
+      remote.questionListFails = true;
+      yield* runFloors;
+      expect(notices).toHaveLength(1);
+      remote.questionListFails = false;
+      yield* watcher.poll;
+      yield* runFloors;
+      expect(notices.map((notice) => notice.requestId)).toEqual(["second", "newer"]);
+
+      remote.pending = [approval("third")];
+      remote.listed = [item("home-launched:a", { pendingRequest: approval("third") })];
+      yield* watcher.poll;
+      links.names = [];
+      yield* runFloors;
+      expect(notices).toHaveLength(2);
     }),
   );
 
@@ -482,6 +739,7 @@ describe("makeLinkedWatcher", () => {
       });
       remote.listed = [
         item("home:there"),
+        item("home-orchestrator:there"),
         item("delegated", delegatedFrom(hub)),
         item("delegated-asks", { ...delegatedFrom(hub), ...waitingOn("question") }),
         item("from-elsewhere", delegatedFrom(EnvironmentId.make("other"))),
@@ -540,12 +798,404 @@ describe("makeLinkedWatcher", () => {
     }),
   );
 
-  it.effect("wakes Home with a question for a secret card", () =>
+  it.effect("hands Main a secret card there, which has no request to read by id", () =>
     Effect.gen(function* () {
-      const { remote, reports, watcher } = setup();
-      remote.listed = [item("home-launched:a", waitingOn("question"))];
+      const { remote, reports, watcher, notices, runFloors } = setup();
+      remote.orchestratorOn = true;
+      remote.listed = [item("home-launched:a")];
       yield* watcher.poll;
-      expect(reports).toEqual([[expect.objectContaining({ kind: "question" })]]);
+      const card = item("home-launched:a", {
+        pendingRequest: { requestId: RuntimeRequestId.make("card-1"), kind: "question" },
+      });
+      remote.listed = [card];
+      yield* watcher.poll;
+      const ask = "Asked the user for GitHub token: pending.";
+      expect(reports).toEqual([
+        [expect.objectContaining({ kind: "question", requestId: "card-1", ask })],
+      ]);
+      yield* runFloors;
+      expect(notices).toEqual([
+        expect.objectContaining({ kind: "ask", requestId: "card-1", text: ask }),
+      ]);
+
+      remote.listed = [item("home-launched:a")];
+      yield* watcher.poll;
+      remote.listed = [card];
+      yield* watcher.poll;
+      remote.listed = [item("home-launched:a")];
+      yield* runFloors;
+      expect(notices).toHaveLength(1);
     }),
   );
+});
+
+describe("asks", () => {
+  it.effect("a question report quotes the request it is about, options included", () =>
+    Effect.gen(function* () {
+      const threads = {
+        getThreadRecords: () =>
+          Effect.succeed({
+            turnItems: [
+              {
+                type: "user_input_request",
+                requestId: "request-user_input",
+                questions: [
+                  {
+                    id: "q",
+                    header: "Deploy",
+                    question: "Which region first?",
+                    options: [
+                      { label: "eu-west", description: "Most users" },
+                      { label: "us-east", description: "" },
+                    ],
+                  },
+                ],
+              },
+            ],
+          }),
+      } as unknown as Parameters<typeof readAsk>[0];
+      const { events } = run(
+        run(new Map(), [shell("a")], watching("a")).next,
+        [asking("a", "user_input")],
+        watching("a"),
+      );
+      const [reported] = yield* withAsks(events, (threadId, requestId) =>
+        readAsk(threads, threadId, requestId),
+      );
+      expect(reported).toMatchObject({
+        kind: "question",
+        requestId: "request-user_input",
+        ask: "Which region first?\n- eu-west: Most users\n- us-east",
+      });
+    }),
+  );
+
+  it.effect("the floor hands Main a request still pending after the delay, once", () =>
+    Effect.gen(function* () {
+      const notices: Array<HomeService.MainNotice> = [];
+      const notifyMain = (notice: HomeService.MainNotice) =>
+        Effect.sync(() => (notices.push(notice), true));
+      const pending = { value: true };
+      const approval: HomeWatchEvent = {
+        environmentId: hub,
+        threadId: ThreadId.make("home-launched:a"),
+        title: "Deploy",
+        kind: "approval",
+        requestId: RuntimeRequestId.make("r1"),
+        ask: "Run deploy.sh",
+      };
+      const stillPending = () => Effect.sync(() => pending.value);
+
+      const waiting = yield* askFloor(approval, stillPending, notifyMain).pipe(Effect.forkChild);
+      yield* TestClock.adjust("2 minutes");
+      expect(notices).toEqual([]);
+      yield* TestClock.adjust("1 minute");
+      yield* Fiber.join(waiting);
+      expect(notices).toEqual([
+        {
+          kind: "ask",
+          environmentId: hub,
+          threadId: "home-launched:a",
+          title: "Deploy",
+          requestId: "r1",
+          text: "Run deploy.sh",
+        },
+      ]);
+
+      pending.value = false;
+      const answered = yield* askFloor(approval, stillPending, notifyMain).pipe(Effect.forkChild);
+      yield* TestClock.adjust("3 minutes");
+      yield* Fiber.join(answered);
+      expect(notices).toHaveLength(1);
+    }),
+  );
+});
+
+describe("layer", () => {
+  const ask = (id: string, kind: string) => ({ id, kind, status: "pending" });
+
+  const setup = Effect.gen(function* () {
+    const home: { value: HomeSettings } = {
+      value: { ...watching(), orchestratorThreadId: ThreadId.make("home-orchestrator:o") },
+    };
+    const requests = new Map<string, Array<ReturnType<typeof ask>>>();
+    const notices: Array<HomeService.MainNotice> = [];
+    const reporting = { fails: false };
+    const domainEvents = yield* Queue.unbounded<{ readonly threadId: ThreadId }>();
+    const settingsChanges = yield* PubSub.unbounded<unknown>();
+    const shellOf = (id: ThreadId) => {
+      const [first] = requests.get(id) ?? [];
+      return requests.has(id)
+        ? shell(id, {
+            createdAt: DateTime.makeUnsafe(1),
+            pendingRuntimeRequest:
+              first === undefined
+                ? null
+                : { id: first.id, kind: first.kind === "user_input" ? "user_input" : "command" },
+          } as Partial<OrchestrationV2ThreadShell>)
+        : null;
+    };
+    const layer = HomeWatcherLayer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.succeed(Orchestrator.OrchestratorV2, {
+            streamDomainEvents: Stream.fromQueue(domainEvents),
+          } as unknown as Orchestrator.OrchestratorV2["Service"]),
+          Layer.succeed(ThreadManagementService.ThreadManagementService, {
+            getThreadShell: (id: ThreadId) => Effect.succeed(shellOf(id)),
+            listProjectThreads: () => Effect.succeed([...requests.keys()].map((id) => ({ id }))),
+            getShellSnapshot: (options: { readonly threadIds: ReadonlyArray<ThreadId> }) =>
+              Effect.succeed({
+                threads: options.threadIds.flatMap((id) => {
+                  const found = shellOf(id);
+                  return found === null ? [] : [found];
+                }),
+              }),
+            getThreadRecords: (id: ThreadId) =>
+              Effect.succeed({ runtimeRequests: requests.get(id) ?? [], turnItems: [] }),
+          } as unknown as ThreadManagementService.ThreadManagementService["Service"]),
+          Layer.succeed(ServerSettings.ServerSettingsService, {
+            getSettings: Effect.sync(() => ({ home: home.value })),
+            subscribeChanges: PubSub.subscribe(settingsChanges).pipe(
+              Effect.map(Stream.fromSubscription),
+            ),
+          } as unknown as ServerSettings.ServerSettingsService["Service"]),
+          Layer.succeed(HomeService.HomeService, {
+            archiveFormerHomes: Effect.void,
+            dropGoneOrchestrator: Effect.void,
+            report: ({ events }) =>
+              reporting.fails
+                ? Effect.fail(new HomeUnavailableError({ message: "Home could not be woken." }))
+                : Effect.succeed(events),
+            notifyMain: (notice) =>
+              home.value.threadId === null
+                ? Effect.fail(new HomeUnavailableError({ message: "Main is off." }))
+                : Effect.sync(() => (notices.push(notice), true)),
+          } as Partial<HomeService.HomeService["Service"]> as HomeService.HomeService["Service"]),
+          Layer.succeed(ServerEnvironment.ServerEnvironment, {
+            getEnvironmentId: Effect.succeed(hub),
+            getDescriptor: Effect.succeed({ label: "Laptop" }),
+          } as unknown as ServerEnvironment.ServerEnvironment["Service"]),
+          Layer.succeed(PeerMcpClient.PeerMcpClient, {} as PeerMcpClient.PeerMcpClient["Service"]),
+          Layer.succeed(PeerLinks.PeerLinks, {
+            names: Effect.succeed([]),
+          } as unknown as PeerLinks.PeerLinks["Service"]),
+          Layer.succeed(DirectAgentActivity.DirectAgentActivity, {
+            isEnabled: Effect.succeed(false),
+          } as unknown as DirectAgentActivity.DirectAgentActivity["Service"]),
+        ),
+      ),
+    );
+    const change = (threadId: string) =>
+      Queue.offer(domainEvents, { threadId: ThreadId.make(threadId) });
+    const setHome = (threadId: string | null) =>
+      Effect.suspend(() => {
+        home.value = {
+          ...home.value,
+          threadId: threadId === null ? null : ThreadId.make(threadId),
+        };
+        return PubSub.publish(settingsChanges, { home: home.value });
+      });
+    const setWatches = (...threadIds: Array<string>) =>
+      Effect.suspend(() => {
+        home.value = {
+          ...home.value,
+          watches: threadIds.map((id) => ({ environmentId: hub, threadId: ThreadId.make(id) })),
+        };
+        return PubSub.publish(settingsChanges, { home: home.value });
+      });
+    const setOrchestrator = (threadId: string | null) =>
+      Effect.suspend(() => {
+        home.value = {
+          ...home.value,
+          orchestratorThreadId: threadId === null ? null : ThreadId.make(threadId),
+        };
+        return PubSub.publish(settingsChanges, { home: home.value });
+      });
+    return { layer, requests, notices, reporting, change, setHome, setWatches, setOrchestrator };
+  });
+
+  it.effect(
+    "floors every ask a thread waits on, though its report fails, and again when Home is back",
+    () =>
+      Effect.gen(function* () {
+        const { layer, requests, notices, reporting, change, setHome, setOrchestrator } =
+          yield* setup;
+        yield* Layer.build(layer);
+        yield* TestClock.adjust("2 seconds");
+        // The shell names only the approval, but the question waits too.
+        requests.set("home-launched:a", [ask("deploy", "command"), ask("pick", "user_input")]);
+        reporting.fails = true;
+        yield* change("home-launched:a");
+        yield* TestClock.adjust("2 seconds");
+        reporting.fails = false;
+        yield* TestClock.adjust("3 minutes");
+        expect(notices.map((notice) => notice.requestId).toSorted()).toEqual(["deploy", "pick"]);
+
+        requests.set("home-launched:a", [ask("later", "user_input")]);
+        yield* change("home-launched:a");
+        yield* TestClock.adjust("2 seconds");
+        // Its floor fires while Home is off, so it tells no one.
+        yield* setHome(null);
+        yield* TestClock.adjust("3 minutes");
+        yield* setHome("home:current");
+        yield* TestClock.adjust("3 minutes");
+        expect(notices.slice(2).map((notice) => notice.requestId)).toEqual(["later"]);
+
+        const solo = ask("solo", "user_input");
+        requests.set("home-launched:a", [solo, ask("answered", "command")]);
+        yield* change("home-launched:a");
+        yield* TestClock.adjust("2 seconds");
+        requests.set("home-launched:a", [solo]);
+        yield* setOrchestrator(null);
+        yield* TestClock.adjust("1 second");
+        expect(notices.slice(3)).toMatchObject([
+          { threadId: "home-launched:a", requestId: "solo" },
+        ]);
+        yield* TestClock.adjust("3 minutes");
+        expect(notices).toHaveLength(4);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "floors a watched thread's asks when the watch starts, and drops them when it ends",
+    () =>
+      Effect.gen(function* () {
+        const { layer, requests, notices, change, setWatches } = yield* setup;
+        yield* Layer.build(layer);
+        yield* TestClock.adjust("2 seconds");
+        requests.set("mine", [ask("pick", "user_input")]);
+        yield* setWatches("mine");
+        yield* TestClock.adjust("2 seconds");
+        yield* TestClock.adjust("3 minutes");
+        expect(notices.map((notice) => notice.requestId)).toEqual(["pick"]);
+
+        requests.delete("mine");
+        requests.set("other", [ask("deploy", "command")]);
+        yield* setWatches("mine", "other");
+        yield* change("other");
+        yield* TestClock.adjust("2 seconds");
+        yield* setWatches("mine");
+        yield* TestClock.adjust("3 minutes");
+        expect(notices.map((notice) => notice.requestId)).toEqual(["pick"]);
+      }).pipe(Effect.scoped),
+  );
+});
+
+describe("orchestratorFailure", () => {
+  it.effect("tells Main of a failed Orchestrator run with its error, else its last reply", () =>
+    Effect.gen(function* () {
+      const orchestrator = (overrides: Partial<OrchestrationV2ThreadShell>) =>
+        shell("home-orchestrator:o", { latestRunId: RunId.make("run-9"), ...overrides });
+      const reply = () => Effect.succeed("I could not reach the  linked machine.");
+      const failed = (overrides: Partial<OrchestrationV2ThreadShell>) =>
+        orchestratorFailure(orchestrator({ status: "failed", ...overrides }), reply);
+
+      expect(yield* failed({ lastError: "Usage limit reached." })).toEqual({
+        kind: "failure",
+        threadId: "home-orchestrator:o",
+        runId: "run-9",
+        text: "The Orchestrator's run failed, so news of jobs may not reach you until it runs again. Its last error: Usage limit reached.",
+      });
+      expect((yield* failed({ lastError: null }))?.text).toContain(
+        "Its last reply: I could not reach the linked machine.",
+      );
+      expect(yield* orchestratorFailure(orchestrator({ status: "running" }), reply)).toBeNull();
+      expect(yield* failed({ archivedAt: DateTime.makeUnsafe(0) })).toBeNull();
+    }),
+  );
+
+  it.effect("hands Main each question, approval or card the Orchestrator itself waits on", () =>
+    Effect.gen(function* () {
+      const threads = {
+        getThreadRecords: () =>
+          Effect.succeed({
+            runtimeRequests: [
+              { id: "q1", kind: "user_input", status: "pending" },
+              { id: "a1", kind: "command", status: "pending" },
+              { id: "old", kind: "user_input", status: "resolved" },
+            ],
+            turnItems: [
+              {
+                type: "user_input_request",
+                requestId: "q1",
+                questions: [{ id: "q", header: "Repo", question: "Which repo?", options: [] }],
+              },
+            ],
+          }),
+        getThreadShell: () => Effect.succeed(asking("home-orchestrator:o", "user_input")),
+      } as unknown as Parameters<typeof orchestratorAsks>[1];
+      const waiting = asking("home-orchestrator:o", "user_input");
+
+      expect(yield* orchestratorAsks(waiting, threads)).toEqual([
+        { kind: "ask", threadId: "home-orchestrator:o", requestId: "q1", text: "Which repo?" },
+        {
+          kind: "ask",
+          threadId: "home-orchestrator:o",
+          requestId: "a1",
+          text: "Needs an approval.",
+        },
+      ]);
+      expect(yield* orchestratorAsks(shell("home-orchestrator:o"), threads)).toEqual([]);
+
+      const secret = shell("home-orchestrator:o", {
+        pendingRuntimeRequest: {
+          id: RuntimeRequestId.make("card-1"),
+          kind: "user_input",
+          createdAt: DateTime.makeUnsafe(0),
+          blocking: true,
+          userOnly: true,
+        },
+      });
+      const cardThreads = {
+        getThreadRecords: () =>
+          Effect.succeed({
+            runtimeRequests: [],
+            turnItems: [
+              {
+                type: "secret_request",
+                id: "card-1",
+                label: "GitHub token",
+                reason: "To push the release branch.",
+                secretStatus: "pending",
+              },
+            ],
+          }),
+        getThreadShell: () => Effect.succeed(secret),
+      } as unknown as Parameters<typeof orchestratorAsks>[1];
+      expect(yield* orchestratorAsks(secret, cardThreads)).toEqual([
+        {
+          kind: "ask",
+          threadId: "home-orchestrator:o",
+          requestId: "card-1",
+          text: "Asks for GitHub token.\nTo push the release branch.",
+        },
+      ]);
+      expect(
+        yield* orchestratorAsks(
+          { ...waiting, archivedAt: DateTime.makeUnsafe(0) } as OrchestrationV2ThreadShell,
+          threads,
+        ),
+      ).toEqual([]);
+    }),
+  );
+});
+
+describe("reportedThreadIds", () => {
+  it("re-floors asks of the threads Home launched or watches here, never its own", () => {
+    const ids = ["home-launched:a", "watched", "plain", "home:main", "home-orchestrator:o"].map(
+      (id) => ThreadId.make(id),
+    );
+    const elsewhere = {
+      environmentId: EnvironmentId.make("box"),
+      threadId: ThreadId.make("plain"),
+    };
+    const home = { ...watching("watched"), watches: [...watching("watched").watches, elsewhere] };
+    expect(reportedThreadIds(home, hub, ids)).toEqual(["home-launched:a", "watched"]);
+    expect(reportedThreadIds({ ...home, watchAll: true }, hub, ids)).toEqual([
+      "home-launched:a",
+      "watched",
+      "plain",
+    ]);
+  });
 });

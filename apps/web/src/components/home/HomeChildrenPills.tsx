@@ -23,7 +23,7 @@ import { useNowMinute } from "~/hooks/useNowMinute";
 import { useOpenPrLink } from "~/lib/openPullRequestLink";
 import { cn } from "~/lib/utils";
 import { useEnvironment } from "~/state/environments";
-import { homeChildrenAtom } from "~/state/home";
+import { homeStatusAtom } from "~/state/home";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { formatElapsedDurationLabel } from "~/timestampFormat";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
@@ -31,6 +31,8 @@ import { PULL_REQUEST_STATE_PRESENTATION, PullRequestGlyph } from "../pullReques
 import { Button } from "../ui/button";
 import { Popover, PopoverClose, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { useEnvironmentSettings } from "~/hooks/useSettings";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 
 type Panel = "threads" | "pull-requests";
 
@@ -74,7 +76,13 @@ const STATUS_LOOK: Record<
 };
 
 export function HomeChildrenPills(props: { threadRef: ScopedThreadRef }) {
-  const home = useAtomValue(homeChildrenAtom(scopedThreadKey(props.threadRef)));
+  const { environmentId, threadId } = props.threadRef;
+  const main = useEnvironmentSettings(environmentId, (settings) =>
+    settings.home.orchestratorThreadId === threadId ? settings.home.threadId : threadId,
+  );
+  const home = useAtomValue(
+    homeStatusAtom(scopedThreadKey(scopeThreadRef(environmentId, main ?? threadId))),
+  );
   const gt = useGT();
   const anchorRef = useRef<HTMLDivElement>(null);
   if (home.total === 0) return null;
@@ -85,14 +93,17 @@ export function HomeChildrenPills(props: { threadRef: ScopedThreadRef }) {
     <Popover<Panel>>
       {({ payload }) => (
         <>
-          <div ref={anchorRef} className="mb-2 flex min-w-0 flex-wrap items-center gap-1.5 px-1">
+          <div
+            ref={anchorRef}
+            className="mb-2 flex min-w-0 flex-wrap items-center gap-1 px-1 sm:gap-1.5"
+          >
             {needsYou > 0 ? (
               <OpaqueBacking>
                 <PopoverTrigger
                   payload="threads"
                   render={<Button variant="warning-outline" size="sm-pill" />}
                 >
-                  <MessageCircleQuestionIcon aria-hidden />
+                  <MessageCircleQuestionIcon className="max-sm:hidden" aria-hidden />
                   {gt`Needs you`}
                   <span className="tabular-nums">{needsYou}</span>
                 </PopoverTrigger>
@@ -105,7 +116,7 @@ export function HomeChildrenPills(props: { threadRef: ScopedThreadRef }) {
               >
                 {running > 0 ? (
                   <>
-                    <CircleDashedIcon aria-hidden className="text-info-foreground" />
+                    <CircleDashedIcon aria-hidden className="text-info-foreground max-sm:hidden" />
                     {gt({ context: "thread status" })`Working`}
                     <span className="tabular-nums">{running}</span>
                   </>

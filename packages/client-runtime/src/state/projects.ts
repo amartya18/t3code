@@ -1,3 +1,4 @@
+import { orchestratorWorkspaceRoot } from "@t3tools/contracts";
 import {
   isExplicitRelativePath,
   isUncPath,
@@ -164,12 +165,16 @@ export function isScratchProject(
   );
 }
 
-/** Whether a project is the folder behind Home (`ServerConfig.homeWorkspaceRoot`). */
+/** Whether a project is the folder behind Home (`ServerConfig.homeWorkspaceRoot`) or its Orchestrator. */
 export function isHomeProject(
   project: { readonly workspaceRoot: string },
   homeWorkspaceRoot: string | null | undefined,
 ): boolean {
-  return isScratchProject(project, homeWorkspaceRoot);
+  return (
+    isScratchProject(project, homeWorkspaceRoot) ||
+    (homeWorkspaceRoot != null &&
+      findProjectByPath([project], orchestratorWorkspaceRoot(homeWorkspaceRoot)) !== undefined)
+  );
 }
 
 export function inferProjectTitleFromPath(value: string): string {

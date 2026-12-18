@@ -1,0 +1,123 @@
+import { homeReplyText, type HomeReply } from "@t3tools/client-runtime/state/home";
+import { MessageId } from "@t3tools/contracts";
+import { useGT } from "gt-react-native";
+import type { ReactNode } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+
+import { SymbolView } from "../../components/ui/AppSymbol";
+import { AppText as Text } from "../../components/ui/AppText";
+import { Menu } from "../../components/ui/Menu";
+import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
+import { requestThreadMessageJump } from "../threads/threadMessageJump";
+
+export const homeAssistantBubble =
+  "mb-2 max-w-[88%] self-start rounded-[20px] rounded-bl-md border border-border bg-subtle-strong px-3.5 py-2.5";
+
+export function HomeSentQuote(props: { threadKey: string; id: string; children: ReactNode }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      className="mb-2 active:opacity-70"
+      onTouchStart={(event) => event.stopPropagation()}
+      onPress={() => requestThreadMessageJump(props.threadKey, MessageId.make(props.id))}
+    >
+      {props.children}
+    </Pressable>
+  );
+}
+
+export function HomeReplyGesture(props: {
+  target: HomeReply;
+  onReply: (target: HomeReply) => void;
+  children: ReactNode;
+}) {
+  const gt = useGT();
+  const { target, onReply } = props;
+  const reply = () => onReply(target);
+  const offset = useSharedValue(0);
+  const gesture = usePanGesture({
+    activeOffsetX: 12,
+    failOffsetY: [-12, 12],
+    onUpdate: (event) => {
+      offset.set(Math.min(34, Math.max(0, event.translationX * 0.5)));
+    },
+    onDeactivate: (event) => {
+      offset.set(withTiming(0, { duration: 150 }));
+      if (!event.canceled && event.translationX >= 55 && Math.abs(event.translationY) < 30)
+        runOnJS(reply)();
+    },
+  });
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }));
+  return (
+    <GestureDetector gesture={gesture}>
+      <Animated.View collapsable={false} style={style}>
+        <Menu
+          shouldOpenOnLongPress
+          actions={[
+            { id: "reply", title: gt`Reply`, image: "arrowshape.turn.up.left" },
+            { id: "copy", title: gt`Copy`, image: "doc.on.doc" },
+          ]}
+          onPressAction={({ nativeEvent }) => {
+            if (nativeEvent.event === "reply") reply();
+            if (nativeEvent.event === "copy") copyTextWithHaptic(target.text);
+          }}
+        >
+          <Pressable accessible={false}>
+            {props.children}
+            <View
+              accessible
+              accessibilityRole="button"
+              accessibilityLabel={gt`Reply to ${{ message: target.text }}`}
+              accessibilityActions={[{ name: "activate", label: gt`Reply` }]}
+              onAccessibilityAction={({ nativeEvent }) => {
+                if (nativeEvent.actionName === "activate") reply();
+              }}
+              pointerEvents="none"
+              style={StyleSheet.absoluteFill}
+            />
+          </Pressable>
+        </Menu>
+      </Animated.View>
+    </GestureDetector>
+  );
+}
+
+export function HomeReplyPreview(props: {
+  threadKey: string;
+  reply: HomeReply;
+  onCancel: () => void;
+}) {
+  const gt = useGT();
+  const { threadKey, reply } = props;
+  return (
+    <View className="mx-4 mb-2 flex-row items-center rounded-2xl bg-subtle pl-3">
+      <Pressable
+        accessibilityRole="button"
+        className="flex-1 gap-0.5 py-2 active:opacity-60"
+        onPress={() => requestThreadMessageJump(threadKey, MessageId.make(reply.id))}
+      >
+        <Text className="font-t3-medium text-[13px] text-foreground" numberOfLines={1}>
+          {gt`Replying to ${{ name: reply.title }}`}
+        </Text>
+        <Text className="text-[13px] text-foreground-muted" numberOfLines={2}>
+          {homeReplyText(reply)}
+        </Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={gt`Cancel reply`}
+        className="size-11 items-center justify-center active:opacity-60"
+        onPress={props.onCancel}
+      >
+        <SymbolView name="xmark" size={13} tintColorClassName="accent-foreground-muted" />
+      </Pressable>
+    </View>
+  );
+}

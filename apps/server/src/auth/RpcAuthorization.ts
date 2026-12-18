@@ -251,6 +251,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.homeEnable]: AuthOrchestrationOperateScope,
   [WS_METHODS.homeDisable]: AuthOrchestrationOperateScope,
   [WS_METHODS.homeStartFresh]: AuthOrchestrationOperateScope,
+  [WS_METHODS.homeSetOrchestrator]: AuthOrchestrationOperateScope,
   [WS_METHODS.voiceGateOpen]: AuthOrchestrationOperateScope,
   [WS_METHODS.voiceGateAsk]: AuthOrchestrationOperateScope,
   [WS_METHODS.voiceGateHold]: AuthOrchestrationOperateScope,

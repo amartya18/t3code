@@ -77,8 +77,69 @@ server started, so its first state is news, or it already existed, so that
 first state is only a baseline. A watched thread found already settled,
 archived or deleted at start-up ends its watch.
 
-The hub picks the id of every thread Home launches, with the `home-launched:`
-prefix, and saves the launch watch before the launch starts. While its host has
-Home on, clients skip notifications for prefixed threads. The prefix travels
-with the thread, so this does not depend on settings reaching the client before
-the thread does.
+The server that creates the worker gives it a `home-launched:` id. Older peers
+recognize only a `home:` sender, so a linked launch by the Orchestrator carries
+its live Home's sender header. The peer uses that header only to choose the id
+prefix. The Orchestrator keeps its own permissions, retry keys and message
+attribution. The prefix lets the watcher find the worker and clients suppress
+notifications without waiting for a settings update.
+
+## Orchestrator
+
+An optional second thread, `home.orchestratorThreadId`, takes the noisy half of
+Home's job so the thread the user talks to (Main, still `home.threadId`) stays
+quiet. Clients keep keying on `home.threadId` for Main. They read
+`home.orchestratorThreadId` to show Main as a text chat, open the Orchestrator
+from Activity, count its own asks in the status line, and keep its finished
+turns from notifying.
+
+- Its id starts with `home-orchestrator:`, not `home:`, because the clean-up
+  pass archives every other `home:` thread. It has its own folder and
+  AGENTS.md, and the grant covers both threads, so it launches with the
+  `home-launched:` prefix and acts with the user's reach.
+- Watch reports go to it while it is live; Main hears only what it passes on
+  with `t3_main_notify`. Main hands work over with `t3_orchestrator_send`.
+  Launched threads' `t3_home_send` goes to it too; a voice call still talks to
+  Main, because the phone speaks Main's replies.
+- Turning it on or off rewrites the T3 section of Home's AGENTS.md (Main's or
+  Home's) and starts Main fresh, since a provider reads that file only when its
+  session starts.
+- One notice per request id or run: a notice about a request, or about a
+  failed Orchestrator run, uses a message id derived from it, so a repeat
+  replays the first command's receipt and Main is woken once, whoever sends it.
+- Routine news goes to Main's quiet log, `quiet-log.md` in Home's folder,
+  through `t3_main_notify` with `kind: "log"`. It never wakes Main. A plain
+  file keeps it out of the database; lines logged since Main's last notice
+  ride along with the next one, held in memory, so a restart drops only that
+  hint, not the log.
+- A notice's notification source (`kind: "home"`) names its thread and, for an
+  ask on this environment, the request's choices, so web and mobile show it
+  in place and a tap answers the thread directly without waking Main. A
+  question asked as prose in a final reply has no request id; the watch report
+  flags a reply that ends in a question so the Orchestrator still treats it as
+  an ask.
+- The floor is the fixed rule under the Orchestrator's judgement. Every
+  pending question, approval or card on a thread whose news goes to Home gets
+  a 3-minute timer, one per request; if it is still pending, and the
+  Orchestrator still runs, T3 Code hands it to Main itself. Timers are armed
+  apart from report delivery, so a failed report can't skip one. A shell
+  names only one pending request, so locally the check reads the thread's
+  request records and waiting cards. A linked machine is polled: each poll
+  lists everything a waiting thread waits on, and a timer asks that list
+  again before telling Main. If the list can't be read, Main is not told; the
+  next poll arms the timer again while the request still waits. A machine too
+  old to list approvals and cards lists its questions by id, so only the
+  approval its listing shows gets a timer, and it counts as pending while the
+  listing still shows an approval. Timers live in memory:
+  they are armed again at start-up, when the Orchestrator comes on, and when
+  a watch starts.
+- A secret or link card counts as a question. It is no runtime request: it is
+  named by its turn item id and follows the shell's rule for a waiting card
+  (a secret card while its run is live, a link card until the user writes or
+  a later run completes). An approval gets tap choices only when its provider
+  takes a plain accept and decline. A tap answers the whole request, so an
+  approval or question whose own words don't fit Main's card uncut gets none.
+  Without tap choices the user answers in the thread.
+- The Orchestrator cannot report its own failure or ask anyone but Main, so
+  when its run fails, or it waits on a question, approval or card itself, T3
+  Code tells Main at once, once per run or request.

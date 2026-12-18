@@ -120,7 +120,7 @@ import {
   TrimmedNonEmptyString,
   defaultInstanceIdForDriver,
   isCompactionCommandMessage,
-  isHomeThreadId,
+  isHomeAgentThreadId,
   parseGoalCommand,
   type MessageId,
   mcpServerVariableRecord,
@@ -16589,7 +16589,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               }
             };
             // Home coordinates, so a steer to it waits for the next tool boundary instead of moving subagents.
-            if (!isHomeThreadId(turnInput.threadId)) {
+            if (!isHomeAgentThreadId(turnInput.threadId)) {
               yield* backgroundForegroundSubagents(existing, backgroundDeadline);
             }
             if (liveSteerSelection !== undefined) {

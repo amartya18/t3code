@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ModelSelection, ProjectId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
@@ -86,9 +87,12 @@ export const voiceModeSettingsAtom = Atom.make((get) => {
 
 export const homeModelSelectionAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get): ModelSelection | null => {
-    const home = get(homesAtom).find((candidate) => candidate.environmentId === environmentId);
-    if (!home) return null;
-    return get(environmentThreadShells.threadShellAtom(home))?.modelSelection ?? null;
+    const home = get(homesAtom).find((host) => host.environmentId === environmentId);
+    if (home === undefined) return null;
+    return (
+      get(environmentThreadShells.threadShellAtom(scopeThreadRef(environmentId, home.threadId)))
+        ?.modelSelection ?? null
+    );
   }).pipe(Atom.withLabel("home-voice:home-model")),
 );
 

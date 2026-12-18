@@ -113,9 +113,8 @@ export function AppBar(props: AppBarProps) {
   // The Duo's vertical bar never overflows: items that don't fit slide under the workspace tabs,
   // and a Live Activity pushes them down further. More than one tool shares one menu there.
   const groupTrailing =
-    usesNativeWorkspaceColumns &&
-    isDuoDevice(deviceType) &&
-    props.onClose === undefined &&
+    (props.primaryControl !== undefined ||
+      (usesNativeWorkspaceColumns && isDuoDevice(deviceType) && props.onClose === undefined)) &&
     (props.actions?.length ?? 0) + trailingMenus.length > 1;
   const actions = groupTrailing ? [] : (props.actions ?? []);
   const visibleMenus: ReadonlyArray<AppBarMenu> = groupTrailing
@@ -252,6 +251,7 @@ export function AppBar(props: AppBarProps) {
       ) : null}
       {actions.length ||
       visibleMenus.length ||
+      props.primaryControl ||
       props.trailing ||
       props.confirm ||
       closeInspector ? (
@@ -276,6 +276,7 @@ export function AppBar(props: AppBarProps) {
             ),
           )}
           {visibleMenus.map(createNativeHeaderMenu)}
+          {props.primaryControl ? <Toolbar.Custom>{props.primaryControl}</Toolbar.Custom> : null}
           {props.trailing}
           {props.confirm?.loading ? (
             <Toolbar.Custom>

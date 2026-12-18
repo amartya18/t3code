@@ -175,6 +175,18 @@ describe("projectThreadAwarenessV2", () => {
     ).toBeNull();
   });
 
+  it("leaves Home's Orchestrator off the card and alerts, running or done", () => {
+    for (const status of ["running", "completed"] as const) {
+      expect(
+        projectThreadAwarenessV2({
+          environmentId: "env-1" as EnvironmentId,
+          project,
+          thread: { ...v2Thread({ status }), id: "home-orchestrator:1" as ThreadId },
+        }),
+      ).toBeNull();
+    }
+  });
+
   it("still reports outcomes for threads stored with a null delegatedFrom", () => {
     expect(
       projectThreadAwarenessV2({

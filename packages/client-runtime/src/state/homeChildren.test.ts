@@ -2,9 +2,11 @@ import {
   EnvironmentId,
   ProviderInstanceId,
   RunId,
+  RuntimeRequestId,
   ThreadId,
   type ThreadPullRequestLink,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -74,12 +76,15 @@ function shell(id: string, overrides: Partial<HomeChildShell> = {}): HomeChildSh
     id: ThreadId.make(id),
     title: id,
     archivedAt: null,
+    settledOverride: null,
     hasActionableProposedPlan: false,
     hasPendingApprovals: false,
     hasPendingUserInput: false,
     interactionMode: "default",
     pendingSubagentRequest: null,
     pendingUserInputAt: null,
+    source: { pendingRuntimeRequest: null },
+    latestUserMessageAt: null,
     runtime: null,
     latestRun: run("completed"),
     updatedAt: "2026-06-01T00:10:00.000Z",
@@ -96,6 +101,49 @@ describe("selectHomeChildren", () => {
     ["Home itself", shell("home:1"), 0],
   ])("counts %s", (_case, input, total) => {
     expect(selectHomeChildren([input], homeRef).total).toBe(total);
+  });
+
+  it.each([
+    ["asking a question", { hasPendingUserInput: true }, 1],
+    ["waiting on an approval", { hasPendingApprovals: true }, 1],
+    ["working", { runtime: runtime("running"), latestRun: run("running") }, 0],
+  ])("lists the Orchestrator %s as needing you", (_case, overrides, needsYou) => {
+    const orchestrator = shell("home-orchestrator:1", overrides);
+    expect(selectHomeChildren([], homeRef, orchestrator).needsYou).toHaveLength(needsYou);
+  });
+
+  it("lists each thread with an open ask in Main as needing you, once", () => {
+    const ask = (threadId: string, since: string, environmentId = here) => ({
+      ref: { environmentId, threadId: ThreadId.make(threadId) },
+      title: threadId,
+      since,
+    });
+    const children = selectHomeChildren(
+      [
+        shell("home-launched:done"),
+        shell("home-launched:pending", {
+          hasPendingUserInput: true,
+          pendingUserInputAt: "2026-06-01T00:07:00.000Z",
+        }),
+      ],
+      homeRef,
+      undefined,
+      [
+        ask("home-launched:done", "2026-06-01T00:12:00.000Z"),
+        ask("home-launched:done", "2026-06-01T00:11:00.000Z"),
+        ask("home-launched:pending", "2026-06-01T00:08:00.000Z"),
+        ask("home-launched:archived", "2026-06-01T00:13:00.000Z", elsewhere),
+      ],
+    );
+    expect(
+      children.needsYou.map((child) => [child.title, child.need, child.since, child.remote]),
+    ).toEqual([
+      ["home-launched:pending", "question", "2026-06-01T00:07:00.000Z", false],
+      ["home-launched:done", "question", "2026-06-01T00:11:00.000Z", false],
+      ["home-launched:archived", "question", "2026-06-01T00:13:00.000Z", true],
+    ]);
+    expect(children.recent).toEqual([]);
+    expect(children.total).toBe(3);
   });
 
   it.each([
@@ -137,8 +185,19 @@ describe("selectHomeChildren", () => {
   });
 
   it("dates each child by what it is doing and orders each group", () => {
+    const approval = {
+      hasPendingApprovals: true,
+      source: {
+        pendingRuntimeRequest: {
+          kind: "command" as const,
+          id: RuntimeRequestId.make("approval"),
+          createdAt: DateTime.makeUnsafe("2026-06-01T00:06:00.000Z"),
+        },
+      },
+    };
     const children = selectHomeChildren(
       [
+        shell("home-launched:approval", approval),
         shell("home-launched:late", {
           runtime: runtime("running"),
           latestRun: { ...run("running"), startedAt: "2026-06-01T00:05:00.000Z" },
@@ -168,8 +227,11 @@ describe("selectHomeChildren", () => {
         shell("home-launched:new", { latestRun: run("failed") }),
       ],
       homeRef,
+      shell("home-orchestrator:1", approval),
     );
     expect(children.needsYou).toMatchObject([
+      { title: "home-orchestrator:1", since: "2026-06-01T00:06:00.000Z" },
+      { title: "home-launched:approval", since: "2026-06-01T00:06:00.000Z" },
       { title: "home-launched:asks", since: "2026-06-01T00:07:00.000Z", remote: true },
     ]);
     expect(children.running.map((child) => [child.title, child.since])).toEqual([
