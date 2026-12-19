@@ -946,6 +946,10 @@ export const layer = Layer.effectDiscard(
       Stream.zipWithPrevious,
     );
 
+    const mirrorCustomMode = home.mirrorCustomMode.pipe(
+      Effect.catchCause((cause) => Effect.logWarning("Home custom mode mirror failed", cause)),
+    );
+
     yield* home.archiveFormerHomes.pipe(
       Effect.catchCause((cause) => Effect.logWarning("Home start-up archive pass failed", cause)),
     );
@@ -965,6 +969,7 @@ export const layer = Layer.effectDiscard(
         return (
           comesOn
             ? orchestratorStopped.close.pipe(
+                Effect.andThen(mirrorCustomMode),
                 Effect.andThen(linked.homeMayHaveLaunched),
                 Effect.andThen(floorWaitingAsks),
               )
@@ -976,6 +981,9 @@ export const layer = Layer.effectDiscard(
       Effect.forkScoped,
     );
     yield* orchestrator.streamDomainEvents.pipe(
+      Stream.tap((event) =>
+        event.type === "thread.custom-mode-updated" ? mirrorCustomMode : Effect.void,
+      ),
       Stream.map((event) => event.threadId),
       Stream.groupedWithin(1_024, BATCH_WINDOW),
       Stream.runForEach((batch) =>

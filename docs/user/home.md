@@ -94,7 +94,10 @@ happened?" and it reads its log, or open **Activity** at the top of Home to see
 and talk to the Orchestrator.
 
 Turning the Orchestrator on or off starts Home fresh. The Orchestrator has its
-own `AGENTS.md` and also follows the instructions in Home's.
+own `AGENTS.md` and also follows the instructions in Home's. A
+[skill kept on](./composer.md#keep-a-skill-on) in Home also applies to the
+Orchestrator and to new threads it starts, on this device and on linked ones. A
+mode you set on the Orchestrator itself lasts until you next change Home's.
 
 ## Instructions and fresh starts
 

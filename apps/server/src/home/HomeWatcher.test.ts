@@ -963,6 +963,7 @@ describe("layer", () => {
           Layer.succeed(HomeService.HomeService, {
             archiveFormerHomes: Effect.void,
             dropGoneOrchestrator: Effect.void,
+            mirrorCustomMode: Effect.void,
             report: ({ events }) =>
               reporting.fails
                 ? Effect.fail(new HomeUnavailableError({ message: "Home could not be woken." }))
