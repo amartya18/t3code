@@ -859,7 +859,7 @@ describe("mobile task permissions", () => {
       announce([{ id: requestId, status }]);
 
       const threadDraftWrites = [
-        state.draft.text,
+        state.drafts.get("secondary:thread"),
         ...vi.mocked(appendComposerDraftText).mock.calls,
         ...state.mergeDraft.mock.calls,
       ].filter((write) => JSON.stringify(write).includes(typed));

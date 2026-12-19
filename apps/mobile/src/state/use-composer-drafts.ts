@@ -142,6 +142,15 @@ function nextComposerDraftReset(): number {
   return lastComposerDraftReset;
 }
 
+let lastComposerDraftSelection = { draftKey: null as string | null, generation: 0 };
+
+function selectComposerDraft(draftKey: string | null, switched: boolean) {
+  if (switched || lastComposerDraftSelection.draftKey !== draftKey) {
+    lastComposerDraftSelection = { draftKey, generation: nextComposerDraftReset() };
+  }
+  return lastComposerDraftSelection;
+}
+
 function markComposerDraftReset(draftKey: string): void {
   appAtomRegistry.set(composerDraftResetAtom(draftKey), nextComposerDraftReset());
 }
@@ -157,12 +166,10 @@ export function useComposerDraftResetGeneration(draftKey: string | null): () => 
   useAtomValue(atom);
   // The editor stays mounted across drafts (remounting drops the keyboard), so a switch takes a
   // fresh generation; the selected draft's own, possibly older, stamp would move it backwards.
-  const [selected, setSelected] = useState(() => ({
-    draftKey,
-    generation: nextComposerDraftReset(),
-  }));
+  // A remount onto another draft (Main <-> Orchestrator) is a switch too; onto the same draft it is not.
+  const [selected, setSelected] = useState(() => selectComposerDraft(draftKey, false));
   if (selected.draftKey !== draftKey) {
-    setSelected({ draftKey, generation: nextComposerDraftReset() });
+    setSelected(selectComposerDraft(draftKey, true));
   }
   return () => Math.max(selected.generation, appAtomRegistry.get(atom));
 }

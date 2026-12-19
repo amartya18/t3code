@@ -207,6 +207,25 @@ vi.mock("../state/entities", () => ({
 vi.mock("../state/peerLinks", () => ({ useLinkedEnvironments: () => new Map() }));
 vi.mock("../features/threads/useOpenThreadLink", () => ({ useOpenThreadLink: () => vi.fn() }));
 vi.mock("../features/threads/HandoffRequestCard", () => ({ HandoffRequestCard: () => null }));
+vi.mock("../features/home-voice/VoiceCallCardRow", () => ({ VoiceCallCardRow: () => null }));
+vi.mock("../features/home-voice/useVoiceRelayFeed", () => ({
+  useVoiceRelayFeed: (feed: unknown) => feed,
+}));
+vi.mock("../features/home/homeTexting.fork", () => ({
+  isHomeNotice: () => false,
+  useHomeTextingFeed: (feed: unknown) => feed,
+}));
+vi.mock("../features/home/HomeNoticeCard.fork", () => ({ HomeNoticeCard: () => null }));
+vi.mock("../features/home/HomeReply.fork", () => ({
+  homeAssistantBubble: "",
+  HomeReplyGesture: (props: { children: ReactNode }) => props.children,
+  HomeSentQuote: (props: { children: ReactNode }) => props.children,
+}));
+vi.mock("../state/home", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const noReplies = Atom.make(undefined);
+  return { legacyHomeRepliesAtom: () => noReplies };
+});
 vi.mock("../state/use-thread-selection", () => ({
   useThreadSelection: () => ({ selectedThread: null }),
 }));
