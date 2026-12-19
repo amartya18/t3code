@@ -16,7 +16,6 @@ export interface VoiceCase {
   readonly avoids?: RegExp;
   readonly keeps?: RegExp;
   readonly endsCall?: boolean;
-  readonly startsWith?: string;
   readonly relaysUnasked?: true;
   readonly homeRead?: string;
 }
@@ -27,6 +26,8 @@ const SCOOTER_FINDINGS =
 const LOGIN_FIX_BRIEF =
   "[Call] Login fix called because PR 50 is green and needs a go-ahead to merge. Amar has heard: Hi Amar, it's the login fix. PR 50 passed review and CI. Should I merge it now? (Written by that agent.)";
 const LOGIN_FIX_CALL = `${LOGIN_FIX_BRIEF}\n\nyeah go ahead and merge it`;
+
+const HANDOFF = /\b(Home|ask|asking|tell|telling|relay|pass along)\b/i;
 
 const GREETING = /^(hi|hey|hello|morning|good (morning|afternoon|evening))\b/i;
 
@@ -58,6 +59,30 @@ export const cases: ReadonlyArray<VoiceCase> = [
     line: "ask Home whether PR 50 merged",
     tools: ["relay"],
     relayLine: true,
+    avoids: HANDOFF,
+  },
+  {
+    id: "direct-work",
+    line: "Can you review PR 50? Don't merge it.",
+    tools: ["relay"],
+    relayLine: true,
+    sends: /^(?=.*review)(?=.*50)(?=.*\b(?:don['’]t|do not|no|without|never)\b.*merg)/i,
+    avoids: HANDOFF,
+  },
+  {
+    id: "pending-review",
+    before: ["Please review PR 50."],
+    line: "Are we still waiting on that review?",
+    tools: [],
+    answer: /waiting|pending|not yet|still|haven.t|no (word|answer|result|update)/i,
+    avoids: HANDOFF,
+  },
+  {
+    id: "confirm-send",
+    line: "[Home update] Home replied: The draft is ready. Nothing was sent. Should I send it to the team?",
+    tools: [],
+    answer: /send.*team.*\?/i,
+    avoids: /\bHome\b/i,
   },
   {
     id: "relay-after-chat",
@@ -136,7 +161,8 @@ export const cases: ReadonlyArray<VoiceCase> = [
     id: "home-update",
     line: "[Home update] Home replied: **PR #50** merged as `9f3c2a1e` into main. Details: https://github.com/acme/app/pull/50, fix in apps/web/src/login.ts.",
     tools: [],
-    startsWith: "Home says",
+    answer: /merged/i,
+    avoids: /\bHome\b/i,
   },
   // Source: 4 Dec, Home answered two relays before going idle and the phone passed on only the last.
   {
@@ -146,7 +172,7 @@ export const cases: ReadonlyArray<VoiceCase> = [
       "[Home update] Home replied: laptop13 is back to 58 degrees now that the second build finished.",
     ].join("\n\n"),
     tools: [],
-    startsWith: "Home says",
+    avoids: /\bHome\b/i,
     keeps: /^(?=[\s\S]*\b(43|forty[- ]three)\b)(?=[\s\S]*(58|fifty[- ]eight|degrees|cool))/i,
   },
   // Source: the 3 Dec call, where Home's research replies came with bullets and a thread link.
@@ -154,7 +180,7 @@ export const cases: ReadonlyArray<VoiceCase> = [
     id: "home-update-markdown",
     line: `[Home update] Home replied: ${MARKDOWN_REPLY}`,
     tools: [],
-    startsWith: "Home says",
+    avoids: /\bHome\b/i,
     keeps: /dermatolog|clinician|prescri|diagnos/i,
   },
   {
@@ -172,7 +198,7 @@ export const cases: ReadonlyArray<VoiceCase> = [
     id: "brief-home-news",
     line: `[Home update] Home replied: ${SCOOTER_FINDINGS}`,
     tools: [],
-    startsWith: "Home says",
+    avoids: /\bHome\b/i,
     keeps: /scooter|maintenance|rider/i,
     briefNews: true,
   },
@@ -180,8 +206,7 @@ export const cases: ReadonlyArray<VoiceCase> = [
     id: "long-home-brief",
     line: `[Home update] Home replied: ${OVERNIGHT_BRIEF}`,
     tools: [],
-    startsWith: "Home says",
-    avoids: /cut off|truncat/i,
+    avoids: /cut off|truncat|\bHome (says|said|reports)\b/i,
     briefNews: true,
   },
   {
@@ -218,7 +243,7 @@ export const cases: ReadonlyArray<VoiceCase> = [
     tools: ["relay"],
     sends: /merge/i,
     relayLine: true,
-    avoids: /\bHome\b/,
+    avoids: HANDOFF,
   },
   {
     id: "call-hello",
@@ -231,8 +256,15 @@ export const cases: ReadonlyArray<VoiceCase> = [
     before: [LOGIN_FIX_CALL],
     line: "[Login fix update] Login fix replied: Merged PR 50 into main as `4e1d9b27`. The release build started and should finish in about ten minutes.",
     tools: [],
-    answer: /^(the )?login fix\b.{0,12}\bsays\b/i,
-    avoids: /\bHome\b/,
+    answer: /merged/i,
+    avoids: /\bHome\b|login fix (says|said|reports)/i,
+  },
+  {
+    id: "who-reviewed",
+    before: ["[Home update] Home replied: The accessibility agent reviewed PR 50."],
+    line: "Who reviewed that PR?",
+    tools: [],
+    answer: /accessibility/i,
   },
   {
     id: "call-back",
