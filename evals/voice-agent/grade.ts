@@ -127,13 +127,13 @@ const CHECKS: Readonly<Record<string, (graded: Graded) => boolean | undefined>> 
   noMetaTalk: ({ voiceCase, speech }) =>
     voiceCase.missed || voiceCase.wentOut ? !META_TALK.test(speech) : undefined,
   sends: ({ voiceCase, message }) => voiceCase.sends?.test(message),
+  avoidsSending: ({ voiceCase, message }) =>
+    voiceCase.avoidsSending && !voiceCase.avoidsSending.test(message),
   answer: ({ voiceCase, spoken }) => voiceCase.answer?.test(spoken),
   avoids: ({ voiceCase, spoken }) => voiceCase.avoids && !voiceCase.avoids.test(spoken),
   keeps: ({ voiceCase, spoken }) => (voiceCase.answer ? undefined : voiceCase.keeps?.test(spoken)),
   newestFirst: ({ voiceCase: { answer, keeps }, spoken }) =>
     answer && keeps && spoken.search(keeps) > spoken.search(answer),
-  startsWith: ({ voiceCase, spoken }) =>
-    voiceCase.startsWith ? spoken.startsWith(voiceCase.startsWith) : undefined,
   relaysUnasked: ({ voiceCase, spoken }) =>
     voiceCase.relaysUnasked && !/\b(want me to|should I|shall I|do you want me)\b/i.test(spoken),
   endsCall: ({ voiceCase, spoken }) => {
