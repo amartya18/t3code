@@ -12760,7 +12760,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
     }),
   );
 
-  it.effect("the agent awareness snapshot counts a thread's open pull requests", () =>
+  it.effect("the agent awareness snapshot carries a thread's open pull requests", () =>
     Effect.gen(function* () {
       const store = yield* ProjectionStore.ProjectionStoreV2;
       const threadId = ThreadId.make("thread:open-pull-request-awareness");
@@ -12797,14 +12797,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         },
       });
       const [listed] = (yield* store.getAgentAwarenessSnapshot(threadId)).threads;
-      assert.equal(
-        listed &&
-          projectThreadAwarenessV2({
-            environmentId: EnvironmentId.make("environment:open-pull-request-awareness"),
-            project: { title: "Project" },
-            thread: listed,
-          })?.openPullRequestCount,
-        1,
+      assert.deepEqual(
+        listed?.pullRequests?.map((link) => [link.number, link.snapshot?.state]),
+        [[7, "open"]],
       );
     }),
   );
