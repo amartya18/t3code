@@ -980,7 +980,7 @@ describe("a launch that names no workspace", () => {
             workspaceRoot: repo,
             serverSettings: worktreeSetting,
             git: originMainOnly,
-            namedProjectsRoot: "/",
+            namedProjectsRoot: repo.slice(0, repo.lastIndexOf("/")),
           }).layer,
         ),
       ),
