@@ -11,6 +11,7 @@ import { toastManager } from "./ui/toast";
 import { openCommandPalette } from "../commandPaletteBus";
 import { DraftId } from "../composerDraftStore";
 import { primaryServerKeybindingsAtom } from "../state/server";
+import { homeWorkspaceRootsAtom } from "../state/home";
 import { filesystemEnvironment } from "../state/filesystem";
 import { projectEnvironment } from "../state/projects";
 import { sourceControlEnvironment } from "../state/sourceControl";
@@ -60,7 +61,11 @@ const setup = (deniedScope?: string, sourceControl?: unknown, isBrowsePending = 
 vi.mock("@effect/atom-react", async (original) => ({
   ...(await original<typeof import("@effect/atom-react")>()),
   useAtomValue: (atom: unknown) =>
-    atom === primaryServerKeybindingsAtom ? DEFAULT_RESOLVED_KEYBINDINGS : [],
+    atom === primaryServerKeybindingsAtom
+      ? DEFAULT_RESOLVED_KEYBINDINGS
+      : atom === homeWorkspaceRootsAtom
+        ? new Map()
+        : [],
 }));
 vi.mock("../hooks/useTheme", () => ({
   useRenderedAppearance: () => "light",
