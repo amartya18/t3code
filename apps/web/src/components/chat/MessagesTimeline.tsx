@@ -180,7 +180,7 @@ import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
 import { HomeBubble, useHomeMessageJump } from "../home/HomeReply.fork";
 import { useHomeTextingRows } from "../home/homeTexting.fork";
-import { useClientSettings } from "../../hooks/useSettings";
+import { useClientSettings, useEnvironmentSettings } from "../../hooks/useSettings";
 import { useAtomValue } from "@effect/atom-react";
 import { serverEnvironment } from "../../state/server";
 
@@ -522,26 +522,44 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const openAtLastUserMessage = useClientSettings(
     (settings) => settings.openThreadsAtLastUserMessage,
   );
-  // Snapshot restore positions on identity changes; ongoing scroll writes must not move them.
-  // Find open at the opening is part of the snapshot: opening find later
-  // announces its own navigation (threadFindStore's announceOpening).
-  const [listState, setListState] = useState(() => ({
-    ...timelineListStateFor(listIdentityKey),
-    findOpenAtOpening: findOpen,
-  }));
+  const citationThreadRef = parseScopedThreadKey(routeThreadKey);
+  const currentHome = useEnvironmentSettings(
+    activeThreadEnvironmentId,
+    ({ home }) =>
+      citationThreadRef?.threadId === home.threadId ||
+      citationThreadRef?.threadId === home.orchestratorThreadId,
+  );
+  const snapshotListState = (listKey = 0) => {
+    const state = timelineListStateFor(listIdentityKey);
+    const warmHome =
+      currentHome &&
+      displayThreadKey === routeThreadKey &&
+      !syncing &&
+      !findOpen &&
+      citationRequest === null &&
+      state.rememberedPosition !== undefined;
+    return {
+      ...state,
+      findOpenAtOpening: findOpen,
+      warmHome,
+      listKey: warmHome && state.rememberedPosition?.atEnd === false ? listKey + 1 : listKey,
+    };
+  };
+  const [listState, setListState] = useState(snapshotListState);
+  const identityChanged = listState.identity !== listIdentityKey;
+  const opening = identityChanged ? snapshotListState(listState.listKey) : listState;
+  const { rememberedPosition, workGroupViewState, warmHome, findOpenAtOpening } = opening;
   const [expandedRunIds, setExpandedRunIds] = useState<ReadonlySet<RunId>>(
-    () => listState.rememberedPosition?.disclosures?.runs ?? new Set(),
+    () => rememberedPosition?.disclosures?.runs ?? new Set(),
   );
   const [expandedWorkGroupIds, setExpandedWorkGroupIds] = useState<ReadonlySet<string>>(
-    () => listState.rememberedPosition?.disclosures?.workGroups ?? new Set(),
+    () => rememberedPosition?.disclosures?.workGroups ?? new Set(),
   );
   const [expandedAttemptIds, setExpandedAttemptIds] = useState<ReadonlySet<RunAttemptId>>(
-    () => listState.rememberedPosition?.disclosures?.attempts ?? new Set(),
+    () => rememberedPosition?.disclosures?.attempts ?? new Set(),
   );
-  // A list that opens on a thread with find open takes the opening step below,
-  // so the restore runs and releases follow once for find.
   const [positionedThreadKey, setPositionedThreadKey] = useState<string | null>(() =>
-    listState.rememberedPosition?.atEnd === false || openAtLastUserMessage || findOpen
+    warmHome || rememberedPosition?.atEnd === false || openAtLastUserMessage || findOpen
       ? null
       : listIdentityKey,
   );
@@ -556,18 +574,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
   let paintedExpandedRunIds = expandedRunIds;
   let paintedExpandedWorkGroupIds = expandedWorkGroupIds;
   let paintedExpandedAttemptIds = expandedAttemptIds;
-  const identityChanged = listState.identity !== listIdentityKey;
-  const { rememberedPosition, workGroupViewState } = identityChanged
-    ? timelineListStateFor(listIdentityKey)
-    : listState;
   if (identityChanged) {
     setPlayingAudioRows(new Map());
-    setListState({
-      identity: listIdentityKey,
-      rememberedPosition,
-      workGroupViewState,
-      findOpenAtOpening: findOpen,
-    });
+    setListState(opening);
     setPositionedThreadKey(null);
     setSettlingListIdentity(listIdentityKey);
     // A viewer pinned in another thread must not keep live follow off here,
@@ -580,7 +589,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
     setExpandedWorkGroupIds(paintedExpandedWorkGroupIds);
     setExpandedAttemptIds(paintedExpandedAttemptIds);
   }
-  const citationThreadRef = parseScopedThreadKey(routeThreadKey);
   const openPullRequest = useOpenPrLink(citationThreadRef ?? undefined);
   const [minimapStripMap] = useState(() => new Map<string, HTMLSpanElement>());
   const visibleMinimapStrips = useRef(new Set<HTMLSpanElement>());
@@ -909,7 +917,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
   // viewport across a cold switch, with no rows from the previous thread.
   const loading = empty && syncing && hideEmptyPlaceholder;
   const showsEmptyState = empty && !(loading && listOpening.mounted);
-  const nextOpening = nextListOpening(listOpening, !showsEmptyState, listIdentityKey);
+  const nextOpening = nextListOpening(
+    opening.listKey === listState.listKey ? listOpening : { mounted: false },
+    !showsEmptyState,
+    listIdentityKey,
+  );
   if (nextOpening !== listOpening) setListOpening(nextOpening);
   const listOpenedOn = nextOpening.mounted ? nextOpening.identity : null;
   const viewportRef = useRef<TimelineViewport | null>(null);
@@ -944,7 +956,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
   // is not keyed per thread and reports no "new data" event, and the restore
   // must land before paint, after LegendList's own layout effects applied the
   // new data. A citation request that arrives mid-restore takes over.
-  const { findOpenAtOpening } = identityChanged ? { findOpenAtOpening: findOpen } : listState;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- restores LegendList's scroll position for the shown thread before paint, after the list's own layout
   useLayoutEffect(() => {
     const list = listRef.current;
@@ -955,6 +966,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       viewport,
       listIdentityKey,
       listOpenedOn,
+      warmHome,
       rememberedPosition,
       anchorLastUserMessage,
       citationPending: citationRequest !== null,
@@ -971,6 +983,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     findOpenAtOpening,
     listIdentityKey,
     listOpenedOn,
+    warmHome,
     listRef,
     rememberedPosition,
     reportLeftEnd,
@@ -1980,6 +1993,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
               />
             ) : null}
             <LegendList<MessagesTimelineRow>
+              key={opening.listKey}
               ref={setTimelineList}
               data={rows}
               extraData={listExtraData}
@@ -1987,7 +2001,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
               getItemType={getItemType}
               renderItem={renderItem}
               estimatedItemSize={90}
-              initialScrollAtEnd={!findActive && citationRequest === null && !opensAwayFromEnd}
+              showImmediately={warmHome}
+              initialScrollAtEnd={
+                !warmHome && !findActive && citationRequest === null && !opensAwayFromEnd
+              }
               // Legend needs a data refresh to mount new pins without a scroll event.
               dataVersion={`${readyCitationRequest?.key ?? listIdentityKey}:${alwaysRenderKeys.join(",")}`}
               {...(alwaysRender ? { alwaysRender } : {})}

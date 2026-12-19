@@ -108,6 +108,7 @@ export function startTimelinePositionRestore({
   viewport,
   listIdentityKey,
   listOpenedOn,
+  warmHome,
   rememberedPosition: position,
   anchorLastUserMessage,
   citationPending,
@@ -122,6 +123,7 @@ export function startTimelinePositionRestore({
   readonly listIdentityKey: string;
   /** The identity the mounted list opened on, until it shows another; see nextListOpening. */
   readonly listOpenedOn: string | null;
+  readonly warmHome: boolean;
   readonly rememberedPosition: RememberedTimelinePosition | undefined;
   /**
    * Open at the last user message instead of the end. Follow lets go: content
@@ -155,7 +157,9 @@ export function startTimelinePositionRestore({
   // Reading history or finding: follow lets go before the restore claims the viewport.
   if (position?.atEnd === false || releaseForFind) viewport.navigate({ releasesFollow: true });
   const releaseScrollHold = viewport.holdProgrammaticScroll();
+  let stopMeasuring: (() => void) | undefined;
   const stop = () => {
+    stopMeasuring?.();
     cancelled = true;
     releaseScrollHold();
     unsubscribe();
@@ -189,25 +193,40 @@ export function startTimelinePositionRestore({
           })
         : list.scrollToOffset({ offset: position?.scrollOffset ?? 0, animated: false })
       : // initialScrollAtEnd measured this target; scrollToEnd would replace it with an estimate.
-        listOpenedOn === listIdentityKey && !anchorLastUserMessage
+        !warmHome && listOpenedOn === listIdentityKey && !anchorLastUserMessage
         ? undefined
         : list.scrollToEnd({ animated: false });
   const settlesAtEnd = target === null && scrolling !== undefined;
+  const targetOffset = (element: HTMLElement) => {
+    if (settlesAtEnd) return measuredEndOffset(element);
+    if (target === null || index < 0) return undefined;
+    const offset = rowTargetOffset(list, element, target);
+    return offset === undefined ? undefined : Math.min(offset, measuredEndOffset(element));
+  };
+  if (warmHome && listOpenedOn === listIdentityKey) {
+    const align = () => {
+      const element = viewport.scrollNode;
+      if (!element.isConnected || list.getState().data !== rows) return;
+      const offset = targetOffset(element);
+      if (offset !== undefined && Math.abs(element.scrollTop - offset) > 1)
+        element.scrollTop = offset;
+    };
+    queueMicrotask(align);
+    if (!settlesAtEnd) {
+      const alignIfActive = () => {
+        if (!cancelled) align();
+      };
+      requestAnimationFrame(alignIfActive);
+      stopMeasuring = list.getState().listen("totalSize", () => queueMicrotask(alignIfActive));
+    }
+  }
   void Promise.resolve(scrolling).then(async () => {
     if (cancelled) return;
     if (settlesAtEnd) {
-      await settleListScroll(list, measuredEndOffset, () => cancelled);
+      await settleListScroll(list, targetOffset, () => cancelled);
     } else if (target !== null && index >= 0) {
       // Keep the target row mounted until its measured position and the DOM agree.
-      await settleListScroll(
-        list,
-        (element) => {
-          const offset = rowTargetOffset(list, element, target);
-          return offset === undefined ? undefined : Math.min(offset, measuredEndOffset(element));
-        },
-        () => cancelled,
-        onAligned,
-      );
+      await settleListScroll(list, targetOffset, () => cancelled, onAligned);
     }
     if (!cancelled) finish();
   });

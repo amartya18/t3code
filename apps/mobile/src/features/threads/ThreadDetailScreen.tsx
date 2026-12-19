@@ -252,7 +252,10 @@ import {
   ESTIMATED_KEYBOARD_HEIGHT,
   USER_INPUT_TOGGLE_DURATION_MS,
 } from "./pendingUserInputLayout";
-import { useComposerBottomInset } from "../../components/ComposerSurface";
+import {
+  type CompactEditorMeasurement,
+  useComposerBottomInset,
+} from "../../components/ComposerSurface";
 import {
   COMPOSER_COLLAPSED_CHROME,
   ThreadComposer,
@@ -273,7 +276,13 @@ import { HomeChildrenPills } from "../home/HomeChildrenPills";
 import { ThreadSideChatsRow } from "./ThreadSideChatsRow";
 import { ReadAloudBar } from "../read-aloud/ReadAloudBar";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
-import { resolveThreadFeedSubmissionAnchor } from "./thread-feed-scroll-position";
+import {
+  type HomeFeedJump,
+  homeFeedTailStart,
+  visibleHomeJump,
+  resolveThreadFeedSubmissionAnchor,
+  threadReadingPosition,
+} from "./thread-feed-scroll-position";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
 import type { OrchestrationV2ProviderSession } from "@t3tools/contracts";
@@ -693,26 +702,68 @@ function ThreadDetailBody(
     return () => cancelAnimationFrame(frame);
   }, [editingRunId, composerEditorRef]);
   const listRef = useRef<LegendListRef>(null);
+  const currentHome =
+    Platform.OS === "ios" && home?.threadId != null && homeThreadId === home.threadId;
   // Returning to a Home thread, such as switching between Main and the Orchestrator, opens it where it was read.
   const [resumePosition] = useState(() =>
     workspaceThreadReturnPosition(props.environmentId, props.selectedThread.id),
   );
+  const homeOverlayHeight = currentHome ? resumePosition?.homeViewport?.overlayHeight : undefined;
+  const measuredOverlayHeight = useRef(homeOverlayHeight);
+  const homeEditor = currentHome ? resumePosition?.homeViewport?.editor : undefined;
+  const measuredEditor = useRef<CompactEditorMeasurement>(null);
+  const homeScroll = useRef<"restore" | "send" | "user" | HomeFeedJump>("restore");
   const leaveReadingPosition = useEffectEvent(() => {
     const { environmentId, selectedThread } = props;
     if (!workspaceThreadKeepsPosition(environmentId, selectedThread.id)) return;
     const list = listRef.current;
     const state = list?.getState();
+    const sent = currentHome && homeScroll.current === "send";
+    const following = sent || state?.isFollowingEnd || state?.isAtEnd;
+    const target =
+      homeScroll.current === "restore" ? resumePosition?.homeViewport?.jump : homeScroll.current;
+    const jump =
+      currentHome && !following && typeof target === "object" && state
+        ? visibleHomeJump(state, target)
+        : undefined;
     const first =
-      !list || !state || state.isFollowingEnd || state.isAtEnd
-        ? undefined
-        : list.anchorVisibleContent({ hold: false });
-    leaveWorkspaceThreadPosition(
-      environmentId,
-      selectedThread.id,
-      first && state
-        ? { rowId: first.key, offsetWithinRow: first.offset, scrollOffset: state.scroll }
-        : undefined,
-    );
+      !following || currentHome
+        ? list?.anchorVisibleContent({ hold: false, ...(jump && { key: jump.messageId }) })
+        : undefined;
+    if (currentHome && (!first || state?.dataKey !== selectedThreadKey)) {
+      if (sent) {
+        leaveWorkspaceThreadPosition(environmentId, selectedThread.id, {
+          homeViewport: resumePosition?.homeViewport,
+          anchor: undefined,
+        });
+      }
+      return;
+    }
+    leaveWorkspaceThreadPosition(environmentId, selectedThread.id, {
+      anchor:
+        !following && first && state
+          ? threadReadingPosition(
+              first,
+              state.scroll,
+              currentHome && homeScroll.current === "restore" ? resumePosition?.anchor : undefined,
+            )
+          : undefined,
+      ...(currentHome && state
+        ? {
+            homeViewport: {
+              jump,
+              height: state.scrollLength,
+              visibleRows: state.end - state.start + 1,
+              tailStart: homeFeedTailStart(state),
+              overlayHeight: measuredOverlayHeight.current,
+              editor: measuredEditor.current ?? undefined,
+            },
+          }
+        : {}),
+    });
+    if (jump && pendingThreadMessageJump(selectedThreadKey) === jump.messageId) {
+      finishThreadMessageJump(selectedThreadKey);
+    }
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the native list's scroll position when the screen closes; a layout cleanup runs while the list is still attached
   useLayoutEffect(() => () => leaveReadingPosition(), []);
@@ -1312,7 +1363,7 @@ function ThreadDetailBody(
       ? deviceType !== "duo-unfolded" || (composerOwnsKeyboard && !sidebarSearchActive)
       : !keyboardStateSuspect;
   const estimatedOverlayHeight = composerOverlapHeight;
-  const contentInsetEndAdjustment = useSharedValue(estimatedOverlayHeight);
+  const contentInsetEndAdjustment = useSharedValue(homeOverlayHeight ?? estimatedOverlayHeight);
   const composerOverlayRef = useAnimatedRef<Animated.View>();
   const composerRowRef = useAnimatedRef<Animated.View>();
   const composerRowHeight = useSharedValue(0);
@@ -1395,7 +1446,10 @@ function ThreadDetailBody(
   const usageLimitsOpen = usageLimitsReport !== null && activeUserInputRequestId === null;
   const [usageLimitsLayout, setUsageLimitsLayout] = useState({ overlay: 0, panel: 0 });
   const handleComposerOverlayLayout = (event: LayoutChangeEvent) => {
-    if (!questionInFlow) scheduleOnUI(measureComposerOverlay);
+    if (!questionInFlow) {
+      if (currentHome) measuredOverlayHeight.current = event.nativeEvent.layout.height;
+      scheduleOnUI(measureComposerOverlay);
+    }
     if (!usageLimitsOpen) return;
     const overlay = event.nativeEvent.layout.height;
     setUsageLimitsLayout((current) =>
@@ -1456,7 +1510,11 @@ function ThreadDetailBody(
   );
   const userInputCoverageApplies = Platform.OS === "ios" && activeUserInputRequestId !== null;
   const questionStatusSpace = useAnimatedStyle(() => ({ height: floatingControlCoverage.value }));
-  const combinedContentInsetEndAdjustment = useSharedValue(estimatedOverlayHeight);
+  const combinedContentInsetEndAdjustment = useSharedValue(
+    homeOverlayHeight === undefined
+      ? estimatedOverlayHeight
+      : homeOverlayHeight + Math.max(FEED_END_GAP, floatingCoverageTarget),
+  );
   useAnimatedReaction(
     () =>
       questionInFlow
@@ -1646,6 +1704,7 @@ function ThreadDetailBody(
         : undefined;
     let dismissingKeyboard = false;
     const messageId = await props.onSendMessage(followUp, declineBeforeDispatch, () => {
+      if (currentHome && !scope.aborted) homeScroll.current = "send";
       if (
         main ||
         scope.aborted ||
@@ -1676,7 +1735,7 @@ function ThreadDetailBody(
     if (!main && !dismissingKeyboard) composerEditorRef.current?.blur();
     const followSubmission =
       contentPresentationKind === "ready" &&
-      (dismissingKeyboard || nextAnchorMessageId === messageId);
+      (currentHome || dismissingKeyboard || nextAnchorMessageId === messageId);
     if (dismissingKeyboard || followSubmission) {
       // Commit the optimistic row before UIKit chooses the closing scroll offset.
       requestAnimationFrame(() => {
@@ -1685,7 +1744,12 @@ function ThreadDetailBody(
         const ready = main ? Promise.resolve() : KeyboardController.dismiss();
         void ready
           .then(() => {
-            if (!followSubmission || scope.aborted) return;
+            if (
+              !followSubmission ||
+              scope.aborted ||
+              (currentHome && homeScroll.current !== "send")
+            )
+              return;
             return scrollMessageToEnd({ animated: !reduceMotion, closeKeyboard: false });
           })
           .catch(() => {
@@ -1888,7 +1952,16 @@ function ThreadDetailBody(
     listRef,
     freeze,
     anchorMessageId,
-    resumePosition,
+    resumePosition: resumePosition?.anchor,
+    onHomeScroll: currentHome
+      ? (jump?: HomeFeedJump) => {
+          homeScroll.current = jump ?? "user";
+        }
+      : undefined,
+    homeReturn:
+      currentHome && jumpMessageId === null && props.contentPresentation.kind === "ready"
+        ? resumePosition?.homeViewport
+        : undefined,
     openAtLastUserMessage,
     jumpToMessageId: jumpMessageLoaded ? jumpMessageId : null,
     onJumpedToMessage: () => finishThreadMessageJump(selectedThreadKey),
@@ -2366,6 +2439,9 @@ function ThreadDetailBody(
                   ) : (
                     <>
                       <ThreadComposer
+                        homeEditor={
+                          currentHome ? { initial: homeEditor, ref: measuredEditor } : undefined
+                        }
                         isDraft={Boolean(props.draftMode)}
                         canOperateThread={props.canOperateThread}
                         reportedModelSelection={reportedModelSelection}

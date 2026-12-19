@@ -99,6 +99,7 @@ import { ComposerEditor, type ComposerEditorHandle } from "../../components/Comp
 import {
   COMPOSER_BOTTOM_GUTTER,
   COMPOSER_TRANSITION_DURATION_MS,
+  type CompactEditorLayout,
   ComposerSurface,
   INLINE_EDITOR_MIN_WIDTH,
   useComposerChrome,
@@ -169,6 +170,7 @@ const NO_MACHINES: ReadonlyArray<ComposerEnvironmentCandidate> = [];
 
 export interface ThreadComposerProps {
   readonly isDraft?: boolean;
+  readonly homeEditor?: CompactEditorLayout;
   readonly canOperateThread: boolean;
   readonly placeholder: string;
   /** The provider's predicted next prompt; a space typed into the empty composer inserts it. */
@@ -632,6 +634,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     bodyText,
     draftMessage.length > 0 || offeredPromptSuggestion !== null,
     Platform.OS === "ios" && isFocused,
+    draftMessage.length > 0 ? props.homeEditor : undefined,
   );
   useAnimatedReaction(
     () => compactEditor.rowHeight.get(),

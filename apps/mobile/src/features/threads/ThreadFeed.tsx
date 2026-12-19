@@ -322,6 +322,7 @@ import {
 import type { ThreadContentPresentation } from "./threadContentPresentation";
 import {
   resolveThreadFeedReflowAnchor,
+  type HomeFeedJump,
   resolveThreadWorkGroupInitialScroll,
   type ThreadFeedReflowAnchor,
   type ThreadWorkGroupScrollPosition,
@@ -354,12 +355,14 @@ import { VoiceCallCardRow } from "../home-voice/VoiceCallCardRow";
 import { legacyHomeRepliesAtom } from "../../state/home";
 import { sentHomeReply, type HomeReply } from "@t3tools/client-runtime/state/home";
 import { homeAssistantBubble, HomeReplyGesture, HomeSentQuote } from "../home/HomeReply.fork";
+import { HomeFeedOpening, type HomeFeedViewport } from "../home/HomeFeedOpening.fork";
 import { HomeNoticeCard } from "../home/HomeNoticeCard.fork";
 import type { HomeAnswerViewport } from "../home/homeAnswerViewport.fork";
 import { isHomeNotice, useHomeTextingFeed } from "../home/homeTexting.fork";
 import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
 import { htmlRenderRowHeight, ThreadHtmlRender } from "./HtmlRenderWebView";
 import { ThreadMcpApp } from "./McpAppWebView";
+import { MCP_APP_INLINE_MAX_HEIGHT } from "./mcpAppSizing";
 import { assetEnvironment, useAssetUrl, useRefreshAssetUrl } from "../../state/assets";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import {
@@ -441,6 +444,7 @@ import { perfProbe, type PerfProbe } from "../development/perf-probe-hooks";
 // iOS interactive dismissal starts only once the finger reaches the keyboard, below the floating
 // composer, so a drag toward older messages dismisses it explicitly.
 const KEYBOARD_DISMISS_DRAG_DISTANCE = 16;
+const MESSAGE_JUMP_POSITION = 0.2;
 
 const linkedThreadEnvironmentIds = (markdown: string, environmentId: EnvironmentId) =>
   hasThreadLinks(markdown)
@@ -521,6 +525,8 @@ export interface ThreadFeedProps {
   readonly openAtLastUserMessage?: boolean;
   /** Opens the feed at this row instead of its end, when the first render holds the row. */
   readonly resumePosition?: ThreadWorkGroupScrollPosition;
+  readonly homeReturn?: HomeFeedViewport;
+  readonly onHomeScroll?: (jump?: HomeFeedJump) => void;
   readonly contentInsetEndAdjustment: SharedValue<number>;
   readonly keyboardOffset: number;
   readonly sendingWithKeyboard?: boolean;
@@ -2205,6 +2211,7 @@ type AssistantMessageRowProps = {
   readonly threadTitle: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly showAssistantMeta: boolean;
+  readonly animateEntry: boolean;
   readonly homeMain?: boolean;
   readonly homeBubbleColor?: string;
   readonly speakerChanged?: boolean;
@@ -2246,7 +2253,7 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
   // Android does not reposition children after maxWidth clamps bubbles; definite width prevents wide-block overlap.
   const hasWideBlock = hasWideMarkdownBlock(renderedText, WIDE_MARKDOWN_BLOCK_OPTIONS);
   const readAloudId = `${props.environmentId}:${props.threadId}:${message.id}`;
-  const enterAnimated = isFreshTimestamp(message.createdAt);
+  const enterAnimated = props.animateEntry && isFreshTimestamp(message.createdAt);
   const content = (
     <Animated.View
       className={cn(
@@ -2340,8 +2347,10 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
   return <FilePreviewGallery value={gallery}>{content}</FilePreviewGallery>;
 });
 
+type FeedRowInfo = Pick<LegendListRenderItemProps<GroupedThreadFeedRow>, "item" | "index" | "data">;
+
 function renderFeedEntry(
-  info: LegendListRenderItemProps<GroupedThreadFeedRow>,
+  info: FeedRowInfo,
   props: Pick<
     ThreadFeedProps,
     | "detailRef"
@@ -2359,6 +2368,7 @@ function renderFeedEntry(
     | "workspaceRoot"
     | "worktreeSetup"
   > & {
+    readonly animateEntry: boolean;
     /** The fold row of the turn the worktree setup handed off to. */
     readonly setupFoldRowId: string | null;
     readonly legacyReplies: ReadonlyMap<string, string> | null;
@@ -2864,7 +2874,7 @@ function renderFeedEntry(
           onCancelPendingWorkRowCopy={props.onCancelPendingWorkRowCopy}
         />
       );
-      const enterAnimated = isFreshTimestamp(message.createdAt);
+      const enterAnimated = props.animateEntry && isFreshTimestamp(message.createdAt);
       const bubbleContentMaxWidth = props.userBubbleMaxWidth - USER_BUBBLE_HORIZONTAL_PADDING * 2;
       const foldRowId = presentation.attribution === "agent" ? `agent:${message.id}` : null;
       // A linked environment's agent sent it from a thread there.
@@ -3228,6 +3238,7 @@ function renderFeedEntry(
         threadTitle={props.threadTitle}
         attachments={attachments}
         showAssistantMeta={showAssistantMeta}
+        animateEntry={props.animateEntry}
         homeMain={props.homeMain}
         homeBubbleColor={homeAssistant?.bubbleColor}
         speakerChanged={speakerChanged}
@@ -3794,7 +3805,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   );
   const viewportWidth =
     settledPaneWidth !== null ? Math.round(settledPaneWidth) : measuredViewportWidth;
-  const [viewportHeight, setViewportHeight] = useState(() => initialSplitViewport?.height ?? 0);
+  const [viewportHeight, setViewportHeight] = useState(
+    () => initialSplitViewport?.height ?? props.homeReturn?.height ?? 0,
+  );
   const [disclosureLayout, setDisclosureLayout] = useState<DisclosureLayout | null>(null);
   const disclosureMotionRef = useRef<DisclosureLayout | null>(null);
   const disclosureMotionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -3805,6 +3818,12 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   >(null);
   const reflowFrameRef = useRef<number | null>(null);
   const reduceMotion = useReduceMotionEnabled();
+  const [homeJump] = useState(() => {
+    const jump = props.homeMain && props.resumePosition && props.homeReturn?.jump;
+    return jump && props.feed.some((entry) => threadFeedEntryMatchesSource(entry, jump.messageId))
+      ? jump
+      : undefined;
+  });
   const [interactionState, setInteractionState] = useState<{
     readonly copiedRowId: string | null;
     readonly expandedWorkGroups: Record<string, boolean>;
@@ -3815,8 +3834,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     copiedRowId: null,
     expandedWorkGroups: {},
     expandedWorkRows: {},
-    expandedTurnIds: new Set(),
-    revealedMessageId: null,
+    expandedTurnIds: new Set(homeJump?.expandedRunId ? [homeJump.expandedRunId] : []),
+    revealedMessageId: homeJump?.messageId ?? null,
   });
   const { copiedRowId, expandedWorkGroups, expandedWorkRows, expandedTurnIds, revealedMessageId } =
     interactionState;
@@ -4595,7 +4614,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       settling &&
       ready &&
       !jumpsToOpenAnchor &&
-      (state.distanceFromEnd <= 2 || !state.isFollowingEnd || jumpToMessageId)
+      ((state.distanceFromEnd <= 2 && (!props.homeReturn || state.end === state.data.length - 1)) ||
+        (!props.homeReturn && !state.isFollowingEnd) ||
+        jumpToMessageId)
     ) {
       setLandedListKey(feedThreadKey);
     }
@@ -4714,10 +4735,29 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     workflowOpeningMessageId: workflowOpening?.messageId,
     setupAnchorIndex: props.worktreeSetup || props.preparingWorktree ? setupAnchorIndex : undefined,
   });
-  // The list reads its initial scroll once, so later rows cannot move a feed that opened at its end.
-  const [resumeScroll] = useState(() =>
+  const [resumeScroll, setResumeScroll] = useState(() =>
     resolveThreadWorkGroupInitialScroll(groupedFeed, props.resumePosition),
   );
+  const warmHome =
+    props.homeReturn && props.homeReturn.height > 0 && viewportWidth > 0 && groupedFeed.length > 0;
+  if (
+    warmHome &&
+    settling &&
+    props.resumePosition &&
+    (!resumeScroll || groupedFeed[resumeScroll.index]?.id !== props.resumePosition.rowId)
+  ) {
+    const next = resolveThreadWorkGroupInitialScroll(groupedFeed, props.resumePosition);
+    if (next || resumeScroll) setResumeScroll(next);
+  }
+  const correctHomeEnd = warmHome && !resumeScroll && settling && loadedListKey === feedThreadKey;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- LegendList can call onReady inside drag start, before it reports the user scroll that cancels end positioning.
+  useLayoutEffect(() => {
+    if (!correctHomeEnd) return;
+    const list = listRef.current;
+    if (list && list.getState().distanceFromEnd > 2) {
+      void list.scrollToEnd({ animated: false });
+    }
+  }, [correctHomeEnd, listRef]);
   const gapSeamsByRow = historyGapSeamsByRow(
     props.historyControls?.gaps,
     groupedFeed,
@@ -4757,6 +4797,18 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     ? presentedFeed.findIndex((entry) => threadFeedEntryMatchesSource(entry, jumpToMessageId))
     : null;
   const landJump = useEffectEvent((index: number) => {
+    if (props.onHomeScroll && props.homeMain && props.jumpToMessageId && index >= 0) {
+      const runId =
+        expandedTurnIds.size > 0
+          ? messageFoldRunId(props.feed, props.jumpToMessageId, turns, props.latestRun)
+          : null;
+      props.onHomeScroll({
+        messageId: props.jumpToMessageId,
+        expandedRunId: runId && expandedTurnIds.has(runId) ? runId : null,
+      });
+    } else if (!jumpsToOpenAnchor) {
+      props.onHomeScroll?.();
+    }
     const list = listRef.current;
     if (!list) return;
     let cancelled = false;
@@ -4773,7 +4825,11 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                     (usesNativeAutomaticInsets ? 0 : anchorTopInset) + CHAT_LIST_ANCHOR_OFFSET,
                   animated: false,
                 }
-              : { index, viewPosition: 0.2, animated: !!props.homeMain && !reduceMotion },
+              : {
+                  index,
+                  viewPosition: MESSAGE_JUMP_POSITION,
+                  animated: !!props.homeMain && !reduceMotion,
+                },
           );
     void Promise.resolve(positioning).then(() => {
       if (cancelled || listRef.current !== list) return;
@@ -4830,6 +4886,11 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     { anchorOffset: anchorTopInset + CHAT_LIST_ANCHOR_OFFSET },
   );
   const contentTopInsetOffset = usesNativeAutomaticInsets ? anchorTopInset : 0;
+  const initialScrollIndex =
+    resumeScroll &&
+    (homeJump
+      ? { index: resumeScroll.index, viewPosition: MESSAGE_JUMP_POSITION }
+      : { index: resumeScroll.index, viewOffset: resumeScroll.viewOffset - contentTopInsetOffset });
   const historyAutoLoadSuppressed =
     settling ||
     loadedListKey !== feedThreadKey ||
@@ -5403,7 +5464,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     reflowAnchorRef,
   ]);
 
-  const renderItem = (info: LegendListRenderItemProps<GroupedThreadFeedRow>) => (
+  const renderItem = (info: FeedRowInfo, opening = false) => (
     <DisclosureRow
       key={info.item.id}
       itemKey={info.item.id}
@@ -5449,11 +5510,12 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             />
           ) : null}
           {renderFeedEntry(info, {
+            animateEntry: !opening && !(props.homeReturn && settling),
             m,
             homeMain: props.homeMain,
-            homeAnswer: props.homeAnswer,
+            homeAnswer: opening ? undefined : props.homeAnswer,
             legacyReplies,
-            onHomeReply: props.onHomeReply,
+            onHomeReply: opening ? undefined : props.onHomeReply,
             detailRef: props.detailRef,
             userMessageGrouping: info.item.userMessageGrouping,
             formatMessageTime,
@@ -5538,6 +5600,36 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     );
   }
 
+  const footer =
+    homeWorking ||
+    props.pendingHandoff ||
+    props.statusLines?.length ||
+    gapSeamsByRow.has(null) ||
+    props.footer ? (
+      <>
+        {gapControls(null)}
+        {homeWorking ? (
+          <ThreadThinkingRow
+            rowSizing={workRowSizing}
+            iconSubtleColor={iconSubtleColor}
+            label={gt({ context: "thread status" })`Working`}
+          />
+        ) : null}
+        {props.pendingHandoff ? (
+          <ThreadHandoffDivider
+            environmentId={props.environmentId}
+            endpoints={props.pendingHandoff}
+            iconColor={iconSubtleColor}
+            surfaceColor={screenColor}
+            label={gt`Context handoff pending`}
+          />
+        ) : null}
+        {props.statusLines?.map((line) => (
+          <ThreadStatusLine key={line.key} line={line} iconColor={iconSubtleColor} />
+        ))}
+        {props.footer}
+      </>
+    ) : null;
   return (
     <PresentationSource identifier={fileShareSourceIdentifier} style={{ flex: 1 }}>
       <View ref={viewportRef} className="flex-1" onLayout={handleViewportLayout}>
@@ -5553,9 +5645,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           ) : null}
           {/* oxlint-disable-next-line t3code/require-registered-list-scroll -- ThreadFeedScrollView is passed through the iOS-only spread below; the prop rejects undefined. */}
           <KeyboardAwareLegendList
+            key={resumeScroll?.index}
             ref={attachList}
             dataKey={feedThreadKey}
-            style={settling ? { flex: 1, opacity: 0 } : { flex: 1 }}
+            style={settling && !warmHome ? { flex: 1, opacity: 0 } : { flex: 1 }}
             // RN 0.81+ drops inset-area touches (facebook/react-native#54123), making blank post-send space unscrollable.
             applyWorkaroundForContentInsetHitTestBug
             {...(Platform.OS === "ios" ? { ScrollViewComponent: ThreadFeedScrollView } : {})}
@@ -5599,7 +5692,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             }}
             getFixedItemSize={getFixedItemSize}
             drawDistance={500}
-            {...(retainedMediaRowId ? { alwaysRender: { keys: [retainedMediaRowId] } } : {})}
+            alwaysRender={{
+              ...(retainedMediaRowId ? { keys: [retainedMediaRowId] } : {}),
+              ...(warmHome && settling && resumeScroll ? { indices: [resumeScroll.index] } : {}),
+            }}
             keyboardShouldPersistTaps="always"
             keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "none"}
             // Android scrolls a tapped selectable message into view when it takes focus, which reads
@@ -5613,21 +5709,14 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                   : "whenAtEnd"
             }
             // Seed the initial viewport before native onLayout.
+            showImmediately={!!warmHome && !homeJump}
             {...(viewportHeight > 0 && viewportWidth > 0
               ? { estimatedListSize: { height: viewportHeight, width: viewportWidth } }
               : {})}
             scrollToOverflowEnabled
             estimatedItemSize={180}
             alignItemsAtEnd
-            {...(resumeScroll
-              ? {
-                  // The position was read from the viewport's top, which the content inset covers.
-                  initialScrollIndex: {
-                    index: resumeScroll.index,
-                    viewOffset: resumeScroll.viewOffset - contentTopInsetOffset,
-                  },
-                }
-              : { initialScrollAtEnd: true })}
+            {...(initialScrollIndex ? { initialScrollIndex } : { initialScrollAtEnd: true })}
             onReady={() => {
               setLoadedListKey(feedThreadKey);
               // A feed that opens at a row has no way to travel to its end, so it has landed.
@@ -5644,6 +5733,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             }}
             onItemSizeChanged={handleItemSizeChanged}
             onScroll={handleScroll}
+            onUserScroll={() => {
+              props.onHomeScroll?.();
+              if (warmHome && settling) setLandedListKey(feedThreadKey);
+            }}
             onScrollBeginDrag={(event) => {
               isDraggingRef.current = true;
               keyboardDismissDragOriginRef.current =
@@ -5686,44 +5779,42 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                 ) : null}
               </>
             }
-            ListFooterComponent={
-              homeWorking ||
-              props.pendingHandoff ||
-              props.statusLines?.length ||
-              gapSeamsByRow.has(null) ||
-              props.footer ? (
-                <>
-                  {gapControls(null)}
-                  {homeWorking ? (
-                    <ThreadThinkingRow
-                      rowSizing={workRowSizing}
-                      iconSubtleColor={iconSubtleColor}
-                      label={gt({ context: "thread status" })`Working`}
-                    />
-                  ) : null}
-                  {props.pendingHandoff ? (
-                    <ThreadHandoffDivider
-                      environmentId={props.environmentId}
-                      endpoints={props.pendingHandoff}
-                      iconColor={iconSubtleColor}
-                      surfaceColor={screenColor}
-                      label={gt`Context handoff pending`}
-                    />
-                  ) : null}
-                  {props.statusLines?.map((line) => (
-                    <ThreadStatusLine key={line.key} line={line} iconColor={iconSubtleColor} />
-                  ))}
-                  {props.footer}
-                </>
-              ) : null
-            }
+            ListFooterComponent={footer}
             contentContainerStyle={{
+              ...(warmHome && settling ? { opacity: 0 } : {}),
               ...(props.fitShortFeedToViewport ? { minHeight: "100%" } : {}),
               paddingTop: FEED_PADDING_TOP,
               paddingLeft: contentHorizontalPadding + contentLeftInset,
               paddingRight: contentHorizontalPadding + contentRightInset,
             }}
           />
+          {warmHome && settling ? (
+            <HomeFeedOpening
+              length={groupedFeed.length}
+              viewport={props.homeReturn}
+              anchor={resumeScroll}
+              left={contentHorizontalPadding + contentLeftInset}
+              right={contentHorizontalPadding + contentRightInset}
+              bottom={contentInsetEndAdjustment}
+              footer={footer}
+              renderRow={(index) => {
+                const item = groupedFeed[index]!;
+                if (item.type === "mcp-app") {
+                  return (
+                    <View
+                      key={item.id}
+                      className="mb-2"
+                      style={{ height: MCP_APP_INLINE_MAX_HEIGHT }}
+                    />
+                  );
+                }
+                if (item.type === "html-render") {
+                  return <View key={item.id} style={{ height: getFixedItemSize(item) }} />;
+                }
+                return renderItem({ item, index, data: groupedFeed }, true);
+              }}
+            />
+          ) : null}
         </View>
         {presentedFeed.length === 0 &&
         !props.worktreeSetup &&
