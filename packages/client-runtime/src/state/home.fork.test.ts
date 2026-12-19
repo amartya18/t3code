@@ -1,4 +1,6 @@
 import {
+  DEFAULT_SERVER_SETTINGS,
+  ProviderInstanceId,
   EnvironmentId,
   OrchestrationMessageContext,
   RunId,
@@ -27,6 +29,7 @@ import {
   homeAnswerControl,
   type HomeHost,
   homeKey,
+  homeSetupInput,
   launchingHome,
   legacyHomeReplies,
   mainSentAt,
@@ -50,6 +53,23 @@ const home = (environmentId: EnvironmentId): HomeHost => ({
 
 const noLinks = () => new Set<EnvironmentId>();
 const decodeContext = Schema.decodeUnknownSync(OrchestrationMessageContext);
+
+it("defaults a new Orchestrator to the Home pick only on a capable host", () => {
+  const config = { settings: DEFAULT_SERVER_SETTINGS, homeOrchestratorSetup: true };
+  const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "custom" };
+  expect(homeSetupInput(config, modelSelection, undefined)).toEqual({
+    modelSelection,
+    orchestratorModelSelection: modelSelection,
+  });
+  expect(homeSetupInput(config, modelSelection, null)?.orchestratorModelSelection).toBeNull();
+  expect(homeSetupInput({ settings: config.settings }, modelSelection, undefined)).toEqual({
+    modelSelection,
+  });
+  const parked = { ...config.settings.home, parkedThreadId: home(laptop).threadId };
+  expect(
+    homeSetupInput({ ...config, settings: { ...config.settings, home: parked } }, null, undefined),
+  ).toEqual({ modelSelection: null });
+});
 
 it("replaces Working with the settled Main answer without flashing a completed item first", () => {
   const runId = RunId.make("proof");

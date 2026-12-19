@@ -1164,6 +1164,7 @@ export const ServerConfig = Schema.Struct({
   scratchWorkspaceRoot: Schema.optionalKey(TrimmedNonEmptyString),
   /** Folder behind Home on this environment. Absent from older servers. */
   homeWorkspaceRoot: Schema.optionalKey(TrimmedNonEmptyString),
+  homeOrchestratorSetup: Schema.optionalKey(Schema.Boolean),
   newProjectsRoot: Schema.optionalKey(TrimmedNonEmptyString),
   /**
    * The latest stall long enough to notice, sent only for a few minutes after

@@ -70,6 +70,7 @@ function convertMenu(menu: MenuInput, id: string): StackHeaderMenuIOS {
       return [
         {
           ...convertMenu({ items: item.items }, childId),
+          icon: convertIcon(item.icon),
           title: "label" in item ? item.label : item.title,
           displayInline:
             "inline" in item
