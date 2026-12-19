@@ -25,8 +25,11 @@ import {
   listContinuationForEnter,
   listIndentForTab,
   listOutdentForTab,
-} from "../../composer-list-continuation";
+} from "@t3tools/client-runtime/composer-editor/list-continuation";
 import type { Dispatch, RefObject, SetStateAction } from "react";
+
+const continueListForEnter = (value: string, start: number, end: number) =>
+  start === end ? listContinuationForEnter(value, start) : null;
 
 /**
  * The composer's key handling inside the editor: send shortcuts, the slash/mention menu,
@@ -43,6 +46,7 @@ export function composerCommandKeyHandler(input: {
   readonly canSteer: boolean;
   readonly followUpBehavior: ChatComposerProps["settings"]["followUpBehavior"];
   readonly isSoftwareKeyboardOpen: boolean;
+  readonly hasSoftwareKeyboard: boolean;
   readonly isLiteralPendingAnswer: boolean;
   readonly readPromptHistory: ChatComposerProps["readPromptHistory"];
   readonly canRecallPromptHistory: (targetKey: string, edge: "start" | "end") => boolean;
@@ -104,6 +108,7 @@ export function composerCommandKeyHandler(input: {
     canSteer,
     followUpBehavior,
     isSoftwareKeyboardOpen,
+    hasSoftwareKeyboard,
     isLiteralPendingAnswer,
     readPromptHistory,
     canRecallPromptHistory,
@@ -219,7 +224,7 @@ export function composerCommandKeyHandler(input: {
     if (!composerRichTextEnabled || isLiteralPendingAnswer || event.isComposing) return false;
     const selection = composerEditorRef.current?.readSelectionRange();
     const snapshot = readComposerSnapshot();
-    if (!selection || selection.start !== selection.end || snapshot.value !== promptRef.current) {
+    if (!selection || snapshot.value !== promptRef.current) {
       return false;
     }
     const edit = listEdit(snapshot.value, selection.start, selection.end);
@@ -237,11 +242,19 @@ export function composerCommandKeyHandler(input: {
       keybindings,
       context: () => getShortcutContext(event.target),
       isSoftwareKeyboardOpen,
+      hasSoftwareKeyboard,
       isDraftThread: routeKind === "draft",
       isRunning: phase === "running" || phase === "connecting",
       sendShortcut,
       prompt: promptRef.current,
     });
+    if (
+      key === "Tab" &&
+      submissionIntent === null &&
+      (event.ctrlKey || event.metaKey || event.altKey)
+    ) {
+      return false;
+    }
     if (key === "Tab" && event.shiftKey && submissionIntent === null) {
       return applyListEdit(event, listOutdentForTab);
     }
@@ -327,7 +340,7 @@ export function composerCommandKeyHandler(input: {
     }
     if (key === "Enter" && isTaskItem) return false;
     if (key === "Enter" || (key === "Tab" && !event.shiftKey)) {
-      return applyListEdit(event, key === "Enter" ? listContinuationForEnter : listIndentForTab);
+      return applyListEdit(event, key === "Enter" ? continueListForEnter : listIndentForTab);
     }
     return false;
   };

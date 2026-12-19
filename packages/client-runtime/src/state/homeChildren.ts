@@ -126,7 +126,7 @@ function presentHomeChild(shell: HomeChildShell, homeRef: ScopedThreadRef): Home
 const oldestFirst = (left: HomeChild, right: HomeChild) => left.since.localeCompare(right.since);
 
 /** The Orchestrator, only while it waits on the user: its question is Main's to show. */
-export const orchestratorAsking = (shell: HomeChildShell | undefined): Array<HomeChildShell> => {
+const orchestratorAsking = (shell: HomeChildShell | undefined): Array<HomeChildShell> => {
   if (shell === undefined) return [];
   const attention = homeChildAttention(shell);
   return attention === "approval" || attention === "question" ? [shell] : [];

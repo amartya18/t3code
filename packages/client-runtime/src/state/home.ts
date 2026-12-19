@@ -27,7 +27,7 @@ import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 
-import { getQuestionAnswerText } from "../work-log/userInput.ts";
+import { getQuestionAnswerText } from "@t3tools/shared/questionAnswers";
 import type { EnvironmentPresentation } from "../connection/presentation.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import { parseScopedThreadKey, scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";

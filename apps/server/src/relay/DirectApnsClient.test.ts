@@ -51,20 +51,29 @@ const fileSystemWith = (files: Record<string, string>) =>
       path in files ? Effect.succeed(files[path]!) : Effect.die(`unexpected read of ${path}`),
   });
 
-const secretsWith = (values: Record<string, string> = {}) =>
-  Layer.succeed(
+const secretsWith = (values: Record<string, string> = {}) => {
+  const store = new Map<string, Uint8Array>(
+    Object.entries(values).map(([name, value]) => [name, new TextEncoder().encode(value)]),
+  );
+  const put = (name: string, value: Uint8Array) => Effect.sync(() => void store.set(name, value));
+  return Layer.succeed(
     ServerSecretStore.ServerSecretStore,
     ServerSecretStore.ServerSecretStore.of({
-      get: (name) =>
-        Effect.succeed(
-          name in values ? Option.some(new TextEncoder().encode(values[name]!)) : Option.none(),
-        ),
-      set: () => Effect.die("unused"),
-      create: () => Effect.die("unused"),
-      remove: () => Effect.die("unused"),
-      getOrCreateRandom: () => Effect.die("unused"),
+      get: (name) => Effect.sync(() => Option.fromUndefinedOr(store.get(name))),
+      set: put,
+      create: put,
+      remove: (name) => Effect.sync(() => void store.delete(name)),
+      getOrCreateRandom: (name, bytes) =>
+        Effect.sync(() => {
+          const existing = store.get(name);
+          if (existing) return existing;
+          const created = new Uint8Array(NodeCrypto.randomBytes(bytes));
+          store.set(name, created);
+          return created;
+        }),
     }),
   );
+};
 
 const isTransportError = Schema.is(DirectApnsClient.DirectApnsTransportError);
 

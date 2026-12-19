@@ -21,7 +21,7 @@ import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { homeStatusAtom } from "../../state/home";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
-import { DONE_STATUS_LABEL, STATUS_LABEL_BY_STATUS } from "../threads/thread-list-v2-items";
+import { DONE_STATUS_LABEL, STATUS_LABEL_BY_STATUS } from "../threads/thread-list-items";
 import { useVisibleSecondClock } from "../threads/use-visible-second-clock";
 
 type Tab = "threads" | "prs";

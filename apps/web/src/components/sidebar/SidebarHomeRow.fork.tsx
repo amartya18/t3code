@@ -75,6 +75,13 @@ const HOME_ROW_STATUS: Record<
     Icon: MessageCircleQuestionIcon,
     className: "text-indigo-600 dark:text-indigo-300",
   },
+  action: {
+    label: msg({
+      context: "thread status: the agent waits until the user does something outside the thread",
+    })`Needs you`,
+    Icon: MessageCircleQuestionIcon,
+    className: "text-indigo-600 dark:text-indigo-300",
+  },
   request: {
     label: msg({ context: "thread status" })`Request`,
     Icon: UserRoundIcon,

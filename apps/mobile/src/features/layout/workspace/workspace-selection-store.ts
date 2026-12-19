@@ -165,19 +165,12 @@ export const workspaceSelectionCheck: WorkspaceSelectionCheck = {
   issue: (selection) => !environmentRemoved(selection.environmentId),
 };
 
+// Where each Home thread was read when its screen closed, so switching between Main and the
+// Orchestrator returns to the same place.
 const homePositions = new Map<string, ThreadWorkGroupScrollPosition>();
-let leftPosition:
-  | (ThreadWorkGroupScrollPosition & { readonly environmentId: string; readonly threadId: string })
-  | undefined;
 
-export function workspaceThreadKeepsPosition(environmentId: EnvironmentId, threadId: ThreadId) {
-  if (isHomeAgentThreadId(threadId)) return true;
-  return (
-    REMEMBERS &&
-    selections.threads !== undefined &&
-    sameThread(selections.threads, { environmentId, threadId }) &&
-    !workspaceHasColumns()
-  );
+export function workspaceThreadKeepsPosition(_environmentId: EnvironmentId, threadId: ThreadId) {
+  return isHomeAgentThreadId(threadId);
 }
 
 export function leaveWorkspaceThreadPosition(
@@ -185,22 +178,15 @@ export function leaveWorkspaceThreadPosition(
   threadId: ThreadId,
   position: ThreadWorkGroupScrollPosition | undefined,
 ) {
-  if (isHomeAgentThreadId(threadId)) {
-    const key = scopedThreadKey(environmentId, threadId);
-    if (position) homePositions.set(key, position);
-    else homePositions.delete(key);
-    return;
-  }
-  leftPosition = position && { ...position, environmentId, threadId };
+  if (!isHomeAgentThreadId(threadId)) return;
+  const key = scopedThreadKey(environmentId, threadId);
+  if (position) homePositions.set(key, position);
+  else homePositions.delete(key);
 }
 
 export function workspaceThreadReturnPosition(environmentId: EnvironmentId, threadId: ThreadId) {
-  if (isHomeAgentThreadId(threadId))
-    return homePositions.get(scopedThreadKey(environmentId, threadId));
-  return workspaceThreadReopening(environmentId, threadId) !== null &&
-    leftPosition !== undefined &&
-    sameThread(leftPosition, { environmentId, threadId })
-    ? leftPosition
+  return isHomeAgentThreadId(threadId)
+    ? homePositions.get(scopedThreadKey(environmentId, threadId))
     : undefined;
 }
 
