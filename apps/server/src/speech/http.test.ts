@@ -221,7 +221,7 @@ effectIt.effect.each([false, true])(
           cloud: { synthesisModels },
           local,
           streams: { start },
-        }).pipe(Layer.provide(HttpServer.layerServices), Layer.provide(NodeServices.layer)),
+        }).pipe(Layer.provide(NodeServices.layer), Layer.provide(HttpServer.layerServices)),
         { disableLogger: true },
       );
       yield* Effect.addFinalizer(() => Effect.promise(dispose));
@@ -443,7 +443,7 @@ effectIt.effect(
             models: () => Effect.succeed({ models: [linkedModel] }),
             downloadModel: () => Effect.succeed({ models: [linkedModel], cancelled: true }),
           },
-        }).pipe(Layer.provide(HttpServer.layerServices), Layer.provide(NodeServices.layer)),
+        }).pipe(Layer.provide(NodeServices.layer), Layer.provide(HttpServer.layerServices)),
         { disableLogger: true },
       );
       yield* Effect.addFinalizer(() => Effect.promise(dispose));
@@ -582,7 +582,7 @@ effectIt.effect.each([
       makeVoiceRoutes({
         auth: principal(AuthOrchestrationOperateScope),
         speech: { transcribe },
-      }).pipe(Layer.provide(HttpServer.layerServices), Layer.provide(NodeServices.layer)),
+      }).pipe(Layer.provide(NodeServices.layer), Layer.provide(HttpServer.layerServices)),
       { disableLogger: true },
     );
     yield* Effect.addFinalizer(() => Effect.promise(dispose));
@@ -611,7 +611,7 @@ const voiceDiagnosticsHandler = (baseDir: string, ...scopes: AuthEnvironmentScop
     makeVoiceRoutes({
       auth: principal(...scopes),
       config: ServerConfig.layerTest(process.cwd(), baseDir),
-    }).pipe(Layer.provide(HttpServer.layerServices), Layer.provide(NodeServices.layer)),
+    }).pipe(Layer.provide(NodeServices.layer), Layer.provide(HttpServer.layerServices)),
     { disableLogger: true },
   );
 
