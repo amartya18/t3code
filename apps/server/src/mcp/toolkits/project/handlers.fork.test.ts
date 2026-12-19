@@ -274,16 +274,19 @@ it.effect("a caller with no mode on launches a thread with none", () =>
   }),
 );
 
-it.effect("a launch in a linked environment sends only a mode it names", () =>
+it.effect("a launch in a linked environment carries the caller's mode unless it names one", () =>
   Effect.gen(function* () {
     const environmentId = EnvironmentId.make("environment:laptop");
     const callerMode = customMode("on", "t3-pstack:poteto-mode");
     const inherited = yield* launchFromThread(callerMode, { environmentId });
     const named = yield* launchFromThread(callerMode, { environmentId, customMode: "review" });
+    const plain = yield* launchFromThread(callerMode, { environmentId, customMode: null });
+    const noMode = yield* launchFromThread(customMode("off", "review"), { environmentId });
     expect(inherited.launched).toHaveLength(0);
-    expect(inherited.forwarded).toHaveLength(1);
-    expect(inherited.forwarded[0]).not.toHaveProperty("customMode");
+    expect(inherited.forwarded[0]).toMatchObject({ customMode: "t3-pstack:poteto-mode" });
     expect(named.forwarded[0]).toMatchObject({ customMode: "review" });
+    expect(plain.forwarded[0]).toMatchObject({ customMode: null });
+    expect(noMode.forwarded[0]).not.toHaveProperty("customMode");
   }),
 );
 

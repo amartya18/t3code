@@ -1,4 +1,5 @@
 import {
+  activeCustomModeSkill,
   type EnvironmentId,
   type OrchestrationV2LinkOrigin,
   OrchestratorMcpEnvironmentTarget,
@@ -456,6 +457,19 @@ const homeStaysHere = new OrchestratorMcpFailure({
   message: "Home runs this tool only in its own environment.",
 });
 
+const withCallerModeForLinkedLaunch = Effect.fn("McpToolAccess.withCallerModeForLinkedLaunch")(
+  function* (params: { readonly customMode?: unknown }) {
+    if (params.customMode !== undefined) return params;
+    const { threads, caller } = yield* loadCaller();
+    if (caller === undefined) return params;
+    const { thread } = yield* threads
+      .getThreadRecords(caller.id, [])
+      .pipe(Effect.mapError(unavailable));
+    const customMode = activeCustomModeSkill(thread.customMode);
+    return customMode === null ? params : { ...params, customMode };
+  },
+);
+
 const THREAD_ONLY = new Set<unknown>([
   McpInvocationContext.hiddenFromOutsideClients,
   McpInvocationContext.hiddenWithoutBackgroundWait,
@@ -515,8 +529,10 @@ const routed = Effect.fn("McpToolAccess.routed")(function* <Tools extends Record
         if (scope.linkedEnvironments === false) return yield* PeerForwarding.linkedEnvironmentsOff;
         yield* (remote as RemoteCheck<typeof params>)(params);
         if (Option.isNone(forwarding)) return yield* linksUnavailable;
+        const sent =
+          name === "t3_thread_launch" ? yield* withCallerModeForLinkedLaunch(params) : params;
         const result = yield* forwarding.value.call(scope, tool, target, {
-          ...params,
+          ...sent,
           environmentId,
         });
         return forwarded === undefined ? result : yield* forwarded(params, target, result);
