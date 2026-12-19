@@ -3441,7 +3441,8 @@ const make = Effect.gen(function* () {
           isFavorite: (provider, model) =>
             (settings.favorites ?? []).some(
               (favorite) =>
-                favorite.provider === provider.instanceId && favorite.model === model.slug,
+                favorite.provider === provider.instanceId &&
+                resolveModelFavoriteSlug([provider], favorite) === model.slug,
             ),
         }),
         features: {
