@@ -27,6 +27,9 @@ const UNMANAGEABLE_KEYS: ReadonlySet<string> = new Set([
   "projectAgentBrowserAccessOverrides",
   "projectAutoPullOverrides",
   "projectScriptOverrides",
+  // Fork: Home's runtime state and the MemoryCapture trial, not settings a policy should pin.
+  "home",
+  "memoryCapture",
 ]);
 
 /**
