@@ -6,7 +6,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { ThreadDetailScreen, type ThreadDetailScreenProps } from "./ThreadDetailScreen";
@@ -37,8 +37,15 @@ function createThreadScreenStore() {
     return stable;
   };
   const listeners = new Set<() => void>();
+  const commit = (content: ThreadScreenContent) => {
+    current = content;
+    for (const listener of listeners) listener();
+  };
   return {
     getSnapshot: () => current,
+    releaseHeader: () => {
+      if (current?.header != null) commit({ ...current, header: null });
+    },
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => {
@@ -71,8 +78,7 @@ function createThreadScreenStore() {
         if (sameProps && shown.header === content.header) return;
         next = { props: sameProps ? shown.props : props, header: content.header };
       }
-      current = next;
-      for (const listener of listeners) listener();
+      commit(next);
     },
   };
 }
@@ -147,11 +153,24 @@ export function ThreadScreenBinding({
   ...props
 }: ThreadDetailScreenProps & { readonly header?: ReactNode }) {
   const store = useContext(ThreadScreenContext)!;
+  const home = props.serverConfig?.settings.home;
+  const bindHomeHeader =
+    Platform.OS === "ios" &&
+    header != null &&
+    home?.threadId != null &&
+    home.orchestratorThreadId != null &&
+    (props.selectedThread.id === home.threadId ||
+      props.selectedThread.id === home.orchestratorThreadId);
+  const replacingHeader = useSyncExternalStore(
+    store.subscribe,
+    () => bindHomeHeader && store.getSnapshot()?.header != null,
+  );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the route's thread screen props to the external store the outlet reads
   useLayoutEffect(() => {
-    store.publish({ props, header });
+    if (replacingHeader) store.releaseHeader();
+    else store.publish({ props, header: bindHomeHeader ? null : header });
   });
-  return null;
+  return bindHomeHeader && !replacingHeader ? header : null;
 }
 
 export function ThreadScreenFallback({
