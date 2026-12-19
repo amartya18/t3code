@@ -1,6 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { homeEnvironments, type HomeHost } from "@t3tools/client-runtime/state/home";
+import {
+  homeEnvironments,
+  homeSetupInput,
+  type HomeHost,
+} from "@t3tools/client-runtime/state/home";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -12,7 +16,7 @@ import {
   type ServerProvider,
   type ThreadId,
 } from "@t3tools/contracts";
-import { createModelSelection } from "@t3tools/shared/model";
+import { createModelSelection, modelSelectionsEqual } from "@t3tools/shared/model";
 import { useNavigate } from "@tanstack/react-router";
 import { T, msg, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
@@ -55,6 +59,7 @@ import {
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuItemDetail, MenuItemLabel, MenuPopup, MenuTrigger } from "../ui/menu";
+import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import {
   SETTINGS_PICKER_TRIGGER_CLASSNAME,
@@ -65,7 +70,7 @@ import {
 import { useSearchableSetting } from "./settingsSearch";
 
 const HOME_DESCRIPTION = msg(
-  "One agent that acts across your projects on the environment it runs on and the environments it links to. It can answer questions and approve requests for you there.",
+  "Home works across your projects and linked environments. It can answer questions and approve requests for you.",
 );
 
 const EMPTY_PROVIDERS: ReadonlyArray<ServerProvider> = [];
@@ -167,7 +172,7 @@ function HomeList(props: {
       <>
         <SettingsRow
           {...searchableSetting("home")}
-          description={gt`One agent that works across all your projects.`}
+          description={messages(HOME_DESCRIPTION)}
           control={addControl}
         />
         {draftRow}
@@ -369,7 +374,11 @@ function useNavigateToThread() {
 }
 
 /** The model Home starts with on an environment: the user's pick, else that environment's default. */
-function useHomeModel(environmentId: EnvironmentId) {
+function useHomeModel(
+  environmentId: EnvironmentId,
+  initial?: ModelSelection | null,
+  disabled = false,
+) {
   const gt = useGT();
   const settings = useEnvironmentSettings(environmentId);
   const providers =
@@ -384,20 +393,20 @@ function useHomeModel(environmentId: EnvironmentId) {
   const fallbackModel = fallbackEntry
     ? resolveAppModelSelectionForInstance(fallbackEntry.instanceId, settings, providers, null)
     : null;
-  const selection =
-    picked !== null && usable(picked.instanceId)
-      ? picked
-      : settings.defaultModelSelection && usable(settings.defaultModelSelection.instanceId)
-        ? settings.defaultModelSelection
-        : fallbackEntry && fallbackModel
-          ? createModelSelection(fallbackEntry.instanceId, fallbackModel)
-          : null;
+  const fallback =
+    settings.defaultModelSelection && usable(settings.defaultModelSelection.instanceId)
+      ? settings.defaultModelSelection
+      : fallbackEntry && fallbackModel
+        ? createModelSelection(fallbackEntry.instanceId, fallbackModel)
+        : null;
+  const selection = picked ?? initial ?? fallback;
   const picker =
     selection === null ? (
       <span className="text-sm text-muted-foreground">{gt`No providers available.`}</span>
     ) : (
       <ProviderModelPicker
         environmentId={environmentId}
+        disabled={disabled}
         activeInstanceId={selection.instanceId}
         model={selection.model}
         lockedProvider={null}
@@ -414,22 +423,28 @@ function useHomeModel(environmentId: EnvironmentId) {
         }
       />
     );
-  return { selection, picker };
+  return { selection, picker, picked, setPicked };
 }
 
 function HomeAddRow(props: { environment: EnvironmentPresentation; onCancel: () => void }) {
   const gt = useGT();
   const { environment, onCancel } = props;
   const { environmentId } = environment;
-  const { selection, picker } = useHomeModel(environmentId);
+  const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  const allowed = useAtomValue(homeEnvironment.enable.permissionAtom(environmentId));
+  const [pending, setPending] = useState(false);
+  const [paired, setPaired] = useState(true);
+  const { selection, picker } = useHomeModel(environmentId, null, pending || !allowed);
+  const orchestrator = useHomeModel(environmentId, selection, pending || !allowed);
+  const input =
+    config && homeSetupInput(config, selection, paired ? (orchestrator.picked ?? undefined) : null);
+  const restoring = input?.modelSelection === null;
   const enable = useAtomCommand(homeEnvironment.enable, { reportFailure: false });
   const navigateToThread = useNavigateToThread();
-  const [pending, setPending] = useState(false);
-
   const add = async () => {
-    if (selection === null) return;
+    if (!input || pending) return;
     setPending(true);
-    const result = await enable({ environmentId, input: { modelSelection: selection } });
+    const result = await enable({ environmentId, input });
     setPending(false);
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
@@ -442,41 +457,87 @@ function HomeAddRow(props: { environment: EnvironmentPresentation; onCancel: () 
   };
 
   return (
-    <SettingsRow
-      title={<EnvironmentTitle environment={environment} />}
-      description={gt`Home always runs in full access. Choose a model you trust with that.`}
-      control={
-        <div className="flex flex-wrap items-center justify-end gap-1.5">
-          {picker}
-          <Button size="sm" variant="ghost" onClick={onCancel}>
-            <T>Cancel</T>
-          </Button>
-          <Button size="sm" disabled={pending || selection === null} onClick={() => void add()}>
-            <T>Add Home</T>
-          </Button>
-        </div>
-      }
-    />
+    <>
+      <SettingsRow
+        title={<EnvironmentTitle environment={environment} />}
+        description={
+          restoring
+            ? gt`Restore Home with its previous models and history.`
+            : gt`Home always runs in full access. Choose a model you trust with that.`
+        }
+        control={restoring ? null : picker}
+      />
+      {!restoring && config?.homeOrchestratorSetup ? (
+        <SettingsRow
+          title={gt`Orchestrator`}
+          description={gt`Chat with Main while the Orchestrator manages your tasks. Turn this off to use one agent.`}
+          control={
+            <div className="flex items-center gap-3">
+              {paired ? orchestrator.picker : null}
+              <Switch
+                aria-label={gt`Orchestrator`}
+                checked={paired}
+                disabled={pending || !allowed}
+                onCheckedChange={setPaired}
+              />
+            </div>
+          }
+        />
+      ) : null}
+      <SettingsRow
+        title={null}
+        description={
+          !allowed
+            ? gt`You don’t have permission to manage Home.`
+            : config?.homeOrchestratorSetup
+              ? null
+              : gt`Update the server to set up both agents together.`
+        }
+        control={
+          <>
+            <Button size="sm" variant="ghost" disabled={pending} onClick={onCancel}>
+              <T>Cancel</T>
+            </Button>
+            <Button size="sm" disabled={pending || !allowed || !input} onClick={() => void add()}>
+              {restoring ? gt`Restore Home` : gt`Add Home`}
+            </Button>
+          </>
+        }
+      />
+    </>
   );
 }
 
-function OrchestratorRow({ environmentId }: { environmentId: EnvironmentId }) {
+function OrchestratorRow({
+  home,
+  pending,
+  setPending,
+}: {
+  home: HomeHost;
+  pending: boolean;
+  setPending: (pending: boolean) => void;
+}) {
   const gt = useGT();
-  const orchestratorThreadId = useEnvironmentSettings(
-    environmentId,
-    (settings) => settings.home.orchestratorThreadId,
+  const { environmentId, orchestratorThreadId } = home;
+  const on = orchestratorThreadId !== null;
+  const thread = useThreadShell(
+    scopeThreadRef(environmentId, orchestratorThreadId ?? home.threadId),
   );
-  const { selection, picker } = useHomeModel(environmentId);
-  const setOrchestrator = useAtomCommand(homeEnvironment.setOrchestrator, {
-    reportFailure: false,
-  });
+  const current = thread?.modelSelection;
+  const { selection, picker, picked, setPicked } = useHomeModel(environmentId, current, pending);
+  const setOrchestrator = useAtomCommand(homeEnvironment.setOrchestrator, { reportFailure: false });
   const navigateToThread = useNavigateToThread();
-  const [pending, setPending] = useState(false);
+  const changed = picked && current && !modelSelectionsEqual(picked, current);
 
   const change = async (modelSelection: ModelSelection | null) => {
+    if (pending) return;
     setPending(true);
-    const result = await setOrchestrator({ environmentId, input: { modelSelection } });
+    const result = await setOrchestrator({
+      environmentId,
+      input: { modelSelection, expectedThreadId: orchestratorThreadId },
+    });
     setPending(false);
+    if (result._tag === "Success") setPicked(null);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       reportHomeFailure(
         m(msg("Could not change the Orchestrator")),
@@ -487,39 +548,46 @@ function OrchestratorRow({ environmentId }: { environmentId: EnvironmentId }) {
 
   return (
     <SettingsRow
-      title={gt`Orchestrator`}
-      description={gt`A second agent behind Home that launches, watches and settles threads. Home then talks with you and passes on only what needs you. Turning it on or off starts Home fresh.`}
+      title={on ? gt`Orchestrator · On` : gt`Orchestrator · Off`}
+      description={gt`Turning the Orchestrator on or off resets Home’s context. Chat history and watches stay.`}
       control={
-        orchestratorThreadId === null ? (
-          <div className="flex flex-wrap items-center justify-end gap-1.5">
-            {picker}
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
+          {current ? picker : null}
+          {on ? (
+            <>
+              {changed ? (
+                <Button
+                  size="sm"
+                  disabled={pending}
+                  onClick={() => void change(picked)}
+                >{gt`Save model`}</Button>
+              ) : null}
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void navigateToThread(environmentId, orchestratorThreadId)}
+              >
+                {gt({ context: "verb, opens the Orchestrator's thread" })`Open`}
+              </Button>
+              <Button
+                size="sm"
+                variant="destructive-outline"
+                disabled={pending}
+                onClick={() => void change(null)}
+              >
+                <T>Turn off</T>
+              </Button>
+            </>
+          ) : (
             <Button
               size="sm"
-              disabled={pending || selection === null}
+              disabled={pending || !current || !selection}
               onClick={() => void change(selection)}
             >
               <T>Turn on</T>
             </Button>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center justify-end gap-1.5">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void navigateToThread(environmentId, orchestratorThreadId)}
-            >
-              {gt({ context: "verb, opens the Orchestrator's thread" })`Open`}
-            </Button>
-            <Button
-              size="sm"
-              variant="destructive-outline"
-              disabled={pending}
-              onClick={() => void change(null)}
-            >
-              <T>Turn off</T>
-            </Button>
-          </div>
-        )
+          )}
+        </div>
       }
     />
   );
@@ -556,6 +624,7 @@ function HomeActionRows(props: { home: HomeHost; environment: EnvironmentPresent
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const { environments } = useEnvironments();
   const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  const allowed = useAtomValue(homeEnvironment.setOrchestrator.permissionAtom(environmentId));
   const startFresh = useAtomCommand(homeEnvironment.startFresh, { reportFailure: false });
   const disable = useAtomCommand(homeEnvironment.disable, { reportFailure: false });
   const openInEditor = useOpenInPreferredEditor(environmentId, config?.availableEditors ?? []);
@@ -602,9 +671,18 @@ function HomeActionRows(props: { home: HomeHost; environment: EnvironmentPresent
     }
   };
 
+  if (!allowed)
+    return (
+      <SettingsRow title={gt`Home`} description={gt`You don’t have permission to manage Home.`} />
+    );
   return (
     <>
-      <OrchestratorRow environmentId={environmentId} />
+      <OrchestratorRow
+        key={props.home.orchestratorThreadId ?? props.home.threadId}
+        home={props.home}
+        pending={pending}
+        setPending={setPending}
+      />
       <SettingsRow
         title={gt`Start fresh`}
         description={gt`Clears Home's memory of this chat. The history stays visible.`}

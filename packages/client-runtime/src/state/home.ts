@@ -1,7 +1,9 @@
 import {
   CommandId,
   EnvironmentId,
+  type HomeEnableInput,
   type HomeNoticeNotificationSource,
+  type ModelSelection,
   MessageId,
   type OrchestrationV2GetTurnItemInput,
   type OrchestrationV2GetTurnItemResult,
@@ -79,6 +81,22 @@ export function createHomeEnvironmentAtoms<R, E>(
       scheduler,
       concurrency: serialPerEnvironment,
     }),
+  };
+}
+
+export function homeSetupInput(
+  config: Pick<ServerConfig, "homeOrchestratorSetup" | "settings">,
+  modelSelection: ModelSelection | null,
+  orchestrator: ModelSelection | null | undefined,
+): HomeEnableInput | null {
+  if (config.homeOrchestratorSetup && config.settings.home.parkedThreadId !== null) {
+    return { modelSelection: null };
+  }
+  if (modelSelection === null) return null;
+  if (!config.homeOrchestratorSetup) return { modelSelection };
+  return {
+    modelSelection,
+    orchestratorModelSelection: orchestrator === undefined ? modelSelection : orchestrator,
   };
 }
 

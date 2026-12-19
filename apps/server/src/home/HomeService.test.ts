@@ -40,6 +40,7 @@ const makeHome = () => {
   // Dispatches to fail before one succeeds, to model a Home that cannot be woken yet.
   const dispatchFailures = { remaining: 0 };
   const rejected = new Set<string>();
+  const blocked = new Set<ThreadId>();
   const delivered = new Map<MessageId, OrchestrationV2ConversationMessage>();
   const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
   const sent: Array<ThreadManagement.ThreadManagementSendInput> = [];
@@ -203,6 +204,13 @@ const makeHome = () => {
               ),
             } as never),
           sendToThread: (input) => {
+            if (blocked.has(input.threadId)) {
+              return Effect.fail(
+                new ThreadManagement.ThreadManagementThreadArchivedError({
+                  threadId: input.threadId,
+                }),
+              );
+            }
             sent.push(input);
             return Effect.succeed({} as ThreadManagement.ThreadManagementSendResult);
           },
@@ -262,6 +270,7 @@ const makeHome = () => {
     sent,
     dispatched,
     dispatchFailures,
+    blocked,
     running,
     homeThreads,
     homeFolder,
@@ -286,6 +295,64 @@ const event = (
   title: `Thread ${threadId}`,
   kind,
   ...(detail === undefined ? {} : { detail }),
+});
+
+it.effect(
+  "sets up both agents once and restores their threads without replacing either model",
+  () => {
+    const { layer, launched, sent, homeFolder, dispatched } = makeHome();
+    return Effect.gen(function* () {
+      const home = yield* HomeService.HomeService;
+      const settings = yield* ServerSettings.ServerSettingsService;
+      const orchestratorModelSelection = { ...modelSelection, model: "other" };
+      const input = { modelSelection, orchestratorModelSelection };
+      const first = yield* home.enable(input);
+      expect(yield* home.enable(input)).toEqual(first);
+      const saved = (yield* settings.getSettings).home;
+      expect(saved.orchestratorThreadId).not.toBeNull();
+      expect(launched).toMatchObject([
+        { threadId: first.threadId, modelSelection },
+        { threadId: saved.orchestratorThreadId, modelSelection: orchestratorModelSelection },
+      ]);
+      expect(homeFolder.main).toBe(true);
+      expect(sent).toHaveLength(0);
+      yield* home.disable;
+      expect(yield* home.enable({ modelSelection: null })).toEqual(first);
+      expect((yield* settings.getSettings).home).toEqual(saved);
+      expect(dispatched.some((command) => command.type === "thread.model-selection.set")).toBe(
+        false,
+      );
+      yield* home.setOrchestrator(null, saved.orchestratorThreadId);
+      expect(yield* home.setOrchestrator(null, saved.orchestratorThreadId)).toEqual({
+        threadId: null,
+      });
+      expect(sent).toHaveLength(1);
+      yield* Effect.flip(home.setOrchestrator(modelSelection, saved.orchestratorThreadId));
+      expect((yield* settings.getSettings).home.orchestratorThreadId).toBeNull();
+      expect(launched).toHaveLength(2);
+    }).pipe(Effect.provide(layer));
+  },
+);
+
+it.effect("a failed context reset leaves Home in its previous role and can be retried", () => {
+  const { layer, blocked, homeThreads, homeFolder, sent } = makeHome();
+  return Effect.gen(function* () {
+    const home = yield* HomeService.HomeService;
+    const settings = yield* ServerSettings.ServerSettingsService;
+    const { threadId } = yield* home.enable({ modelSelection, orchestratorModelSelection: null });
+    blocked.add(threadId);
+    yield* Effect.flip(home.setOrchestrator(modelSelection, null));
+    expect((yield* settings.getSettings).home.orchestratorThreadId).toBeNull();
+    expect(homeFolder.main).toBe(false);
+    expect([...homeThreads.values()]).toEqual(["active", "archived"]);
+    blocked.clear();
+    const result = yield* home.setOrchestrator(modelSelection, null);
+    expect(result.threadId).not.toBeNull();
+    expect(yield* home.setOrchestrator(modelSelection, null)).toEqual(result);
+    yield* Effect.flip(home.setOrchestrator({ ...modelSelection, model: "different" }, null));
+    expect(sent).toHaveLength(1);
+    expect(homeFolder.main).toBe(true);
+  }).pipe(Effect.provide(layer));
 });
 
 it.effect("enables one full-access Home thread and grants only that thread", () => {
@@ -434,7 +501,7 @@ it.effect("wakes Home for watched and launched threads and ends watches on archi
 });
 
 it.effect("with an Orchestrator on, it gets the reports and Main gets each ask once", () => {
-  const { layer, launched, dispatched, sent, homeFolder, homeThreads, requests, cards } =
+  const { layer, launched, dispatched, sent, homeFolder, homeThreads, requests, cards, blocked } =
     makeHome();
   return Effect.gen(function* () {
     const home = yield* HomeService.HomeService;
@@ -605,7 +672,8 @@ it.effect("with an Orchestrator on, it gets the reports and Main gets each ask o
     yield* home.dropGoneOrchestrator;
     expect(yield* home.isOrchestrator(again)).toBe(true);
     homeThreads.set(again, "archived");
-    yield* home.dropGoneOrchestrator;
+    blocked.add(main);
+    yield* Effect.flip(home.dropGoneOrchestrator);
     expect(yield* home.isHome(again)).toBe(false);
     expect(homeFolder.main).toBe(false);
   }).pipe(Effect.provide(layer));

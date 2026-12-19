@@ -1,6 +1,6 @@
 # Home
 
-Home is one agent that works across your projects. Ask it to start threads,
+Home works across your projects. Ask it to start threads,
 check on them, answer their questions, approve their requests, rename, settle,
 snooze or archive them.
 
@@ -9,13 +9,17 @@ keep running elsewhere, such as a home server. Add Home wherever you want one.
 
 ## Start Home
 
-Open **Settings → Home**. On desktop and web, select **Add Home** and choose
-an environment, even if only one is available. Pick a model and select
-**Add Home** to confirm. On mobile, tap **Turn on Home** for the environment
-you want. Home starts with that environment's default model.
+Open **Settings → Home** and choose an environment. On desktop and web,
+select **Add Home** first.
 
-Home always runs in full access. It can approve requests in your other threads,
-so choose a model you trust with that.
+New Homes use two agents by default. You talk to **Main** while the
+**Orchestrator** manages your tasks. Both start with the model you choose
+for Home. You can pick a different model for the Orchestrator or turn it
+off to use one agent.
+
+Home runs with full access and can approve requests in your other threads.
+Choose models you trust. Select **Add Home** on desktop and web or
+**Turn on Home** on mobile.
 
 On desktop and web, the sidebar lists each Home by environment. Hover over
 a Home to see which threads need you. Open a Home from the sidebar or the
@@ -79,10 +83,8 @@ notes you want to keep before removing it.
 
 ## Orchestrator
 
-With many threads running, Home's chat fills with their reports. Turn on the
-**Orchestrator** in **Settings → Home** to split Home in two. The Orchestrator
-starts, watches and settles threads in its own thread, and Home only talks with
-you. Home hears about a thread only when it needs you, when a job fails, or with
+The Orchestrator starts, watches and settles threads in its own conversation.
+Home hears about a thread only when it needs you, when a job fails, or with
 a result you asked for, such as "tell me when it merges". A question shows in
 Home under its thread's name: tap a choice, or answer several in one message
 ("30 days, and yes, book it") and Home replies to the right threads. A question
@@ -90,11 +92,13 @@ or approval the Orchestrator leaves waiting reaches Home after a few minutes
 anyway.
 
 Routine news, such as a PR merging, stays out of Home. Ask Home "what
-happened?" and it reads its log, or open **Activity** at the top of Home to see
-and talk to the Orchestrator.
+happened?" and it reads its log, or select **Orchestrator** at the top of Main to
+talk to it directly.
 
-Turning the Orchestrator on or off starts Home fresh. The Orchestrator has its
-own `AGENTS.md` and also follows the instructions in Home's.
+In **Settings → Home**, you can change the Orchestrator’s model or turn it
+on or off for each environment. Switching it on or off resets Home’s working
+context. Your chat history and watched threads stay. The Orchestrator has
+its own `AGENTS.md` and also follows the instructions in Home’s.
 
 ## Instructions and fresh starts
 
@@ -107,6 +111,6 @@ learns. Its folder is scratch space only.
 thread, and the history above stays visible, but Home no longer sees it. Its
 instructions carry over.
 
-Removing Home stops it from acting and archives its thread. Each environment
-keeps one Home thread: adding Home there again brings the same thread back.
+Removing Home stops it and archives its threads. Choose **Restore Home** on
+the same environment to bring back the threads, models and watches.
 While an environment is offline, its Home can't be changed or removed.

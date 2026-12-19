@@ -89,6 +89,7 @@ export class HomeService extends Context.Service<
      */
     readonly setOrchestrator: (
       modelSelection: ModelSelection | null,
+      expectedThreadId?: ThreadId | null,
     ) => Effect.Effect<HomeOrchestratorSetResult, HomeUnavailableError>;
     /** Whether the thread acts as Home: Home's thread, or the Orchestrator behind it. */
     readonly isHome: (threadId: ThreadId) => Effect.Effect<boolean>;
@@ -611,16 +612,58 @@ const make = Effect.gen(function* () {
       );
   });
 
-  /** Revokes the Orchestrator's grant, parks its thread, and starts Main fresh under Home's own header. */
-  const dropOrchestrator = Effect.fn("HomeService.dropOrchestrator")(function* (
-    home: HomeSettings,
-    orchestratorThreadId: ThreadId,
-    main: OrchestrationV2ThreadShell,
+  const launchOrchestrator = Effect.fn("HomeService.launchOrchestrator")(function* (
+    modelSelection: ModelSelection,
   ) {
-    yield* writeHome({ ...home, orchestratorThreadId: null });
-    yield* parkOrchestrator(orchestratorThreadId);
-    yield* ensureHomeFolder(false);
-    yield* freshStart(main);
+    return yield* launchAgent({
+      prefix: HOME_ORCHESTRATOR_THREAD_ID_PREFIX,
+      title: "Orchestrator",
+      projectId: (yield* ensureOrchestratorFolder).projectId,
+      modelSelection,
+    });
+  });
+
+  const createHome = Effect.fn("HomeService.createHome")(function* (
+    modelSelection: ModelSelection,
+    orchestratorModelSelection: ModelSelection | null,
+  ) {
+    const { projectId } = yield* ensureHomeFolder(orchestratorModelSelection !== null);
+    const threadId = yield* launchAgent({
+      prefix: HOME_THREAD_ID_PREFIX,
+      title: "Home",
+      projectId,
+      modelSelection,
+    });
+    const save = Effect.gen(function* () {
+      const orchestratorThreadId =
+        orchestratorModelSelection === null
+          ? null
+          : yield* launchOrchestrator(orchestratorModelSelection);
+      yield* writeHome({ ...DEFAULT_HOME_SETTINGS, threadId, orchestratorThreadId }).pipe(
+        Effect.onError(() =>
+          orchestratorThreadId === null ? Effect.void : parkOrchestrator(orchestratorThreadId),
+        ),
+      );
+    });
+    yield* save.pipe(Effect.onError(() => archiveHomes((id) => id === threadId)));
+    return threadId;
+  });
+
+  const changeRole = Effect.fn("HomeService.changeRole")(function* (
+    home: HomeSettings,
+    main: OrchestrationV2ThreadShell,
+    orchestratorThreadId: ThreadId | null,
+  ) {
+    yield* ensureHomeFolder(orchestratorThreadId !== null);
+    yield* writeHome({ ...home, orchestratorThreadId }).pipe(
+      Effect.andThen(
+        freshStart(main).pipe(Effect.onError(() => writeHome(home).pipe(Effect.ignore))),
+      ),
+      Effect.onError(() =>
+        ensureHomeFolder(home.orchestratorThreadId !== null).pipe(Effect.ignore),
+      ),
+    );
+    if (home.orchestratorThreadId !== null) yield* parkOrchestrator(home.orchestratorThreadId);
   });
 
   return HomeService.of({
@@ -639,42 +682,50 @@ const make = Effect.gen(function* () {
                   Effect.map((shell) => (shell?.deletedAt === null ? shell : null)),
                   Effect.mapError(() => fail("Home's earlier thread could not be read.")),
                 );
+          if (earlier === null) {
+            if (input.modelSelection === null) {
+              if (remembered !== null) yield* writeHome(DEFAULT_HOME_SETTINGS);
+              return yield* fail("The previous Home was deleted. Add Home again.");
+            }
+            const threadId = yield* createHome(
+              input.modelSelection,
+              input.orchestratorModelSelection ?? null,
+            ).pipe(
+              Effect.onError(() =>
+                ensureHomeFolder(home.orchestratorThreadId !== null).pipe(Effect.ignore),
+              ),
+            );
+            if (home.orchestratorThreadId !== null)
+              yield* parkOrchestrator(home.orchestratorThreadId);
+            yield* archiveHomes((id) => id !== threadId);
+            return { threadId };
+          }
+
           const orchestrator =
-            earlier === null || home.orchestratorThreadId === null
+            home.orchestratorThreadId === null
               ? null
               : yield* threads.getThreadShell(home.orchestratorThreadId).pipe(
                   Effect.map((shell) => (shell?.deletedAt === null ? shell : null)),
                   Effect.mapError(() => fail("The Orchestrator could not be read.")),
                 );
-          const { projectId } = yield* ensureHomeFolder(orchestrator !== null);
-          const threadId =
-            earlier === null
-              ? yield* launchAgent({
-                  prefix: HOME_THREAD_ID_PREFIX,
-                  title: "Home",
-                  projectId,
-                  modelSelection: input.modelSelection,
-                })
-              : yield* resumeHome(earlier, input.modelSelection);
-          if (orchestrator !== null) {
-            yield* ensureOrchestratorFolder;
-            yield* resumeHome(orchestrator, orchestrator.modelSelection);
-          }
-          if (earlier === null && home.orchestratorThreadId !== null)
-            yield* parkOrchestrator(home.orchestratorThreadId);
-          yield* writeHome(
-            earlier === null
-              ? { ...DEFAULT_HOME_SETTINGS, threadId }
-              : {
-                  ...home,
-                  threadId,
-                  parkedThreadId: null,
-                  orchestratorThreadId: orchestrator?.id ?? null,
-                },
+          yield* ensureHomeFolder(orchestrator !== null);
+          if (orchestrator !== null) yield* ensureOrchestratorFolder;
+          const threadId = yield* resumeHome(
+            earlier,
+            input.orchestratorModelSelection === undefined && input.modelSelection !== null
+              ? input.modelSelection
+              : earlier.modelSelection,
           );
+          if (orchestrator !== null) yield* resumeHome(orchestrator, orchestrator.modelSelection);
+          yield* writeHome({
+            ...home,
+            threadId,
+            parkedThreadId: null,
+            orchestratorThreadId: orchestrator?.id ?? null,
+          });
           yield* archiveHomes((id) => id !== threadId);
           return { threadId };
-        }),
+        }).pipe(Effect.uninterruptible),
       ),
     ),
 
@@ -699,42 +750,54 @@ const make = Effect.gen(function* () {
       }),
     ),
 
-    setOrchestrator: Effect.fn("HomeService.setOrchestrator")((modelSelection) =>
+    setOrchestrator: Effect.fn("HomeService.setOrchestrator")((modelSelection, expectedThreadId) =>
       withLock(
         Effect.gen(function* () {
           const home = yield* readHome;
           const main = home.threadId === null ? null : yield* liveShell(home.threadId);
           if (main === null) return yield* fail("Add Home first.");
-          const current = yield* liveOrchestrator(home);
-          if (modelSelection === null) {
-            if (home.orchestratorThreadId === null) return { threadId: null };
-            yield* dropOrchestrator(home, home.orchestratorThreadId, main);
+          if (modelSelection === null && home.orchestratorThreadId === null)
             return { threadId: null };
-          }
-          if (current !== null) {
-            if (!modelSelectionsEqual(current.modelSelection, modelSelection)) {
-              yield* threads
-                .dispatch({
-                  type: "thread.model-selection.set",
-                  commandId: yield* commandId("orchestrator-model"),
-                  threadId: current.id,
-                  modelSelection,
-                })
-                .pipe(Effect.mapError(() => fail("The Orchestrator's model could not be set.")));
-            }
+          const current =
+            modelSelection === null || home.orchestratorThreadId === null
+              ? null
+              : yield* threads
+                  .getThreadShell(home.orchestratorThreadId)
+                  .pipe(Effect.mapError(readFailure));
+          const active = current?.deletedAt === null && current.archivedAt === null;
+          if (
+            active &&
+            modelSelection !== null &&
+            modelSelectionsEqual(current.modelSelection, modelSelection)
+          ) {
             return { threadId: current.id };
           }
-          const threadId = yield* launchAgent({
-            prefix: HOME_ORCHESTRATOR_THREAD_ID_PREFIX,
-            title: "Orchestrator",
-            projectId: (yield* ensureOrchestratorFolder).projectId,
-            modelSelection,
-          });
-          yield* writeHome({ ...home, orchestratorThreadId: threadId });
-          yield* ensureHomeFolder(true);
-          yield* freshStart(main);
+          if (expectedThreadId !== undefined && expectedThreadId !== home.orchestratorThreadId) {
+            return yield* fail(
+              "The Orchestrator changed on another device. Check Home settings and try again.",
+            );
+          }
+          if (modelSelection === null) {
+            yield* changeRole(home, main, null);
+            return { threadId: null };
+          }
+          if (active) {
+            yield* threads
+              .dispatch({
+                type: "thread.model-selection.set",
+                commandId: yield* commandId("orchestrator-model"),
+                threadId: current.id,
+                modelSelection,
+              })
+              .pipe(Effect.mapError(() => fail("The Orchestrator's model could not be set.")));
+            return { threadId: current.id };
+          }
+          const threadId = yield* launchOrchestrator(modelSelection);
+          yield* changeRole(home, main, threadId).pipe(
+            Effect.onError(() => parkOrchestrator(threadId)),
+          );
           return { threadId };
-        }),
+        }).pipe(Effect.uninterruptible),
       ),
     ),
 
@@ -754,7 +817,9 @@ const make = Effect.gen(function* () {
           .pipe(Effect.mapError(() => fail("The Orchestrator could not be read.")));
         if (shell !== null && shell.deletedAt === null && shell.archivedAt === null) return;
         const main = yield* liveShell(home.threadId);
-        if (main !== null) yield* dropOrchestrator(home, home.orchestratorThreadId, main);
+        yield* ensureHomeFolder(false);
+        yield* writeHome({ ...home, orchestratorThreadId: null });
+        if (main !== null) yield* freshStart(main);
       }),
     ),
 

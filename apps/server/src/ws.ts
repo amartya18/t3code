@@ -2442,6 +2442,7 @@ export const layerServerConfigWsRpc = (options: {
           }),
           newProjectsRoot: managedFolders.namedProjectsRoot,
           homeWorkspaceRoot: yield* managedFolders.homeRoot,
+          homeOrchestratorSetup: true,
           ...(lastEventLoopStall === undefined ? {} : { lastEventLoopStall }),
           serverTime: DateTime.formatIso(yield* DateTime.now),
         };
@@ -5024,7 +5025,8 @@ const layerWsRpc = (
           [WS_METHODS.homeEnable]: (input) => home.enable(input),
           [WS_METHODS.homeDisable]: (_input) => home.disable,
           [WS_METHODS.homeStartFresh]: (_input) => home.startFresh,
-          [WS_METHODS.homeSetOrchestrator]: (input) => home.setOrchestrator(input.modelSelection),
+          [WS_METHODS.homeSetOrchestrator]: (input) =>
+            home.setOrchestrator(input.modelSelection, input.expectedThreadId),
           [WS_METHODS.voiceGateOpen]: (input) =>
             Stream.unwrap(
               agentCalls
