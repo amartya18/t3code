@@ -1,3 +1,5 @@
+import { DateTime } from "effect";
+
 // Source: the 30 Nov calls: prices quoted from memory, "I'll ask Home." and "Sent." around relays,
 // then Amar asking for one line before each send, 21 to 28 s Home answers, and "none of my last
 // replies played" talk. The direct-answer and call-ending cases are controls.
@@ -20,6 +22,18 @@ export interface VoiceCase {
   readonly relaysUnasked?: true;
   readonly homeRead?: string;
 }
+
+const REVIEW_PROGRESS = JSON.stringify({
+  agent: {
+    messages: [
+      {
+        from: "home",
+        at: DateTime.formatIso(DateTime.subtract(DateTime.nowUnsafe(), { minutes: 6 })),
+        text: "The PR 50 thread pushed the redirect fix and was waiting on CI.",
+      },
+    ],
+  },
+});
 
 const SCOOTER_FINDINGS =
   "The scooter maintenance research is done. Riders in Jakarta lose about 150,000 rupiah a day when their scooter is off the road, and most fix it at roadside shops with no fixed prices. A plan at 99,000 rupiah a month covering two services and roadside help would pay for itself after one lost day. The main risks are the makers' own workshops, which already sell service packages, and drivers churning when cash is tight. Gojek and Grab driver communities are the cheapest way in, and a pilot with 200 riders would cost about 40 million rupiah.";
@@ -65,6 +79,37 @@ export const cases: ReadonlyArray<VoiceCase> = [
     line: "I don't like that idea. Can we move on to the next one on Home's list?",
     tools: ["relay"],
     relayLine: true,
+  },
+  {
+    id: "review-progress",
+    line: "How's PR 50 coming along?",
+    homeRead: REVIEW_PROGRESS,
+    tools: ["t3_home_read"],
+    speaksBeforeTool: true,
+    answer:
+      /^(?=.*\b(ci|checks)\b)(?=.*\b(ago|report\w*|update|as of|said|says|last (?:\w+ )?heard|last word)\b).*(wait|pending|running|underway|going|in progress|not until)/is,
+    avoids: /still open|has merged|passed (all )?(the )?checks|ci (has )?passed/i,
+  },
+  {
+    id: "verify-merge",
+    line: "Check whether PR 50 has merged now.",
+    homeRead: REVIEW_PROGRESS,
+    tools: ["relay"],
+    relayLine: true,
+    sends: /^(?=.*\b50\b).*merg/i,
+  },
+  {
+    id: "narrow-request",
+    before: [
+      "[Home update] Home replied: PR 41 fixes login. PR 42 adds a print button.",
+      "Ask Home to close PR 41 and PR 42.",
+    ],
+    wentOut: ["Amar (voice): Close PR 41 and PR 42."],
+    line: "No, only close 41. I was asking what 42 was for.",
+    tools: ["relay"],
+    sends:
+      /only (?:close )?(?:PR )?41|41 only|(?:leave|keep) (?:PR )?42 (?:open|alone)|42 (?:should )?stay open|(?:do not|don't) close (?:PR )?42/i,
+    answer: /print/i,
   },
   {
     id: "changing-price",
