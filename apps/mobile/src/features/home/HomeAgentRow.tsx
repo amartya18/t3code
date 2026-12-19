@@ -17,7 +17,7 @@ import { cn } from "../../lib/cn";
 import { homeChildrenAtom } from "../../state/home";
 import type { WorkspaceEnvironment } from "../../state/workspaceModel";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
-import { DONE_STATUS_LABEL, STATUS_LABEL_BY_STATUS } from "../threads/thread-list-v2-items";
+import { DONE_STATUS_LABEL, STATUS_LABEL_BY_STATUS } from "../threads/thread-list-items";
 import { useVisibleSecondClock } from "../threads/use-visible-second-clock";
 import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
 import { homeRowDetail } from "./homeRowStatus";
