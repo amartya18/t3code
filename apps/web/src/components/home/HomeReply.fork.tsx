@@ -197,7 +197,7 @@ export function HomeSentQuote({
           className={cn(!expanded && "max-h-[2lh] overflow-clip")}
           style={clipped ? CLIPPED_QUOTE_MASK : undefined}
         >
-          <div ref={content}>{children(expanded ? reply.quote : reply.preview)}</div>
+          <div ref={content}>{children(expanded ? reply.quote : reply.collapsedQuote)}</div>
         </div>
       </div>
       {overflows ? (

@@ -88,7 +88,7 @@ export function HomeSentQuote(props: {
               setOverflows(event.nativeEvent.layout.height > lineHeight * 2 + 1)
             }
           >
-            {props.children(props.expanded ? reply.quote : reply.preview)}
+            {props.children(props.expanded ? reply.quote : reply.collapsedQuote)}
           </View>
         </View>
       </Pressable>
