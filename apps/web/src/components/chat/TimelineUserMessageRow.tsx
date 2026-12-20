@@ -1381,7 +1381,7 @@ function UserTimelineRow({
               {fileCardsOnly || audioOnly ? null : (
                 <div onCopyCapture={onBodyCopyCapture}>
                   {reply ? (
-                    <HomeSentQuote id={reply.id}>
+                    <HomeSentQuote id={reply.id} title={reply.title}>
                       <UserMessageBody
                         text={reply.quote}
                         skills={ctx.skills}

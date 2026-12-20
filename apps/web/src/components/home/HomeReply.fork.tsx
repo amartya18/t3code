@@ -14,6 +14,7 @@ import {
 } from "react";
 import { useComposerHandleContext } from "~/composerHandleContext";
 import { isEditableFocused } from "~/lib/editableFocus";
+import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { homeComposerReplyAtom, legacyHomeRepliesAtom } from "~/state/home";
@@ -130,33 +131,86 @@ function preserveEditorFocus(event: PointerEvent<HTMLElement>) {
   if (isEditableFocused(event.currentTarget.ownerDocument.activeElement)) event.preventDefault();
 }
 
-export function HomeSentQuote({ id, children }: { id: string; children: ReactNode }) {
+const CLIPPED_QUOTE_MASK = {
+  maskImage:
+    "linear-gradient(black, black), linear-gradient(to left, transparent 5.5rem, black 8rem)",
+  maskSize: "100% calc(100% - 1lh), 100% 1lh",
+  maskPosition: "top, bottom",
+  maskRepeat: "no-repeat",
+};
+
+export function HomeSentQuote({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string | null;
+  children: ReactNode;
+}) {
+  const gt = useGT();
   const navigation = use(HomeMessageJump);
+  const content = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- only the rendered height says whether the quote runs past two lines
+  useLayoutEffect(() => {
+    const element = content.current;
+    if (!element) return;
+    return observeResize(element, () => {
+      const twoLines = Number.parseFloat(getComputedStyle(element).lineHeight) * 2;
+      setOverflows(element.offsetHeight > twoLines + 1);
+    });
+  }, []);
+  const clipped = overflows && !expanded;
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      className="mb-2 cursor-pointer rounded-sm hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring [&_blockquote>p:first-child]:mt-0!"
-      onPointerDown={preserveEditorFocus}
-      onClick={(event) => {
-        if (event.target instanceof Element && event.target.closest("a,button")) return;
-        const selection = event.currentTarget.ownerDocument.getSelection();
-        if (
-          selection &&
-          !selection.isCollapsed &&
-          event.currentTarget.contains(selection.anchorNode)
-        )
-          return;
-        navigation?.jump(id);
-      }}
-      onKeyDown={(event) => {
-        if (event.currentTarget !== event.target || (event.key !== "Enter" && event.key !== " "))
-          return;
-        event.preventDefault();
-        navigation?.jump(id);
-      }}
-    >
-      {children}
+    <div className="relative mb-2">
+      <div
+        role="button"
+        tabIndex={0}
+        className="cursor-pointer rounded-sm border-s-2 border-current/35 ps-3 text-sm leading-relaxed hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring"
+        onPointerDown={preserveEditorFocus}
+        onClick={(event) => {
+          if (event.target instanceof Element && event.target.closest("a,button")) return;
+          const selection = event.currentTarget.ownerDocument.getSelection();
+          if (
+            selection &&
+            !selection.isCollapsed &&
+            event.currentTarget.contains(selection.anchorNode)
+          )
+            return;
+          navigation?.jump(id);
+        }}
+        onKeyDown={(event) => {
+          if (event.currentTarget !== event.target || (event.key !== "Enter" && event.key !== " "))
+            return;
+          event.preventDefault();
+          navigation?.jump(id);
+        }}
+      >
+        {title ? <div className="truncate font-medium">{title}</div> : null}
+        <div
+          className={cn(!expanded && "max-h-[2lh] overflow-hidden")}
+          style={clipped ? CLIPPED_QUOTE_MASK : undefined}
+        >
+          <div ref={content}>{children}</div>
+        </div>
+      </div>
+      {overflows ? (
+        <div className={expanded ? "mt-1 flex justify-end" : "absolute end-0 bottom-0"}>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost-muted"
+            aria-expanded={expanded}
+            data-scroll-anchor-ignore
+            onPointerDown={preserveEditorFocus}
+            onClick={() => setExpanded((value) => !value)}
+          >
+            {expanded ? gt`Show less` : gt`Show more`}
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -55,8 +55,17 @@ export function sentHomeReply(
   if (!id || !text.startsWith("> ")) return null;
   const end = text.indexOf("\n\n");
   if (end < 0) return null;
-  const quote = text
+  const quoted = text
     .slice(0, end)
-    .replace(/^> \[(.+?)\]\(t3-thread:\/\/v2\/[^\s]+?\) · /u, "> $1 · ");
-  return { id, quote, body: text.slice(end + 2) };
+    .split("\n")
+    .map((line) => line.replace(/^> ?/u, ""))
+    .join("\n");
+  const link = /^\[(.+?)\]\(t3-thread:\/\/v2\/[^\s]+?\) · /u.exec(quoted);
+  const separator = quoted.split("\n", 1)[0]!.indexOf(" · ");
+  const [title, quote] = link
+    ? [link[1]!, quoted.slice(link[0].length)]
+    : separator < 0
+      ? [null, quoted]
+      : [quoted.slice(0, separator), quoted.slice(separator + 3)];
+  return { id, title, quote, body: text.slice(end + 2) };
 }
