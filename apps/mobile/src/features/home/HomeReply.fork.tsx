@@ -58,7 +58,7 @@ export function HomeSentQuote(props: {
     </Text>
   );
   return (
-    <View>
+    <View style={clipped ? { minWidth: 192 } : undefined}>
       <Pressable
         accessibilityRole="button"
         className="border-l-2 pl-3 active:opacity-70"
@@ -94,9 +94,9 @@ export function HomeSentQuote(props: {
       </Pressable>
       {clipped ? (
         <View
-          className="absolute right-0 bottom-0 flex-row"
+          className="absolute right-0 flex-row"
           pointerEvents="box-none"
-          style={{ height: lineHeight }}
+          style={{ bottom: -12, paddingVertical: 12 }}
         >
           <Svg width={56} height={lineHeight} pointerEvents="none">
             <Defs>

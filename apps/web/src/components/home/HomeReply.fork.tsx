@@ -168,7 +168,7 @@ export function HomeSentQuote({
   }, []);
   const clipped = overflows && !expanded;
   return (
-    <div className="relative mb-2">
+    <div className={cn("relative mb-2", clipped && "min-w-48")}>
       <div
         role="button"
         tabIndex={0}
