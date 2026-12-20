@@ -54,3 +54,15 @@ The **Model** line downloads the selected model. To pick another, open **Advance
 - **Microphone priority**: Rank built-in, wired, Bluetooth, and CarPlay (iOS) devices—T3 Code uses the first connected device in the list. On web and desktop the list is in **Settings → Voice → Advanced → Microphone**; on mobile it is in **Settings → Voice**.
 - **Test**: Use **Test microphone** (local 10-second loopback, no transcription) to verify input, and **Test model** to preview raw transcription without cleanup.
 - Browser recording requires **HTTPS** or `localhost`—for plain-HTTP remote servers, use the desktop app.
+
+## Call Main with GPT-Live on iPhone
+
+GPT-Live is optional for outgoing calls from Main. Dictation, incoming calls, and other voice sessions keep their own settings.
+
+1. On the server, use Linux x86-64 with Bubblewrap, user namespaces, Dash, and the Debian glibc paths. Install the official Codex CLI 0.177.4 Linux x86-64 musl build. The server looks for that version in its managed Codex releases and then in the Codex standalone releases. To select an existing copy, set `T3CODE_GPT_LIVE_CODEX_PATH` to the absolute path of the binary. The server verifies its SHA-256 before each launch.
+2. Sign in through Codex with ChatGPT Pro 100 using file storage in `CODEX_HOME` (default `~/.codex`). Check that extra usage billing is off. The CLI cannot verify this setting. Only then start the server with `T3CODE_GPT_LIVE=included-only t3 serve`. The server checks the weekly allowance and refuses credits, unknown limits, and other plans. If your login expires, sign in again through Codex.
+3. Pair the iPhone with permission to read and operate threads and manage providers. Enable Main and Orchestrator. In **Settings → Voice**, turn on **GPT-Live for Main** for that environment. Tap the voice button in Main.
+
+OpenAI receives audio directly from the phone, plus recent Main messages, open questions, and replies. T3 keeps transcripts in the server’s `userdata/live-voice` directory until you remove them. Requests sent to Main also remain in chat. T3 does not save call audio.
+
+Hang up to stop voice. Ask Main explicitly to cancel work. Calling back on the same pairing within 15 minutes restores recent context. The server holds repeated requests during a call and checks the last 24 Main messages on redial. Different wording can still trigger a second action. Check Main before retrying consequential work.

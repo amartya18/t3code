@@ -221,6 +221,20 @@ describe("takeVoiceCallLink", () => {
   });
 });
 
+it("lets only an outgoing Live call to Main start without a Voice project", async () => {
+  connect([homeShell]);
+  const unavailable = Promise.all([
+    openVoiceCall({ peer: home, waitMs: 0 }),
+    openVoiceCall({ peer: home, waitMs: 0, live: true, agentCall }),
+    openVoiceCall({ peer: caller, waitMs: 0, live: true }),
+  ]);
+  await vi.advanceTimersByTimeAsync(0);
+  await expect(unavailable).resolves.toEqual([false, false, false]);
+  expect(appAtomRegistry.get(voiceSessionAtom)).toBeNull();
+  await expect(openVoiceCall({ peer: home, waitMs: 0, live: true })).resolves.toBe(true);
+  expect(appAtomRegistry.get(voiceSessionAtom)).toMatchObject({ peer: home, call: null });
+});
+
 describe("openVoiceCall with another thread", () => {
   it("answers an agent's call on the Voice project of the caller's own machine, muted if Amar muted it", async () => {
     connect([homeShell, callerShell], settings, laptopSettings);

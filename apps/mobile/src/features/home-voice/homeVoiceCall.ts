@@ -151,16 +151,22 @@ function locatePeer(
 
 type CallPlan =
   | { readonly unreachable: EnvironmentId }
-  | { readonly peer: PeerAddress; readonly settings: VoiceModeSettings };
+  | { readonly peer: PeerAddress; readonly settings: Pick<VoiceModeSettings, "environmentId"> };
 
 export async function openVoiceCall(options: {
   readonly peer?: PeerTarget;
   readonly waitMs: number;
+  readonly live?: boolean;
   readonly agentCall?: AgentCallBrief & { readonly callerName: string };
   readonly wanted?: AgentCallWanted;
 }): Promise<boolean> {
   const { agentCall = null, wanted = () => ({ muted: false }) } = options;
-  if (VOICE_SUPPORT !== "available") {
+  const live =
+    options.live === true &&
+    agentCall === null &&
+    options.peer !== undefined &&
+    isHomeThreadId(options.peer.threadId);
+  if (!live && VOICE_SUPPORT !== "available") {
     Dialog.alert(m(msg("Voice is off on iOS 26.4 and later, where it crashes for now")));
     return false;
   }
@@ -176,7 +182,9 @@ export async function openVoiceCall(options: {
         if (failFast && reach(get, peer.environmentId, staleFailures) === "down") {
           return { unreachable: peer.environmentId };
         }
-        const settings = get(voiceSettingsOnAtom(peer.environmentId));
+        const settings = live
+          ? { environmentId: peer.environmentId }
+          : get(voiceSettingsOnAtom(peer.environmentId));
         return settings === null ? null : { peer, settings };
       }),
       options.waitMs,
@@ -205,6 +213,7 @@ export async function openVoiceCall(options: {
         peerView(peer),
         agentCall,
         want.muted,
+        live,
       );
       if (failFast) void hangUpIfUnreachable(environmentId, staleFailures, options.waitMs);
     }

@@ -5,6 +5,7 @@ import { useEffect } from "react";
 
 import { useThreadShell, useThreadShells } from "../../state/entities";
 import { useEnvironmentThread } from "../../state/threads";
+import { LiveVoiceRunner } from "./liveVoice";
 import { VOICE_THREAD_TAG } from "./groupVoiceRelays";
 import { readHomeView } from "./homeView";
 import { useVoiceSpeech, voiceNews } from "./useVoiceSpeech";
@@ -20,7 +21,9 @@ export function VoiceSessionRunner() {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- uploads follow app state for the app's life
   useEffect(watchVoiceOutbox, []);
   const session = useAtomValue(voiceSessionAtom);
-  return session === null ? null : (
+  return session === null ? null : session.live ? (
+    <LiveVoiceRunner key={session.thread.threadId} session={session} />
+  ) : (
     <LiveVoiceSession key={session.thread.threadId} session={session} />
   );
 }
