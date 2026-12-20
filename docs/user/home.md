@@ -98,7 +98,10 @@ talk to it directly.
 In **Settings → Home**, you can change the Orchestrator’s model or turn it
 on or off for each environment. Switching it on or off resets Home’s working
 context. Your chat history and watched threads stay. The Orchestrator has
-its own `AGENTS.md` and also follows the instructions in Home’s.
+its own `AGENTS.md` and also follows the instructions in Home’s. A
+[skill kept on](./composer.md#keep-a-skill-on) in Home also applies to the
+Orchestrator and to new threads it starts, on this device and on linked ones. A
+mode you set on the Orchestrator itself lasts until you next change Home’s.
 
 ## Instructions and fresh starts
 

@@ -4,7 +4,9 @@
  * `home.orchestratorThreadId` in settings, read on every call.
  */
 import {
+  activeCustomModeSkill,
   CommandId,
+  type CustomModeSkillName,
   DEFAULT_HOME_SETTINGS,
   type EnvironmentId,
   HOME_ORCHESTRATOR_THREAD_ID_PREFIX,
@@ -36,6 +38,7 @@ import {
   type ProjectId,
   type RunId,
   resolveProjectProviderInstanceEnabled,
+  type ThreadCustomMode,
   ThreadId,
   type TurnItemId,
 } from "@t3tools/contracts";
@@ -46,6 +49,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Semaphore from "effect/Semaphore";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -97,6 +101,8 @@ export class HomeService extends Context.Service<
     /** Turns the Orchestrator off when its thread was archived or deleted by hand, so Main takes the work back. */
     readonly dropGoneOrchestrator: Effect.Effect<void, HomeUnavailableError>;
     readonly archiveFormerHomes: Effect.Effect<void, HomeUnavailableError>;
+    /** Gives the Orchestrator Main's custom mode when Main's changed after the Orchestrator's. */
+    readonly mirrorCustomMode: Effect.Effect<void, HomeUnavailableError>;
     /** Home's live thread here. Fails while Home is off. */
     readonly liveThreadId: Effect.Effect<ThreadId, HomeUnavailableError>;
     /** The Orchestrator's live thread here. Fails while it is off. */
@@ -305,6 +311,17 @@ function watchReportNotification(
       ? `"${last.title.trim() || "A watched thread"}" ${EVENT_SUMMARIES[last.kind]}`
       : `${threadKeys.size} watched threads have updates`;
   return { source: { kind: "system" }, outcome, summary, detail };
+}
+
+export function mirroredCustomMode(
+  main: ThreadCustomMode | null | undefined,
+  orchestrator: ThreadCustomMode | null | undefined,
+): Option.Option<CustomModeSkillName | null> {
+  if (main === null || main === undefined) return Option.none();
+  if (orchestrator && Date.parse(orchestrator.updatedAt) >= Date.parse(main.updatedAt))
+    return Option.none();
+  const skill = activeCustomModeSkill(main);
+  return skill === activeCustomModeSkill(orchestrator) ? Option.none() : Option.some(skill);
 }
 
 const make = Effect.gen(function* () {
@@ -832,6 +849,31 @@ const make = Effect.gen(function* () {
         ),
         Effect.orElseSucceed(() => false),
       ),
+    ),
+
+    mirrorCustomMode: withLock(
+      Effect.gen(function* () {
+        const home = yield* readHome;
+        if (home.threadId === null || home.orchestratorThreadId === null) return;
+        const modeOf = (threadId: ThreadId) =>
+          threads.getThreadRecords(threadId, []).pipe(
+            Effect.map(({ thread }) => thread.customMode),
+            Effect.mapError(() => fail("Home's custom mode could not be read.")),
+          );
+        const mirrored = mirroredCustomMode(
+          yield* modeOf(home.threadId),
+          yield* modeOf(home.orchestratorThreadId),
+        );
+        if (Option.isNone(mirrored)) return;
+        yield* threads
+          .dispatch({
+            type: "thread.custom-mode.set",
+            commandId: yield* commandId("home-mode"),
+            threadId: home.orchestratorThreadId,
+            skill: mirrored.value,
+          })
+          .pipe(Effect.mapError(() => fail("The Orchestrator's custom mode could not be set.")));
+      }),
     ),
 
     archiveFormerHomes: withLock(

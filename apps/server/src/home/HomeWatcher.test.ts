@@ -921,6 +921,7 @@ describe("layer", () => {
     const requests = new Map<string, Array<ReturnType<typeof ask>>>();
     const notices: Array<HomeService.MainNotice> = [];
     const reporting = { fails: false };
+    const mirrors = { count: 0 };
     const domainEvents = yield* Queue.unbounded<{ readonly threadId: ThreadId }>();
     const settingsChanges = yield* PubSub.unbounded<unknown>();
     const shellOf = (id: ThreadId) => {
@@ -963,6 +964,7 @@ describe("layer", () => {
           Layer.succeed(HomeService.HomeService, {
             archiveFormerHomes: Effect.void,
             dropGoneOrchestrator: Effect.void,
+            mirrorCustomMode: Effect.sync(() => void mirrors.count++),
             report: ({ events }) =>
               reporting.fails
                 ? Effect.fail(new HomeUnavailableError({ message: "Home could not be woken." }))
@@ -1012,7 +1014,17 @@ describe("layer", () => {
         };
         return PubSub.publish(settingsChanges, { home: home.value });
       });
-    return { layer, requests, notices, reporting, change, setHome, setWatches, setOrchestrator };
+    return {
+      layer,
+      requests,
+      notices,
+      reporting,
+      mirrors,
+      change,
+      setHome,
+      setWatches,
+      setOrchestrator,
+    };
   });
 
   it.effect(
@@ -1055,6 +1067,18 @@ describe("layer", () => {
         yield* TestClock.adjust("3 minutes");
         expect(notices).toHaveLength(4);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("gives each new Orchestrator Home's custom mode, even one replacing another", () =>
+    Effect.gen(function* () {
+      const { layer, mirrors, setOrchestrator } = yield* setup;
+      yield* Layer.build(layer);
+      yield* TestClock.adjust("2 seconds");
+      expect(mirrors.count).toBe(1);
+      yield* setOrchestrator("home-orchestrator:replacement");
+      yield* TestClock.adjust("1 second");
+      expect(mirrors.count).toBe(2);
+    }).pipe(Effect.scoped),
   );
 
   it.effect(
