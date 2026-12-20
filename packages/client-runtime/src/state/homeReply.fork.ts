@@ -6,6 +6,7 @@ import {
   TurnItemId,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+import { threadLinkLabelText } from "@t3tools/shared/threadLinks";
 
 import type { HomeReply } from "./home.ts";
 
@@ -55,8 +56,21 @@ export function sentHomeReply(
   if (!id || !text.startsWith("> ")) return null;
   const end = text.indexOf("\n\n");
   if (end < 0) return null;
-  const quote = text
+  const quoted = text
     .slice(0, end)
-    .replace(/^> \[(.+?)\]\(t3-thread:\/\/v2\/[^\s]+?\) · /u, "> $1 · ");
-  return { id, quote, body: text.slice(end + 2) };
+    .split("\n")
+    .map((line) => line.replace(/^> ?/u, ""))
+    .join("\n");
+  const link = /^\[(.+?)\]\(t3-thread:\/\/v2\/[^\s]+?\) · /u.exec(quoted);
+  const separator = quoted.indexOf(" · ");
+  const [title, quote] = link
+    ? [threadLinkLabelText(link[1]!), quoted.slice(link[0].length)]
+    : separator < 0 || quoted.lastIndexOf("\n", separator) >= 0
+      ? [null, quoted]
+      : [quoted.slice(0, separator), quoted.slice(separator + 3)];
+  // Collapsed quotes drop paragraph gaps so two whole lines fit in the clip.
+  const preview = quote.replace(/\n\s*\n/gu, "\n");
+  return { id, title, quote, preview, body: text.slice(end + 2) };
 }
+
+export type SentHomeReply = NonNullable<ReturnType<typeof sentHomeReply>>;

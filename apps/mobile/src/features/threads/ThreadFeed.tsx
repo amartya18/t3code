@@ -3105,6 +3105,21 @@ function renderFeedEntry(
                   ) : null}
                   {renderedText.trim().length > 0 ? (
                     <MarkdownImageAvailableWidthContext value={bubbleContentMaxWidth}>
+                      {reply ? (
+                        <HomeSentQuote
+                          threadKey={scopedThreadKey(props.environmentId, props.threadId)}
+                          reply={reply}
+                          textStyle={(homeUser ?? styles).nativeTextStyle}
+                          bubbleColor={bubbleColor}
+                          toggleLabelColor={homeUser?.nativeTextStyle.inlineCodeColor}
+                          expanded={props.expandedWorkRows[`quote:${message.id}`] ?? false}
+                          onToggle={() =>
+                            props.onToggleUserMessage(`quote:${message.id}`, entry.id)
+                          }
+                        >
+                          {userContent}
+                        </HomeSentQuote>
+                      ) : null}
                       <CollapsibleUserMessageBody
                         foldKey={
                           // Linked titles can change the line count without updating the message.
@@ -3122,14 +3137,6 @@ function renderFeedEntry(
                         bubbleColor={bubbleColor}
                         toggleLabelColor={homeUser?.nativeTextStyle.inlineCodeColor}
                       >
-                        {reply ? (
-                          <HomeSentQuote
-                            threadKey={scopedThreadKey(props.environmentId, props.threadId)}
-                            id={reply.id}
-                          >
-                            {userContent(reply.quote)}
-                          </HomeSentQuote>
-                        ) : null}
                         {userContent(reply?.body ?? renderedText)}
                       </CollapsibleUserMessageBody>
                     </MarkdownImageAvailableWidthContext>

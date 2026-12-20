@@ -1,8 +1,19 @@
-import { homeReplyText, type HomeReply } from "@t3tools/client-runtime/state/home";
+import {
+  homeReplyText,
+  type HomeReply,
+  type SentHomeReply,
+} from "@t3tools/client-runtime/state/home";
 import { MessageId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
-import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { useId, useState, type ReactNode } from "react";
+import {
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ColorValue,
+  type LayoutChangeEvent,
+} from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   runOnJS,
@@ -10,26 +21,115 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
+import type { NativeMarkdownTextStyle } from "../../native/SelectableMarkdownText.types";
 import { requestThreadMessageJump } from "../threads/threadMessageJump";
 
 export const homeAssistantBubble =
   "mb-2 max-w-[88%] self-start rounded-[20px] rounded-bl-md border border-border bg-subtle-strong px-3.5 py-2.5";
 
-export function HomeSentQuote(props: { threadKey: string; id: string; children: ReactNode }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      className="mb-2 active:opacity-70"
-      onTouchStart={(event) => event.stopPropagation()}
-      onPress={() => requestThreadMessageJump(props.threadKey, MessageId.make(props.id))}
+export function HomeSentQuote(props: {
+  threadKey: string;
+  reply: SentHomeReply;
+  textStyle: NativeMarkdownTextStyle;
+  bubbleColor: ColorValue;
+  toggleLabelColor?: ColorValue | undefined;
+  expanded: boolean;
+  onToggle: () => void;
+  children: (text: string) => ReactNode;
+}) {
+  const { reply } = props;
+  const gt = useGT();
+  const gradientId = `home-quote-fade-${useId().replaceAll(":", "")}`;
+  const [overflows, setOverflows] = useState(false);
+  const lineHeight = props.textStyle.lineHeight * useWindowDimensions().fontScale;
+  const clipped = overflows && !props.expanded;
+  const toggle = (
+    <Text
+      className="font-t3-medium text-xs text-user-bubble-foreground-muted"
+      style={props.toggleLabelColor ? { color: props.toggleLabelColor } : undefined}
     >
-      {props.children}
-    </Pressable>
+      {props.expanded ? gt`Show less` : gt`Show more`}
+    </Text>
+  );
+  return (
+    <View style={clipped ? { minWidth: 192 } : undefined}>
+      <Pressable
+        accessibilityRole="button"
+        className="border-l-2 pl-3 active:opacity-70"
+        style={{ borderColor: props.textStyle.quoteMarkerColor }}
+        onTouchStart={(event) => event.stopPropagation()}
+        onPress={() => requestThreadMessageJump(props.threadKey, MessageId.make(reply.id))}
+      >
+        {reply.title ? (
+          <Text
+            numberOfLines={1}
+            className="font-t3-medium"
+            style={{
+              color: props.textStyle.color,
+              fontSize: props.textStyle.fontSize,
+              lineHeight: props.textStyle.lineHeight,
+            }}
+          >
+            {reply.title}
+          </Text>
+        ) : null}
+        {/* overflow "scroll" clips the box without capping the child, so onLayout sees its full height. */}
+        <View
+          style={props.expanded ? undefined : { maxHeight: lineHeight * 2, overflow: "scroll" }}
+        >
+          <View
+            onLayout={(event: LayoutChangeEvent) =>
+              setOverflows(event.nativeEvent.layout.height > lineHeight * 2 + 1)
+            }
+          >
+            {props.children(props.expanded ? reply.quote : reply.preview)}
+          </View>
+        </View>
+      </Pressable>
+      {clipped ? (
+        <View
+          className="absolute right-0 flex-row"
+          pointerEvents="box-none"
+          style={{ bottom: -12, paddingVertical: 12 }}
+        >
+          <Svg width={56} height={lineHeight} pointerEvents="none">
+            <Defs>
+              <LinearGradient id={gradientId} x1="0%" x2="100%" y1="0%" y2="0%">
+                <Stop offset={0} stopColor={props.bubbleColor} stopOpacity={0} />
+                <Stop offset={1} stopColor={props.bubbleColor} stopOpacity={1} />
+              </LinearGradient>
+            </Defs>
+            <Rect width="100%" height="100%" fill={`url(#${gradientId})`} />
+          </Svg>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: false }}
+            hitSlop={12}
+            className="justify-center pl-1 active:opacity-70"
+            style={{ backgroundColor: props.bubbleColor }}
+            onPress={props.onToggle}
+          >
+            {toggle}
+          </Pressable>
+        </View>
+      ) : null}
+      {props.expanded ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: true }}
+          className="mt-1.5 min-h-11 items-end justify-center active:opacity-70"
+          onPress={props.onToggle}
+        >
+          {toggle}
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 

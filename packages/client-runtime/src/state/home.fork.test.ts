@@ -108,23 +108,29 @@ it("replaces Working with the settled Main answer without flashing a completed i
 it("recovers the precise Main reply after reload without making pasted quotes navigable", () => {
   const threadId = home(laptop).threadId;
   const body = "> An ordinary quote\n\nKeep this one.";
-  const source = { title: "Main", text: "42 posters\n\nReady for pickup" };
-  for (const id of ["first", "second"]) {
+  const text = "42 posters\n\nReady for pickup";
+  const linked = { ...paperNotice("Paper", 1).item.source, title: "Fix foo_bar [wip]" };
+  for (const [id, source] of [
+    ["first", { title: "Main", text }],
+    ["second", { title: linked.title, source: linked, text }],
+  ] as const) {
     const target = { ...source, id };
-    const text = formatHomeReply(target, body);
+    const sent = formatHomeReply(target, body);
     const context = decodeContext(
       JSON.parse(JSON.stringify(withHomeReply(undefined, target, threadId, "sent"))),
     );
     const message = { id: "sent", context };
-    expect(projectComposerContextForProvider({ text, records: context.records })).toBe(text);
-    expect(sentHomeReply(message, threadId, text)).toEqual({
+    expect(projectComposerContextForProvider({ text: sent, records: context.records })).toBe(sent);
+    expect(sentHomeReply(message, threadId, sent)).toEqual({
       id,
-      quote: "> Main · 42 posters\n> \n> Ready for pickup",
+      title: source.title,
+      quote: text,
+      preview: "42 posters\nReady for pickup",
       body,
     });
-    expect(sentHomeReply(message, home(server).threadId, text)).toBeNull();
-    expect(sentHomeReply({ id: "copy", context }, threadId, text)).toBeNull();
-    expect(sentHomeReply({ id: "sent" }, threadId, text)).toBeNull();
+    expect(sentHomeReply(message, home(server).threadId, sent)).toBeNull();
+    expect(sentHomeReply({ id: "copy", context }, threadId, sent)).toBeNull();
+    expect(sentHomeReply({ id: "sent" }, threadId, sent)).toBeNull();
   }
 });
 
@@ -204,7 +210,9 @@ it("recovers old Main quotes only for a unique earlier card with its exact local
   expect(resolve({ ...card, source: { ...card.source, environmentId: linked } })).toBeUndefined();
   expect(sentHomeReply({ id: message.messageId }, card.threadId, text, resolve(card))).toEqual({
     id: card.id,
-    quote: "> Paper · Which finish?",
+    title: "Paper",
+    quote: "Which finish?",
+    preview: "Which finish?",
     body: "Why?",
   });
 });

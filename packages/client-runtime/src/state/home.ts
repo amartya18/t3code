@@ -253,7 +253,7 @@ export function isHomeMainAssistantVisible(
 export const homeKey = (home: Pick<HomeHost, "environmentId" | "threadId">) =>
   scopedThreadKey(scopeThreadRef(home.environmentId, home.threadId));
 
-export { sentHomeReply, withHomeReply } from "./homeReply.fork.ts";
+export { sentHomeReply, withHomeReply, type SentHomeReply } from "./homeReply.fork.ts";
 
 export interface HomeReply {
   readonly id: string;
