@@ -58,7 +58,13 @@ export function HomeNoticeRow({ item, createdAt }: { item: HomeNotice; createdAt
   const content = (
     <div className="py-1">
       <ThreadName source={source} failed={source.notice === "failure"} />
-      <ChatMarkdown text={text} cwd={undefined} parseRawHtml={false} lineBreaks />
+      <ChatMarkdown
+        text={text}
+        cwd={undefined}
+        mediaThreadRef={scopeThreadRef(source.environmentId, source.threadId)}
+        parseRawHtml={false}
+        lineBreaks
+      />
     </div>
   );
   return texting ? <HomeBubble target={target}>{content}</HomeBubble> : content;

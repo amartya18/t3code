@@ -273,6 +273,8 @@ interface ChatMarkdownProps {
    */
   agentDirectories?: (() => ReadonlyArray<AgentDirectoryGroup>) | undefined;
   threadRef?: ScopedThreadRef | undefined;
+  /** Resolves local images and audio without making links open in this thread. */
+  mediaThreadRef?: ScopedThreadRef | undefined;
   pullRequestPanelRef?: ScopedThreadRef | undefined;
   environmentId?: EnvironmentId | undefined;
   onTaskListChange?: ((input: { markerOffset: number; checked: boolean }) => void) | undefined;
@@ -754,6 +756,7 @@ function useChatMarkdownState(
     cwd,
     agentDirectories,
     threadRef,
+    mediaThreadRef = threadRef,
     pullRequestPanelRef,
     environmentId: explicitEnvironmentId,
     onTaskListChange,
@@ -1413,6 +1416,7 @@ function useChatMarkdownState(
     issuesEnabled,
     skills,
     threadRef,
+    mediaThreadRef,
     updateThreadPullRequestLink,
     windowsDrivePaths,
   };
@@ -2021,6 +2025,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       imageBaseDir,
       mediaSizes,
       threadRef,
+      mediaThreadRef,
       workspaceMutationId,
       renderContextReference,
       fileLinkChip,
@@ -2054,7 +2059,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
         (filePath ?? classifiedSrc.split(/[?#]/, 1)[0] ?? "").split(/[\\/]/).at(-1) ||
         altText ||
         "Audio";
-      if (imageSource._tag !== "Direct" && !(filePath && threadRef)) {
+      if (imageSource._tag !== "Direct" && !(filePath && mediaThreadRef)) {
         return <ChatMarkdownImageFallback alt={altText} copyMarkdown={copyMarkdown} kind="audio" />;
       }
       return (
@@ -2062,15 +2067,17 @@ const CHAT_MARKDOWN_COMPONENTS = {
           key={classifiedSrc}
           name={name}
           copyMarkdown={copyMarkdown}
-          {...(filePath && threadRef
+          {...(filePath && mediaThreadRef
             ? {
-                environmentId: threadRef.environmentId,
+                environmentId: mediaThreadRef.environmentId,
                 resource: {
                   _tag: "media-file" as const,
-                  threadId: threadRef.threadId,
+                  threadId: mediaThreadRef.threadId,
                   path: filePath,
                 },
-                onOpen: () => useRightPanelStore.getState().openFile(threadRef, filePath),
+                onOpen: threadRef
+                  ? () => useRightPanelStore.getState().openFile(threadRef, filePath)
+                  : undefined,
                 workspaceMutationId,
               }
             : imageSource._tag === "Direct"
@@ -2187,13 +2194,13 @@ const CHAT_MARKDOWN_COMPONENTS = {
         />
       );
     }
-    if (imageSource._tag === "WorkspaceFile" && threadRef) {
+    if (imageSource._tag === "WorkspaceFile" && mediaThreadRef) {
       return (
         <ChatMarkdownAssetImage
-          environmentId={threadRef.environmentId}
+          environmentId={mediaThreadRef.environmentId}
           resource={{
             _tag: "media-file",
-            threadId: threadRef.threadId,
+            threadId: mediaThreadRef.threadId,
             path: imageSource.path,
             ...(imageSource.relative ? { hostOnly: true as const } : {}),
           }}

@@ -2654,6 +2654,7 @@ function renderFeedEntry(
         item={homeNotice.projectedItem.item}
         createdAt={homeNotice.createdAt}
         mainEnvironmentId={props.environmentId}
+        onPressPreview={props.onPressPreview}
       />
     );
   }
