@@ -83,7 +83,10 @@ export const orchestratorWorkspaceRoot = (homeWorkspaceRoot: string): string =>
 /** Messages T3 Code sends into Home's thread, such as watch reports, have ids that start with this. */
 export const HOME_REPORT_MESSAGE_ID_PREFIX = "home-report:";
 
-export const HomeEnableInput = Schema.Struct({ modelSelection: ModelSelection });
+export const HomeEnableInput = Schema.Struct({
+  modelSelection: Schema.NullOr(ModelSelection),
+  orchestratorModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
+});
 export type HomeEnableInput = typeof HomeEnableInput.Type;
 
 export const HomeThreadResult = Schema.Struct({ threadId: ThreadId });
@@ -91,6 +94,7 @@ export type HomeThreadResult = typeof HomeThreadResult.Type;
 
 /** Turns the Orchestrator on with a model, or off with null. */
 export const HomeOrchestratorSetInput = Schema.Struct({
+  expectedThreadId: Schema.optionalKey(Schema.NullOr(ThreadId)),
   modelSelection: Schema.NullOr(ModelSelection),
 });
 export type HomeOrchestratorSetInput = typeof HomeOrchestratorSetInput.Type;
