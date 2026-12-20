@@ -32,7 +32,13 @@ import { homeQuestionsAtom } from "../../state/home";
 import type { HomeReply } from "@t3tools/client-runtime/state/home";
 import { homeAssistantBubble, HomeReplyGesture } from "./HomeReply.fork";
 import { cn } from "../../lib/cn";
-import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
+import type { FilePreviewSource } from "../../components/ui/FilePreviewModal";
+import { resolveMarkdownMediaPreview } from "../../lib/markdownMedia";
+import {
+  SelectableMarkdownText,
+  type MarkdownImageRenderer,
+} from "../../native/SelectableMarkdownText";
+import { ThreadMarkdownImage } from "../threads/ThreadMarkdownImage";
 import { useQuietThreadShell } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
@@ -51,12 +57,37 @@ export function HomeNoticeCard(props: {
   onReply?: (target: HomeReply) => void;
   createdAt: string;
   mainEnvironmentId: EnvironmentId;
+  onPressPreview: (source: FilePreviewSource) => void;
 }) {
   const { source } = props.item;
   const main = useHomeTexting(props.mainEnvironmentId, props.item.threadId);
   const text = homeNoticeText(source, props.item.summary);
   const target = { id: props.item.id, title: source.title, text, source };
   const markdownStyles = useMarkdownPreviewStyles();
+  const renderImage: MarkdownImageRenderer = (image) => {
+    const media = resolveMarkdownMediaPreview(image.href, {
+      environmentId: source.environmentId,
+      threadId: source.threadId,
+      workspaceRoot: null,
+      imageEmbed: true,
+    });
+    if (
+      media?.kind !== "image" ||
+      !("resource" in media.source) ||
+      media.source.resource._tag !== "media-file"
+    )
+      return null;
+    return (
+      <ThreadMarkdownImage
+        environmentId={media.source.environmentId}
+        resource={media.source.resource}
+        alt={image.alt}
+        srcFragment={media.source.srcFragment}
+        actionsSource={media.source.actionsSource}
+        onPressPreview={props.onPressPreview}
+      />
+    );
+  };
   if (source.notice !== "ask") {
     const content = (
       <View className={main ? homeAssistantBubble : "mb-3 px-1"}>
@@ -65,7 +96,11 @@ export function HomeNoticeCard(props: {
           failed={source.notice === "failure"}
           mainEnvironmentId={props.mainEnvironmentId}
         />
-        <SelectableMarkdownText markdown={text} textStyle={markdownStyles.nativeTextStyle} />
+        <SelectableMarkdownText
+          markdown={text}
+          textStyle={markdownStyles.nativeTextStyle}
+          renderImage={renderImage}
+        />
       </View>
     );
     return props.onReply ? (
