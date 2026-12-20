@@ -68,9 +68,8 @@ export function sentHomeReply(
     : separator < 0 || quoted.lastIndexOf("\n", separator) >= 0
       ? [null, quoted]
       : [quoted.slice(0, separator), quoted.slice(separator + 3)];
-  // Collapsed quotes drop paragraph gaps so two whole lines fit in the clip.
-  const preview = quote.replace(/\n\s*\n/gu, "\n");
-  return { id, title, quote, preview, body: text.slice(end + 2) };
+  const collapsedQuote = quote.replace(/\n\s*\n/gu, "\n");
+  return { id, title, quote, collapsedQuote, body: text.slice(end + 2) };
 }
 
 export type SentHomeReply = NonNullable<ReturnType<typeof sentHomeReply>>;

@@ -125,7 +125,7 @@ it("recovers the precise Main reply after reload without making pasted quotes na
       id,
       title: source.title,
       quote: text,
-      preview: "42 posters\nReady for pickup",
+      collapsedQuote: "42 posters\nReady for pickup",
       body,
     });
     expect(sentHomeReply(message, home(server).threadId, sent)).toBeNull();
@@ -212,7 +212,7 @@ it("recovers old Main quotes only for a unique earlier card with its exact local
     id: card.id,
     title: "Paper",
     quote: "Which finish?",
-    preview: "Which finish?",
+    collapsedQuote: "Which finish?",
     body: "Why?",
   });
 });
