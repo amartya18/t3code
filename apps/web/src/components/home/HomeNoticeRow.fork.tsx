@@ -61,7 +61,7 @@ export function HomeNoticeRow({ item, createdAt }: { item: HomeNotice; createdAt
       <ChatMarkdown
         text={text}
         cwd={undefined}
-        threadRef={scopeThreadRef(source.environmentId, source.threadId)}
+        mediaThreadRef={scopeThreadRef(source.environmentId, source.threadId)}
         parseRawHtml={false}
         lineBreaks
       />
