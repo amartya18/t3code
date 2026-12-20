@@ -714,7 +714,7 @@ function UserTimelineRow({
           "bg-(--home-user-bubble) [--home-user-bubble:color-mix(in_srgb,var(--primary)_16%,var(--background))]",
           "dark:[--home-user-bubble:color-mix(in_srgb,var(--primary)_38%,var(--message-surface))]",
           "dark:[--home-link:color-mix(in_srgb,var(--info-foreground)_80%,var(--foreground))] dark:[&_.user-message-markdown]:[--info-foreground:var(--home-link)]",
-          "[&_blockquote]:[border-inline-start-color:color-mix(in_srgb,var(--primary)_74%,var(--foreground))]!",
+          "[--home-quote-bar:color-mix(in_srgb,var(--primary)_74%,var(--foreground))] [&_blockquote]:border-s-(color:--home-quote-bar)!",
         )
       : "bg-message";
   const reply =

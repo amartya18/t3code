@@ -6,7 +6,14 @@ import {
 import { MessageId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useId, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View, type ColorValue, type LayoutChangeEvent } from "react-native";
+import {
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ColorValue,
+  type LayoutChangeEvent,
+} from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   runOnJS,
@@ -40,7 +47,7 @@ export function HomeSentQuote(props: {
   const gt = useGT();
   const gradientId = `home-quote-fade-${useId().replaceAll(":", "")}`;
   const [overflows, setOverflows] = useState(false);
-  const { lineHeight } = props.textStyle;
+  const lineHeight = props.textStyle.lineHeight * useWindowDimensions().fontScale;
   const clipped = overflows && !props.expanded;
   const toggle = (
     <Text
@@ -63,7 +70,11 @@ export function HomeSentQuote(props: {
           <Text
             numberOfLines={1}
             className="font-t3-medium"
-            style={{ color: props.textStyle.color, fontSize: props.textStyle.fontSize, lineHeight }}
+            style={{
+              color: props.textStyle.color,
+              fontSize: props.textStyle.fontSize,
+              lineHeight: props.textStyle.lineHeight,
+            }}
           >
             {reply.title}
           </Text>

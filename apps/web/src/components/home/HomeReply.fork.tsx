@@ -172,7 +172,7 @@ export function HomeSentQuote({
       <div
         role="button"
         tabIndex={0}
-        className="cursor-pointer rounded-sm border-s-2 border-current/35 ps-3 text-sm leading-relaxed hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring"
+        className="cursor-pointer rounded-sm border-s-2 ps-3 border-s-(color:--home-quote-bar) text-sm leading-relaxed hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring"
         onPointerDown={preserveEditorFocus}
         onClick={(event) => {
           if (event.target instanceof Element && event.target.closest("a,button")) return;
@@ -194,14 +194,18 @@ export function HomeSentQuote({
       >
         {reply.title ? <div className="truncate font-medium">{reply.title}</div> : null}
         <div
-          className={cn(!expanded && "max-h-[2lh] overflow-hidden")}
+          className={cn(!expanded && "max-h-[2lh] overflow-clip")}
           style={clipped ? CLIPPED_QUOTE_MASK : undefined}
         >
           <div ref={content}>{children(expanded ? reply.quote : reply.preview)}</div>
         </div>
       </div>
       {overflows ? (
-        <div className={expanded ? "mt-1 flex justify-end" : "absolute end-0 bottom-0"}>
+        <div
+          className={
+            expanded ? "mt-1 flex justify-end" : "absolute end-0 bottom-0 bg-(--home-user-bubble)"
+          }
+        >
           <Button
             type="button"
             size="xs"
