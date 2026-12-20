@@ -3037,7 +3037,14 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
           role: "Viewer",
         },
       ],
-      ...(signed ? { sign: path.join(repoRoot, "scripts/sign-macos.ts") } : {}),
+      ...(signed
+        ? {
+            sign: path.join(repoRoot, "scripts/sign-macos.ts"),
+            // V8 code cache files are data the bundle's seal already covers. osx-sign signs them
+            // only because they look binary, and each costs a request to Apple's timestamp server.
+            signIgnore: "/Contents/Resources/server-compile-cache/",
+          }
+        : {}),
       ...(macPasskeySigning
         ? {
             entitlements: macPasskeySigning.entitlementsPath,
