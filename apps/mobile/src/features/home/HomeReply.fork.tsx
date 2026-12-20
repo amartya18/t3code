@@ -1,4 +1,8 @@
-import { homeReplyText, type HomeReply } from "@t3tools/client-runtime/state/home";
+import {
+  homeReplyText,
+  type HomeReply,
+  type SentHomeReply,
+} from "@t3tools/client-runtime/state/home";
 import { MessageId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useId, useState, type ReactNode } from "react";
@@ -24,15 +28,15 @@ export const homeAssistantBubble =
 
 export function HomeSentQuote(props: {
   threadKey: string;
-  id: string;
-  title: string | null;
+  reply: SentHomeReply;
   textStyle: NativeMarkdownTextStyle;
   bubbleColor: ColorValue;
   toggleLabelColor?: ColorValue | undefined;
   expanded: boolean;
   onToggle: () => void;
-  children: ReactNode;
+  children: (text: string) => ReactNode;
 }) {
+  const { reply } = props;
   const gt = useGT();
   const gradientId = `home-quote-fade-${useId().replaceAll(":", "")}`;
   const [overflows, setOverflows] = useState(false);
@@ -47,21 +51,21 @@ export function HomeSentQuote(props: {
     </Text>
   );
   return (
-    <View className="mb-2">
+    <View>
       <Pressable
         accessibilityRole="button"
         className="border-l-2 pl-3 active:opacity-70"
         style={{ borderColor: props.textStyle.quoteMarkerColor }}
         onTouchStart={(event) => event.stopPropagation()}
-        onPress={() => requestThreadMessageJump(props.threadKey, MessageId.make(props.id))}
+        onPress={() => requestThreadMessageJump(props.threadKey, MessageId.make(reply.id))}
       >
-        {props.title ? (
+        {reply.title ? (
           <Text
             numberOfLines={1}
             className="font-t3-medium"
             style={{ color: props.textStyle.color, fontSize: props.textStyle.fontSize, lineHeight }}
           >
-            {props.title}
+            {reply.title}
           </Text>
         ) : null}
         {/* overflow "scroll" clips the box without capping the child, so onLayout sees its full height. */}
@@ -73,12 +77,16 @@ export function HomeSentQuote(props: {
               setOverflows(event.nativeEvent.layout.height > lineHeight * 2 + 1)
             }
           >
-            {props.children}
+            {props.children(props.expanded ? reply.quote : reply.preview)}
           </View>
         </View>
       </Pressable>
       {clipped ? (
-        <View className="absolute right-0 bottom-0 flex-row" style={{ height: lineHeight }}>
+        <View
+          className="absolute right-0 bottom-0 flex-row"
+          pointerEvents="box-none"
+          style={{ height: lineHeight }}
+        >
           <Svg width={56} height={lineHeight} pointerEvents="none">
             <Defs>
               <LinearGradient id={gradientId} x1="0%" x2="100%" y1="0%" y2="0%">
@@ -100,7 +108,7 @@ export function HomeSentQuote(props: {
           </Pressable>
         </View>
       ) : null}
-      {overflows && props.expanded ? (
+      {props.expanded ? (
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: true }}

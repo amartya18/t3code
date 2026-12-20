@@ -32,6 +32,7 @@ import {
   homeDraftKey,
   homeReplyAtom,
   type HomeReply,
+  type SentHomeReply,
 } from "@t3tools/client-runtime/state/home";
 
 export function useHomeComposer(
@@ -131,22 +132,25 @@ function preserveEditorFocus(event: PointerEvent<HTMLElement>) {
   if (isEditableFocused(event.currentTarget.ownerDocument.activeElement)) event.preventDefault();
 }
 
+const CLIPPED_QUOTE_MASK_IMAGE =
+  "linear-gradient(black, black), linear-gradient(to left, transparent 5.5rem, black 8rem)";
 const CLIPPED_QUOTE_MASK = {
-  maskImage:
-    "linear-gradient(black, black), linear-gradient(to left, transparent 5.5rem, black 8rem)",
+  maskImage: CLIPPED_QUOTE_MASK_IMAGE,
+  WebkitMaskImage: CLIPPED_QUOTE_MASK_IMAGE,
   maskSize: "100% calc(100% - 1lh), 100% 1lh",
+  WebkitMaskSize: "100% calc(100% - 1lh), 100% 1lh",
   maskPosition: "top, bottom",
+  WebkitMaskPosition: "top, bottom",
   maskRepeat: "no-repeat",
+  WebkitMaskRepeat: "no-repeat",
 };
 
 export function HomeSentQuote({
-  id,
-  title,
+  reply,
   children,
 }: {
-  id: string;
-  title: string | null;
-  children: ReactNode;
+  reply: SentHomeReply;
+  children: (text: string) => ReactNode;
 }) {
   const gt = useGT();
   const navigation = use(HomeMessageJump);
@@ -179,21 +183,21 @@ export function HomeSentQuote({
             event.currentTarget.contains(selection.anchorNode)
           )
             return;
-          navigation?.jump(id);
+          navigation?.jump(reply.id);
         }}
         onKeyDown={(event) => {
           if (event.currentTarget !== event.target || (event.key !== "Enter" && event.key !== " "))
             return;
           event.preventDefault();
-          navigation?.jump(id);
+          navigation?.jump(reply.id);
         }}
       >
-        {title ? <div className="truncate font-medium">{title}</div> : null}
+        {reply.title ? <div className="truncate font-medium">{reply.title}</div> : null}
         <div
           className={cn(!expanded && "max-h-[2lh] overflow-hidden")}
           style={clipped ? CLIPPED_QUOTE_MASK : undefined}
         >
-          <div ref={content}>{children}</div>
+          <div ref={content}>{children(expanded ? reply.quote : reply.preview)}</div>
         </div>
       </div>
       {overflows ? (

@@ -3108,8 +3108,7 @@ function renderFeedEntry(
                       {reply ? (
                         <HomeSentQuote
                           threadKey={scopedThreadKey(props.environmentId, props.threadId)}
-                          id={reply.id}
-                          title={reply.title}
+                          reply={reply}
                           textStyle={(homeUser ?? styles).nativeTextStyle}
                           bubbleColor={bubbleColor}
                           toggleLabelColor={homeUser?.nativeTextStyle.inlineCodeColor}
@@ -3118,7 +3117,7 @@ function renderFeedEntry(
                             props.onToggleUserMessage(`quote:${message.id}`, entry.id)
                           }
                         >
-                          {userContent(reply.quote)}
+                          {userContent}
                         </HomeSentQuote>
                       ) : null}
                       <CollapsibleUserMessageBody

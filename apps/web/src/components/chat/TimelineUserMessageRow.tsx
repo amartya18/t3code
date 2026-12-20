@@ -1381,12 +1381,14 @@ function UserTimelineRow({
               {fileCardsOnly || audioOnly ? null : (
                 <div onCopyCapture={onBodyCopyCapture}>
                   {reply ? (
-                    <HomeSentQuote id={reply.id} title={reply.title}>
-                      <UserMessageBody
-                        text={reply.quote}
-                        skills={ctx.skills}
-                        markdownCwd={ctx.markdownCwd}
-                      />
+                    <HomeSentQuote reply={reply}>
+                      {(text) => (
+                        <UserMessageBody
+                          text={text}
+                          skills={ctx.skills}
+                          markdownCwd={ctx.markdownCwd}
+                        />
+                      )}
                     </HomeSentQuote>
                   ) : null}
                   <CollapsibleUserMessageBody
