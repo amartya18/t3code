@@ -11660,6 +11660,7 @@
   "d668bdb80a1cd0d3": [["name"], " respondió"],
   "b6280a0138934f4a": "No escuchado",
   "cd7cadbc32dfe625": "La voz está desactivada en iOS 26.4 y posteriores, donde por ahora se bloquea",
+  "e6543b0796e05642": "Puedes seguir llamando a Main si tu servidor ofrece GPT-Live. Actívalo en Ajustes → Voz y toca el botón de voz en Main.",
   "82c4c0a06e4c3242": "No hay proyecto Voice",
   "dbe95231ca0df745": "El modo de voz necesita un proyecto llamado Voice en la máquina del hilo con el que hablas. Añade uno o elige otro proyecto en los ajustes de voz.",
   "14fa4fbef7abe202": "Home no está conectado",

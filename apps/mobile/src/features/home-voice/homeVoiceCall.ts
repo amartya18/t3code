@@ -167,7 +167,14 @@ export async function openVoiceCall(options: {
     options.peer !== undefined &&
     isHomeThreadId(options.peer.threadId);
   if (!live && VOICE_SUPPORT !== "available") {
-    Dialog.alert(m(msg("Voice is off on iOS 26.4 and later, where it crashes for now")));
+    Dialog.alert(
+      m(msg("Voice is off on iOS 26.4 and later, where it crashes for now")),
+      m(
+        msg(
+          "You can still call Main if your server offers GPT-Live. Turn it on in Settings → Voice, then tap the voice button in Main.",
+        ),
+      ),
+    );
     return false;
   }
   await storedVoiceSettingsLoaded;

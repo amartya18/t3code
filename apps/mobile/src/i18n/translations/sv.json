@@ -11565,6 +11565,7 @@
   "d668bdb80a1cd0d3": [["name"], " svarade"],
   "b6280a0138934f4a": "Inte hörd",
   "cd7cadbc32dfe625": "Röst är av på iOS 26.4 och senare, där den kraschar för tillfället",
+  "e6543b0796e05642": "Du kan fortfarande ringa Main om din server erbjuder GPT-Live. Slå på det under Inställningar → Röst och tryck sedan på röstknappen i Main.",
   "82c4c0a06e4c3242": "Inget Voice-projekt",
   "dbe95231ca0df745": "Röstläget behöver ett projekt som heter Voice på datorn för tråden du pratar med. Lägg till ett, eller välj ett annat projekt i röstinställningarna.",
   "14fa4fbef7abe202": "Home är inte anslutet",

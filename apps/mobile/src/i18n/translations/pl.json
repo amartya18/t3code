@@ -12643,6 +12643,7 @@
   "d668bdb80a1cd0d3": [["name"], " replied"],
   "b6280a0138934f4a": "Nie usłyszano",
   "cd7cadbc32dfe625": "Voice is off on iOS 26.4 and later, where it crashes for now",
+  "e6543b0796e05642": "Nadal możesz dzwonić do Main, jeśli Twój serwer oferuje GPT-Live. Włącz tę opcję w Ustawienia → Głos, a potem stuknij przycisk głosu w Main.",
   "82c4c0a06e4c3242": "No Voice project",
   "dbe95231ca0df745": "Voice mode needs a project titled Voice on the machine of the thread you're talking to. Add one, or pick another project in Voice settings.",
   "14fa4fbef7abe202": "Home isn't connected",

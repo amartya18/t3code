@@ -67,4 +67,6 @@ OpenAI receives audio directly from the phone, plus recent Main messages, open q
 
 To go back to regular voice, turn the switch off. If the allowance runs out or can't be checked, GPT-Live refuses the call and says so. It never falls back to paid usage.
 
+On iOS 26.4 and later, including iOS 27, regular voice stays off because its speech engine crashes there. GPT-Live doesn't use that engine, so you can still call Main from the voice button. With GPT-Live off or unavailable, you can't make voice calls. Calls from agents, callbacks from Recents, and the voice Shortcut need regular voice, so they stay off too.
+
 Hang up to stop voice. Ask Main explicitly to cancel work. Calling back on the same pairing within 15 minutes restores recent context. The server holds repeated requests during a call and checks the last 24 Main messages on redial. Different wording can still trigger a second action. Check Main before retrying consequential work.

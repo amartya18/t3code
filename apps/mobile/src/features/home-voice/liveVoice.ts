@@ -14,12 +14,14 @@ import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { homeEnvironment, homeQuestionsAtom } from "../../state/home";
 import { openCallLog, voiceLog } from "./voiceDiagnostics";
+import { VOICE_SUPPORT } from "./voiceEngine";
 import {
   endVoiceSession,
   updateVoiceSession,
   voiceSessionAtom,
   type VoiceSession,
 } from "./voiceSession";
+import { regularVoiceHelps } from "./voiceSupport";
 
 interface NativeCall {
   start(id: string): Promise<void>;
@@ -72,7 +74,10 @@ export function liveVoiceError(reason: EndReason) {
 
 export function alertLiveVoice(reason: EndReason) {
   const regular = m(msg("To use regular voice, turn off GPT-Live in Settings → Voice."));
-  Dialog.alert(liveVoiceError(reason), reason === "denied" ? undefined : regular);
+  Dialog.alert(
+    liveVoiceError(reason),
+    regularVoiceHelps(VOICE_SUPPORT, reason) ? regular : undefined,
+  );
 }
 
 function outcome(result: AtomCommandResult<unknown, unknown>) {

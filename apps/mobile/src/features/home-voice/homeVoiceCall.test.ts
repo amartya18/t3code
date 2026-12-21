@@ -10,8 +10,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import type { VoiceModeSettings } from "./voiceSettings";
 
 const spies = vi.hoisted(() => ({ alert: vi.fn(), navigate: vi.fn(), retry: vi.fn() }));
+const ios = vi.hoisted(() => ({ version: "26.3" }));
 
-vi.mock("./voiceEngine", () => ({ VOICE_SUPPORT: "available" }));
+vi.mock("./voiceEngine", async () => {
+  const { voiceSupport } = await import("./voiceSupport");
+  return {
+    get VOICE_SUPPORT() {
+      return voiceSupport(true, "ios", ios.version);
+    },
+  };
+});
 vi.mock("../../components/ui/Dialog", () => ({ alert: spies.alert }));
 vi.mock("../../lib/rootNavigation", () => ({
   rootNavigationRef: { navigate: spies.navigate },
@@ -77,7 +85,15 @@ vi.mock("./voiceSession", async () => {
       _view: unknown,
       call: unknown,
       muted: unknown,
-    ) => appAtomRegistry.set(voiceSessionAtom, { settings, peer, call, muted }),
+      live: boolean,
+    ) =>
+      appAtomRegistry.set(voiceSessionAtom, {
+        settings,
+        peer,
+        call,
+        muted,
+        ...(live ? { live } : {}),
+      }),
     isOnAgentCall: (callId: string) =>
       (appAtomRegistry.get(voiceSessionAtom) as { call?: { callId: string } } | null)?.call
         ?.callId === callId,
@@ -172,6 +188,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  ios.version = "26.3";
   spies.alert.mockReset();
   spies.navigate.mockReset();
   spies.retry.mockReset();
@@ -233,6 +250,48 @@ it("lets only an outgoing Live call to Main start without a Voice project", asyn
   expect(appAtomRegistry.get(voiceSessionAtom)).toBeNull();
   await expect(openVoiceCall({ peer: home, waitMs: 0, live: true })).resolves.toBe(true);
   expect(appAtomRegistry.get(voiceSessionAtom)).toMatchObject({ peer: home, call: null });
+});
+
+describe.each([
+  { version: "26.3", regular: true },
+  { version: "26.4", regular: false },
+  { version: "26.6", regular: false },
+  { version: "27.0", regular: false },
+])("calls on iOS $version", ({ version, regular }) => {
+  const calls = [
+    { name: "the voice button with GPT-Live off", options: { peer: home, live: false } },
+    { name: "the Shortcut", options: {} },
+    { name: "Recents", options: { peer: { threadId: caller.threadId } } },
+    { name: "an agent's call", options: { peer: caller, agentCall } },
+    { name: "an agent's call from Main", options: { peer: home, agentCall, live: true } },
+  ];
+
+  beforeEach(() => {
+    ios.version = version;
+    connect([homeShell, callerShell], settings, laptopSettings);
+  });
+
+  it("starts GPT-Live from the voice button", async () => {
+    await expect(openVoiceCall({ peer: home, waitMs: 0, live: true })).resolves.toBe(true);
+    expect(appAtomRegistry.get(voiceSessionAtom)).toMatchObject({ peer: home, live: true });
+    expect(spies.alert).not.toHaveBeenCalled();
+  });
+
+  it.each(calls)(`${regular ? "uses" : "refuses"} regular voice for $name`, async ({ options }) => {
+    await expect(openVoiceCall({ ...options, waitMs: 0 })).resolves.toBe(regular);
+    const session = appAtomRegistry.get(voiceSessionAtom);
+    if (regular) {
+      expect(session).not.toBeNull();
+      expect(session).not.toHaveProperty("live");
+      expect(spies.alert).not.toHaveBeenCalled();
+    } else {
+      expect(session).toBeNull();
+      expect(spies.alert).toHaveBeenCalledExactlyOnceWith(
+        "Voice is off on iOS 26.4 and later, where it crashes for now",
+        expect.stringContaining("GPT-Live"),
+      );
+    }
+  });
 });
 
 describe("openVoiceCall with another thread", () => {
