@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useImperativeHandle, useState, type ReactNode, type RefObject } from "react";
 import { I18nManager, Platform, type ViewStyle } from "react-native";
 import Animated, {
   FadeIn,
@@ -45,14 +45,31 @@ const EXPANDED_EDITOR_INSET = 14;
 // Room under the expanded editor for the toolbar row.
 const EXPANDED_EDITOR_BOTTOM = 52;
 
+export interface CompactEditorMeasurement {
+  readonly width: number;
+  readonly height: number;
+  readonly compactWidth: number;
+}
+
+export interface CompactEditorLayout {
+  readonly initial?: CompactEditorMeasurement;
+  readonly ref: RefObject<CompactEditorMeasurement | null>;
+}
+
 /** `hasContent`: a draft, or a placeholder that wraps (`placeholderHint`), so it may need the row. */
 export function useCompactComposerEditor(
   text: ScaledTextRole,
   hasContent: boolean,
   animate: boolean,
+  measurement?: CompactEditorLayout,
 ) {
-  const [contentSize, setContentSize] = useState({ width: 0, height: 0 });
-  const [compactWidth, setCompactWidth] = useState(0);
+  const [contentSize, setContentSize] = useState(measurement?.initial ?? { width: 0, height: 0 });
+  const [compactWidth, setCompactWidth] = useState(measurement?.initial?.compactWidth ?? 0);
+  useImperativeHandle(
+    measurement?.ref,
+    () => ({ width: contentSize.width, height: contentSize.height, compactWidth }),
+    [contentSize, compactWidth],
+  );
   const contentHeight = contentSize.height;
   const rowWidth = useSharedValue(0);
   const editorX = useSharedValue(0);

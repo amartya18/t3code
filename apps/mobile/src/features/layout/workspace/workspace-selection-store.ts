@@ -17,6 +17,7 @@ import {
 import { loadPreferences, savePreferencesPatch } from "../../../persistence/imperative";
 import { rootStackState, type RootStackNavigation } from "../../../lib/root-stack-reset";
 import { workspaceRoutesOf } from "../workspace-overlay-routes";
+import type { HomeFeedViewport } from "../../home/HomeFeedOpening.fork";
 import type { ThreadWorkGroupScrollPosition } from "../../threads/thread-feed-scroll-position";
 import type { WorkspaceSelections } from "../../../persistence/mobile-preferences";
 import { appAtomRegistry } from "../../../state/atom-registry";
@@ -165,9 +166,15 @@ export const workspaceSelectionCheck: WorkspaceSelectionCheck = {
   issue: (selection) => !environmentRemoved(selection.environmentId),
 };
 
+const MAX_HOME_POSITIONS = 8;
+interface WorkspaceThreadPosition {
+  readonly anchor: ThreadWorkGroupScrollPosition | undefined;
+  readonly homeViewport?: HomeFeedViewport;
+}
+
 // Where each Home thread was read when its screen closed, so switching between Main and the
 // Orchestrator returns to the same place.
-const homePositions = new Map<string, ThreadWorkGroupScrollPosition>();
+const homePositions = new Map<string, WorkspaceThreadPosition>();
 
 export function workspaceThreadKeepsPosition(_environmentId: EnvironmentId, threadId: ThreadId) {
   return isHomeAgentThreadId(threadId);
@@ -176,15 +183,22 @@ export function workspaceThreadKeepsPosition(_environmentId: EnvironmentId, thre
 export function leaveWorkspaceThreadPosition(
   environmentId: EnvironmentId,
   threadId: ThreadId,
-  position: ThreadWorkGroupScrollPosition | undefined,
+  position: WorkspaceThreadPosition,
 ) {
   if (!isHomeAgentThreadId(threadId)) return;
   const key = scopedThreadKey(environmentId, threadId);
-  if (position) homePositions.set(key, position);
-  else homePositions.delete(key);
+  homePositions.delete(key);
+  if (position.anchor || position.homeViewport) homePositions.set(key, position);
+  if (REMEMBERS && homePositions.size > MAX_HOME_POSITIONS) {
+    const oldest = homePositions.keys().next().value;
+    if (oldest !== undefined) homePositions.delete(oldest);
+  }
 }
 
-export function workspaceThreadReturnPosition(environmentId: EnvironmentId, threadId: ThreadId) {
+export function workspaceThreadReturnPosition(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+): WorkspaceThreadPosition | undefined {
   return isHomeAgentThreadId(threadId)
     ? homePositions.get(scopedThreadKey(environmentId, threadId))
     : undefined;
