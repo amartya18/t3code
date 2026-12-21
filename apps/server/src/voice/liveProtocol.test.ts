@@ -121,22 +121,90 @@ it("releases a handoff once, only after the matching blocked turn completes", ()
   expect(session.waiting).toBe(false);
 });
 
+function speaker(session: RealtimeSession) {
+  let ids = 0;
+  return {
+    say: (delta: string) =>
+      session.receive("thread/realtime/transcript/delta", { role: "user", delta }),
+    delegate(text: string, ...lines: Array<["user" | "assistant", string]>) {
+      ids += 1;
+      const turnId = `turn-${ids}`;
+      session.receive("thread/realtime/itemAdded", {
+        item: {
+          type: "handoff_request",
+          handoff_id: `delegation-${ids}`,
+          input_transcript: text,
+          active_transcript: lines.map(([role, line]) => ({ role, text: line })),
+        },
+      });
+      session.receive("turn/started", { turn: { id: turnId } });
+      session.receive("hook/completed", { ...blocked, turnId });
+      return session.receive("turn/completed", { turn: { id: turnId } });
+    },
+  };
+}
+
+it("sends a request the user says again, but not GPT-Live's own re-sends of it", () => {
+  const { say, delegate } = speaker(connected());
+  say(" Yes");
+  say(".");
+  expect(delegate("Yes.")).toMatchObject({ text: "Yes." });
+  expect(delegate("Yes.")).toBeUndefined();
+  say(" Yes ");
+  expect(delegate("Yes")).toMatchObject({ text: "Yes" });
+  expect(delegate("Yes")).toBeUndefined();
+  say(" Said yesterday ");
+  expect(delegate("Yes")).toBeUndefined();
+});
+
+it("doesn't take words that arrive after their own request for a repeat", () => {
+  const { say, delegate } = speaker(connected());
+  expect(delegate("Yes")).toMatchObject({ text: "Yes" });
+  say(" Yes");
+  expect(delegate("Yes")).toBeUndefined();
+  say(" Yes");
+  expect(delegate("Yes")).toMatchObject({ text: "Yes" });
+});
+
+it("gives Main the exchange GPT-Live kept to itself, once", () => {
+  const { say, delegate } = speaker(connected());
+  say(" Ask me before you add maple. Yes ");
+  const first = delegate(
+    "Yes",
+    ["user", " Ask me before you add maple. "],
+    ["assistant", "Are you sure?"],
+    ["user", " Yes "],
+  );
+  expect(first).toMatchObject({
+    text: "Yes\n\nSaid just before in the call:\n> Me: Ask me before you add maple.\n> GPT-Live: Are you sure?",
+  });
+  say(" Now birch. Yes ");
+  expect(
+    delegate(
+      "Yes",
+      ["assistant", "Understood."],
+      ["user", " Yes "],
+      ["user", " Now birch. "],
+      ["assistant", "Sure about birch?"],
+      ["user", " Yes "],
+    ),
+  ).toMatchObject({
+    text: "Yes\n\nSaid just before in the call:\n> Me: Now birch.\n> GPT-Live: Sure about birch?",
+  });
+  say(" Count them. ");
+  expect(
+    delegate("Count them.", ["assistant", "Both are done."], ["user", " Count them. "]),
+  ).toMatchObject({ text: "Count them." });
+
+  const { text } = first as { text: string };
+  expect(speaker(connected([text])).delegate("Yes")).toBeUndefined();
+});
+
 it("withholds new-id retries even after delayed or unrelated speech and on redial", () => {
   const session = connected(["Previous request"]);
-  let ids = 0;
-  const delegate = (text: string) => {
-    ids += 1;
-    const turnId = `turn-${ids}`;
-    session.receive("thread/realtime/itemAdded", {
-      item: { type: "handoff_request", handoff_id: `delegation-${ids}`, input_transcript: text },
-    });
-    session.receive("turn/started", { turn: { id: turnId } });
-    session.receive("hook/completed", { ...blocked, turnId });
-    return session.receive("turn/completed", { turn: { id: turnId } });
-  };
+  const { delegate } = speaker(session);
   expect(delegate("Pick blue.")).toMatchObject({ type: "handoff", text: "Pick blue." });
-  expect(delegate("Pick blue.")).toEqual({ type: "repeat" });
-  for (let i = 0; i < 69; i++) expect(delegate(" pick  BLUE! ")).toBeUndefined();
+  for (let i = 0; i < 70; i++) expect(delegate(" pick  BLUE! ")).toBeUndefined();
   expect(delegate("Pick red.")).toMatchObject({ text: "Pick red." });
   expect(delegate("Pick blue.")).toBeUndefined();
   session.receive("thread/realtime/transcript/delta", { role: "assistant", delta: " words" });

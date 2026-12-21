@@ -60,7 +60,6 @@ export const LiveVoiceEvent = Schema.Union([
     text: Schema.String,
   }),
   Schema.Struct({ type: Schema.Literal("heartbeat") }),
-  Schema.Struct({ type: Schema.Literal("repeat") }),
   Schema.Struct({
     type: Schema.Literal("ended"),
     reason: Schema.Literals(["busy", "changed", "setup", "allowance", "disconnected"]),

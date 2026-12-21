@@ -106,9 +106,6 @@ function connect(call: NativeCall, thread: VoiceSession["thread"], peer: VoiceSe
     if (event.type === "heartbeat") {
       void call.heartbeat(id).catch(() => fail());
     }
-    if (event.type === "repeat") {
-      updateVoiceSession(({ live }) => (live ? { live: { ...live, repeat: true } } : {}));
-    }
     if (event.type === "answer") {
       answered = true;
       voiceLog("live answer");

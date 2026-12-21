@@ -69,4 +69,4 @@ To go back to regular voice, turn the switch off. If the allowance runs out or c
 
 On iOS 26.4 and later, including iOS 27, regular voice stays off because its speech engine crashes there. GPT-Live doesn't use that engine, so you can still call Main from the voice button. With GPT-Live off or unavailable, you can't make voice calls. Calls from agents, callbacks from Recents, and the voice Shortcut need regular voice, so they stay off too.
 
-Hang up to stop voice. Ask Main explicitly to cancel work. Calling back on the same pairing within 15 minutes restores recent context. The server holds repeated requests during a call and checks the last 24 Main messages on redial. Different wording can still trigger a second action. Check Main before retrying consequential work.
+Hang up to stop voice. Ask Main explicitly to cancel work. Calling back on the same pairing within 15 minutes restores recent context. GPT-Live sometimes sends the same request again by itself. The server holds those copies. If you repeat a request yourself, it goes to Main again, so check Main before you repeat consequential work.

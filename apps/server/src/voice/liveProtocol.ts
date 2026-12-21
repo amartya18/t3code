@@ -1,6 +1,7 @@
 import type { LiveVoiceEvent } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 export const liveModel = "gpt-live-1.1-codex";
@@ -204,17 +205,39 @@ const requestKey = (text: string) =>
     .toLowerCase()
     .replace(/[.!?。！？]+$/u, "");
 
+const spokenLine = Schema.Struct({
+  role: Schema.Literals(["user", "assistant"]),
+  text: Schema.String,
+});
+const spokenLines = Schema.decodeUnknownOption(Schema.Array(spokenLine));
+type SpokenLine = typeof spokenLine.Type;
+
+const contextHeading = "Said just before in the call:";
+
+/** GPT-Live answers some speech itself, so "Yes" can refer to words Main never got. */
+function withContext(text: string, before: readonly SpokenLine[]) {
+  if (!before.length) return text;
+  const lines = before
+    .slice(-8)
+    .map(
+      (line) => `> ${line.role === "user" ? "Me" : "GPT-Live"}: ${line.text.trim().slice(0, 600)}`,
+    );
+  return `${text.trim()}\n\n${contextHeading}\n${lines.join("\n")}`;
+}
+
 export class RealtimeSession {
   private phase: "setup" | "starting" | "started" | "connected" = "setup";
   private readonly seen = new Set<string>();
   private readonly pending: Array<LiveEvent | undefined> = [];
   private readonly asked = new Set<string>();
+  private heard = "";
+  private late: string | undefined;
   private withheld = 0;
   private completed = 0;
   private turn: { id: string; blocked: boolean } | undefined;
 
   start(recent: readonly string[] = []) {
-    for (const text of recent) this.asked.add(requestKey(text));
+    for (const text of recent) this.asked.add(requestKey(text.split(contextHeading, 1)[0]!));
     this.phase = "starting";
   }
 
@@ -236,6 +259,30 @@ export class RealtimeSession {
       this.turn !== undefined ||
       this.pending.length > 0
     );
+  }
+
+  /** GPT-Live re-sends unanswered requests. Only a request the user just said is new. */
+  private takeSpeech(request: string) {
+    if (!` ${requestKey(this.heard)}`.endsWith(` ${request}`)) return false;
+    this.heard = "";
+    return true;
+  }
+
+  private unsentBefore(transcript: unknown) {
+    const lines = Option.getOrElse(spokenLines(transcript), () => []);
+    const before = lines.slice(
+      0,
+      Math.max(
+        0,
+        lines.findLastIndex(({ role }) => role === "user"),
+      ),
+    );
+    const sent = before.findLastIndex(
+      ({ role, text }) => role === "user" && this.asked.has(requestKey(text)),
+    );
+    const unsent = before.slice(sent + 1);
+    const first = unsent.findIndex(({ role }) => role === "user");
+    return first < 0 ? [] : unsent.slice(first);
   }
 
   receive(method: string, params: Record<string, unknown>): LiveEvent | undefined {
@@ -292,14 +339,23 @@ export class RealtimeSession {
         this.seen.add(id);
         const request = requestKey(text);
         if (!request) throw new Error();
-        if (this.asked.has(request)) {
-          this.pending.push(this.withheld++ === 0 ? { type: "repeat" } : undefined);
-        } else {
-          this.pending.push({ type: "handoff", id, text });
-          this.asked.add(request);
+        const spoken = this.takeSpeech(request);
+        if (this.asked.has(request) && !spoken) {
+          this.withheld++;
+          this.pending.push(undefined);
+          break;
         }
+        const before = this.unsentBefore(item.active_transcript);
+        this.pending.push({ type: "handoff", id, text: withContext(text, before) });
+        this.asked.add(request);
+        if (!spoken) this.late = request;
         break;
       }
+      case "thread/realtime/transcript/delta":
+        if (params.role !== "user" || typeof params.delta !== "string") break;
+        this.heard = (this.heard + params.delta).slice(-8000);
+        if (this.late && this.takeSpeech(this.late)) this.late = undefined;
+        break;
       case "turn/started": {
         const id = record(params.turn).id;
         if (this.phase !== "connected" || this.turn || typeof id !== "string") throw new Error();
