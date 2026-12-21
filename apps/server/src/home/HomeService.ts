@@ -290,7 +290,7 @@ function formatQuietSince(lines: ReadonlyArray<string>): ReadonlyArray<string> {
 }
 
 const RESULT_LINE =
-  "Only you can see this result. Tell the user in one short message, written from this text: the outcome and anything it still waits on in the same sentence, the decision or next step it needs, links worth having, and any image as `![alt](path)`, not as a link or with a render tool. Keep the rest for when they ask, and open the thread only if they want more than this text holds. Stay quiet only if they already know all of it.";
+  "Only you can see this result. Tell the user in one short message, written from this text: the outcome and anything it still waits on in the same sentence, any decision it puts to the user, asked as a question even if it's optional or you'd recommend an answer, the next step it needs, links worth having, and any image as `![alt](path)`, not as a link or with a render tool. Keep the rest for when they ask, and open the thread only if they want more than this text holds. Stay quiet only if they already know all of it.";
 
 function formatMainNotice(
   notice: ResolvedNotice & { readonly kind: Exclude<MainNotifyInput["kind"], "log"> },
@@ -428,7 +428,7 @@ function repliedRunIds(records: ReplyRecords): ReadonlySet<RunId> {
 const resendText = (text: string, shown: string) =>
   shown === ""
     ? `Your earlier turn on this result didn't finish, and the user has read nothing from you since. Tell them now.\n${text}`
-    : `${text.replace(`${RESULT_LINE}\n`, "")}\nYou were sent this result before, and that turn didn't finish. Since then the user has read this from you: ${JSON.stringify(shown)}. Tell them only what that leaves out of the outcome or a decision they must make. If it leaves out neither, end your turn with no text at all.`;
+    : `${text.replace(`${RESULT_LINE}\n`, "")}\nYou were sent this result before, and that turn didn't finish. Since then the user has read this from you: ${JSON.stringify(shown)}. Tell them only what that leaves out of the outcome or a decision it puts to them. If it leaves out neither, end your turn with no text at all.`;
 const NUDGE_LINE =
   "You ended your turn without telling the user about this result. If they already know everything it says, end your turn with no text. Otherwise tell them now in one short message.";
 

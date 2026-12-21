@@ -952,6 +952,7 @@ it.effect("a result Main leaves unanswered is retried or nudged once, then left"
     expect(afterStop.messageId).toMatch(/:after-next-turn$/);
     expect(afterStop.text).toContain('from you: "Let me check\\n\\nNothing new."');
     expect(afterStop.text).toContain("Report from stopped.");
+    expect(afterStop.text).not.toContain("Tell the user in one short message");
     runs.set(runOf(afterStop.messageId), "interrupted");
     expect(yield* reconcile).toEqual([]);
     expect(homeFolder.quietLog).toHaveLength(2);
