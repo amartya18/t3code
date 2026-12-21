@@ -122,6 +122,9 @@ turns from notifying.
   each one. A result Main left without a reply gets one more turn, and one
   that keeps losing its turn waits until Main completes another. A turn that
   fails at once, as at a usage limit, would otherwise use up every attempt.
+  Text from a turn that failed or was cut off by a restart isn't an answer: it
+  can be the provider's own error, and in the continuation Main can believe its
+  lost reply was sent. The resend quotes what the user did read.
   Only an exact repeat of a result is dropped; Main judges a reworded one,
   since dropping it would lose an answer to a follow-up question.
 - A restart holds a thread's queue until the user writes, which would strand a

@@ -840,13 +840,13 @@ it.effect("a result Main leaves unanswered is retried or nudged once, then left"
       });
     });
 
-    const reply = (runId: string) =>
+    const reply = (runId: string, text = "Done.") =>
       messages.set(main, [
         ...(messages.get(main) ?? []),
         {
           id: `reply:${runId}`,
           role: "assistant",
-          text: "Done.",
+          text,
           runId: RunId.make(runId),
           attachments: [],
         },
@@ -901,11 +901,11 @@ it.effect("a result Main leaves unanswered is retried or nudged once, then left"
 
     const failed = yield* result("failed");
     runs.set(failed, "failed");
+    reply(failed, "You've hit your 5-hour limit");
     const [retry] = yield* reconcile;
     if (retry === undefined) throw new Error("The result was not retried.");
     expect(retry.messageId).toMatch(/:retry$/);
-    expect(retry.text).toMatch(/^Your earlier turn ended before you replied to this result\./);
-    expect(retry.text).toContain("If you have told the user since, end your turn with no text.");
+    expect(retry.text).toContain("You've hit your 5-hour limit");
     expect(retry.text).toContain("Report from failed.");
     runs.set(runOf(retry.messageId), "failed");
     latestRuns.set(main, runOf(retry.messageId));
@@ -953,6 +953,14 @@ it.effect("a result Main leaves unanswered is retried or nudged once, then left"
     expect(yield* reconcile).toEqual([]);
     runs.set("run:carried-on", "completed");
     reply("run:carried-on");
+    const [afterCut, ...others] = yield* reconcile;
+    if (afterCut === undefined) throw new Error("The cut-off result was not sent again.");
+    expect(others).toEqual([]);
+    expect(afterCut.messageId).toMatch(/:retry$/);
+    expect(afterCut.text).toContain('All the user read from it is "Done."');
+    expect(afterCut.text).toContain("Report from cut-off.");
+    runs.set(runOf(afterCut.messageId), "completed");
+    reply(runOf(afterCut.messageId));
     expect(yield* reconcile).toEqual([]);
   }).pipe(Effect.provide(layer));
 });

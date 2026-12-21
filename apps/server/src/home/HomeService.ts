@@ -384,10 +384,12 @@ function runWithContinuations(
   return chain;
 }
 
-function repliedRunIds(records: {
+interface ReplyRecords {
   readonly messages: ReadonlyArray<OrchestrationV2ConversationMessage>;
   readonly turnItems: ReadonlyArray<OrchestrationV2TurnItem>;
-}): ReadonlySet<RunId> {
+}
+
+function shownReplies(records: ReplyRecords): ReadonlyArray<OrchestrationV2ConversationMessage> {
   const commentary = new Set(
     records.turnItems.flatMap((item) =>
       item.type === "assistant_message" && item.phase === "commentary" && item.delivery !== "async"
@@ -395,12 +397,16 @@ function repliedRunIds(records: {
         : [],
     ),
   );
-  const replied = new Set<RunId>();
-  for (const message of records.messages) {
-    const shown =
-      message.attachments.length > 0 || (message.text.trim() !== "" && !commentary.has(message.id));
-    if (shown && message.runId !== null) replied.add(message.runId);
-  }
+  return records.messages.filter(
+    (message) =>
+      message.attachments.length > 0 || (message.text.trim() !== "" && !commentary.has(message.id)),
+  );
+}
+
+function repliedRunIds(records: ReplyRecords): ReadonlySet<RunId> {
+  const replied = new Set(
+    shownReplies(records).flatMap(({ runId }) => (runId === null ? [] : [runId])),
+  );
   for (const item of records.turnItems) {
     if (item.runId === null || item.type === "assistant_message") continue;
     const shows =
@@ -414,8 +420,11 @@ function repliedRunIds(records: {
   return replied;
 }
 
-const RETRY_LINE =
-  "Your earlier turn ended before you replied to this result. If you have told the user since, end your turn with no text.";
+// After a restart Main can be sure that its cut-off reply was sent, so a resend quotes what was.
+const retryLine = (shown: string) =>
+  shown === ""
+    ? "Your earlier turn ended before you replied to this result. If you have told the user since, end your turn with no text."
+    : `Your earlier turn on this result was cut off. All the user read from it is ${JSON.stringify(shown)}. If that or a message you sent after it states the result itself, end your turn with no text. Otherwise tell them now.`;
 const NUDGE_LINE =
   "You ended your turn without telling the user about this result. If they already know everything it says, end your turn with no text. Otherwise tell them now in one short message.";
 
@@ -852,9 +861,11 @@ const make = Effect.gen(function* () {
         (["after-next-turn", "nudge", "retry"] as const).find(
           (attempt) => attempts[attempt] !== undefined,
         ) ?? "first";
-      const current = runWithContinuations(runs, attempts[latest]?.runId).at(-1);
+      const chain = runWithContinuations(runs, attempts[latest]?.runId);
+      const current = chain.at(-1);
       if (current === undefined || continuing.has(current.id)) return [];
-      const run = RESULT_RUNS[current.status];
+      const ended = RESULT_RUNS[current.status];
+      const run = ended === "completed" && chain.length > 1 ? "lost" : ended;
       if (run === null) return [];
       const step = RESULT_STEPS[latest][run];
       const held =
@@ -868,26 +879,26 @@ const make = Effect.gen(function* () {
               first,
               notification: first.notification,
               step,
-              runIds: Object.values(attempts).flatMap((message) =>
-                runWithContinuations(runs, message.runId).map(({ id }) => id),
-              ),
+              chains: Object.values(attempts).map(({ runId }) => runWithContinuations(runs, runId)),
             },
           ];
     });
     if (due.length === 0) return;
-    const dueRunIds = due.flatMap(({ runIds }) => runIds);
-    const replied = repliedRunIds(
-      yield* threads
-        .getThreadRecords(main.id, ["messages", "turnItems"], {
-          messageRoles: ["assistant"],
-          messageRunIds: dueRunIds,
-          turnItemRunIds: dueRunIds,
-          turnItemTypes: REPLY_ITEM_TYPES,
-        })
-        .pipe(Effect.mapError(readFailure)),
-    );
-    for (const { key, first, notification, step, runIds } of due) {
-      if (runIds.some((runId) => replied.has(runId))) {
+    const dueRunIds = due.flatMap(({ chains }) => chains.flat().map(({ id }) => id));
+    const records = yield* threads
+      .getThreadRecords(main.id, ["messages", "turnItems"], {
+        messageRoles: ["assistant"],
+        messageRunIds: dueRunIds,
+        turnItemRunIds: dueRunIds,
+        turnItemTypes: REPLY_ITEM_TYPES,
+      })
+      .pipe(Effect.mapError(readFailure));
+    const replied = repliedRunIds(records);
+    for (const { key, first, notification, step, chains } of due) {
+      // A failed turn's text can be the provider's own error, such as a usage limit.
+      if (
+        chains.some(([run]) => run && RESULT_RUNS[run.status] !== "lost" && replied.has(run.id))
+      ) {
         answeredResults.add(key);
         continue;
       }
@@ -905,9 +916,15 @@ const make = Effect.gen(function* () {
         yield* Effect.logWarning("Main never answered a result", { key });
         continue;
       }
+      const runIds = new Set(chains.flat().map(({ id }) => id));
+      const shown = shownReplies(records)
+        .filter(({ runId }) => runId !== null && runIds.has(runId))
+        .map(({ text }) => text.trim())
+        .join("\n\n")
+        .trim();
       yield* deliver(
         main.id,
-        step === "nudge" ? `${head}\n${NUDGE_LINE}` : `${RETRY_LINE}\n${first.text}`,
+        step === "nudge" ? `${head}\n${NUDGE_LINE}` : `${retryLine(shown)}\n${first.text}`,
         notification,
         { noticeId: resultDeliveryKey(key, step) },
       ).pipe(
