@@ -4973,7 +4973,7 @@ const layerScratchPromotionTest = ThreadWorkspaceService.layer.pipe(
         projectId: ProjectId.make("orchestrator"),
         workspaceRoot: "/home-agent/orchestrator",
       }),
-      appendQuietLog: () => Effect.void,
+      appendQuietLog: () => Effect.succeed(true),
     }),
   ),
   Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),

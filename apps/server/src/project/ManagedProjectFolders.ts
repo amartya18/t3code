@@ -169,8 +169,14 @@ export class ManagedProjectFolders extends Context.Service<
       { readonly projectId: ProjectId; readonly workspaceRoot: string },
       NamedProjectError
     >;
-    /** Adds a line to the quiet log in Home's folder, which keeps only the newest lines. */
-    readonly appendQuietLog: (line: string) => Effect.Effect<void, NamedProjectFolderError>;
+    /**
+     * Adds a line to the quiet log in Home's folder, which keeps only the newest
+     * lines. Skips it when a kept line contains `unlessLogged`. Returns whether it was added.
+     */
+    readonly appendQuietLog: (
+      line: string,
+      unlessLogged?: string,
+    ) => Effect.Effect<boolean, NamedProjectFolderError>;
   }
 >()("t3/project/ManagedProjectFolders") {}
 
@@ -749,7 +755,7 @@ const make = Effect.gen(function* () {
       title: "Orchestrator",
       icon: "workflow",
     }),
-    appendQuietLog: Effect.fn("ManagedProjectFolders.appendQuietLog")((line) => {
+    appendQuietLog: Effect.fn("ManagedProjectFolders.appendQuietLog")((line, unlessLogged) => {
       const file = path.join(homeFolder, QUIET_LOG_FILE);
       const folderError = (cause: unknown) =>
         new NamedProjectFolderError({ folder: homeFolder, cause });
@@ -761,9 +767,11 @@ const make = Effect.gen(function* () {
               () => Effect.succeed(""),
             ),
           );
+          if (unlessLogged !== undefined && current.includes(unlessLogged)) return false;
           const lines = [...current.split("\n").filter((entry) => entry !== ""), line];
           yield* fileSystem.makeDirectory(homeFolder, { recursive: true });
           yield* fileSystem.writeFileString(file, `${lines.slice(-QUIET_LOG_LINES).join("\n")}\n`);
+          return true;
         }).pipe(Effect.mapError(folderError)),
       );
     }),

@@ -964,6 +964,8 @@ describe("layer", () => {
           Layer.succeed(HomeService.HomeService, {
             archiveFormerHomes: Effect.void,
             dropGoneOrchestrator: Effect.void,
+            reconcileResults: Effect.void,
+            recoverAfterRestart: Effect.void,
             mirrorCustomMode: Effect.sync(() => void mirrors.count++),
             report: ({ events }) =>
               reporting.fails

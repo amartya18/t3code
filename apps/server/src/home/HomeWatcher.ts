@@ -43,6 +43,7 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as DirectAgentActivity from "../relay/DirectAgentActivity.ts";
+import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
   askText,
@@ -855,6 +856,11 @@ export const layer = Layer.effectDiscard(
       if (launcher(current.threadId) || launcher(current.orchestratorThreadId)) {
         yield* linked.homeMayHaveLaunched;
       }
+      if (launcher(current.threadId)) {
+        yield* home.reconcileResults.pipe(
+          Effect.catchCause((cause) => Effect.logWarning("Home result reconcile failed", cause)),
+        );
+      }
       if (launcher(current.orchestratorThreadId)) {
         yield* home.dropGoneOrchestrator.pipe(
           Effect.catchCause((cause) => Effect.logWarning("Home Orchestrator check failed", cause)),
@@ -969,6 +975,11 @@ export const layer = Layer.effectDiscard(
     yield* home.dropGoneOrchestrator.pipe(
       Effect.catchCause((cause) =>
         Effect.logWarning("Home start-up Orchestrator check failed", cause),
+      ),
+    );
+    yield* forkParked(
+      home.recoverAfterRestart.pipe(
+        Effect.catchCause((cause) => Effect.logWarning("Home restart recovery failed", cause)),
       ),
     );
     yield* watchesChange.pipe(
