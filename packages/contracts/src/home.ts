@@ -491,7 +491,7 @@ export type OrchestratorSendInput = typeof OrchestratorSendInput.Type;
 export const MainNotifyInput = Schema.Struct({
   kind: Schema.Literals(["ask", "failure", "result", "log"]).annotate({
     description:
-      "ask: a thread can't go on without the user. failure: a job failed and a retry won't help. result: an outcome the user asked for, also when it leaves them a decision. log: any other finished work; never wakes Main.",
+      "ask: a thread is waiting on the user. failure: a job failed and a retry won't help. result: an outcome the user asked for, also when the finished work leaves them a decision. log: any other finished work; never wakes Main.",
   }),
   threadId: ThreadId.annotate({ description: "The thread the notice is about." }),
   environmentId: Schema.optional(EnvironmentId).annotate({
