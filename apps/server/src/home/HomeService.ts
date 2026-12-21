@@ -422,11 +422,11 @@ function repliedRunIds(records: ReplyRecords): ReadonlySet<RunId> {
 
 // After a restart Main can be sure that its cut-off reply was sent, so a resend quotes what was.
 const retryLine = (shown: string) =>
-  `Your earlier turn on this result was cut off. ${
+  `Your earlier turn on this result didn't finish. ${
     shown === ""
-      ? "The user has read nothing from you since."
-      : `All the user has read from you since is ${JSON.stringify(shown)}.`
-  } If that states the result itself, end your turn with no text. Otherwise tell them now.`;
+      ? "The user has read nothing from you since. Tell them now."
+      : `All the user has read from you since is ${JSON.stringify(shown)}. If that states the result itself, end your turn with no text. Otherwise tell them now.`
+  }`;
 const NUDGE_LINE =
   "You ended your turn without telling the user about this result. If they already know everything it says, end your turn with no text. Otherwise tell them now in one short message.";
 
@@ -903,10 +903,8 @@ const make = Effect.gen(function* () {
       .pipe(Effect.mapError(readFailure));
     const replied = repliedRunIds(records);
     for (const { key, first, notification, step, chains, runIdsSince } of due) {
-      // A failed turn's text can be the provider's own error, such as a usage limit.
-      if (
-        chains.some(([run]) => run && RESULT_RUNS[run.status] !== "lost" && replied.has(run.id))
-      ) {
+      // An unfinished turn's text can be a half reply or the provider's own error, such as a usage limit.
+      if (chains.some(([run]) => run?.status === "completed" && replied.has(run.id))) {
         answeredResults.add(key);
         continue;
       }

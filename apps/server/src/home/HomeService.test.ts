@@ -939,6 +939,7 @@ it.effect("a result Main leaves unanswered is retried or nudged once, then left"
     reply(answered);
     const stopped = yield* result("stopped");
     runs.set(stopped, "interrupted");
+    reply(stopped, "Let me check");
     latestRuns.set(main, stopped);
     expect(yield* reconcile).toEqual([]);
     latestRuns.set(main, "run:user-turn");
@@ -949,7 +950,7 @@ it.effect("a result Main leaves unanswered is retried or nudged once, then left"
     if (afterStop === undefined) throw new Error("The stopped result was not sent again.");
     expect(more).toEqual([]);
     expect(afterStop.messageId).toMatch(/:after-next-turn$/);
-    expect(afterStop.text).toContain('All the user has read from you since is "Nothing new."');
+    expect(afterStop.text).toContain('is "Let me check\\n\\nNothing new."');
     expect(afterStop.text).toContain("Report from stopped.");
     runs.set(runOf(afterStop.messageId), "interrupted");
     expect(yield* reconcile).toEqual([]);
