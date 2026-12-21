@@ -60,7 +60,11 @@ export function liveVoiceError(reason: EndReason) {
     case "changed":
       return m(msg("Check Main and Orchestrator before calling again."));
     case "allowance":
-      return m(msg("Codex could not confirm included usage. Check your plan and limits."));
+      return m(
+        msg(
+          "Codex could not confirm included usage. Check its connection, sign-in, plan and limits.",
+        ),
+      );
     case "setup":
       return m(
         msg(

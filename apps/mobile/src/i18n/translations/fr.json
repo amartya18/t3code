@@ -11651,7 +11651,7 @@
   "c160b7e3d8069093": "Les appels sortants utilisent le quota Codex inclus. OpenAI reçoit le son, les échanges récents, les questions en attente et les réponses. Votre serveur conserve les transcriptions et envoie les demandes à Main. T3 n’enregistre pas le son.",
   "81e4c0f466d59afa": "GPT-Live est utilisé sur un autre appareil.",
   "6c8864a49b363531": "Vérifiez Main et Orchestrator avant de rappeler.",
-  "0ab8b4cf3f40354b": "Codex n’a pas pu confirmer le quota inclus. Vérifiez votre forfait et vos limites.",
+  "e773aaf7bafb610b": "Codex n’a pas pu confirmer le quota inclus. Vérifiez sa connexion réseau, son authentification, votre forfait et vos limites.",
   "693cbc2c6a16db79": "GPT-Live est indisponible. Vérifiez la configuration du serveur, les autorisations de jumelage et la connexion à Codex.",
   "6144bcf5c61c2443": "GPT-Live est déconnecté. Rappelez pour vous reconnecter.",
   "d3655c9513bd21ac": "Pour utiliser la voix habituelle, désactivez GPT-Live dans Paramètres → Voix.",

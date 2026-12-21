@@ -11588,7 +11588,7 @@
   "c160b7e3d8069093": "As chamadas feitas usam a franquia incluída do Codex. A OpenAI recebe áudio, conversas recentes, perguntas em aberto e respostas. Seu servidor guarda as transcrições e envia solicitações ao Main. O T3 não grava áudio.",
   "81e4c0f466d59afa": "O GPT-Live está em uso em outro dispositivo.",
   "6c8864a49b363531": "Confira Main e Orchestrator antes de ligar de novo.",
-  "0ab8b4cf3f40354b": "O Codex não conseguiu confirmar a franquia incluída. Confira seu plano e limites.",
+  "e773aaf7bafb610b": "O Codex não conseguiu confirmar a franquia incluída. Confira a conexão, o login, o plano e os limites.",
   "693cbc2c6a16db79": "GPT-Live indisponível. Confira a configuração do servidor, as permissões de pareamento e o login no Codex.",
   "6144bcf5c61c2443": "O GPT-Live foi desconectado. Ligue novamente para reconectar.",
   "d3655c9513bd21ac": "Para usar a voz normal, desative o GPT-Live em Configurações → Voz.",

@@ -11630,7 +11630,7 @@
   "c160b7e3d8069093": "Ausgehende Anrufe nutzen dein enthaltenes Codex-Kontingent. OpenAI erhält Audio, letzte Nachrichten, offene Fragen und Antworten. Dein Server speichert Transkripte und sendet Anfragen an Main. T3 zeichnet kein Audio auf.",
   "81e4c0f466d59afa": "GPT-Live wird auf einem anderen Gerät verwendet.",
   "6c8864a49b363531": "Prüfe vor dem nächsten Anruf Main und Orchestrator.",
-  "0ab8b4cf3f40354b": "Codex konnte das enthaltene Kontingent nicht bestätigen. Prüfe deinen Tarif und deine Limits.",
+  "e773aaf7bafb610b": "Codex konnte das enthaltene Kontingent nicht bestätigen. Prüfe Verbindung, Anmeldung, Tarif und Limits.",
   "693cbc2c6a16db79": "GPT-Live ist nicht verfügbar. Prüfe Servereinrichtung, Kopplungsrechte und Codex-Anmeldung.",
   "6144bcf5c61c2443": "GPT-Live wurde getrennt. Rufe erneut an, um die Verbindung wiederherzustellen.",
   "d3655c9513bd21ac": "Um die normale Spracheingabe zu nutzen, schalte GPT-Live unter Einstellungen → Spracheingabe aus.",

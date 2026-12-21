@@ -197,8 +197,11 @@ export function record(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+const contextHeading = "Said just before in the call:";
+
 const requestKey = (text: string) =>
   text
+    .split(contextHeading, 1)[0]!
     .normalize("NFKC")
     .trim()
     .replace(/\s+/g, " ")
@@ -210,9 +213,7 @@ const spokenLine = Schema.Struct({
   text: Schema.String,
 });
 const spokenLines = Schema.decodeUnknownOption(Schema.Array(spokenLine));
-type SpokenLine = typeof spokenLine.Type;
-
-const contextHeading = "Said just before in the call:";
+export type SpokenLine = typeof spokenLine.Type;
 
 /** GPT-Live answers some speech itself, so "Yes" can refer to words Main never got. */
 function withContext(text: string, before: readonly SpokenLine[]) {
@@ -236,8 +237,9 @@ export class RealtimeSession {
   private completed = 0;
   private turn: { id: string; blocked: boolean } | undefined;
 
-  start(recent: readonly string[] = []) {
-    for (const text of recent) this.asked.add(requestKey(text.split(contextHeading, 1)[0]!));
+  /** GPT-Live can hand over a line of its history as if it were just said. */
+  start(history: readonly SpokenLine[] = []) {
+    for (const { role, text } of history) if (role === "user") this.asked.add(requestKey(text));
     this.phase = "starting";
   }
 
@@ -270,18 +272,13 @@ export class RealtimeSession {
 
   private unsentBefore(transcript: unknown) {
     const lines = Option.getOrElse(spokenLines(transcript), () => []);
-    const before = lines.slice(
-      0,
-      Math.max(
-        0,
-        lines.findLastIndex(({ role }) => role === "user"),
-      ),
-    );
+    const request = lines.findLastIndex(({ role }) => role === "user");
+    const before = lines.slice(0, Math.max(0, request));
     const sent = before.findLastIndex(
       ({ role, text }) => role === "user" && this.asked.has(requestKey(text)),
     );
     const unsent = before.slice(sent + 1);
-    const first = unsent.findIndex(({ role }) => role === "user");
+    const first = unsent.findIndex(({ role, text }) => role === "user" || /\?\s*$/.test(text));
     return first < 0 ? [] : unsent.slice(first);
   }
 
@@ -348,7 +345,7 @@ export class RealtimeSession {
         const before = this.unsentBefore(item.active_transcript);
         this.pending.push({ type: "handoff", id, text: withContext(text, before) });
         this.asked.add(request);
-        if (!spoken) this.late = request;
+        if (!spoken && !this.heard.trim()) this.late = request;
         break;
       }
       case "thread/realtime/transcript/delta":

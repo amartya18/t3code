@@ -1,4 +1,3 @@
-import * as DateTime from "effect/DateTime";
 import * as Queue from "effect/Queue";
 import * as Deferred from "effect/Deferred";
 import * as Cause from "effect/Cause";
@@ -36,8 +35,14 @@ import { ServerConfig } from "../config.ts";
 import * as HomeService from "../home/HomeService.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
-import { openCodex, voiceInstallation, type HistoryLine } from "./liveCodex.ts";
-import { isLiveFailure, LiveFailure, LiveTrace, type LiveEvent } from "./liveProtocol.ts";
+import { openCodex, voiceInstallation } from "./liveCodex.ts";
+import {
+  isLiveFailure,
+  LiveFailure,
+  LiveTrace,
+  type LiveEvent,
+  type SpokenLine,
+} from "./liveProtocol.ts";
 
 interface VoiceLease {
   readonly sessionId: string;
@@ -114,8 +119,8 @@ function isRoutingReply(text: string) {
   );
 }
 
-function history(messages: readonly OrchestrationV2ConversationMessage[], previous: HistoryLine[]) {
-  const items: HistoryLine[] = [];
+function history(messages: readonly OrchestrationV2ConversationMessage[], previous: SpokenLine[]) {
+  const items: SpokenLine[] = [];
   let remaining = 3500;
   for (const msg of messages.toReversed()) {
     if (
@@ -141,12 +146,8 @@ function history(messages: readonly OrchestrationV2ConversationMessage[], previo
 function endReason(failure: LiveFailure | undefined, fallback: string) {
   const reason = failure?.kind ?? fallback;
   if (reason === "busy" || reason === "changed" || reason === "allowance") return reason;
-  if (failure?.method === "account/rateLimits/read") return "allowance";
-  if (
-    ["version", "invalid", "unavailable"].includes(reason) ||
-    failure?.method?.startsWith("account/")
-  )
-    return "setup";
+  if (failure?.method?.startsWith("account/")) return "allowance";
+  if (["version", "invalid", "unavailable"].includes(reason)) return "setup";
   return "disconnected";
 }
 
@@ -236,19 +237,12 @@ export const makeLiveVoice = Effect.fn("LiveVoice.make")(function* (session: Aut
         recentMessageLimit: 24,
       });
       const prefix = `live-voice:${key}:`;
-      const since = (yield* Clock.currentTimeMillis) - resumeWindowMs;
-      const recent = messages
-        .filter(
-          (m) =>
-            m.voiceRelay && m.id.startsWith(prefix) && DateTime.toEpochMillis(m.createdAt) >= since,
-        )
-        .map((m) => m.text);
       const requireCurrent = Effect.gen(function* () {
         if ((yield* current) !== worker)
           return yield* trace.fail(new LiveFailure({ kind: "changed" }));
       });
       yield* requireCurrent;
-      yield* codex.start(offer, history(messages, previous), questions, recent);
+      yield* codex.start(offer, history(messages, previous), questions);
       const handle = Effect.fn("LiveVoice.handle")(function* (event: LiveEvent) {
         if (event.type === "transcript") {
           yield* file.writeAll(new TextEncoder().encode(encode(event) + "\n"));

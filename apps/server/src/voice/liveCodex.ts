@@ -23,6 +23,7 @@ import {
   safeText,
   type LiveEvent,
   type LiveTrace,
+  type SpokenLine,
 } from "./liveProtocol.ts";
 
 const home = "/home/voice/.codex";
@@ -219,11 +220,6 @@ const launch = Effect.fn("LiveVoice.launch")(function* ({ cli, auth }: Installat
   );
 });
 
-export interface HistoryLine {
-  role: "user" | "assistant";
-  text: string;
-}
-
 const pinned = Schema.is(
   Schema.Struct({ userAgent: Schema.String.check(Schema.isStartingWith("t3_voice/0.177.4 ")) }),
 );
@@ -415,12 +411,11 @@ export const connectCodex = Effect.fn("LiveVoice.connectCodex")(function* (
   );
   const start = Effect.fn("LiveVoice.start")(function* (
     offer: string,
-    initialItems: HistoryLine[],
+    initialItems: SpokenLine[],
     questions: readonly string[],
-    recent: readonly string[] = [],
   ) {
     yield* check;
-    session.start(recent);
+    session.start(initialItems);
     yield* request("thread/realtime/start", {
       threadId,
       version: "v3",

@@ -11506,7 +11506,7 @@
   "c160b7e3d8069093": "Utgående samtal använder din inkluderade Codex-kvot. OpenAI får ljud, senaste chattar, öppna frågor och svar. Servern sparar utskrifter och skickar förfrågningar till Main. T3 spelar inte in ljud.",
   "81e4c0f466d59afa": "GPT-Live används på en annan enhet.",
   "6c8864a49b363531": "Kontrollera Main och Orchestrator innan du ringer igen.",
-  "0ab8b4cf3f40354b": "Codex kunde inte bekräfta den inkluderade kvoten. Kontrollera ditt abonnemang och dina gränser.",
+  "e773aaf7bafb610b": "Codex kunde inte bekräfta den inkluderade kvoten. Kontrollera anslutning, inloggning, abonnemang och gränser.",
   "693cbc2c6a16db79": "GPT-Live är inte tillgängligt. Kontrollera serverinställningar, parkopplingsbehörigheter och inloggning i Codex.",
   "6144bcf5c61c2443": "GPT-Live kopplades från. Ring igen för att återansluta.",
   "d3655c9513bd21ac": "Stäng av GPT-Live under Inställningar → Röst om du vill använda den vanliga rösten.",

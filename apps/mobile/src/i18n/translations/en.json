@@ -11394,7 +11394,7 @@
   "c160b7e3d8069093": "Outgoing calls use your included Codex allowance. OpenAI receives audio, recent chat, open questions and replies. Your server keeps transcripts and sends requests to Main. T3 does not record audio.",
   "81e4c0f466d59afa": "GPT-Live is in use on another device.",
   "6c8864a49b363531": "Check Main and Orchestrator before calling again.",
-  "0ab8b4cf3f40354b": "Codex could not confirm included usage. Check your plan and limits.",
+  "e773aaf7bafb610b": "Codex could not confirm included usage. Check its connection, sign-in, plan and limits.",
   "693cbc2c6a16db79": "GPT-Live is unavailable. Check the server setup, pairing permissions and Codex sign-in.",
   "6144bcf5c61c2443": "GPT-Live disconnected. Call again to reconnect.",
   "d3655c9513bd21ac": "To use regular voice, turn off GPT-Live in Settings → Voice.",

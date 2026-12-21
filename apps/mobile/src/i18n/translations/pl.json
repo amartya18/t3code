@@ -12584,7 +12584,7 @@
   "c160b7e3d8069093": "Połączenia wychodzące zużywają limit w ramach planu Codex. OpenAI otrzymuje dźwięk, ostatnie wiadomości, otwarte pytania i odpowiedzi. Serwer przechowuje transkrypcje i wysyła prośby do Main. T3 nie nagrywa dźwięku.",
   "81e4c0f466d59afa": "GPT-Live jest używany na innym urządzeniu.",
   "6c8864a49b363531": "Przed ponownym połączeniem sprawdź Main i Orchestrator.",
-  "0ab8b4cf3f40354b": "Codex nie mógł potwierdzić dostępnego limitu. Sprawdź plan i limity.",
+  "e773aaf7bafb610b": "Codex nie mógł potwierdzić dostępnego limitu. Sprawdź połączenie, logowanie, plan i limity.",
   "693cbc2c6a16db79": "GPT-Live jest niedostępny. Sprawdź konfigurację serwera, uprawnienia parowania i logowanie do Codex.",
   "6144bcf5c61c2443": "Rozłączono GPT-Live. Zadzwoń jeszcze raz, aby połączyć się ponownie.",
   "d3655c9513bd21ac": "Aby używać zwykłego trybu głosowego, wyłącz GPT-Live w Ustawienia → Głos.",

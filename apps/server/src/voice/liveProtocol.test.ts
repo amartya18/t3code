@@ -89,9 +89,9 @@ it("keeps a live call through allowance updates until usage runs out or turns un
     });
 });
 
-function connected(recent: string[] = []) {
+function connected(asked: string[] = []) {
   const session = new RealtimeSession();
-  session.start(recent);
+  session.start(asked.map((text) => ({ role: "user", text })));
   session.receive("thread/realtime/started", { version: "v3" });
   expect(session.receive("thread/realtime/sdp", { sdp: "answer" })).toEqual({
     type: "answer",
@@ -153,6 +153,12 @@ it("sends a request the user says again, but not GPT-Live's own re-sends of it",
   say(" Yes ");
   expect(delegate("Yes")).toMatchObject({ text: "Yes" });
   expect(delegate("Yes")).toBeUndefined();
+  say(" Yes go");
+  say(" ahead ");
+  expect(delegate("Yes")).toBeUndefined();
+  expect(delegate("Go ahead")).toMatchObject({ text: "Go ahead" });
+  say(" Yes ");
+  expect(delegate("Yes")).toMatchObject({ text: "Yes" });
   say(" Said yesterday ");
   expect(delegate("Yes")).toBeUndefined();
 });
@@ -196,8 +202,21 @@ it("gives Main the exchange GPT-Live kept to itself, once", () => {
     delegate("Count them.", ["assistant", "Both are done."], ["user", " Count them. "]),
   ).toMatchObject({ text: "Count them." });
 
+  say(" Yes ");
+  expect(
+    delegate(
+      "Yes",
+      ["user", " Count them. "],
+      ["assistant", "Should Main also delete them? "],
+      ["user", " Yes "],
+    ),
+  ).toMatchObject({
+    text: "Yes\n\nSaid just before in the call:\n> GPT-Live: Should Main also delete them?",
+  });
+
   const { text } = first as { text: string };
   expect(speaker(connected([text])).delegate("Yes")).toBeUndefined();
+  expect(speaker(connected([text])).delegate(text)).toBeUndefined();
 });
 
 it("withholds new-id retries even after delayed or unrelated speech and on redial", () => {

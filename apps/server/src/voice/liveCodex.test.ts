@@ -174,3 +174,23 @@ it.live("refuses an API key before reading limits or starting any thread", () =>
     expect(yield* app.handle.exitCode).toBe(137);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
+
+it.live("holds a request replayed from the history GPT-Live was given", () =>
+  Effect.gen(function* () {
+    const app = yield* fakeAppServer;
+    const codex = yield* connectCodex(new LiveTrace(0), app.handle);
+    yield* codex.start("v=0 offer", [{ role: "user", text: "Typed: merge it." }], []);
+    ["Typed: merge it.", "Run the tests."].forEach((text, index) => {
+      const id = `turn-${index}`;
+      const run = { eventName: "userPromptSubmit", status: "blocked" };
+      app.notify("thread/realtime/itemAdded", {
+        item: { type: "handoff_request", handoff_id: id, input_transcript: text },
+      });
+      app.notify("turn/started", { turn: { id } });
+      app.notify("hook/completed", { turnId: id, run });
+      app.notify("turn/completed", { turn: { id } });
+    });
+    const events = yield* codex.events.pipe(Stream.take(2), Stream.runCollect);
+    expect(events).toMatchObject([{ type: "answer" }, { type: "handoff", text: "Run the tests." }]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

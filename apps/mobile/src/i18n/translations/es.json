@@ -11601,7 +11601,7 @@
   "c160b7e3d8069093": "Las llamadas salientes usan la cuota incluida de Codex. OpenAI recibe audio, chats recientes, preguntas pendientes y respuestas. Tu servidor guarda las transcripciones y envía solicitudes a Main. T3 no graba audio.",
   "81e4c0f466d59afa": "GPT-Live está en uso en otro dispositivo.",
   "6c8864a49b363531": "Comprueba Main y Orchestrator antes de volver a llamar.",
-  "0ab8b4cf3f40354b": "Codex no pudo confirmar la cuota incluida. Comprueba tu plan y tus límites.",
+  "e773aaf7bafb610b": "Codex no pudo confirmar la cuota incluida. Comprueba su conexión, el inicio de sesión, tu plan y tus límites.",
   "693cbc2c6a16db79": "GPT-Live no está disponible. Comprueba la configuración del servidor, los permisos de vinculación y el inicio de sesión en Codex.",
   "6144bcf5c61c2443": "GPT-Live se desconectó. Vuelve a llamar para reconectar.",
   "d3655c9513bd21ac": "Para usar la voz normal, desactiva GPT-Live en Ajustes → Voz.",
