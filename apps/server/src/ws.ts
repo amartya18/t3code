@@ -255,6 +255,7 @@ import * as StorageCleanup from "./storageCleanup.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
 import * as FleetService from "./home/FleetService.ts";
 import * as HomeService from "./home/HomeService.ts";
+import { liveVoiceSetup, makeLiveVoice } from "./voice/LiveVoice.ts";
 import { makeVoiceGates } from "./voice/VoiceGates.ts";
 import * as VoiceSendHold from "./voice/VoiceSendHold.ts";
 import { makePrepareTerminalLaunch } from "./workspace/restoreMissingWorktree.ts";
@@ -2278,6 +2279,7 @@ export const layerServerConfigWsRpc = (options: {
       const deviceHostContext =
         yield* Effect.context<Effect.Services<ReturnType<typeof remoteSshDeviceHosts>>>();
       const canManageProviders = currentSession.scopes.includes(AuthProvidersManageScope);
+      const { status: liveVoice } = yield* liveVoiceSetup(currentSession);
       const withMcpFailures = (
         providers: ReadonlyArray<ServerProvider>,
         failures: Effect.Success<typeof mcpSessions.startupFailures>,
@@ -2371,6 +2373,7 @@ export const layerServerConfigWsRpc = (options: {
                 }
               : environment,
           auth,
+          ...(liveVoice ? { liveVoice } : {}),
           cwd: config.cwd,
           hostname: yield* HostProcess.Hostname,
           homeDirectory: yield* HostProcess.HomeDirectory,
@@ -3437,6 +3440,7 @@ const layerWsRpc = (
         const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
         const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
         const voiceGates = yield* makeVoiceGates();
+        const liveVoice = yield* makeLiveVoice(currentSession);
         const voiceSendHold = yield* VoiceSendHold.VoiceSendHold;
         const acpRegistryCatalog = yield* AcpRegistrySupport.AcpRegistryCatalog;
         const acpRegistryRuntimeCoordinator =
@@ -5027,6 +5031,7 @@ const layerWsRpc = (
           [WS_METHODS.homeStartFresh]: (_input) => home.startFresh,
           [WS_METHODS.homeSetOrchestrator]: (input) =>
             home.setOrchestrator(input.modelSelection, input.expectedThreadId),
+          [WS_METHODS.liveVoice]: liveVoice.stream,
           [WS_METHODS.voiceGateOpen]: (input) =>
             Stream.unwrap(
               agentCalls

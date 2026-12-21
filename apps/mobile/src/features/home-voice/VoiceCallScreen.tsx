@@ -62,9 +62,31 @@ function VoiceCall(props: { readonly session: VoiceSession }) {
           onPress={() => navigation.goBack()}
         />
         <VoiceClockTitle session={session} className="font-t3-bold text-lg" />
-        <SessionSettingsButton size={44} tone="raised" />
+        {session.live ? (
+          <View className="size-11" />
+        ) : (
+          <SessionSettingsButton size={44} tone="raised" />
+        )}
       </View>
-      <VoiceTranscript session={session} />
+      {session.live ? (
+        <>
+          <VoiceTranscriptList
+            lines={session.live.lines}
+            environmentId={session.thread.environmentId}
+          />
+          <View className="px-6">
+            <Note>
+              {session.live.paused
+                ? gt`Paused while another app uses audio`
+                : session.live.repeat
+                  ? gt`Repeated request held. To send it again, rephrase it or type it in Main.`
+                  : gt`GPT-Live`}
+            </Note>
+          </View>
+        </>
+      ) : (
+        <VoiceTranscript session={session} />
+      )}
       <CallControls session={session} paddingBottom={Math.max(insets.bottom, 16) + 8} />
     </View>
   );

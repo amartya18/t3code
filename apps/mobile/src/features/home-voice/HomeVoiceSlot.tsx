@@ -5,11 +5,14 @@ import { useAtomValue } from "@effect/atom-react";
 import { useEffect, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
+import { homesAtom, homeEnvironment } from "../../state/home";
+import { serverEnvironment } from "../../state/server";
+import { alertLiveVoice, liveVoice } from "./liveVoice";
 import { cn } from "../../lib/cn";
 import { openVoiceCall } from "./homeVoiceCall";
 import { VoiceCallSymbol } from "./VoiceCallSymbol";
 import { prepareVoiceOnce, VOICE_SUPPORT } from "./voiceEngine";
-import { useVoiceModeSettings, voiceIdAtom } from "./voiceSettings";
+import { useVoiceModeSettings, voiceIdAtom, liveVoiceSettingAtom } from "./voiceSettings";
 
 export function HomeVoiceSlot(props: {
   readonly thread: EnvironmentThreadShell;
@@ -30,12 +33,17 @@ function HomeVoiceButton(props: {
   const { home, large } = props;
   const gt = useGT();
   const voiceId = useAtomValue(voiceIdAtom);
-  const ready = useVoiceModeSettings() !== null;
+  const live = useAtomValue(liveVoiceSettingAtom(home.environmentId));
+  const hosts = useAtomValue(homesAtom);
+  const permitted = useAtomValue(homeEnvironment.liveVoice.permissionAtom(home.environmentId));
+  const config = useAtomValue(serverEnvironment.configValueAtom(home.environmentId));
+  const host = hosts.find((h) => h.environmentId === home.environmentId && h.threadId === home.id);
+  const ready = useVoiceModeSettings() !== null || live;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads the native voice models before the first call
   useEffect(() => {
-    if (ready) void prepareVoiceOnce(voiceId);
-  }, [ready, voiceId]);
+    if (ready && !live) void prepareVoiceOnce(voiceId);
+  }, [ready, voiceId, live]);
 
   return (
     <Pressable
@@ -45,12 +53,16 @@ function HomeVoiceButton(props: {
         "h-11 shrink-0 items-center justify-center active:opacity-70",
         large ? "w-[62px]" : "w-11",
       )}
-      onPress={() =>
+      onPress={() => {
+        if (live && (!liveVoice || !permitted || config?.liveVoice !== "available"))
+          return alertLiveVoice("setup");
+        if (live && !host?.orchestratorThreadId) return alertLiveVoice("changed");
         void openVoiceCall({
           peer: { environmentId: home.environmentId, threadId: home.id },
           waitMs: 0,
-        })
-      }
+          live,
+        });
+      }}
     >
       <View
         className={cn(
