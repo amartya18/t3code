@@ -950,7 +950,7 @@ it.effect("a result Main leaves unanswered is retried or nudged once, then left"
     if (afterStop === undefined) throw new Error("The stopped result was not sent again.");
     expect(more).toEqual([]);
     expect(afterStop.messageId).toMatch(/:after-next-turn$/);
-    expect(afterStop.text).toContain('is "Let me check\\n\\nNothing new."');
+    expect(afterStop.text).toContain('from you: "Let me check\\n\\nNothing new."');
     expect(afterStop.text).toContain("Report from stopped.");
     runs.set(runOf(afterStop.messageId), "interrupted");
     expect(yield* reconcile).toEqual([]);
@@ -971,7 +971,7 @@ it.effect("a result Main leaves unanswered is retried or nudged once, then left"
     if (afterCut === undefined) throw new Error("The cut-off result was not sent again.");
     expect(others).toEqual([]);
     expect(afterCut.messageId).toMatch(/:retry$/);
-    expect(afterCut.text).toContain('All the user has read from you since is "Done."');
+    expect(afterCut.text).toContain('the user has read this from you: "Done."');
     expect(afterCut.text).toContain("Report from cut-off.");
     runs.set(runOf(afterCut.messageId), "completed");
     expect(yield* reconcile).toEqual([]);
