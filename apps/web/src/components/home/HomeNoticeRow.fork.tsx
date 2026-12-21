@@ -57,7 +57,7 @@ export function HomeNoticeRow({ item, createdAt }: { item: HomeNotice; createdAt
   }
   const content = (
     <div className="py-1">
-      <ThreadName source={source} failed={source.notice === "failure"} />
+      {source.notice === "failure" ? <ThreadName source={source} /> : null}
       <ChatMarkdown
         text={text}
         cwd={undefined}
@@ -70,11 +70,7 @@ export function HomeNoticeRow({ item, createdAt }: { item: HomeNotice; createdAt
   return texting ? <HomeBubble target={target}>{content}</HomeBubble> : content;
 }
 
-function ThreadName(props: {
-  source: HomeNoticeNotificationSource;
-  number?: number;
-  failed?: boolean;
-}) {
+function ThreadName(props: { source: HomeNoticeNotificationSource; number?: number }) {
   const gt = useGT();
   const navigate = useNavigate();
   const {
@@ -106,7 +102,9 @@ function ThreadName(props: {
         {props.number ? `${props.number} · ` : null}
         {title}
       </span>
-      {props.failed ? <span className="text-destructive-foreground">{gt`· failed`}</span> : null}
+      {props.source.notice === "failure" ? (
+        <span className="text-destructive-foreground">{gt`· failed`}</span>
+      ) : null}
       {open !== "unavailable" ? <ChevronRightIcon className="size-3 shrink-0" aria-hidden /> : null}
     </button>
   );

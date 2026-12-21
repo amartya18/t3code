@@ -91,11 +91,9 @@ export function HomeNoticeCard(props: {
   if (source.notice !== "ask") {
     const content = (
       <View className={main ? homeAssistantBubble : "mb-3 px-1"}>
-        <ThreadName
-          source={source}
-          failed={source.notice === "failure"}
-          mainEnvironmentId={props.mainEnvironmentId}
-        />
+        {source.notice === "failure" ? (
+          <ThreadName source={source} mainEnvironmentId={props.mainEnvironmentId} />
+        ) : null}
         <SelectableMarkdownText
           markdown={text}
           textStyle={markdownStyles.nativeTextStyle}
@@ -127,7 +125,6 @@ export function HomeNoticeCard(props: {
 // Through Main's environment, so a linked thread opens even when the phone isn't paired with its machine.
 function ThreadName(props: {
   source: HomeNoticeNotificationSource;
-  failed?: boolean;
   number?: number;
   mainEnvironmentId: EnvironmentId;
 }) {
@@ -147,7 +144,7 @@ function ThreadName(props: {
         {props.number ? `${props.number} · ` : null}
         {props.source.title}
       </Text>
-      {props.failed ? (
+      {props.source.notice === "failure" ? (
         <Text className="font-sans text-sm text-danger-foreground">{gt`· failed`}</Text>
       ) : null}
       <SymbolView
