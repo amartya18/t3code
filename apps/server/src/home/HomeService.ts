@@ -339,7 +339,7 @@ const RESULT_RUNS: Record<OrchestrationV2RunStatus, ResultRun | null> = {
 
 const RESULT_STEPS: Record<ResultAttempt, Record<ResultRun, ResultStep>> = {
   first: { completed: "nudge", lost: "retry", stopped: "after-next-turn" },
-  retry: { completed: "nudge", lost: "after-next-turn", stopped: "after-next-turn" },
+  retry: { completed: "done", lost: "after-next-turn", stopped: "after-next-turn" },
   nudge: { completed: "done", lost: "after-next-turn", stopped: "after-next-turn" },
   "after-next-turn": { completed: "done", lost: "give-up", stopped: "give-up" },
 };

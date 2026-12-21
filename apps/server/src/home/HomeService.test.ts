@@ -960,7 +960,6 @@ it.effect("a result Main leaves unanswered is retried or nudged once, then left"
     expect(afterCut.text).toContain('All the user read from it is "Done."');
     expect(afterCut.text).toContain("Report from cut-off.");
     runs.set(runOf(afterCut.messageId), "completed");
-    reply(runOf(afterCut.messageId));
     expect(yield* reconcile).toEqual([]);
   }).pipe(Effect.provide(layer));
 });
