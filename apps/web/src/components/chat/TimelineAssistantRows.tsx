@@ -98,6 +98,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
                 ];
               }}
               threadRef={ctx.threadRef ?? undefined}
+              mediaThreadRef={row.mediaThread}
               isStreaming={Boolean(row.message.streaming)}
               streamingId={row.message.id}
               lineBreaks={shouldPreserveAssistantLineBreaks(messageText)}

@@ -16,6 +16,7 @@ import {
   type EnvironmentId,
   type HomeNoticeNotificationSource,
   type ProviderApprovalDecision,
+  type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
@@ -51,6 +52,38 @@ import { useOpenThreadLink } from "../threads/useOpenThreadLink";
 import { useHomeTexting, type HomeNotice } from "./homeTexting.fork";
 import { useHomeAnswerRow, type HomeAnswerViewport } from "./homeAnswerViewport.fork";
 
+/** Draws local images from `thread`, which need not be the one on screen. */
+export const threadImageRenderer =
+  (
+    thread: ScopedThreadRef,
+    onPressPreview: (source: FilePreviewSource) => void,
+    fallback?: MarkdownImageRenderer,
+  ): MarkdownImageRenderer =>
+  (image) => {
+    const media = resolveMarkdownMediaPreview(image.href, {
+      environmentId: thread.environmentId,
+      threadId: thread.threadId,
+      workspaceRoot: null,
+      imageEmbed: true,
+    });
+    if (
+      media?.kind !== "image" ||
+      !("resource" in media.source) ||
+      media.source.resource._tag !== "media-file"
+    )
+      return fallback?.(image) ?? null;
+    return (
+      <ThreadMarkdownImage
+        environmentId={media.source.environmentId}
+        resource={media.source.resource}
+        alt={image.alt}
+        srcFragment={media.source.srcFragment}
+        actionsSource={media.source.actionsSource}
+        onPressPreview={onPressPreview}
+      />
+    );
+  };
+
 export function HomeNoticeCard(props: {
   item: HomeNotice;
   setAnswerEditor?: HomeAnswerViewport["setEditor"];
@@ -64,30 +97,7 @@ export function HomeNoticeCard(props: {
   const text = homeNoticeText(source, props.item.summary);
   const target = { id: props.item.id, title: source.title, text, source };
   const markdownStyles = useMarkdownPreviewStyles();
-  const renderImage: MarkdownImageRenderer = (image) => {
-    const media = resolveMarkdownMediaPreview(image.href, {
-      environmentId: source.environmentId,
-      threadId: source.threadId,
-      workspaceRoot: null,
-      imageEmbed: true,
-    });
-    if (
-      media?.kind !== "image" ||
-      !("resource" in media.source) ||
-      media.source.resource._tag !== "media-file"
-    )
-      return null;
-    return (
-      <ThreadMarkdownImage
-        environmentId={media.source.environmentId}
-        resource={media.source.resource}
-        alt={image.alt}
-        srcFragment={media.source.srcFragment}
-        actionsSource={media.source.actionsSource}
-        onPressPreview={props.onPressPreview}
-      />
-    );
-  };
+  const renderImage = threadImageRenderer(source, props.onPressPreview);
   if (source.notice !== "ask") {
     const content = (
       <View className={main ? homeAssistantBubble : "mb-3 px-1"}>

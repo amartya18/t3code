@@ -52,6 +52,7 @@ import {
 } from "./baseSchemas.ts";
 import { AuthMcpClientAccess } from "./auth.ts";
 import { HomeNoticeNotificationSource } from "./homeNotice.fork.ts";
+import { ScopedThreadRef } from "./environment.ts";
 import { AssetImageDimensions } from "./assets.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
 import { ThreadGuestShare } from "./guestShare.ts";
@@ -1708,7 +1709,11 @@ export const OrchestrationV2NotificationSource = kindUnionWithFallback(
       otherPullRequests: Schema.optional(Schema.Array(MonitorPullRequestStamp)),
     }),
     Schema.Struct({ kind: Schema.Literal("background_task") }),
-    Schema.Struct({ kind: Schema.Literal("system") }),
+    Schema.Struct({
+      kind: Schema.Literal("system"),
+      /** The thread whose result Home's Orchestrator handed Main privately. Images in Main's reply are its files. */
+      resultThread: Schema.optional(ScopedThreadRef),
+    }),
     HomeNoticeNotificationSource,
   ],
   (kind) => Schema.Struct({ kind }),

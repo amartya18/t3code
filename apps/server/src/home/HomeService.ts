@@ -47,6 +47,7 @@ import {
   type TurnItemId,
 } from "@t3tools/contracts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
+import { latestExecutedRun } from "@t3tools/shared/orchestrationV2ThreadError";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import {
   htmlRenderFromToolItem,
@@ -148,9 +149,8 @@ export class HomeService extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<HomeWatchEvent>, HomeUnavailableError>;
     /**
      * Hands Main, Home's thread, an ask or a result. An ask with a request id,
-     * and a result about the same finished run or with the same text, reach
-     * Main once, however often they are sent. A correction is matched by its
-     * text alone. Returns false for a repeat.
+     * and an exact repeat of a result, reach Main once, however often they are
+     * sent. Returns false for a repeat.
      */
     readonly notifyMain: (notice: MainNotice) => Effect.Effect<boolean, HomeUnavailableError>;
     /**
@@ -186,7 +186,6 @@ export interface MainNotice extends Pick<MainNotifyInput, "kind" | "requestId" |
   readonly title?: string | undefined;
   readonly why?: string | undefined;
   readonly runId?: RunId | undefined;
-  readonly correction?: boolean | undefined;
 }
 
 interface ResolvedNotice extends MainNotice {
@@ -341,7 +340,7 @@ const RESULT_RUNS: Record<OrchestrationV2RunStatus, ResultRun | null> = {
 const RESULT_STEPS: Record<ResultAttempt, Record<ResultRun, ResultStep>> = {
   first: { completed: "nudge", lost: "retry", stopped: "after-next-turn" },
   retry: { completed: "nudge", lost: "after-next-turn", stopped: "after-next-turn" },
-  nudge: { completed: "done", lost: "after-next-turn", stopped: "done" },
+  nudge: { completed: "done", lost: "after-next-turn", stopped: "after-next-turn" },
   "after-next-turn": { completed: "done", lost: "give-up", stopped: "give-up" },
 };
 
@@ -793,15 +792,17 @@ const make = Effect.gen(function* () {
     return threadId;
   });
 
-  const resultBasis = (shell: OrchestrationV2ThreadShell | null, notice: MainNotice) =>
-    notice.correction !== true &&
-    shell !== null &&
-    shell.activeRunId === null &&
-    shell.latestRunId !== null
-      ? Effect.succeed<string>(shell.latestRunId)
-      : digest
-          .digestHex(Digest.sha256, new TextEncoder().encode(notice.text))
-          .pipe(Effect.map((hex) => hex.slice(0, 16)));
+  // A linked thread's run is unknown here, so there the hour tells a recurring job's report from a repeat.
+  const resultBasis = Effect.fn("HomeService.resultBasis")(function* (
+    shell: OrchestrationV2ThreadShell | null,
+    text: string,
+  ) {
+    const hash = yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(text));
+    const occasion = shell?.latestRunId ?? DateTime.formatIso(yield* DateTime.now).slice(0, 13);
+    return `${occasion}:${hash.slice(0, 16)}`;
+  });
+
+  const answeredResults = new Set<string>();
 
   const quietLogAt = DateTime.now.pipe(
     Effect.map((now) => `${DateTime.formatIso(now).slice(0, 16).replace("T", " ")}Z`),
@@ -809,7 +810,8 @@ const make = Effect.gen(function* () {
 
   const reconcileResults = Effect.fn("HomeService.reconcileResults")(function* () {
     const home = yield* readHome;
-    const main = home.threadId === null ? null : yield* liveShell(home.threadId);
+    if (home.threadId === null || home.orchestratorThreadId === null) return;
+    const main = yield* liveShell(home.threadId);
     if (main === null || main.activeRunId !== null) return;
     const { messages } = yield* threads
       .getThreadRecords(main.id, ["messages"], {
@@ -823,7 +825,7 @@ const make = Effect.gen(function* () {
     >();
     for (const message of messages) {
       const parsed = parseResultMessageId(message.id);
-      if (parsed === null) continue;
+      if (parsed === null || answeredResults.has(parsed.key)) continue;
       results.set(parsed.key, { ...results.get(parsed.key), [parsed.attempt]: message });
     }
     const allRunIds = [...results.values()]
@@ -885,7 +887,10 @@ const make = Effect.gen(function* () {
         .pipe(Effect.mapError(readFailure)),
     );
     for (const { key, first, notification, step, runIds } of due) {
-      if (runIds.some((runId) => replied.has(runId))) continue;
+      if (runIds.some((runId) => replied.has(runId))) {
+        answeredResults.add(key);
+        continue;
+      }
       const head = first.text.split("\n", 1)[0] ?? "";
       if (step === "give-up") {
         const marker = resultDeliveryKey(key, "first");
@@ -893,6 +898,7 @@ const make = Effect.gen(function* () {
         const written = yield* folders
           .appendQuietLog(line, marker)
           .pipe(Effect.mapError(() => fail("The quiet log could not be written.")));
+        answeredResults.add(key);
         if (!written) continue;
         unseenQuiet.push(line);
         unseenQuiet.splice(0, unseenQuiet.length - QUIET_LOG_LINES);
@@ -905,9 +911,36 @@ const make = Effect.gen(function* () {
           ? `${head}\n${NUDGE_LINE}`
           : `${step === "after-next-turn" ? AFTER_NEXT_TURN_LINE : RETRY_LINE}\n${first.text}`,
         notification,
-        resultDeliveryKey(key, step),
+        { noticeId: resultDeliveryKey(key, step) },
+      ).pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Main could not be sent a result again", { key, cause }),
+        ),
       );
     }
+  });
+
+  /**
+   * Resumes the queue a restart held. A turn the restart cut off continues first,
+   * since a queued run that starts before it cancels it. Stop's hold stays.
+   */
+  const releaseAfterRestart = Effect.fn("HomeService.releaseAfterRestart")(function* (
+    threadId: ThreadId,
+  ) {
+    if ((yield* liveShell(threadId)) === null) return;
+    const { runs } = yield* threads
+      .getThreadRecords(threadId, ["runs"], { runStatuses: [], includeLatestExecutedRun: true })
+      .pipe(Effect.mapError(readFailure));
+    const latest = latestExecutedRun(runs);
+    if (latest?.status === "interrupted") return;
+    if (latest !== null) yield* threads.awaitRestartContinuation(latest);
+    yield* threads
+      .dispatch({
+        type: "queue.resume",
+        commandId: yield* commandId("home-restart"),
+        threadId,
+      })
+      .pipe(Effect.ignore);
   });
 
   const changeRole = Effect.fn("HomeService.changeRole")(function* (
@@ -1373,7 +1406,10 @@ const make = Effect.gen(function* () {
           const notification: OrchestrationV2Notification =
             kind === "result"
               ? {
-                  source: { kind: "system" },
+                  source: {
+                    kind: "system",
+                    resultThread: { environmentId, threadId: notice.threadId },
+                  },
                   outcome: "updated",
                   summary: `"${title}" reported back`,
                 }
@@ -1392,17 +1428,23 @@ const make = Effect.gen(function* () {
                   summary: `"${title}" ${NOTICE_SUMMARIES[kind]}: ${clip(oneLine(shown.text), NOTICE_SUMMARY_LENGTH)}`,
                   detail: text,
                 };
-          const key =
-            kind === "result"
-              ? resultDeliveryKey(
-                  `${home.threadId}:${environmentId}:${notice.threadId}:${yield* resultBasis(shell, notice)}`,
-                  "first",
-                )
-              : kind === "ask" && requestId !== undefined
-                ? `ask:${home.threadId}:${environmentId}:${notice.threadId}:${requestId}`
-                : notice.runId === undefined
-                  ? undefined
-                  : `run:${home.threadId}:${environmentId}:${notice.threadId}:${notice.runId}`;
+          let key: string | { readonly noticeId: string } | undefined;
+          if (kind === "result") {
+            const noticeId = resultDeliveryKey(
+              `${home.threadId}:${environmentId}:${notice.threadId}:${yield* resultBasis(shell, notice.text)}`,
+              "first",
+            );
+            const messageId = MessageId.make(`${HOME_REPORT_MESSAGE_ID_PREFIX}${noticeId}`);
+            const sent = yield* threads
+              .getMessagesById(home.threadId, [messageId])
+              .pipe(Effect.mapError(readFailure));
+            if (sent.has(messageId)) return false;
+            key = { noticeId };
+          } else if (kind === "ask" && requestId !== undefined) {
+            key = `ask:${home.threadId}:${environmentId}:${notice.threadId}:${requestId}`;
+          } else if (notice.runId !== undefined) {
+            key = `run:${home.threadId}:${environmentId}:${notice.threadId}:${notice.runId}`;
+          }
           const delivered = yield* deliver(home.threadId, text, notification, key);
           if (delivered) unseenQuiet.splice(0, quiet.length);
           return delivered;
@@ -1412,23 +1454,15 @@ const make = Effect.gen(function* () {
 
     reconcileResults: withLock(reconcileResults()),
 
-    recoverAfterRestart: withLock(
-      Effect.gen(function* () {
-        const home = yield* readHome;
-        if (home.threadId === null || home.orchestratorThreadId === null) return;
-        for (const threadId of [home.threadId, home.orchestratorThreadId]) {
-          if ((yield* liveShell(threadId)) === null) continue;
-          yield* threads
-            .dispatch({
-              type: "queue.resume",
-              commandId: yield* commandId("home-restart"),
-              threadId,
-            })
-            .pipe(Effect.ignore);
-        }
-        yield* reconcileResults();
-      }),
-    ),
+    recoverAfterRestart: Effect.gen(function* () {
+      const home = yield* withLock(readHome);
+      if (home.threadId === null || home.orchestratorThreadId === null) return;
+      yield* Effect.forEach([home.threadId, home.orchestratorThreadId], releaseAfterRestart, {
+        concurrency: "unbounded",
+        discard: true,
+      });
+      yield* withLock(reconcileResults());
+    }),
 
     noticeTarget: Effect.gen(function* () {
       const current = yield* settings.getSettings;

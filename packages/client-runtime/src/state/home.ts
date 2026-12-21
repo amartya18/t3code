@@ -250,6 +250,12 @@ export function isHomeMainAssistantVisible(
   );
 }
 
+/** The thread behind the private result Main answers in this item's run. */
+export const homeResultThread = (item: OrchestrationV2TurnItem | undefined) =>
+  item?.type === "notification" && item.source.kind === "system"
+    ? item.source.resultThread
+    : undefined;
+
 export const homeKey = (home: Pick<HomeHost, "environmentId" | "threadId">) =>
   scopedThreadKey(scopeThreadRef(home.environmentId, home.threadId));
 

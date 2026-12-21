@@ -16,6 +16,7 @@ import {
 } from "@t3tools/contracts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -54,6 +55,7 @@ const makeHome = () => {
   const latestRuns = new Map<string, string>();
   const sourceRunByContinuation = new Map<string, string>();
   const continuing = new Set<string>();
+  const continuationWaits = { value: Effect.void as Effect.Effect<void> };
   const homeThreads = new Map<string, "active" | "archived" | "deleted">();
   const homeFolder = { refreshes: 0, main: false, quietLog: [] as Array<string> };
   // Each thread's runtime requests, as getThreadRecords returns them.
@@ -233,6 +235,7 @@ const makeHome = () => {
                 )
                 .slice(-(filter?.recentMessageLimit ?? Infinity)),
             } as never),
+          awaitRestartContinuation: () => Effect.suspend(() => continuationWaits.value),
           restartContinuationPending: (run) => Effect.succeed(continuing.has(run.id)),
           sendToThread: (input) => {
             if (blocked.has(input.threadId)) {
@@ -317,6 +320,7 @@ const makeHome = () => {
     latestRuns,
     sourceRunByContinuation,
     continuing,
+    continuationWaits,
     homeThreads,
     homeFolder,
     unarchivable,
@@ -750,8 +754,8 @@ it.effect("notices sent at once leave quiet log lines logged meanwhile for the n
   }).pipe(Effect.provide(layer));
 });
 
-it.effect("a result reaches Main's model alone, and once per finished run or report", () => {
-  const { layer, dispatched } = makeHome();
+it.effect("a result reaches Main's model alone, and an exact repeat is dropped", () => {
+  const { layer, dispatched, latestRuns } = makeHome();
   return Effect.gen(function* () {
     const home = yield* HomeService.HomeService;
     const { threadId: main } = yield* home.enable({ modelSelection });
@@ -764,14 +768,13 @@ it.effect("a result reaches Main's model alone, and once per finished run or rep
       why: "They asked to ship it.",
     } as const;
     expect(yield* home.notifyMain(shipped)).toBe(true);
-    expect(yield* home.notifyMain({ ...shipped, text: "Shipped, said again." })).toBe(false);
-    const corrected = { ...shipped, text: "Not shipped: CI failed.", correction: true };
+    expect(yield* home.notifyMain(shipped)).toBe(false);
     const [handoff] = dispatched;
     if (handoff?.type !== "message.dispatch") throw new Error("Main was not woken.");
     expect(dispatched).toHaveLength(1);
     expect(handoff.threadId).toBe(main);
     expect(handoff.notification).toEqual({
-      source: { kind: "system" },
+      source: { kind: "system", resultThread: { environmentId, threadId: shipped.threadId } },
       outcome: "updated",
       summary: '"Thread home-launched:a" reported back',
     });
@@ -785,18 +788,29 @@ it.effect("a result reaches Main's model alone, and once per finished run or rep
       environmentLabel: "box",
       title: "Deploy",
     };
-    expect(yield* home.notifyMain(corrected)).toBe(true);
-    expect(yield* home.notifyMain(corrected)).toBe(false);
+    expect(yield* home.notifyMain({ ...shipped, text: "It added 12 tests." })).toBe(true);
+    latestRuns.set(shipped.threadId, "run:next");
+    expect(yield* home.notifyMain(shipped)).toBe(true);
     expect(yield* home.notifyMain(linkedWithoutRun)).toBe(true);
     expect(yield* home.notifyMain(linkedWithoutRun)).toBe(false);
-    expect(yield* home.notifyMain({ ...linkedWithoutRun, text: "Deployed again." })).toBe(true);
-    expect(dispatched).toHaveLength(4);
+    yield* TestClock.adjust("1 hour");
+    expect(yield* home.notifyMain(linkedWithoutRun)).toBe(true);
+    expect(dispatched).toHaveLength(5);
   }).pipe(Effect.provide(layer));
 });
 
 it.effect("a result Main leaves unanswered is retried or nudged once, then left", () => {
-  const { layer, dispatched, messages, runs, running, latestRuns, homeFolder, ...restart } =
-    makeHome();
+  const {
+    layer,
+    dispatched,
+    dispatchFailures,
+    messages,
+    runs,
+    running,
+    latestRuns,
+    homeFolder,
+    ...restart
+  } = makeHome();
   return Effect.gen(function* () {
     const home = yield* HomeService.HomeService;
     const { threadId: main } = yield* home.enable({ modelSelection });
@@ -853,9 +867,37 @@ it.effect("a result Main leaves unanswered is retried or nudged once, then left"
     expect(nudge.text).toContain("[Thread home-launched:silent]");
     expect(nudge.text).toContain("You ended your turn without telling the user");
     expect(nudge.text).not.toContain("Report from silent.");
-    expect(nudge.notification?.source).toEqual({ kind: "system" });
+    expect(nudge.notification?.source.kind).toBe("system");
     runs.set(runOf(nudge.messageId), "completed");
     expect(yield* reconcile).toEqual([]);
+
+    const typedOver = yield* result("typed-over");
+    runs.set(typedOver, "completed");
+    const [stoppedNudge] = yield* reconcile;
+    if (stoppedNudge === undefined) throw new Error("Main was not nudged.");
+    runs.set(runOf(stoppedNudge.messageId), "interrupted");
+    latestRuns.set(main, "run:typed");
+    runs.set("run:typed", "completed");
+    const [afterTyping] = yield* reconcile;
+    if (afterTyping === undefined) throw new Error("The result was lost with the stopped nudge.");
+    expect(afterTyping.messageId).toMatch(/:after-next-turn$/);
+    runs.set(runOf(afterTyping.messageId), "completed");
+    expect(yield* reconcile).toEqual([]);
+
+    const unsendable = yield* result("unsendable");
+    const sendable = yield* result("sendable");
+    runs.set(unsendable, "failed");
+    runs.set(sendable, "failed");
+    dispatchFailures.remaining = 1;
+    const resent = yield* reconcile;
+    expect(resent.map(({ text }) => text.match(/Report from \w+/)?.[0]).sort()).toEqual([
+      "Report from sendable",
+      "Report from unsendable",
+    ]);
+    for (const { messageId } of resent) {
+      runs.set(runOf(messageId), "completed");
+      reply(runOf(messageId));
+    }
 
     const failed = yield* result("failed");
     runs.set(failed, "failed");
@@ -918,7 +960,7 @@ it.effect("a result Main leaves unanswered is retried or nudged once, then left"
 });
 
 it.effect("after a restart Home releases the queues it holds and reconciles results", () => {
-  const { layer, dispatched, runs } = makeHome();
+  const { layer, dispatched, runs, continuationWaits } = makeHome();
   return Effect.gen(function* () {
     const home = yield* HomeService.HomeService;
     const { threadId: main } = yield* home.enable({ modelSelection });
@@ -933,12 +975,24 @@ it.effect("after a restart Home releases the queues it holds and reconciles resu
     if (sent?.type !== "message.dispatch") throw new Error("Main was not woken.");
     runs.set(runOf(sent.messageId), "cancelled");
     dispatched.length = 0;
-    yield* home.recoverAfterRestart;
+    const continued = yield* Deferred.make<void>();
+    continuationWaits.value = Deferred.await(continued);
+    const recovery = yield* Effect.forkChild(home.recoverAfterRestart);
+    yield* Effect.yieldNow;
+    expect(dispatched).toEqual([]);
+    yield* Deferred.succeed(continued, undefined);
+    yield* Fiber.join(recovery);
     expect(dispatched).toMatchObject([
       { type: "queue.resume", threadId: main },
       { type: "queue.resume", threadId: orchestrator },
       { type: "message.dispatch", threadId: main, messageId: expect.stringMatching(/:retry$/) },
     ]);
+
+    runs.clear();
+    runs.set("run:stopped-by-user", "interrupted");
+    dispatched.length = 0;
+    yield* home.recoverAfterRestart;
+    expect(dispatched).toEqual([]);
   }).pipe(Effect.provide(layer));
 });
 
