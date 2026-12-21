@@ -422,9 +422,11 @@ function repliedRunIds(records: ReplyRecords): ReadonlySet<RunId> {
 
 // After a restart Main can be sure that its cut-off reply was sent, so a resend quotes what was.
 const retryLine = (shown: string) =>
-  shown === ""
-    ? "Your earlier turn ended before you replied to this result. If you have told the user since, end your turn with no text."
-    : `Your earlier turn on this result was cut off. All the user read from it is ${JSON.stringify(shown)}. If that or a message you sent after it states the result itself, end your turn with no text. Otherwise tell them now.`;
+  `Your earlier turn on this result was cut off. ${
+    shown === ""
+      ? "The user has read nothing from you since."
+      : `All the user has read from you since is ${JSON.stringify(shown)}.`
+  } If that states the result itself, end your turn with no text. Otherwise tell them now.`;
 const NUDGE_LINE =
   "You ended your turn without telling the user about this result. If they already know everything it says, end your turn with no text. Otherwise tell them now in one short message.";
 
@@ -880,11 +882,17 @@ const make = Effect.gen(function* () {
               notification: first.notification,
               step,
               chains: Object.values(attempts).map(({ runId }) => runWithContinuations(runs, runId)),
+              runIdsSince: messages.flatMap(({ runId, createdAt }) =>
+                runId === null || DateTime.isLessThan(createdAt, first.createdAt) ? [] : [runId],
+              ),
             },
           ];
     });
     if (due.length === 0) return;
-    const dueRunIds = due.flatMap(({ chains }) => chains.flat().map(({ id }) => id));
+    const dueRunIds = due.flatMap(({ chains, runIdsSince }) => [
+      ...chains.flat().map(({ id }) => id),
+      ...runIdsSince,
+    ]);
     const records = yield* threads
       .getThreadRecords(main.id, ["messages", "turnItems"], {
         messageRoles: ["assistant"],
@@ -894,7 +902,7 @@ const make = Effect.gen(function* () {
       })
       .pipe(Effect.mapError(readFailure));
     const replied = repliedRunIds(records);
-    for (const { key, first, notification, step, chains } of due) {
+    for (const { key, first, notification, step, chains, runIdsSince } of due) {
       // A failed turn's text can be the provider's own error, such as a usage limit.
       if (
         chains.some(([run]) => run && RESULT_RUNS[run.status] !== "lost" && replied.has(run.id))
@@ -916,9 +924,8 @@ const make = Effect.gen(function* () {
         yield* Effect.logWarning("Main never answered a result", { key });
         continue;
       }
-      const runIds = new Set(chains.flat().map(({ id }) => id));
       const shown = shownReplies(records)
-        .filter(({ runId }) => runId !== null && runIds.has(runId))
+        .filter(({ runId }) => runId !== null && runIdsSince.includes(runId))
         .map(({ text }) => text.trim())
         .join("\n\n")
         .trim();

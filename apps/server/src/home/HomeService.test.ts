@@ -227,13 +227,19 @@ const makeHome = () => {
               providerTurns: [],
               contextTransfers: [],
               subagents: [],
+              // The store lists notification messages after every other one, whenever they came.
               messages: (messages.get(threadId) ?? [])
                 .filter(
                   (message) =>
                     filter?.messageRunIds?.includes(message.runId!) !== false &&
                     filter?.messageRoles?.includes(message.role) !== false,
                 )
-                .slice(-(filter?.recentMessageLimit ?? Infinity)),
+                .slice(-(filter?.recentMessageLimit ?? Infinity))
+                .toSorted(
+                  (left, right) =>
+                    Number(left.notification !== undefined) -
+                    Number(right.notification !== undefined),
+                ),
             } as never),
           awaitRestartContinuation: () => Effect.suspend(() => continuationWaits.value),
           restartContinuationPending: (run) => Effect.succeed(continuing.has(run.id)),
@@ -286,6 +292,7 @@ const makeHome = () => {
           text: command.text,
           runId: RunId.make(runOf(command.messageId)),
           attachments: [],
+          createdAt: DateTime.makeUnsafe(messages.get(command.threadId)?.length ?? 0),
           ...(command.notification === undefined ? {} : { notification: command.notification }),
         },
       ]);
@@ -840,17 +847,19 @@ it.effect("a result Main leaves unanswered is retried or nudged once, then left"
       });
     });
 
-    const reply = (runId: string, text = "Done.") =>
+    const say = (role: "user" | "assistant", runId: string, text: string) =>
       messages.set(main, [
         ...(messages.get(main) ?? []),
         {
-          id: `reply:${runId}`,
-          role: "assistant",
+          id: `${role}:${runId}`,
+          role,
           text,
           runId: RunId.make(runId),
           attachments: [],
+          createdAt: DateTime.makeUnsafe(messages.get(main)?.length ?? 0),
         },
       ] as never);
+    const reply = (runId: string, text = "Done.") => say("assistant", runId, text);
 
     const silent = yield* result("silent");
     expect(yield* reconcile).toEqual([]);
@@ -934,10 +943,13 @@ it.effect("a result Main leaves unanswered is retried or nudged once, then left"
     expect(yield* reconcile).toEqual([]);
     latestRuns.set(main, "run:user-turn");
     runs.set("run:user-turn", "completed");
+    say("user", "run:user-turn", "What is new?");
+    reply("run:user-turn", "Nothing new.");
     const [afterStop, ...more] = yield* reconcile;
     if (afterStop === undefined) throw new Error("The stopped result was not sent again.");
     expect(more).toEqual([]);
     expect(afterStop.messageId).toMatch(/:after-next-turn$/);
+    expect(afterStop.text).toContain('All the user has read from you since is "Nothing new."');
     expect(afterStop.text).toContain("Report from stopped.");
     runs.set(runOf(afterStop.messageId), "interrupted");
     expect(yield* reconcile).toEqual([]);
@@ -949,6 +961,7 @@ it.effect("a result Main leaves unanswered is retried or nudged once, then left"
     expect(yield* reconcile).toEqual([]);
     restart.continuing.delete(cutOff);
     restart.sourceRunByContinuation.set("run:carried-on", cutOff);
+    say("user", "run:carried-on", "Continue where you left off.");
     runs.set("run:carried-on", "running");
     expect(yield* reconcile).toEqual([]);
     runs.set("run:carried-on", "completed");
@@ -957,7 +970,7 @@ it.effect("a result Main leaves unanswered is retried or nudged once, then left"
     if (afterCut === undefined) throw new Error("The cut-off result was not sent again.");
     expect(others).toEqual([]);
     expect(afterCut.messageId).toMatch(/:retry$/);
-    expect(afterCut.text).toContain('All the user read from it is "Done."');
+    expect(afterCut.text).toContain('All the user has read from you since is "Done."');
     expect(afterCut.text).toContain("Report from cut-off.");
     runs.set(runOf(afterCut.messageId), "completed");
     expect(yield* reconcile).toEqual([]);
