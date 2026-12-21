@@ -75,8 +75,7 @@ export const methodName = (value: unknown) =>
     ? value
     : "unknown";
 
-// Provider errors can contain addresses, account details or speech.
-const knownPhrases = [
+const shareableErrorPhrases = [
   "realtime websocket closed unexpectedly without a status code",
   "realtime sideband session ended while reconnecting",
   "realtime sideband websocket retry loop exhausted",
@@ -104,7 +103,7 @@ export const safeText = (value: unknown) => {
   if (typeof value !== "string") return undefined;
   if (value === "stopped") return value;
   const lower = value.toLowerCase();
-  const phrase = knownPhrases.find((known) => lower.includes(known));
+  const phrase = shareableErrorPhrases.find((known) => lower.includes(known));
   const code = phrase && /\bcode=(\d{3,4})\b/.exec(value)?.[1];
   const status = phrase && /\b(?:HTTP error:|unexpected status) (\d{3})\b/.exec(value)?.[1];
   const known = [
@@ -209,8 +208,6 @@ export class RealtimeSession {
   private phase: "setup" | "starting" | "started" | "connected" = "setup";
   private readonly seen = new Set<string>();
   private readonly pending: Array<LiveEvent | undefined> = [];
-  // V3 can retry under fresh IDs and doesn't correlate transcript events to requests.
-  // Even a late user delta can belong to the original request.
   private readonly asked = new Set<string>();
   private withheld = 0;
   private completed = 0;

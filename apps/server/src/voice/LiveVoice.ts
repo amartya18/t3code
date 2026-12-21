@@ -141,6 +141,7 @@ function history(messages: readonly OrchestrationV2ConversationMessage[], previo
 function endReason(failure: LiveFailure | undefined, fallback: string) {
   const reason = failure?.kind ?? fallback;
   if (reason === "busy" || reason === "changed" || reason === "allowance") return reason;
+  if (failure?.method === "account/rateLimits/read") return "allowance";
   if (
     ["version", "invalid", "unavailable"].includes(reason) ||
     failure?.method?.startsWith("account/")
