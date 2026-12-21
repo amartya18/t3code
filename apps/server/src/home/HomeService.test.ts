@@ -904,9 +904,8 @@ it.effect("a result Main leaves unanswered is retried or nudged once, then left"
     const [retry] = yield* reconcile;
     if (retry === undefined) throw new Error("The result was not retried.");
     expect(retry.messageId).toMatch(/:retry$/);
-    expect(retry.text.split("\n")[0]).toBe(
-      "Your earlier turn ended before you replied to this result.",
-    );
+    expect(retry.text).toMatch(/^Your earlier turn ended before you replied to this result\./);
+    expect(retry.text).toContain("If you have told the user since, end your turn with no text.");
     expect(retry.text).toContain("Report from failed.");
     runs.set(runOf(retry.messageId), "failed");
     latestRuns.set(main, runOf(retry.messageId));
@@ -919,7 +918,6 @@ it.effect("a result Main leaves unanswered is retried or nudged once, then left"
     if (late === undefined) throw new Error("The result was lost with Main's failed turns.");
     expect(again).toEqual([]);
     expect(late.messageId).toMatch(/:after-next-turn$/);
-    expect(late.text).toContain("If you have told the user since, end your turn with no text.");
     expect(late.text).toContain("Report from failed.");
     runs.set(runOf(late.messageId), "failed");
     expect(yield* reconcile).toEqual([]);

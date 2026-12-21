@@ -414,8 +414,8 @@ function repliedRunIds(records: {
   return replied;
 }
 
-const RETRY_LINE = "Your earlier turn ended before you replied to this result.";
-const AFTER_NEXT_TURN_LINE = `${RETRY_LINE} If you have told the user since, end your turn with no text.`;
+const RETRY_LINE =
+  "Your earlier turn ended before you replied to this result. If you have told the user since, end your turn with no text.";
 const NUDGE_LINE =
   "You ended your turn without telling the user about this result. If they already know everything it says, end your turn with no text. Otherwise tell them now in one short message.";
 
@@ -907,9 +907,7 @@ const make = Effect.gen(function* () {
       }
       yield* deliver(
         main.id,
-        step === "nudge"
-          ? `${head}\n${NUDGE_LINE}`
-          : `${step === "after-next-turn" ? AFTER_NEXT_TURN_LINE : RETRY_LINE}\n${first.text}`,
+        step === "nudge" ? `${head}\n${NUDGE_LINE}` : `${RETRY_LINE}\n${first.text}`,
         notification,
         { noticeId: resultDeliveryKey(key, step) },
       ).pipe(

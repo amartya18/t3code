@@ -124,6 +124,9 @@ turns from notifying.
   fails at once, as at a usage limit, would otherwise use up every attempt.
   Only an exact repeat of a result is dropped; Main judges a reworded one,
   since dropping it would lose an answer to a follow-up question.
+- A restart holds a thread's queue until the user writes, which would strand a
+  result, so start-up releases Main's and the Orchestrator's queues unless
+  Stop ended their last turn.
 - An ask's or failure's notification source (`kind: "home"`) names its thread and, for an
   ask on this environment, the request's choices, so web and mobile show it
   in place and a tap answers the thread directly without waking Main. A
