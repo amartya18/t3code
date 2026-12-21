@@ -51,6 +51,9 @@ const makeHome = () => {
   const taken = new Set<string>();
   // Threads with a running turn, to model a Home that is busy when it is replaced.
   const running = new Set<string>();
+  const latestRuns = new Map<string, string>();
+  const sourceRunByContinuation = new Map<string, string>();
+  const continuing = new Set<string>();
   const homeThreads = new Map<string, "active" | "archived" | "deleted">();
   const homeFolder = { refreshes: 0, main: false, quietLog: [] as Array<string> };
   // Each thread's runtime requests, as getThreadRecords returns them.
@@ -90,7 +93,7 @@ const makeHome = () => {
       deletedAt: homeThreads.get(threadId) === "deleted" ? DateTime.makeUnsafe(0) : null,
       archivedAt: homeThreads.get(threadId) === "archived" ? DateTime.makeUnsafe(0) : null,
       activeRunId: running.has(threadId) ? "run" : null,
-      latestRunId: `run:${threadId}`,
+      latestRunId: latestRuns.get(threadId) ?? `run:${threadId}`,
       status: "idle",
       pendingRuntimeRequest:
         (requests.get(threadId) ?? []).find((request) => request.status === "pending") ?? null,
@@ -208,8 +211,15 @@ const makeHome = () => {
                 updatedAt: DateTime.makeUnsafe(0),
               },
               runs: [...runs]
-                .filter(([id]) => filter?.runIds?.includes(RunId.make(id)) !== false)
-                .map(([id, status]) => ({ id, status })),
+                .map(([id, status]) => ({
+                  id,
+                  status,
+                  restartContinuationOfRunId: sourceRunByContinuation.get(id),
+                }))
+                .filter(
+                  ({ id, restartContinuationOfRunId: source }) =>
+                    filter?.runIds?.includes(RunId.make(source ?? id)) !== false,
+                ),
               runtimeRequests: requests.get(threadId) ?? [],
               turnItems: cards.get(threadId) ?? [],
               providerTurns: [],
@@ -223,6 +233,7 @@ const makeHome = () => {
                 )
                 .slice(-(filter?.recentMessageLimit ?? Infinity)),
             } as never),
+          restartContinuationPending: (run) => Effect.succeed(continuing.has(run.id)),
           sendToThread: (input) => {
             if (blocked.has(input.threadId)) {
               return Effect.fail(
@@ -303,6 +314,9 @@ const makeHome = () => {
     dispatchFailures,
     blocked,
     running,
+    latestRuns,
+    sourceRunByContinuation,
+    continuing,
     homeThreads,
     homeFolder,
     unarchivable,
@@ -751,6 +765,7 @@ it.effect("a result reaches Main's model alone, and once per finished run or rep
     } as const;
     expect(yield* home.notifyMain(shipped)).toBe(true);
     expect(yield* home.notifyMain({ ...shipped, text: "Shipped, said again." })).toBe(false);
+    const corrected = { ...shipped, text: "Not shipped: CI failed.", correction: true };
     const [handoff] = dispatched;
     if (handoff?.type !== "message.dispatch") throw new Error("Main was not woken.");
     expect(dispatched).toHaveLength(1);
@@ -770,15 +785,18 @@ it.effect("a result reaches Main's model alone, and once per finished run or rep
       environmentLabel: "box",
       title: "Deploy",
     };
+    expect(yield* home.notifyMain(corrected)).toBe(true);
+    expect(yield* home.notifyMain(corrected)).toBe(false);
     expect(yield* home.notifyMain(linkedWithoutRun)).toBe(true);
     expect(yield* home.notifyMain(linkedWithoutRun)).toBe(false);
     expect(yield* home.notifyMain({ ...linkedWithoutRun, text: "Deployed again." })).toBe(true);
-    expect(dispatched).toHaveLength(3);
+    expect(dispatched).toHaveLength(4);
   }).pipe(Effect.provide(layer));
 });
 
 it.effect("a result Main leaves unanswered is retried or nudged once, then left", () => {
-  const { layer, dispatched, messages, runs, running, homeFolder } = makeHome();
+  const { layer, dispatched, messages, runs, running, latestRuns, homeFolder, ...restart } =
+    makeHome();
   return Effect.gen(function* () {
     const home = yield* HomeService.HomeService;
     const { threadId: main } = yield* home.enable({ modelSelection });
@@ -808,6 +826,18 @@ it.effect("a result Main leaves unanswered is retried or nudged once, then left"
       });
     });
 
+    const reply = (runId: string) =>
+      messages.set(main, [
+        ...(messages.get(main) ?? []),
+        {
+          id: `reply:${runId}`,
+          role: "assistant",
+          text: "Done.",
+          runId: RunId.make(runId),
+          attachments: [],
+        },
+      ] as never);
+
     const silent = yield* result("silent");
     expect(yield* reconcile).toEqual([]);
     runs.set(silent, "running");
@@ -836,7 +866,20 @@ it.effect("a result Main leaves unanswered is retried or nudged once, then left"
       "Your earlier turn ended before you replied to this result.",
     );
     expect(retry.text).toContain("Report from failed.");
-    runs.set(runOf(retry.messageId), "cancelled");
+    runs.set(runOf(retry.messageId), "failed");
+    latestRuns.set(main, runOf(retry.messageId));
+    expect(yield* reconcile).toEqual([]);
+    latestRuns.set(main, "run:other");
+    runs.set("run:other", "failed");
+    expect(yield* reconcile).toEqual([]);
+    runs.set("run:other", "completed");
+    const [late, ...again] = yield* reconcile;
+    if (late === undefined) throw new Error("The result was lost with Main's failed turns.");
+    expect(again).toEqual([]);
+    expect(late.messageId).toMatch(/:after-next-turn$/);
+    expect(late.text).toContain("If you have told the user since, end your turn with no text.");
+    expect(late.text).toContain("Report from failed.");
+    runs.set(runOf(late.messageId), "failed");
     expect(yield* reconcile).toEqual([]);
     expect(homeFolder.quietLog).toEqual([
       expect.stringContaining("Main's turns ended before it told the user about this result"),
@@ -844,20 +887,33 @@ it.effect("a result Main leaves unanswered is retried or nudged once, then left"
 
     const answered = yield* result("answered");
     runs.set(answered, "completed");
-    messages.set(main, [
-      ...(messages.get(main) ?? []),
-      {
-        id: "reply",
-        role: "assistant",
-        text: "Done.",
-        runId: RunId.make(answered),
-        attachments: [],
-      },
-    ] as never);
+    reply(answered);
     const stopped = yield* result("stopped");
     runs.set(stopped, "interrupted");
+    latestRuns.set(main, stopped);
     expect(yield* reconcile).toEqual([]);
-    expect(homeFolder.quietLog).toHaveLength(1);
+    latestRuns.set(main, "run:user-turn");
+    runs.set("run:user-turn", "completed");
+    const [afterStop, ...more] = yield* reconcile;
+    if (afterStop === undefined) throw new Error("The stopped result was not sent again.");
+    expect(more).toEqual([]);
+    expect(afterStop.messageId).toMatch(/:after-next-turn$/);
+    expect(afterStop.text).toContain("Report from stopped.");
+    runs.set(runOf(afterStop.messageId), "interrupted");
+    expect(yield* reconcile).toEqual([]);
+    expect(homeFolder.quietLog).toHaveLength(2);
+
+    const cutOff = yield* result("cut-off");
+    runs.set(cutOff, "cancelled");
+    restart.continuing.add(cutOff);
+    expect(yield* reconcile).toEqual([]);
+    restart.continuing.delete(cutOff);
+    restart.sourceRunByContinuation.set("run:carried-on", cutOff);
+    runs.set("run:carried-on", "running");
+    expect(yield* reconcile).toEqual([]);
+    runs.set("run:carried-on", "completed");
+    reply("run:carried-on");
+    expect(yield* reconcile).toEqual([]);
   }).pipe(Effect.provide(layer));
 });
 

@@ -513,11 +513,15 @@ export const MainNotifyInput = Schema.Struct({
   why: Schema.optional(Schema.String.check(Schema.isMaxLength(300))).annotate({
     description: "One line on why it matters to the user. Not needed for a log.",
   }),
+  correction: Schema.optional(Schema.Boolean).annotate({
+    description:
+      "True for a result that corrects or adds to one Main already has about the same finished work.",
+  }),
 });
 export type MainNotifyInput = typeof MainNotifyInput.Type;
 
 export const MainNotifyResult = Schema.Struct({
-  /** False when Main already has this ask. True for a log line once it is written. */
+  /** False when Main already has this ask or result. True for a log line once it is written. */
   delivered: Schema.Boolean,
 });
 export type MainNotifyResult = typeof MainNotifyResult.Type;
