@@ -1,9 +1,16 @@
 import {
   homeRequestKey,
+  homeResultThread,
   isHomeMain,
   isHomeMainAssistantVisible,
 } from "@t3tools/client-runtime/state/home";
-import { isHomeThreadId, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
+import {
+  isHomeThreadId,
+  type EnvironmentId,
+  type RunId,
+  type ScopedThreadRef,
+  type ThreadId,
+} from "@t3tools/contracts";
 
 import { useEnvironmentSettings } from "~/hooks/useSettings";
 import type { WorkLogEntry } from "../../session-logic";
@@ -43,11 +50,14 @@ function homeTextingRows(
   latestRun: TimelineLatestRun | null,
 ): MessagesTimelineRow[] {
   const seen = new Set<string>();
+  const resultThreads = new Map<RunId, ScopedThreadRef>();
   return rows.flatMap((row, index): Array<MessagesTimelineRow> => {
     if (row.kind === "work") {
       const kept = row.groupedEntries.filter((entry) => {
-        if (!isTextingEntry(entry)) return false;
         const item = entry.projectedItem?.item;
+        const resultThread = homeResultThread(item);
+        if (resultThread && item?.runId) resultThreads.set(item.runId, resultThread);
+        if (!isTextingEntry(entry)) return false;
         if (item?.type !== "notification" || item.source.kind !== "home") return true;
         const key = homeRequestKey(item.source);
         if (!key) return true;
@@ -66,7 +76,15 @@ function homeTextingRows(
           : undefined;
       if (!isHomeMainAssistantVisible(row.message, row.projectedItem?.item, latestRun, notice))
         return [];
-      return [{ ...row, showAssistantMeta: false, showAssistantCopyButton: false }];
+      const { runId } = row.message;
+      return [
+        {
+          ...row,
+          showAssistantMeta: false,
+          showAssistantCopyButton: false,
+          mediaThread: runId ? resultThreads.get(runId) : undefined,
+        },
+      ];
     }
     if (row.kind === "event" && REQUEST_CARDS.has(row.projectedItem.item.type)) return [row];
     return TEXTING_ROWS.has(row.kind) ? [row] : [];

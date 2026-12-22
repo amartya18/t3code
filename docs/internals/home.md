@@ -112,7 +112,26 @@ turns from notifying.
   file keeps it out of the database; lines logged since Main's last notice
   ride along with the next one, held in memory, so a restart drops only that
   hint, not the log.
-- A notice's notification source (`kind: "home"`) names its thread and, for an
+- A result is private to Main. Its notification has a `system` source, which
+  every client already hides in Main, so an app from before this change shows
+  no card either. The report is only in the message Main's model reads, and
+  Main's reply is what the user sees. The source names the result's thread
+  because an image path in that reply is a file of that thread, perhaps on
+  another machine.
+- Main's reply is the only copy the user gets, so `reconcileResults` checks
+  each one. A result Main left without a reply gets one more turn, and one
+  that keeps losing its turn waits until Main completes another. A turn that
+  fails at once, as at a usage limit, would otherwise use up every attempt.
+  Text from a turn that failed, was stopped or was cut off by a restart isn't an
+  answer: it can be half a reply or the provider's own error, and in the
+  continuation Main can believe its lost reply was sent. The resend quotes what
+  the user did read.
+  Only an exact repeat of a result is dropped; Main judges a reworded one,
+  since dropping it would lose an answer to a follow-up question.
+- A restart holds a thread's queue until the user writes, which would strand a
+  result, so start-up releases Main's and the Orchestrator's queues unless
+  Stop ended their last turn.
+- An ask's or failure's notification source (`kind: "home"`) names its thread and, for an
   ask on this environment, the request's choices, so web and mobile show it
   in place and a tap answers the thread directly without waking Main. A
   question asked as prose in a final reply has no request id; the watch report

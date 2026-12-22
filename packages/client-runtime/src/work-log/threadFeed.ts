@@ -72,6 +72,7 @@ import type {
   OrchestrationV2UserMessageInputIntent,
   RunAttemptId,
   ScheduledTaskId,
+  ScopedThreadRef,
   TurnItemId,
 } from "@t3tools/contracts";
 import { idleCompactionOf, isCompactionCommandMessage, RunId, ThreadId } from "@t3tools/contracts";
@@ -188,6 +189,8 @@ type RawThreadFeedEntry = (
       readonly id: string;
       readonly createdAt: string;
       readonly message: ThreadFeedMessage;
+      /** The thread that owns the message's local images, when it isn't the one on screen. */
+      readonly mediaThread?: ScopedThreadRef;
     }
   | {
       readonly type: "activity";

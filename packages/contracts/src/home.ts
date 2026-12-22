@@ -491,7 +491,7 @@ export type OrchestratorSendInput = typeof OrchestratorSendInput.Type;
 export const MainNotifyInput = Schema.Struct({
   kind: Schema.Literals(["ask", "failure", "result", "log"]).annotate({
     description:
-      "ask: a thread needs the user. failure: a job failed and a retry won't help. result: an outcome the user asked for. log: any other finished work; never wakes Main.",
+      "ask: a thread is waiting on the user. failure: a job failed and a retry won't help. result: an outcome the user asked for, also when the finished work leaves them a decision. log: any other finished work; never wakes Main.",
   }),
   threadId: ThreadId.annotate({ description: "The thread the notice is about." }),
   environmentId: Schema.optional(EnvironmentId).annotate({
@@ -508,7 +508,8 @@ export const MainNotifyInput = Schema.Struct({
       "For a pending question or approval: its id from the watch report. Main gets one ask per request id.",
   }),
   text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(8_000)).annotate({
-    description: "The ask, verbatim from the thread, or a short line.",
+    description:
+      "The user sees an ask or a failure as you write it: the question verbatim, or a few short lines. Only Main reads a result.",
   }),
   why: Schema.optional(Schema.String.check(Schema.isMaxLength(300))).annotate({
     description: "One line on why it matters to the user. Not needed for a log.",
@@ -517,7 +518,7 @@ export const MainNotifyInput = Schema.Struct({
 export type MainNotifyInput = typeof MainNotifyInput.Type;
 
 export const MainNotifyResult = Schema.Struct({
-  /** False when Main already has this ask. True for a log line once it is written. */
+  /** False when Main already has this ask, or this exact result. True for a log line once it is written. */
   delivered: Schema.Boolean,
 });
 export type MainNotifyResult = typeof MainNotifyResult.Type;

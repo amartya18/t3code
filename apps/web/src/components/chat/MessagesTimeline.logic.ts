@@ -74,6 +74,7 @@ import {
   type RunAttemptId,
   type RuntimeRequestId,
   RunId,
+  type ScopedThreadRef,
   type ThreadId,
   type TurnItemId,
 } from "@t3tools/contracts";
@@ -716,6 +717,8 @@ type MessagesTimelineRowContent =
       groupedWithPrevious?: boolean;
       /** Set when the message above is a steer too, so the label shows once. */
       continuesSteer?: boolean;
+      /** The thread that owns the message's local images, when it isn't the one on screen. */
+      mediaThread?: ScopedThreadRef | undefined;
     }
   | {
       kind: "assistant-meta";
@@ -3450,6 +3453,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.revertTurnCount === bm.revertTurnCount &&
         a.groupedWithNext === bm.groupedWithNext &&
         a.groupedWithPrevious === bm.groupedWithPrevious &&
+        a.mediaThread === bm.mediaThread &&
         a.continuesSteer === bm.continuesSteer
       );
     }

@@ -95,7 +95,7 @@ const MainNotifyTool = Tool.make("t3_main_notify", {
     ...homeRoutingDependencies,
   ],
   description:
-    'Orchestrator only. Hand Main, the Home chat the user talks in, an ask (a thread needs the user), a failure, or a result the user asked for; each wakes Main. `kind: "log"` writes to Main\'s quiet log without waking it. An ask with a requestId reaches Main once; `delivered: false` means Main already has it.',
+    'Orchestrator only. Hand Main, the Home chat the user talks in, an ask (a thread is waiting on the user), a failure, or a result the user asked for; each wakes Main. `kind: "log"` writes to Main\'s quiet log without waking it. An ask with a requestId, or an exact repeat of a result, reaches Main once; `delivered: false` means Main already has it.',
   parameters: MainNotifyInput,
   success: MainNotifyResult,
 })

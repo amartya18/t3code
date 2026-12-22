@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   homeRequestKey,
+  homeResultThread,
   isHomeMain,
   isHomeMainAssistantVisible,
 } from "@t3tools/client-runtime/state/home";
@@ -12,6 +13,8 @@ import type {
   EnvironmentId,
   HomeNoticeNotificationSource,
   OrchestrationV2TurnItem,
+  RunId,
+  ScopedThreadRef,
   ThreadId,
 } from "@t3tools/contracts";
 
@@ -48,6 +51,7 @@ const textingEntries = (
   latestRun: ThreadFeedLatestRun | null,
 ) => {
   const requests = new Set<string>();
+  const resultThreads = new Map<RunId, ScopedThreadRef>();
   return feed.flatMap((entry, index): Array<ThreadFeedEntry> => {
     if (entry.type === "message" && entry.message.role === "assistant") {
       const previous = feed[index - 1];
@@ -64,9 +68,14 @@ const textingEntries = (
         )
       )
         return [];
+      const { runId, text } = entry.message;
+      const mediaThread = runId && text.includes("![") ? resultThreads.get(runId) : undefined;
+      if (mediaThread) return [{ ...entry, mediaThread }];
     }
     if (entry.type !== "activity-group") return [entry];
     const first = entry.activities[0]?.projectedItem.item;
+    const resultThread = homeResultThread(first);
+    if (resultThread && first?.runId) resultThreads.set(first.runId, resultThread);
     if (isHomeNotice(first)) {
       const key = homeRequestKey(first.source);
       if (key !== undefined) {

@@ -354,7 +354,7 @@ import { VoiceCallCardRow } from "../home-voice/VoiceCallCardRow";
 import { legacyHomeRepliesAtom } from "../../state/home";
 import { sentHomeReply, type HomeReply } from "@t3tools/client-runtime/state/home";
 import { homeAssistantBubble, HomeReplyGesture, HomeSentQuote } from "../home/HomeReply.fork";
-import { HomeNoticeCard } from "../home/HomeNoticeCard.fork";
+import { HomeNoticeCard, threadImageRenderer } from "../home/HomeNoticeCard.fork";
 import type { HomeAnswerViewport } from "../home/homeAnswerViewport.fork";
 import { isHomeNotice, useHomeTextingFeed } from "../home/homeTexting.fork";
 import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
@@ -2213,6 +2213,7 @@ type AssistantMessageRowProps = {
   readonly markdownStyles: MarkdownStyleSet;
   readonly markdownLinkHandlers: MarkdownLinkHandlers;
   readonly renderMarkdownImage: MarkdownImageRenderer;
+  readonly mediaThread?: ScopedThreadRef | undefined;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill>;
   readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
   readonly onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
@@ -2272,7 +2273,15 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
             linkHandlers={props.markdownLinkHandlers}
             reply={message.projectedItem}
             onUseArtifactTemplate={props.onUseArtifactTemplate}
-            renderImage={props.renderMarkdownImage}
+            renderImage={
+              props.mediaThread
+                ? threadImageRenderer(
+                    props.mediaThread,
+                    props.onPressPreview,
+                    props.renderMarkdownImage,
+                  )
+                : props.renderMarkdownImage
+            }
             skills={props.skills}
             readAloudId={readAloudId}
             readAloudReadable={showAssistantMeta}
@@ -3238,6 +3247,7 @@ function renderFeedEntry(
         showAssistantMeta={showAssistantMeta}
         homeMain={props.homeMain}
         homeBubbleColor={homeAssistant?.bubbleColor}
+        mediaThread={entry.mediaThread}
         speakerChanged={speakerChanged}
         failedRun={Boolean(message.runId && props.failedRunIds.has(message.runId))}
         markdownContentWidth={
