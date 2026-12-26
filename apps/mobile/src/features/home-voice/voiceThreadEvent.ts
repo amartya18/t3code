@@ -4,7 +4,7 @@ import type { VoiceRun, VoiceSpeechEvent } from "./voiceSpeechTypes";
 type Thread = Pick<OrchestrationV2ThreadProjection, "messages" | "runs" | "turnItems">;
 type TurnItem = Thread["turnItems"][number];
 
-const MCP_TOOL = /^mcp__.+?__(.+)$/;
+const MCP_TOOL = /^(?:mcp__.+?__|t3-code\.)(.+)$/;
 const HELD: ReadonlySet<string> = new Set(["running", "waiting", "interrupted"]);
 const TOOL_ITEMS: ReadonlySet<TurnItem["type"]> = new Set([
   "dynamic_tool",
