@@ -50,7 +50,11 @@ import {
   selectHomeChildren,
 } from "./homeChildren.ts";
 import type { EnvironmentThreadStructure } from "./models.ts";
-import { createAtomCommandScheduler, createEnvironmentRpcCommand } from "./runtime.ts";
+import {
+  createAtomCommandScheduler,
+  createEnvironmentRpcCommand,
+  createEnvironmentRpcStreamCommand,
+} from "./runtime.ts";
 
 /** Turns Home on, off, or fresh on the environment that hosts it, and its Orchestrator on or off. */
 export function createHomeEnvironmentAtoms<R, E>(
@@ -62,6 +66,7 @@ export function createHomeEnvironmentAtoms<R, E>(
     key: ({ environmentId }: { environmentId: string }) => environmentId,
   };
   return {
+    liveVoice: createEnvironmentRpcStreamCommand(runtime, WS_METHODS.liveVoice),
     enable: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:home:enable",
       tag: WS_METHODS.homeEnable,

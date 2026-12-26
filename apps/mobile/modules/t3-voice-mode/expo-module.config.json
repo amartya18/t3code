@@ -1,7 +1,7 @@
 {
   "platforms": ["apple"],
   "apple": {
-    "modules": ["T3VoiceModeModule"],
+    "modules": ["T3VoiceModeModule", "T3LiveVoiceModule"],
     "podspecPath": "ios/T3VoiceMode.podspec"
   }
 }

@@ -56,3 +56,19 @@ The **Model** line downloads the selected model. To pick another, open **Advance
 - **Microphone priority**: Rank built-in, wired, Bluetooth, and CarPlay (iOS) devices—T3 Code uses the first connected device in the list. On web and desktop the list is in **Settings → Voice → Advanced → Microphone**; on mobile it is in **Settings → Voice**.
 - **Test**: Use **Test microphone** (local 10-second loopback, no transcription) to verify input, and **Test model** to preview raw transcription without cleanup.
 - Browser recording requires **HTTPS** or `localhost`—for plain-HTTP remote servers, use the desktop app.
+
+## Call Main with GPT-Live on iPhone
+
+GPT-Live is optional for outgoing calls from Main. Dictation, incoming calls, and other voice sessions keep their own settings.
+
+1. On the server, use Linux x86-64 with Bubblewrap, user namespaces, Dash, and the Debian glibc paths. Install the official Codex CLI 0.177.4 Linux x86-64 musl build. The server looks for that version in its managed Codex releases and then in the Codex standalone releases. Updates can remove old releases from both places. To keep GPT-Live working, copy the binary somewhere else and set `T3CODE_GPT_LIVE_CODEX_PATH` to its absolute path. The server verifies its SHA-256 before each launch.
+2. Sign in through Codex with ChatGPT Pro 100 using file storage in `CODEX_HOME` (default `~/.codex`). Check that extra usage billing is off. The CLI cannot verify this setting. Only then start the server with `T3CODE_GPT_LIVE=included-only t3 serve`. For a background service, add both variables to [`service.env`](./background-service.md#configure-the-service-environment) and run `t3 service restart`. The server checks the weekly allowance and refuses credits, unknown limits, and other plans. If your login expires, sign in again through Codex.
+3. Pair the iPhone with permission to read and operate threads and manage providers. Enable Main and Orchestrator. In **Settings → Voice**, turn on **GPT-Live for Main** for that environment. Tap the voice button in Main.
+
+OpenAI receives audio directly from the phone, plus recent Main messages, open questions, and replies. T3 keeps transcripts in the server’s `userdata/live-voice` directory until you remove them. Requests sent to Main also remain in chat. T3 does not save call audio.
+
+To go back to regular voice, turn the switch off. If the allowance runs out or can't be checked, GPT-Live refuses the call and says so. It never falls back to paid usage.
+
+On iOS 26.4 and later, including iOS 27, regular voice stays off because its speech engine crashes there. GPT-Live doesn't use that engine, so you can still call Main from the voice button. With GPT-Live off or unavailable, you can't make voice calls. Calls from agents, callbacks from Recents, and the voice Shortcut need regular voice, so they stay off too.
+
+Hang up to stop voice. Ask Main explicitly to cancel work. Calling back on the same pairing within 15 minutes restores recent context. GPT-Live sometimes sends the same request again by itself. The server holds those copies. If you repeat a request yourself, it goes to Main again, so check Main before you repeat consequential work.

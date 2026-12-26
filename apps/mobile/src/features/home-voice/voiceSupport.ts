@@ -10,3 +10,8 @@ export function voiceSupport(
   const [major = 0, minor = 0] = String(version).split(".").map(Number);
   return major > 26 || (major === 26 && minor >= 4) ? "unsafeIos" : "available";
 }
+
+/** Whether turning GPT-Live off gets past this problem. */
+export function regularVoiceHelps(support: VoiceSupport, problem: string): boolean {
+  return support === "available" && problem !== "denied";
+}
