@@ -1,33 +1,38 @@
 import {
   CommandId,
   EnvironmentId,
-  type HomeEnableInput,
-  type HomeNoticeNotificationSource,
-  type ModelSelection,
   MessageId,
+  type RunId,
+  TurnItemId,
+  RuntimeRequestId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  type HomeEnableInput,
+  isHomeLaunchedThreadId,
+  isHomeOrchestratorThreadId,
+} from "@t3tools/contracts/home";
+import { type HomeNoticeNotificationSource } from "@t3tools/contracts/homeNotice.fork";
+import { type ModelSelection } from "@t3tools/contracts/modelSelection";
+import {
   type OrchestrationV2GetTurnItemInput,
   type OrchestrationV2GetTurnItemResult,
   type OrchestrationV2RunStatus,
   type OrchestrationV2TurnItem,
-  type RunId,
-  TurnItemId,
-  isHomeLaunchedThreadId,
-  isHomeOrchestratorThreadId,
   type OrchestrationV2TurnItemStatus,
-  type PeerLinkName,
-  RuntimeRequestId,
-  type ScopedThreadRef,
-  type ServerConfig,
-  type ServerSettings,
-  ThreadId,
-  WS_METHODS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { type PeerLinkName } from "@t3tools/contracts/peerLink";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
+import { type ServerConfig } from "@t3tools/contracts/server";
+import { type ServerSettings } from "@t3tools/contracts/settings";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { compactDynamicToolOutput } from "@t3tools/shared/toolOutput";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 
 import { getQuestionAnswerText } from "@t3tools/shared/questionAnswers";
 import type { EnvironmentPresentation } from "../connection/presentation.ts";

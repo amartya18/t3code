@@ -9,14 +9,10 @@ import type {
   ThreadFeedEntry,
   ThreadFeedLatestRun,
 } from "@t3tools/client-runtime/work-log/thread-feed";
-import type {
-  EnvironmentId,
-  HomeNoticeNotificationSource,
-  OrchestrationV2TurnItem,
-  RunId,
-  ScopedThreadRef,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { HomeNoticeNotificationSource } from "@t3tools/contracts/homeNotice.fork";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 import { serverEnvironment } from "../../state/server";
 

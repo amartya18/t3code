@@ -9,13 +9,9 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  type EnvironmentId,
-  type ModelSelection,
-  resolveEnvironmentMachineKind,
-  type ServerProvider,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type ModelSelection } from "@t3tools/contracts/modelSelection";
+import { resolveEnvironmentMachineKind, type ServerProvider } from "@t3tools/contracts/server";
 import { createModelSelection, modelSelectionsEqual } from "@t3tools/shared/model";
 import { useNavigate } from "@tanstack/react-router";
 import { T, msg, useGT, useMessages } from "gt-react";

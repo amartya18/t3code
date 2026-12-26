@@ -1,7 +1,8 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { AuthSessionId, EnvironmentId, type PushDeviceRegistration } from "@t3tools/contracts";
+import { AuthSessionId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type PushDeviceRegistration } from "@t3tools/contracts/pushNotifications";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

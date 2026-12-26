@@ -1,7 +1,8 @@
 // The server-side twin of the relay's delivery choice (infra/relay ApnsDeliveries.chooseDelivery
 // and ApnsClient's request builders), for forks that push with their own APNs key. The pure
 // aggregate, alert and payload rules live in @t3tools/shared so both stay identical.
-import type { EnvironmentId, PushDeviceRegistration, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { PushDeviceRegistration } from "@t3tools/contracts/pushNotifications";
 import type {
   RelayAgentActivityAggregateState,
   RelayAgentActivityState,

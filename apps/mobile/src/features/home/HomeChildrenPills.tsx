@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { homeKey } from "@t3tools/client-runtime/state/home";
 import type { HomeChild, HomeChildren } from "@t3tools/client-runtime/state/home-children";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
 import { T, useGT, useMessages } from "gt-react-native";
@@ -16,7 +16,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SheetHeader } from "../../components/ui/SheetHeader";
 import { cn } from "../../lib/cn";
-import { relativeTime } from "../../lib/time";
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { homeStatusAtom } from "../../state/home";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
@@ -281,7 +281,7 @@ function ChildRow(props: {
     ? child.need === "approval"
       ? gt({ context: "thread status" })`Approval`
       : gt({ context: "thread status, waiting for an answer" })`Question`
-    : relativeTime(child.since, props.nowMs, messages);
+    : formatCompactRelativeTime(child.since, messages, props.nowMs);
   const machine = child.remote ? machineByEnvironmentId.get(child.ref.environmentId) : undefined;
   return (
     <Pressable

@@ -1,8 +1,8 @@
+import { AuthSessionId } from "@t3tools/contracts/baseSchemas";
 import {
-  AuthSessionId,
   PushDeviceRegistration,
   type PushVoipRegistration,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/pushNotifications";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

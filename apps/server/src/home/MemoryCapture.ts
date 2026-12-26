@@ -4,14 +4,14 @@
  * `memoryCaptureCandidates.ts` checks them. Trial mode appends the results to
  * a local JSONL file and never touches the wiki.
  */
+import { type MemoryCaptureSettings } from "@t3tools/contracts/memoryCapture";
 import {
-  type MemoryCaptureSettings,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ThreadShell,
-  ProviderInstanceId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { createModelSelection } from "@t3tools/shared/model";
 import * as DateTime from "effect/DateTime";

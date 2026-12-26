@@ -1,9 +1,7 @@
-import {
-  ProjectId,
-  ProviderInstanceId,
-  type ModelCapabilities,
-  type ModelSelection,
-} from "@t3tools/contracts";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type ModelCapabilities } from "@t3tools/contracts/model";
+import { type ModelSelection } from "@t3tools/contracts/modelSelection";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { ModelOption } from "../../lib/modelOptions";

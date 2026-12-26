@@ -1,4 +1,4 @@
-import { isHomeThreadId } from "@t3tools/contracts";
+import { isHomeThreadId } from "@t3tools/contracts/home";
 import { addUserInteractionListener, type LiveActivity } from "expo-widgets";
 import { msg } from "gt-react-native";
 

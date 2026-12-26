@@ -1,8 +1,6 @@
-import {
-  isHomeThreadId,
-  type EnvironmentId,
-  type OrchestrationV2ShellSnapshot,
-} from "@t3tools/contracts";
+import { isHomeThreadId } from "@t3tools/contracts/home";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type OrchestrationV2ShellSnapshot } from "@t3tools/contracts/orchestrationV2";
 import type {
   RelayAgentActivityAggregateState,
   RelayAgentActivityState,

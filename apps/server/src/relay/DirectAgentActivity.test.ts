@@ -1,10 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import {
-  AuthSessionId,
-  EnvironmentId,
-  ThreadId,
-  type PushDeviceRegistration,
-} from "@t3tools/contracts";
+import { AuthSessionId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type PushDeviceRegistration } from "@t3tools/contracts/pushNotifications";
 import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

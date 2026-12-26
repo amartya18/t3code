@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import { isHomeThreadId, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
+import { isHomeThreadId } from "@t3tools/contracts/home";
+import { type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 
 import { useEnvironment } from "../../state/environments";
 import { homesAtom } from "../../state/home";

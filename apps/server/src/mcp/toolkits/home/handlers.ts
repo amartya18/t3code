@@ -2,11 +2,13 @@ import {
   type HomeSendInput,
   type MainNotifyInput,
   isHomeLaunchedThreadId,
+} from "@t3tools/contracts/home";
+import {
   type OrchestrationV2ThreadShell,
   type OrchestrationV2VoiceRelay,
-  OrchestratorMcpFailure,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { type ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 

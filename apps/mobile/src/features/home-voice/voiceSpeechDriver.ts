@@ -1,4 +1,4 @@
-import type { VoiceGateAskInput, VoiceGateAnswer } from "@t3tools/contracts";
+import type { VoiceGateAskInput, VoiceGateAnswer } from "@t3tools/contracts/voiceGate";
 
 import type { VoiceEngine, VoiceVocabularyTerm } from "../../../modules/t3-voice-mode";
 import { isTurnOpen, PRE_ROLL_MS } from "./endOfTurn";

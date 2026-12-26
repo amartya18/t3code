@@ -2,18 +2,18 @@
  * The judgment behind memory capture: which threads and items count, what the
  * model is asked, and which of its candidates survive. No I/O happens here.
  */
+import { type EnvironmentId, type ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  type EnvironmentId,
   HOME_REPORT_MESSAGE_ID_PREFIX,
   isHomeLaunchedThreadId,
   isHomeAgentThreadId,
-  type MemoryCaptureScope,
+} from "@t3tools/contracts/home";
+import { type MemoryCaptureScope } from "@t3tools/contracts/memoryCapture";
+import {
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ThreadShell,
-  type ProjectId,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import * as Schema from "effect/Schema";
 

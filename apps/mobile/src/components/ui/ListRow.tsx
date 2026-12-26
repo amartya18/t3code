@@ -10,6 +10,7 @@ export function ListRow(
   props: ListRowContentProps & {
     readonly onPress: () => void;
     readonly accessibilityLabel?: string | undefined;
+    readonly tone?: "default" | "danger";
     /** Marks the row as the chosen option while it still navigates. */
     readonly selected?: boolean;
   },
@@ -20,7 +21,7 @@ export function ListRow(
       accessibilityRole="button"
       accessibilityLabel={
         props.accessibilityLabel ??
-        [props.label, props.description, props.detail].filter(Boolean).join(", ")
+        [props.label, props.problem, props.description, props.detail].filter(Boolean).join(", ")
       }
       accessibilityState={{
         disabled: Boolean(props.disabled),

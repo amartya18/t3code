@@ -1,7 +1,8 @@
 import { authorizeVoiceCallUpload } from "@t3tools/client-runtime/voice-input";
-import { EnvironmentId, type ScopedThreadRef } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Option from "effect/Option";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import * as Application from "expo-application";
 import { requireOptionalNativeModule } from "expo";
 import { Directory, File, Paths } from "expo-file-system";

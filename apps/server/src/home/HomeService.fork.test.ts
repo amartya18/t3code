@@ -1,4 +1,4 @@
-import type { ThreadCustomMode } from "@t3tools/contracts";
+import type { ThreadCustomMode } from "@t3tools/contracts/threadCustomMode";
 import { describe, expect, it } from "@effect/vitest";
 import * as Option from "effect/Option";
 

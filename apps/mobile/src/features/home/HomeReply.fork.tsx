@@ -3,7 +3,7 @@ import {
   type HomeReply,
   type SentHomeReply,
 } from "@t3tools/client-runtime/state/home";
-import { MessageId } from "@t3tools/contracts";
+import { MessageId } from "@t3tools/contracts/baseSchemas";
 import { useGT } from "gt-react-native";
 import { useId, useState, type ReactNode } from "react";
 import {
@@ -28,7 +28,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import type { NativeMarkdownTextStyle } from "../../native/SelectableMarkdownText.types";
-import { requestThreadMessageJump } from "../threads/threadMessageJump";
+import { requestThreadMessageJump } from "@t3tools/client-runtime/thread-message-jump";
 
 export const homeAssistantBubble =
   "mb-2 max-w-[88%] self-start rounded-[20px] rounded-bl-md border border-border bg-subtle-strong px-3.5 py-2.5";

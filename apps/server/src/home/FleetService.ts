@@ -2,23 +2,22 @@
  * Runs one Home fleet operation in this environment.
  * Does not delete data; acts with the user's client reach.
  */
+import { activeCustomModeSkill } from "@t3tools/contracts/threadCustomMode";
+import { CommandId, MessageId, type ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  activeCustomModeSkill,
-  CommandId,
   type FleetActor,
   type FleetInput,
   type FleetInvokeInput,
   type FleetOperation,
   type FleetResult,
   isHomeLaunchedThreadId,
-  ProviderRequestKind,
-  MessageId,
-  type ProjectId,
+} from "@t3tools/contracts/home";
+import { ProviderRequestKind } from "@t3tools/contracts/providerPolicy";
+import {
   type OrchestrationV2Command,
   type OrchestrationV2ThreadLaunchWorkspaceStrategy,
-  OrchestratorMcpFailure,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";

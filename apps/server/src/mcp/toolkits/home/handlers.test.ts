@@ -1,24 +1,21 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import {
-  AgentCallId,
-  EnvironmentId,
-  type FleetInvokeInput,
-  HomeUnavailableError,
-  RunId,
-  ThreadId,
-  type OrchestratorMcpThreadSendResult,
-} from "@t3tools/contracts";
+import { AgentCallId, EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type FleetInvokeInput, HomeUnavailableError } from "@t3tools/contracts/home";
+import { type OrchestratorMcpThreadSendResult } from "@t3tools/contracts/orchestratorMcp";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
-import { McpSchema, McpServer } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as McpServer from "effect/ai/McpServer";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as AgentCalls from "../../../agentCall/AgentCalls.ts";
+import * as ServerConfig from "../../../config.ts";
 import * as FleetService from "../../../home/FleetService.ts";
 import * as HomeService from "../../../home/HomeService.ts";
 import * as ProviderAdapterRegistry from "../../../orchestration-v2/ProviderAdapterRegistry.ts";
@@ -178,23 +175,28 @@ const setup = (options: {
       }),
     ),
     Layer.provide(ServerSettings.layerTest()),
-    Layer.provide(Layer.mock(ThreadLaunchService.ThreadLaunchService)({})),
-    Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({})),
-    Layer.provide(Layer.mock(ProviderRegistry.ProviderRegistry)({})),
-    Layer.provide(Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({})),
-    Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
-    Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
-    Layer.provide(Layer.mock(SecretRequests.SecretRequests)({})),
-    Layer.provide(Layer.mock(RemoteDelegation.RemoteDelegation)({})),
-    Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
-    Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
     Layer.provide(
-      Layer.merge(
-        Layer.mock(ThreadHandoff.ThreadHandoff)({}),
-        Layer.mock(HandoffImport.HandoffImport)({}),
+      ServerConfig.layerTest(process.cwd(), { prefix: "t3-home-toolkit-test-" }).pipe(
+        Layer.provide(NodeServices.layer),
       ),
     ),
-    Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
+        Layer.mock(GitVcsDriver.GitVcsDriver)({}),
+        Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
+        Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+        Layer.mock(ProjectService.ProjectService)({}),
+        Layer.mock(SecretRequests.SecretRequests)({}),
+        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+        Layer.mock(PeerForwarding.PeerForwarding)({}),
+        Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
+        Layer.mock(ThreadHandoff.ThreadHandoff)({}),
+        Layer.mock(HandoffImport.HandoffImport)({}),
+        Layer.mock(PeerLinks.PeerLinks)({}),
+      ),
+    ),
   );
   return { layer, sent, fleet, notices };
 };

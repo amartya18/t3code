@@ -5,6 +5,7 @@ import {
   accessibilityHidden,
   accessibilityLabel,
   activityBackgroundTint,
+  buttonStyle,
   font,
   foregroundStyle,
   frame,
@@ -339,7 +340,11 @@ function AgentActivity(
     );
     const link = rowLink(row);
     return link ? (
-      <Link key={`${row.environmentId}/${row.threadId}`} destination={link}>
+      <Link
+        key={`${row.environmentId}/${row.threadId}`}
+        destination={link}
+        modifiers={[buttonStyle("plain")]}
+      >
         {content}
       </Link>
     ) : (

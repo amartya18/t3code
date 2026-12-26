@@ -6,15 +6,13 @@ import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { EMPTY_ENVIRONMENT_THREAD_STATE } from "@t3tools/client-runtime/state/threads";
-import {
-  callerNameFor,
-  isHomeThreadId,
-  type EnvironmentId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { callerNameFor } from "@t3tools/contracts/agentCall";
+import { isHomeThreadId } from "@t3tools/contracts/home";
+import { type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { NavigationState, PartialState } from "@react-navigation/native";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-react-native";
 
 import * as Dialog from "../../components/ui/Dialog";

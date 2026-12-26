@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  ComposerContextId,
-  GuestMessageId,
-  HOME_REPORT_MESSAGE_ID_PREFIX,
-} from "@t3tools/contracts";
+import { GuestMessageId } from "@t3tools/contracts/baseSchemas";
+import { ComposerContextId } from "@t3tools/contracts/composerContext";
+import { HOME_REPORT_MESSAGE_ID_PREFIX } from "@t3tools/contracts/home";
 
 import { resolveUserMessageFileCards, resolveUserMessagePresentation } from "./userMessage.ts";
 

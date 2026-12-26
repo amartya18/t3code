@@ -3,8 +3,9 @@ import {
   type SupervisorConnectionState,
 } from "@t3tools/client-runtime/connection";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { AgentCallId, EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { AsyncResult, type Atom } from "effect/reactivity";
+import { AgentCallId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as Atom from "effect/reactivity/Atom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { VoiceModeSettings } from "./voiceSettings";

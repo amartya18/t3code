@@ -1,22 +1,28 @@
 /** Where an agent's threads stand, shared by Home's watcher and its status read. */
 import {
   isLiveSubagentShell,
-  type AgentStatusChild,
-  type AgentStatusChildren,
-  type AgentStatusKind,
-  type EnvironmentId,
-  type FleetRequestReadResult,
-  type HomeWatchEvent,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItem,
-  type OrchestratorMcpThreadListItem,
-  type ProviderApprovalDecision,
-  ProviderRequestKind,
+} from "@t3tools/contracts/orchestrationV2";
+import {
+  type AgentStatusChild,
+  type AgentStatusChildren,
+  type AgentStatusKind,
+  type FleetRequestReadResult,
+  type HomeWatchEvent,
+} from "@t3tools/contracts/home";
+import {
+  type EnvironmentId,
   type RunId,
   RuntimeRequestId,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { type OrchestratorMcpThreadListItem } from "@t3tools/contracts/orchestratorMcp";
+import {
+  type ProviderApprovalDecision,
+  ProviderRequestKind,
+} from "@t3tools/contracts/providerPolicy";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

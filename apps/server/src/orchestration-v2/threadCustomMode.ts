@@ -1,4 +1,5 @@
-import type { CustomModeSkillName, OrchestrationV2Run, ThreadCustomMode } from "@t3tools/contracts";
+import type { CustomModeSkillName, ThreadCustomMode } from "@t3tools/contracts/threadCustomMode";
+import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 
 export const customModeOn = (

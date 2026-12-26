@@ -1,10 +1,10 @@
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
-  ProviderInstanceId,
   type VoiceGateAskInput,
   VoiceGateError,
   type VoiceGateOpenInput,
   type VoiceGateStatus,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/voiceGate";
 import type { ProviderVoiceGate } from "@t3tools/provider-core/server/driver";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";

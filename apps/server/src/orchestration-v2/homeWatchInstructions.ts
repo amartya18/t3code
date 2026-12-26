@@ -1,7 +1,5 @@
-import {
-  isHomeLaunchedThreadId,
-  type OrchestrationV2ConversationMessage,
-} from "@t3tools/contracts";
+import { isHomeLaunchedThreadId } from "@t3tools/contracts/home";
+import { type OrchestrationV2ConversationMessage } from "@t3tools/contracts/orchestrationV2";
 
 const HOME_WATCH_INSTRUCTIONS =
   '[T3 Code: Home watches this thread. T3 automatically reports completion, failure, questions and approval requests to Home. "Report back to Home" means put the result in your final reply here. Do not send Home routine progress or a separate summary. Reserve t3_home_send for urgent news that cannot wait for the report. Honor explicit user requests for direct messages, including requests relayed by Home.]';

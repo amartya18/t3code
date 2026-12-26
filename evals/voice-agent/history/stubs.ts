@@ -1,5 +1,5 @@
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
-import type { HomeSearchMatch } from "@t3tools/contracts";
+import type { HomeSearchMatch } from "@t3tools/contracts/home";
 import { z } from "zod";
 import { replyPreview } from "../../../apps/server/src/home/agentStatus.ts";
 import {

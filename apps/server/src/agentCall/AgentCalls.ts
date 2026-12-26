@@ -6,7 +6,6 @@ import {
   AgentCall,
   type AgentCallAnswerInput,
   type AgentCallAnswerResult,
-  AgentCallId,
   AgentCallPush,
   type AgentCallReportInput,
   type AgentCallEndReason,
@@ -14,12 +13,15 @@ import {
   type CallUserInput,
   type CallUserResult,
   callerNameFor,
+} from "@t3tools/contracts/agentCall";
+import {
+  AgentCallId,
   CommandId,
   type EnvironmentId,
   MessageId,
   type ThreadId,
-  type VoiceGateError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { type VoiceGateError } from "@t3tools/contracts/voiceGate";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import * as Clock from "effect/Clock";

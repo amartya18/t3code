@@ -1,10 +1,9 @@
 import {
   activeCustomModeSkill,
   type CustomModeSkillName,
-  type EnvironmentId,
   type ThreadCustomMode,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/threadCustomMode";
+import { type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import { create } from "zustand";
 
 import type { DraftId } from "../../composerDraftStore";

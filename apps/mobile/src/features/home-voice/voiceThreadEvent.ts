@@ -1,4 +1,4 @@
-import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import type { VoiceRun, VoiceSpeechEvent } from "./voiceSpeechTypes";
 
 type Thread = Pick<OrchestrationV2ThreadProjection, "messages" | "runs" | "turnItems">;

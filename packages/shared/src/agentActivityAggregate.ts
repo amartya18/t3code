@@ -1,4 +1,4 @@
-import { isHomeThreadId } from "@t3tools/contracts";
+import { isHomeThreadId } from "@t3tools/contracts/home";
 import type {
   RelayAgentActivityAggregateState,
   RelayAgentActivityState,

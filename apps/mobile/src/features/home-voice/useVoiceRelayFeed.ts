@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
-import { isHomeThreadId, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { isHomeThreadId } from "@t3tools/contracts/home";
+import { type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as Atom from "effect/reactivity/Atom";
 
 import type { ThreadFeedEntry } from "@t3tools/client-runtime/work-log/thread-feed";
 import { scopedThreadKey } from "../../lib/scopedEntities";

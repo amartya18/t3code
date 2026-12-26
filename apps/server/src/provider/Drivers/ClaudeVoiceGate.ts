@@ -1,5 +1,6 @@
 import * as ClaudeSdk from "@anthropic-ai/claude-agent-sdk";
-import { type ClaudeSettings, VoiceGateError } from "@t3tools/contracts";
+import { type ClaudeSettings } from "@t3tools/contracts/settings";
+import { VoiceGateError } from "@t3tools/contracts/voiceGate";
 import type { ProviderVoiceGate } from "@t3tools/provider-core/server/driver";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
