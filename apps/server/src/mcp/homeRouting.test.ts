@@ -1,11 +1,8 @@
 import { expect, it } from "@effect/vitest";
-import {
-  EnvironmentId,
-  type FleetInvokeInput,
-  ProviderInstanceId,
-  ThreadId,
-  type OrchestrationV2ThreadShell,
-} from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type FleetInvokeInput } from "@t3tools/contracts/home";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { type OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";

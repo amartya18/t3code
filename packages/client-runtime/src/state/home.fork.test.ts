@@ -1,18 +1,19 @@
+import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@t3tools/contracts/settings";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
-  DEFAULT_SERVER_SETTINGS,
-  ProviderInstanceId,
   EnvironmentId,
-  OrchestrationMessageContext,
   RunId,
   RuntimeRequestId,
-  type ServerSettings,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { OrchestrationMessageContext } from "@t3tools/contracts/composerContext";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { ConnectionCatalogEntry } from "../connection/catalog.ts";

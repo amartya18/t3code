@@ -5,10 +5,24 @@
  */
 import {
   activeCustomModeSkill,
-  CommandId,
   type CustomModeSkillName,
-  DEFAULT_HOME_SETTINGS,
+  type ThreadCustomMode,
+} from "@t3tools/contracts/threadCustomMode";
+import {
+  CommandId,
   type EnvironmentId,
+  MessageId,
+  type ProjectId,
+  type RunId,
+  ThreadId,
+  type TurnItemId,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  DEFAULT_HOME_SETTINGS,
+  type HomeSettings,
+  type HomeWatch,
+} from "@t3tools/contracts/homeSettings";
+import {
   HOME_ORCHESTRATOR_THREAD_ID_PREFIX,
   HOME_REPORT_MESSAGE_ID_PREFIX,
   HOME_THREAD_ID_PREFIX,
@@ -19,19 +33,18 @@ import {
   type HomeReadResult,
   type HomeSearchInput,
   type HomeSearchResult,
-  type HomeSettings,
   type HomeThreadReadInput,
   type HomeThreadReadResult,
   type HomeThreadResult,
   HomeUnavailableError,
   isHomeLaunchedThreadId,
   isHomeThreadId,
-  type HomeWatch,
   type HomeWatchEvent,
   type HomeWatchReport,
   type MainNotifyInput,
-  MessageId,
-  type ModelSelection,
+} from "@t3tools/contracts/home";
+import { type ModelSelection } from "@t3tools/contracts/modelSelection";
+import {
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2Notification,
   type OrchestrationV2Run,
@@ -39,13 +52,8 @@ import {
   type OrchestrationV2ServerCommand,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItem,
-  type ProjectId,
-  type RunId,
-  resolveProjectProviderInstanceEnabled,
-  type ThreadCustomMode,
-  ThreadId,
-  type TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { resolveProjectProviderInstanceEnabled } from "@t3tools/contracts/settings";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { latestExecutedRun } from "@t3tools/shared/orchestrationV2ThreadError";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";

@@ -1,4 +1,4 @@
-import { DESKTOP_PREVIEW_WINDOW_BAR_HEIGHT } from "@t3tools/contracts";
+import { DESKTOP_PREVIEW_WINDOW_BAR_HEIGHT } from "@t3tools/contracts/ipc";
 
 import { subscribeThemeCss } from "~/themeCss";
 

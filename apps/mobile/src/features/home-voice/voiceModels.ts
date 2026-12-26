@@ -1,5 +1,5 @@
 import { selectableProviderOptionChoices } from "@t3tools/client-runtime/model-traits";
-import type { ModelSelection } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { getProviderOptionCurrentValue } from "@t3tools/shared/model";
 
 import { buildModelOptions, type ModelOption } from "../../lib/modelOptions";

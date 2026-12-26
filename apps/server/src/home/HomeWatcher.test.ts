@@ -1,17 +1,18 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
-  HomeUnavailableError,
-  type HomeSettings,
-  type HomeWatchEvent,
-  type OrchestrationV2ThreadShell,
-  type OrchestratorMcpThreadListItem,
-  OrchestratorMcpFailure,
   ProjectId,
   RunId,
   RuntimeRequestId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { HomeUnavailableError, type HomeWatchEvent } from "@t3tools/contracts/home";
+import { type HomeSettings } from "@t3tools/contracts/homeSettings";
+import { type OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import {
+  type OrchestratorMcpThreadListItem,
+  OrchestratorMcpFailure,
+} from "@t3tools/contracts/orchestratorMcp";
 import * as DateTime from "effect/DateTime";
 import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
 import * as Effect from "effect/Effect";

@@ -4,7 +4,8 @@ import {
   createThreadFeedCache,
   type ThreadFeedActivity,
 } from "@t3tools/client-runtime/work-log/thread-feed";
-import type { EnvironmentId, OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import { markdownProseDirection } from "@t3tools/shared/textDirection";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import { useGT, useLocale, useMessages } from "gt-react-native";

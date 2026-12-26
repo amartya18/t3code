@@ -1,4 +1,4 @@
-import type { HomeSearchMatch } from "@t3tools/contracts";
+import type { HomeSearchMatch } from "@t3tools/contracts/home";
 
 export const HOME_SEARCH_TEXT_MAX = 4_000;
 export const HOME_SEARCH_DEFAULT_LIMIT = 5;

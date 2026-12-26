@@ -1,11 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
+import { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadShell,
-  RuntimeRequestId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 

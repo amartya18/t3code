@@ -1,6 +1,6 @@
 import { homeRowSummary, resolveHomeRowStatus } from "@t3tools/client-runtime/state/home-row";
 import { selectHomeChildren } from "@t3tools/client-runtime/state/home-children";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import { makeThreadShellFixture } from "../../test-fixtures";

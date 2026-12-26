@@ -1,15 +1,17 @@
 import {
   type AuthSessionId,
-  CALM_HOST_PRESSURE,
   type EnvironmentId,
+  type ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  CALM_HOST_PRESSURE,
   type HostPressure,
   type HostPressureNotice,
   type HostPressureAgent,
   type HostPressureKind,
   HOST_PRESSURE_KINDS,
   severeHostPressureKinds,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/resourceTelemetry";
 import { formatBytes } from "@t3tools/shared/formatBytes";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import * as Clock from "effect/Clock";

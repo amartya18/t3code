@@ -1,4 +1,4 @@
-import type { AgentCallAnswerResult, AgentCallStatus } from "@t3tools/contracts";
+import type { AgentCallAnswerResult, AgentCallStatus } from "@t3tools/contracts/agentCall";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { VoipCall, VoipCallEvent } from "../../../modules/t3-voip-call";

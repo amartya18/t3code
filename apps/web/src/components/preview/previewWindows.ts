@@ -1,4 +1,4 @@
-import { desktopPreviewWindowName } from "@t3tools/contracts";
+import { desktopPreviewWindowName } from "@t3tools/contracts/ipc";
 import { create } from "zustand";
 
 import {

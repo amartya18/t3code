@@ -2,9 +2,9 @@ import {
   desktopPreviewWindowReturnUrl,
   type DesktopPreviewBridge,
   type DesktopPreviewTabState,
-  type PreviewSessionSnapshot,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
+import { type PreviewSessionSnapshot } from "@t3tools/contracts/preview";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
 import { beforeAll, describe, expect, it, vi, type Mock } from "vite-plus/test";
 
 import { applyPreviewDesktopState, reconcilePreviewServerSessions } from "~/previewStateStore";

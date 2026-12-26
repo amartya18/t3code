@@ -1,4 +1,4 @@
-import { orchestratorWorkspaceRoot } from "@t3tools/contracts";
+import { orchestratorWorkspaceRoot } from "@t3tools/contracts/home";
 import {
   isExplicitRelativePath,
   isUncPath,

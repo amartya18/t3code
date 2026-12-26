@@ -1,16 +1,18 @@
 import { expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
-  type FleetInput,
-  type ExecutionEnvironmentDescriptor,
-  type Project as ContractProject,
   ProjectId,
-  ProviderInstanceId,
   RuntimeRequestId,
   ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import { type FleetInput } from "@t3tools/contracts/home";
+import { type ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
+import { type Project as ContractProject } from "@t3tools/contracts/project";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import {
   type OrchestrationV2ServerCommand,
   type OrchestrationV2ThreadShell,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

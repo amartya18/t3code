@@ -1,14 +1,12 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
+import { AgentCallId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type CallUserResult } from "@t3tools/contracts/agentCall";
 import {
-  AgentCallId,
-  type CallUserResult,
-  EnvironmentId,
   type OrchestrationV2ServerCommand,
   type OrchestrationV2ThreadShell,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

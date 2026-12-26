@@ -1,9 +1,7 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
-import {
-  isHomeLaunchedThreadId,
-  type OrchestrationV2ConversationMessage,
-} from "@t3tools/contracts";
+import { isHomeLaunchedThreadId } from "@t3tools/contracts/home";
+import { type OrchestrationV2ConversationMessage } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 
 export interface HomeView {

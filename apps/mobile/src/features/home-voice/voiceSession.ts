@@ -7,21 +7,21 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   CommandId,
-  DEFAULT_PROVIDER_INTERACTION_MODE,
-  isHomeThreadId,
   MessageId,
-  ORCHESTRATION_V2_WS_METHODS,
   RunId,
   ThreadId,
-  WS_METHODS,
   type AgentCallId,
   type EnvironmentId,
-  type ModelSelection,
   type ProjectId,
-  type ScopedThreadRef,
-  type VoiceGateAskInput,
-} from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+} from "@t3tools/contracts/baseSchemas";
+import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@t3tools/contracts/providerPolicy";
+import { isHomeThreadId } from "@t3tools/contracts/home";
+import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import { type ModelSelection } from "@t3tools/contracts/modelSelection";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
+import { type VoiceGateAskInput } from "@t3tools/contracts/voiceGate";
+import * as Atom from "effect/reactivity/Atom";
 
 import { connectionAtomRuntime } from "../../connection/runtime";
 import { makeQueuedMessageMetadata } from "../../lib/commandMetadata";

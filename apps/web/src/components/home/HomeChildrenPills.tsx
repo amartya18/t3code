@@ -5,7 +5,8 @@ import type {
   HomeChildren,
   HomeChildState,
 } from "@t3tools/client-runtime/state/home-children";
-import { resolveEnvironmentMachineKind, type ScopedThreadRef } from "@t3tools/contracts";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useNavigate } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
 import {
@@ -25,7 +26,7 @@ import { cn } from "~/lib/utils";
 import { useEnvironment } from "~/state/environments";
 import { homeStatusAtom } from "~/state/home";
 import { buildThreadRouteParams } from "~/threadRoutes";
-import { formatElapsedDurationLabel } from "~/timestampFormat";
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { PULL_REQUEST_STATE_PRESENTATION, PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { Button } from "../ui/button";
@@ -248,7 +249,7 @@ function ChildRow(props: { child: HomeChild; now: number }) {
       <span className={cn("min-w-0 truncate", needsYou && "font-medium")}>{child.title}</span>
       {child.remote ? <RemoteMachine environmentId={child.ref.environmentId} /> : null}
       <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">
-        {formatElapsedDurationLabel(startOfMinute(child.since), now, messages)}
+        {formatCompactRelativeTime(startOfMinute(child.since), messages, now)}
       </span>
     </button>
   );

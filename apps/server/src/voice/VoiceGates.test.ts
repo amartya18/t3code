@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
-import { ProviderInstanceId, VoiceGateError } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { VoiceGateError } from "@t3tools/contracts/voiceGate";
 import type { ProviderInstance, ProviderVoiceGate } from "@t3tools/provider-core/server/driver";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

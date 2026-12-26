@@ -1,4 +1,4 @@
-import type { OrchestrationProjectShell } from "@t3tools/contracts";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
 
 // A worktree thread can also check out other projects' repositories, so their roots count too.
 export const pullRequestRepositoryPaths = (

@@ -3,10 +3,9 @@ import type { EnvironmentThread } from "@t3tools/client-runtime/state/shell";
 import {
   activeCustomModeSkill,
   type CustomModeSkillName,
-  type EnvironmentId,
-  type ThreadId,
-} from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+} from "@t3tools/contracts/threadCustomMode";
+import { type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import * as Atom from "effect/reactivity/Atom";
 
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads";

@@ -7,11 +7,9 @@ import {
   workingDurationShownMs,
 } from "@t3tools/client-runtime/state/models";
 import type { ThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
-import {
-  resolveEnvironmentMachineKind,
-  type EnvironmentId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
 import { msg, part, plural, useGT, useMessages, type Msg } from "gt-react";
 import {
   CircleAlertIcon,
@@ -31,7 +29,7 @@ import { cn } from "~/lib/utils";
 import { useThreadShell } from "~/state/entities";
 import { useEnvironment } from "~/state/environments";
 import { homeChildrenAtom } from "~/state/home";
-import { formatElapsedDurationLabel } from "~/timestampFormat";
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import { useUiStateStore } from "~/uiStateStore";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
@@ -126,7 +124,7 @@ function useHomeAge(environmentId: EnvironmentId | undefined, since: string | nu
   if (elapsed === null || !since) return "";
   return elapsed < 60_000
     ? formatWorkingDurationLabel(elapsed, messages)
-    : formatElapsedDurationLabel(since, start + elapsed, messages);
+    : formatCompactRelativeTime(since, messages, start + elapsed);
 }
 
 function ChildRow({ child }: { child: HomeChild }) {

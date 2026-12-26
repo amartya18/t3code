@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { isHomeThreadId } from "@t3tools/contracts";
+import { isHomeThreadId } from "@t3tools/contracts/home";
 import * as Option from "effect/Option";
 import { useEffect } from "react";
 

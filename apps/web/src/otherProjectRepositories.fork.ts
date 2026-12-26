@@ -5,7 +5,9 @@ import {
   normalizeProjectPathForComparison,
 } from "@t3tools/client-runtime/state/projects";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, ScopedThreadRef, TaskFolder } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { TaskFolder } from "@t3tools/contracts/workspaceFolders";
 import type {
   WorktreeRepositoryChoice,
   WorktreeRepositorySelection,

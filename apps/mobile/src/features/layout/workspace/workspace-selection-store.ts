@@ -1,5 +1,6 @@
 import type { NavigationState } from "@react-navigation/native";
-import { isHomeAgentThreadId, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { isHomeAgentThreadId } from "@t3tools/contracts/home";
 import * as Linking from "expo-linking";
 import { AppState, Dimensions, Platform } from "react-native";
 

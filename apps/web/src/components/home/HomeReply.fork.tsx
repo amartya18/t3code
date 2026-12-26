@@ -24,7 +24,7 @@ import { TimelineRowCtx } from "../chat/timelineRowContext";
 import type { MessagesTimelineHistoryControls } from "../chat/MessagesTimeline";
 import { toastManager } from "../ui/toast";
 import { Button } from "../ui/button";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { DraftId, type ComposerThreadTarget } from "~/composerDraftStore";
 import { useHomeTexting } from "./homeTexting.fork";
 import {

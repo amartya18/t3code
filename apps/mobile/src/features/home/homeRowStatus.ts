@@ -3,7 +3,7 @@ import { formatWorkingDurationLabel } from "@t3tools/client-runtime/state/models
 import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
-import { relativeTime } from "../../lib/time";
+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 
 export function homeRowDetail(
   summary: ReturnType<typeof homeRowSummary>,
@@ -16,7 +16,7 @@ export function homeRowDetail(
     since && Number.isFinite(start)
       ? elapsedMs < 60_000
         ? formatWorkingDurationLabel(elapsedMs, resolve)
-        : relativeTime(since, start + elapsedMs, resolve)
+        : formatCompactRelativeTime(since, resolve, start + elapsedMs)
       : "";
   const parts = homeRowParts(summary, age, resolve);
   if (parts.length) return parts.map((part) => part.text).join(" · ");

@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
-import { isHomeThreadId } from "@t3tools/contracts";
+import { isHomeThreadId } from "@t3tools/contracts/home";
 import type { SFSymbol } from "expo-symbols";
 import * as Haptics from "expo-haptics";
 import { useGT } from "gt-react-native";

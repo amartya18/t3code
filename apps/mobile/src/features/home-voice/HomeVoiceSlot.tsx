@@ -1,5 +1,5 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { isHomeThreadId } from "@t3tools/contracts";
+import { isHomeThreadId } from "@t3tools/contracts/home";
 import { useGT } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { useEffect, type ReactNode } from "react";

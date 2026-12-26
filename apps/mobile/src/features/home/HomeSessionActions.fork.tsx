@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
-import { MessageId, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
+import { MessageId, type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Haptics from "expo-haptics";
 import { part, plural, useGT } from "gt-react-native";
 import { Keyboard, Pressable, View } from "react-native";
@@ -11,7 +11,7 @@ import { Menu } from "../../components/ui/Menu";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { homeQuestionsAtom } from "../../state/home";
 import { selectWorkspaceDetail } from "../layout/workspace/workspace-detail-selection";
-import { requestThreadMessageJump } from "../threads/threadMessageJump";
+import { requestThreadMessageJump } from "@t3tools/client-runtime/thread-message-jump";
 
 function QuestionCount({ threadKey }: { threadKey: string }) {
   const gt = useGT();

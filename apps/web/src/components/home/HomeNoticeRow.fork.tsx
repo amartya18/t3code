@@ -9,11 +9,9 @@ import {
   homeNoticeText,
   mainSentAt,
 } from "@t3tools/client-runtime/state/home";
-import type {
-  HomeNoticeNotificationSource,
-  OrchestrationV2TurnItem,
-  ProviderApprovalDecision,
-} from "@t3tools/contracts";
+import type { HomeNoticeNotificationSource } from "@t3tools/contracts/homeNotice.fork";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderApprovalDecision } from "@t3tools/contracts/providerPolicy";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { ArrowUpIcon, ChevronRightIcon } from "lucide-react";
@@ -25,7 +23,7 @@ import { use, type ChangeEvent } from "react";
 
 import { openLinkedThreadRead } from "~/lib/sideChatPane";
 import { cn, newMessageId } from "~/lib/utils";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useEnvironmentScope } from "~/state/session";
 import { Input } from "../ui/input";

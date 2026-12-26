@@ -1,4 +1,4 @@
-import { AgentCallId, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { AgentCallId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 import { voipCalls, type VoipCallEvent, type VoipCalls } from "../../../modules/t3-voip-call";
 import { runtime } from "../../lib/runtime";

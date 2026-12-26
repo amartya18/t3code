@@ -1,4 +1,6 @@
-import { isHomeThreadId, type ThreadId, VoiceGateError } from "@t3tools/contracts";
+import { isHomeThreadId } from "@t3tools/contracts/home";
+import { type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { VoiceGateError } from "@t3tools/contracts/voiceGate";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";

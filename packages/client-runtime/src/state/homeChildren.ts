@@ -1,4 +1,5 @@
-import { isHomeLaunchedThreadId, type ScopedThreadRef } from "@t3tools/contracts";
+import { isHomeLaunchedThreadId } from "@t3tools/contracts/home";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as DateTime from "effect/DateTime";
 
 import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";

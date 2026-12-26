@@ -1,19 +1,21 @@
 import { expect, it } from "@effect/vitest";
+import { DEFAULT_HOME_SETTINGS } from "@t3tools/contracts/homeSettings";
 import {
-  DEFAULT_HOME_SETTINGS,
   EnvironmentId,
-  type HomeWatchEvent,
   type MessageId,
   ProjectId,
-  ProviderInstanceId,
   RunId,
   RuntimeRequestId,
   ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import { type HomeWatchEvent } from "@t3tools/contracts/home";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import {
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2RunStatus,
   type OrchestrationV2ServerCommand,
   type OrchestrationV2ThreadShell,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";

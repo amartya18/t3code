@@ -3,8 +3,8 @@ import type {
   AgentCallDeviceEndReason,
   AgentCallEndReason,
   AgentCallRing,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/agentCall";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 
 export const RING_WINDOW_MS = 30_000;
 export const RING_BACKSTOP_GRACE_MS = 15_000;

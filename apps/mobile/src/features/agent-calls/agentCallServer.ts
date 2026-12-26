@@ -4,17 +4,13 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  AgentCallId,
-  EnvironmentId,
-  PushDeviceId,
-  ThreadId,
-  WS_METHODS,
-  type AgentCallAnswerResult,
-  type AgentCallStatus,
-} from "@t3tools/contracts";
+import { AgentCallId, EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { PushDeviceId } from "@t3tools/contracts/pushNotifications";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import { type AgentCallAnswerResult, type AgentCallStatus } from "@t3tools/contracts/agentCall";
 import * as Effect from "effect/Effect";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 
 import type { VoipCall } from "../../../modules/t3-voip-call";
 import { wakeConnectionsForCall } from "../../connection/platform";

@@ -1,5 +1,6 @@
 import { RegistryContext } from "@effect/atom-react";
-import type { Atom, AtomRegistry } from "effect/reactivity";
+import type * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { useContext, useEffect, useState, type ReactNode } from "react";
 
 export function coveredByCall(

@@ -1,5 +1,5 @@
-import type { AgentStatusKind } from "@t3tools/contracts";
-import { DateTime } from "effect";
+import type { AgentStatusKind } from "@t3tools/contracts/home";
+import * as DateTime from "effect/DateTime";
 
 export interface WorldHomeMessage {
   readonly position: number;

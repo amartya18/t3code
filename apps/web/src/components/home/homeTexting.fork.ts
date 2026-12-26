@@ -4,13 +4,9 @@ import {
   isHomeMain,
   isHomeMainAssistantVisible,
 } from "@t3tools/client-runtime/state/home";
-import {
-  isHomeThreadId,
-  type EnvironmentId,
-  type RunId,
-  type ScopedThreadRef,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { isHomeThreadId } from "@t3tools/contracts/home";
+import { type EnvironmentId, type RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
 
 import { useEnvironmentSettings } from "~/hooks/useSettings";
 import type { WorkLogEntry } from "../../session-logic";

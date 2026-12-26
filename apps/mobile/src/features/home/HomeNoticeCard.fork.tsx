@@ -10,15 +10,11 @@ import {
   homeNoticeText,
   mainSentAt,
 } from "@t3tools/client-runtime/state/home";
-import {
-  AuthOrchestrationOperateScope,
-  MessageId,
-  type EnvironmentId,
-  type HomeNoticeNotificationSource,
-  type ProviderApprovalDecision,
-  type ScopedThreadRef,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { MessageId, type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type HomeNoticeNotificationSource } from "@t3tools/contracts/homeNotice.fork";
+import { type ProviderApprovalDecision } from "@t3tools/contracts/providerPolicy";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Haptics from "expo-haptics";
 import { useGT } from "gt-react-native";
 import { Pressable, View } from "react-native";

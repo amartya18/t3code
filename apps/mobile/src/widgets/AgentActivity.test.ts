@@ -18,6 +18,7 @@ vi.mock("@expo/ui/swift-ui/modifiers", () => {
     accessibilityHidden: modifier,
     accessibilityLabel: modifier,
     activityBackgroundTint: modifier,
+    buttonStyle: modifier,
     font: modifier,
     foregroundStyle: modifier,
     frame: modifier,

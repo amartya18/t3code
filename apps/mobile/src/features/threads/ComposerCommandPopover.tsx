@@ -2,15 +2,11 @@ import {
   resolveProviderSkillSourceKind,
   type ProviderSkillSourceKind,
 } from "@t3tools/client-runtime/providerSkills";
-import {
-  isCustomModeSkillName,
-  type EnvironmentId,
-  type EnvironmentMachineKind,
-  type PullRequestContextMetadata,
-  type ScopedThreadRef,
-  type ServerProviderSkill,
-  type ServerProviderSlashCommand,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PullRequestContextMetadata } from "@t3tools/contracts/composerContext";
+import type { EnvironmentMachineKind, ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ServerProviderSkill, ServerProviderSlashCommand } from "@t3tools/contracts/server";
+import { isCustomModeSkillName } from "@t3tools/contracts/threadCustomMode";
 import type { ComposerTriggerKind } from "@t3tools/shared/composerTrigger";
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import { type M, msg, T, useGT, useMessages } from "gt-react-native";
@@ -268,8 +264,8 @@ export const ComposerCommandPopover = memo(function ComposerCommandPopover(
     <PopoverSurface>
       {label ? (
         <View className="flex-row items-center justify-between px-3.5 pt-2.5 pb-1">
-          <Text className="text-3xs font-t3-bold tracking-[0.8px] uppercase text-foreground-muted">
-            {label}
+          <Text className="text-3xs font-t3-bold tracking-[0.8px] text-foreground-muted">
+            {label.toUpperCase()}
           </Text>
           {offersSkillMode ? (
             <Text className="text-3xs text-foreground-muted">

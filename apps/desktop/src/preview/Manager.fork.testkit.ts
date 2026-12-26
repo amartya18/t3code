@@ -1,5 +1,5 @@
 import { it as effectIt } from "@effect/vitest";
-import { desktopPreviewWindowName } from "@t3tools/contracts";
+import { desktopPreviewWindowName } from "@t3tools/contracts/ipc";
 import { parseKeybindingShortcut } from "@t3tools/shared/keybindings";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -116,6 +116,7 @@ export const describePreviewWindowTests = ({
           canGoForward: () => navigation.index < navigation.entries.length - 1,
           getAllEntries: () => navigation.entries,
           getActiveIndex: () => navigation.index,
+          getEntryAtIndex: (index: number) => navigation.entries[index],
           restore,
         },
       });

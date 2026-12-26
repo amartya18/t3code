@@ -44,7 +44,7 @@ import {
   RuntimeMode,
 } from "./providerPolicy.ts";
 
-export { DEFAULT_HOME_SETTINGS, HomeSettings, HomeWatch } from "./homeSettings.ts";
+export { HomeSettings, HomeWatch } from "./homeSettings.ts";
 
 /**
  * Every Home thread's id starts with this, the current one and any that

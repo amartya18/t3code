@@ -2,9 +2,8 @@ import {
   COMPOSER_CONTEXT_MAX_RECORDS,
   ComposerContextId,
   type OrchestrationMessageContext,
-  ThreadId,
-  TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/composerContext";
+import { ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import { threadLinkLabelText } from "@t3tools/shared/threadLinks";
 

@@ -1,16 +1,16 @@
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
   type PushDeviceRegistration,
   type PushLiveActivityRegistration,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/pushNotifications";
 import type { RelayDeviceRegistrationRequest } from "@t3tools/contracts/relay";
 import { isAuthorizationFailure } from "@t3tools/client-runtime/rpc";
 import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
 import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 import { environmentCatalog } from "../../connection/catalog";
 import { appAtomRegistry } from "../../state/atom-registry";

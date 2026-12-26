@@ -1,4 +1,4 @@
-import type { OrchestrationV2RunStatus } from "@t3tools/contracts";
+import type { OrchestrationV2RunStatus } from "@t3tools/contracts/orchestrationV2";
 
 import type { VoiceModelPart } from "../../../modules/t3-voice-mode";
 import type { SegmentVerdict } from "./noiseFloor";

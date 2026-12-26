@@ -1,23 +1,27 @@
 import {
   type EnvironmentId,
-  type HomeSettings,
-  type HomeWatchEvent,
-  isHomeAgentThreadId,
-  isHomeLaunchedThreadId,
-  isHomeThreadId,
-  type OrchestrationV2ThreadShell,
-  type OrchestratorMcpThreadListItem,
-  OrchestratorMcpThreadListResult,
-  type OrchestratorMcpThreadStatus,
-  OrchestratorMcpThreadReadResult,
-  FleetRequestReadResult,
-  FleetRequestsListResult,
-  type PeerLinkName,
   ProjectId,
   type RunId,
   type RuntimeRequestId,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { type HomeSettings } from "@t3tools/contracts/homeSettings";
+import {
+  type HomeWatchEvent,
+  isHomeAgentThreadId,
+  isHomeLaunchedThreadId,
+  isHomeThreadId,
+  FleetRequestReadResult,
+  FleetRequestsListResult,
+} from "@t3tools/contracts/home";
+import { type OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import {
+  OrchestratorMcpThreadListItem,
+  OrchestratorMcpThreadListResult,
+  type OrchestratorMcpThreadStatus,
+  OrchestratorMcpThreadReadResult,
+} from "@t3tools/contracts/orchestratorMcp";
+import { type PeerLinkName } from "@t3tools/contracts/peerLink";
 import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
 import {
   type AgentAwarenessPhase,
@@ -151,6 +155,12 @@ function cardStateOfListItem(
 const alreadyShownHere = (localEnvironmentId: EnvironmentId, item: OrchestratorMcpThreadListItem) =>
   isHomeAgentThreadId(item.threadId) ||
   (item.delegatedFrom?.environmentId === localEnvironmentId && item.pendingRequest === undefined);
+
+// Linked environments answer peer calls with full rows; only an agent caller gets short ones.
+const LinkedThreadList = Schema.Struct({
+  ...OrchestratorMcpThreadListResult.fields,
+  threads: Schema.Array(OrchestratorMcpThreadListItem),
+});
 
 const LinkedProjects = Schema.Struct({
   projects: Schema.Array(Schema.Struct({ id: ProjectId, title: Schema.String })),
@@ -453,7 +463,7 @@ export function makeLinkedWatcher(input: {
       tool: "t3_thread_list",
       arguments: { allProjects: true, settled: false, includeSubagents: false, limit: 100 },
       limits: READ_LIMITS,
-      success: OrchestratorMcpThreadListResult,
+      success: LinkedThreadList,
     });
 
   const listPending = (environmentId: EnvironmentId, threadId: ThreadId) =>
