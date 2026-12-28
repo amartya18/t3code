@@ -329,6 +329,8 @@ function PendingSecretRequestForm(props: {
             setError(null);
           }}
           editable={!submitting}
+          onFocus={props.onFocus}
+          onBlur={props.onBlur}
           autoCorrect={false}
           autoCapitalize="none"
           autoComplete="off"
