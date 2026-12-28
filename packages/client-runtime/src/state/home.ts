@@ -282,7 +282,15 @@ export function homeDraftKey(threadKey: string, reply: HomeReply | null) {
   return reply?.source?.notice === "ask" ? `${threadKey}~home-reply~${reply.id}` : threadKey;
 }
 
-export function homeAnswerControl(source: HomeNoticeNotificationSource) {
+/** A secret or link card is its own request, so its item id names the request. */
+const asksForCard = (source: HomeNoticeNotificationSource) =>
+  source.requestItemId !== undefined &&
+  RuntimeRequestId.make(source.requestItemId) === source.requestId;
+
+export function homeAnswerControl(
+  source: HomeNoticeNotificationSource,
+  card?: OrchestrationV2TurnItem | null,
+) {
   const { requestId, questions } = source;
   if (source.notice !== "ask") return null;
   if (requestId === undefined) {
@@ -291,6 +299,13 @@ export function homeAnswerControl(source: HomeNoticeNotificationSource) {
       : null;
   }
   if (source.approval) return { kind: "approval" as const, requestId };
+  if (asksForCard(source)) {
+    return (card?.type === "secret_request" || card?.type === "link_request") &&
+      card.id === source.requestItemId &&
+      card.threadId === source.threadId
+      ? { kind: "card" as const, requestId, requestItemId: card.id, item: card }
+      : null;
+  }
   const question = questions?.length === 1 ? questions[0] : undefined;
   if (!question) return null;
   return {
@@ -323,7 +338,8 @@ export function homeAnswerItemId(
     if (noticeAt && shell && (shell.latestUserAuthoredMessageAt ?? "") <= noticeAt) return null;
     return plainTarget.itemId;
   }
-  if (!source.requestId || shell?.source.pendingRuntimeRequest?.id === source.requestId)
+  if (!source.requestId) return null;
+  if (!asksForCard(source) && shell?.source.pendingRuntimeRequest?.id === source.requestId)
     return null;
   return source.requestItemId;
 }
@@ -457,6 +473,7 @@ type MainAsk = HomeOpenAsk &
   HomeQuestion & {
     readonly requestId: RuntimeRequestId | undefined;
     readonly mainSentAt: string | undefined;
+    readonly requestAskAt: string | undefined;
   };
 
 const isSendTarget = Schema.is(
@@ -488,6 +505,30 @@ export function mainSentAt(main: EnvironmentThreadStructure | null, target: Scop
   return sends.get(scopedThreadKey(target));
 }
 
+const requestAsksByMain = new WeakMap<EnvironmentThreadStructure, ReadonlyMap<string, string>>();
+
+export function mainRequestAskAt(main: EnvironmentThreadStructure | null, target: ScopedThreadRef) {
+  if (main === null) return undefined;
+  const cached = requestAsksByMain.get(main);
+  if (cached) return cached.get(scopedThreadKey(target));
+  const asks = new Map<string, string>();
+  for (const item of main.projection.turnItems) {
+    if (
+      item.type !== "notification" ||
+      item.source.kind !== "home" ||
+      item.source.notice !== "ask" ||
+      item.source.requestId === undefined
+    ) {
+      continue;
+    }
+    const key = scopedThreadKey(scopeThreadRef(item.source.environmentId, item.source.threadId));
+    const at = DateTime.formatIso(item.startedAt ?? item.updatedAt);
+    if (at > (asks.get(key) ?? "")) asks.set(key, at);
+  }
+  requestAsksByMain.set(main, asks);
+  return asks.get(scopedThreadKey(target));
+}
+
 const mainAsks = (main: EnvironmentThreadStructure): Array<MainAsk> =>
   main.projection.turnItems
     .filter((item) => item.type === "notification")
@@ -505,6 +546,10 @@ const mainAsks = (main: EnvironmentThreadStructure): Array<MainAsk> =>
               requestId: item.source.requestId,
               mainSentAt:
                 item.source.requestId === undefined ? mainSentAt(main, item.source) : undefined,
+              requestAskAt:
+                item.source.requestId === undefined
+                  ? mainRequestAskAt(main, item.source)
+                  : undefined,
             },
           ]
         : [],
@@ -522,7 +567,7 @@ function openMainAsks(
     const key = scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id));
     if (wanted.has(key)) shellByKey.set(key, shell);
   }
-  return asks.flatMap(({ requestId, mainSentAt, ...ask }) => {
+  return asks.flatMap(({ requestId, mainSentAt, requestAskAt, ...ask }) => {
     const shell = shellByKey.get(scopedThreadKey(ask.ref));
     // A shell names one pending request, which may hide this one; either way the thread waits on it.
     if (requestId !== undefined) {
@@ -542,6 +587,7 @@ function openMainAsks(
       noticeAt: ask.since,
       shell: shell === undefined ? null : { ...shell, pendingRequestId: null },
       mainSentAt,
+      requestAskAt,
       requestCardStatus: null,
     });
     return state === "open" ? [ask] : [];
@@ -640,6 +686,7 @@ export function createHomeChildAtoms<E>(input: {
             noticeAt: ask.since,
             shell: { ...shell, pendingRequestId },
             mainSentAt: ask.mainSentAt,
+            requestAskAt: ask.requestAskAt,
             requestCardStatus:
               detail && AsyncResult.isSuccess(detail) ? (detail.value.item?.status ?? null) : null,
           }) === "open"
@@ -735,6 +782,7 @@ export function homeAskState(input: {
     readonly latestUserAuthoredMessageAt?: string | null | undefined;
   } | null;
   readonly mainSentAt?: string | undefined;
+  readonly requestAskAt?: string | undefined;
   readonly requestCardStatus: OrchestrationV2TurnItemStatus | null;
 }): "open" | "answered" | "closed" | "unknown" {
   const { requestId, shell, noticeAt } = input;
@@ -745,6 +793,7 @@ export function homeAskState(input: {
     ) {
       return "answered";
     }
+    if ((input.requestAskAt ?? "") > noticeAt) return "closed";
     if (shell === null) return "unknown";
     if (shell.settledOverride === "settled") return "closed";
     return (shell.latestUserMessageAt ?? "") > noticeAt ? "unknown" : "open";
