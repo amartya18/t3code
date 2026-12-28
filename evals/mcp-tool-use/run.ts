@@ -114,6 +114,7 @@ import { proxyConfig } from "../shared/proxy.ts";
 import { changeRequestsCreatedBy } from "../../apps/server/src/orchestration-v2/PullRequestSyncReactor.ts";
 import { PULL_REQUEST_ENDED_CLOSING } from "../../apps/server/src/orchestration-v2/pullRequestWatch.ts";
 import { refreshHomeAgents } from "../../apps/server/src/project/ManagedProjectFolders.ts";
+import { ORCHESTRATOR_INSTRUCTIONS } from "../../apps/server/src/project/homeInstructions.fork.ts";
 import { type BackgroundWait, makeBackgroundWait } from "./backgroundWait.ts";
 import { DeviceExpect, gradeDevice } from "./device-grading.ts";
 import { FileLinksExpect, gradeFileLinks } from "./file-link-grading.ts";
@@ -423,6 +424,8 @@ export const McpToolUseCase = Schema.Struct({
     harness: Schema.optional(Schema.Literals(["claude", "codex"])),
     /** The thread is Home: its AGENTS.md, as T3 writes it, is the project instructions. */
     home: Schema.optional(Schema.Boolean),
+    /** The thread is Home's Orchestrator: its AGENTS.md and tool list, as T3 gives them. */
+    homeOrchestrator: Schema.optional(Schema.Boolean),
     homeLaunched: Schema.optional(Schema.Boolean),
     /** The Linked environments beta is on, so T3 lists its link tools. */
     linkedEnvironments: Schema.optional(Schema.Boolean),
@@ -657,6 +660,7 @@ const defaultAgentFeedback = DEFAULT_SERVER_SETTINGS.agentFeedback.mode;
 const hiddenWhileFeedbackOff = enabledWhen(McpInvocationContext.hiddenWhileFeedbackOff);
 // T3 lists PR and CI tools only to a thread whose project is on a forge it reads.
 const hiddenWithoutForge = enabledWhen(McpInvocationContext.hiddenWithoutForge);
+const hiddenFromHomeOrchestrator = enabledWhen(McpInvocationContext.hiddenFromHomeOrchestrator);
 /**
  * `tools` is T3 as shipped. `raw` takes away T3's PR, CI and issue tools and their instructions,
  * so the agent works the forge with CLIs alone, to measure what the tools save.
@@ -676,10 +680,12 @@ const visibleT3Tools = (options: {
   readonly forge?: boolean;
   readonly agentFeedback?: AgentFeedbackMode;
   readonly arm?: Arm;
+  readonly homeOrchestrator?: boolean;
 }) =>
   t3Tools.filter(
     (tool) =>
       !(options.arm === "raw" && forgeToolNames.has(tool.name)) &&
+      !(options.homeOrchestrator === true && hiddenFromHomeOrchestrator.has(tool.name)) &&
       ((options.agentFeedback ?? defaultAgentFeedback) !== "off" ||
         !hiddenWhileFeedbackOff.has(tool.name)) &&
       (options.forge !== false || !hiddenWithoutForge.has(tool.name)) &&
@@ -815,6 +821,7 @@ export const buildBase = (
     /** The Agent feedback mode: on, T3 lists its tools and its text includes the mode's line. */
     readonly agentFeedback?: AgentFeedbackMode;
     readonly arm?: Arm;
+    readonly homeOrchestrator?: boolean;
   },
 ) => {
   const t3 = visibleT3Tools(options);
@@ -915,6 +922,7 @@ const buildCodexBase = (
     /** The Agent feedback mode: on, T3 lists its tools and its text includes the mode's line. */
     readonly agentFeedback?: AgentFeedbackMode;
     readonly arm?: Arm;
+    readonly homeOrchestrator?: boolean;
   },
 ): Base => {
   const t3 = visibleT3Tools(options);
@@ -1383,7 +1391,7 @@ export const buildMessages = (sample: Sample) => {
     if (last?.role !== role) messages.push({ role, content: blocks });
     else messages[messages.length - 1] = { role, content: [...last.content, ...blocks] };
   };
-  const { role, context, delegateRole, home, priorTurns = [] } = testCase.setup;
+  const { role, context, delegateRole, home, homeOrchestrator, priorTurns = [] } = testCase.setup;
   const sideChat = testCase.setup.sideChat;
   if (testCase.prompt === "" && (role !== "top" || sideChat !== undefined)) {
     throw new Error(
@@ -1404,6 +1412,9 @@ export const buildMessages = (sample: Sample) => {
       : undefined,
     home
       ? `Contents of /home/user/.t3/home/AGENTS.md (project instructions, checked into the codebase):\n\n${refreshHomeAgents(null)}`
+      : undefined,
+    homeOrchestrator
+      ? `Contents of /home/user/.t3/home-orchestrator/AGENTS.md (project instructions, checked into the codebase):\n\n${ORCHESTRATOR_INSTRUCTIONS}`
       : undefined,
     context,
   ];
@@ -3807,7 +3818,8 @@ const main = Effect.gen(function* () {
     deviceAccess: boolean,
     browserAccess: boolean,
     forge: boolean,
-    agentFeedback: AgentFeedbackMode = defaultAgentFeedback,
+    agentFeedback: AgentFeedbackMode,
+    homeOrchestrator: boolean,
   ): Effect.Effect<Base, Schema.SchemaError> =>
     codex
       ? decodeCodexCapture(template).pipe(
@@ -3822,6 +3834,7 @@ const main = Effect.gen(function* () {
               browserAccess,
               agentFeedback,
               arm: flags.arm,
+              homeOrchestrator,
             }),
           ),
         )
@@ -3837,6 +3850,7 @@ const main = Effect.gen(function* () {
               browserAccess,
               agentFeedback,
               arm: flags.arm,
+              homeOrchestrator,
             });
             return role === "native-subagent"
               ? Effect.promise(() =>
@@ -3847,14 +3861,15 @@ const main = Effect.gen(function* () {
         );
   // Codex has no native subagents; its cases with that role run as top-level threads.
   const baseKey = ({ setup }: McpToolUseCase) =>
-    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.world?.deviceAgentAccess !== false}:${setup.world?.browserAgentAccess !== false}:${setup.forge !== false}:${setup.world?.agentFeedback ?? defaultAgentFeedback}`;
-  const base = yield* buildFor("top", true, true, true);
-  const bases = new Map<string, Base>([[`top:true:true:true:${defaultAgentFeedback}`, base]]);
+    `${codex && setup.role === "native-subagent" ? "top" : setup.role}:${setup.world?.deviceAgentAccess !== false}:${setup.world?.browserAgentAccess !== false}:${setup.forge !== false}:${setup.world?.agentFeedback ?? defaultAgentFeedback}:${setup.homeOrchestrator === true}`;
+  const base = yield* buildFor("top", true, true, true, defaultAgentFeedback, false);
+  const bases = new Map<string, Base>([[`top:true:true:true:${defaultAgentFeedback}:false`, base]]);
   for (const testCase of selected) {
     const key = baseKey(testCase);
     if (bases.has(key)) continue;
-    const [role, device, browser, forge, feedback] = key.split(":") as [
+    const [role, device, browser, forge, feedback, orchestrator] = key.split(":") as [
       McpToolUseCase["setup"]["role"],
+      string,
       string,
       string,
       string,
@@ -3868,6 +3883,7 @@ const main = Effect.gen(function* () {
         browser === "true",
         forge === "true",
         feedback as AgentFeedbackMode,
+        orchestrator === "true",
       ),
     );
   }
