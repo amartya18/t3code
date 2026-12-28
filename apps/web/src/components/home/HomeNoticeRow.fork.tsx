@@ -7,6 +7,7 @@ import {
   homePlainAnswerTarget,
   homeRequestResult,
   homeNoticeText,
+  mainRequestAskAt,
   mainSentAt,
 } from "@t3tools/client-runtime/state/home";
 import type { HomeNoticeNotificationSource } from "@t3tools/contracts/homeNotice.fork";
@@ -33,6 +34,8 @@ import { useTurnItemDetail } from "~/state/queries";
 import { threadEnvironment } from "~/state/threads";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import ChatMarkdown from "../ChatMarkdown";
+import { LinkRequestCard } from "../chat/LinkRequestCard";
+import { SecretRequestCard } from "../chat/SecretRequestCard";
 import { TimelineRowCtx } from "../chat/timelineRowContext";
 import { Button } from "../ui/button";
 import { useWorkflowThreadOpen } from "../workflows/useWorkflowThreadOpen";
@@ -171,6 +174,7 @@ function HomeAsk(props: {
             latestUserAuthoredMessageAt: shell.latestUserAuthoredMessageAt,
           },
     mainSentAt: mainSentAt(main, source),
+    requestAskAt: mainRequestAskAt(main, source),
     requestCardStatus: result?.status ?? null,
   });
   const answerText = result?.approvalDecision
@@ -203,7 +207,7 @@ function HomeAsk(props: {
   const control =
     submitting ||
     (!sending && !closed && number > 0 && state === "open" && canOperate && canOperateThread)
-      ? homeAnswerControl(source)
+      ? homeAnswerControl(source, card.data?.item)
       : null;
   const { environmentId, threadId } = source;
   const send = async (label: string, respond: () => Promise<{ _tag: string }>) => {
@@ -298,14 +302,28 @@ function HomeAsk(props: {
       className={cn(props.texting && "wrap-anywhere", closed && "text-muted-foreground")}
     >
       <ThreadName source={source} number={number} />
-      <p
-        className={cn(
-          "whitespace-pre-wrap",
-          props.texting ? "text-sm leading-relaxed" : "text-base leading-relaxed",
-        )}
-      >
-        {text}
-      </p>
+      {control?.kind === "card" ? (
+        <div className="mt-1.5">
+          {control.item.type === "secret_request" ? (
+            <SecretRequestCard
+              environmentId={environmentId}
+              item={control.item}
+              visibility="local"
+            />
+          ) : (
+            <LinkRequestCard environmentId={environmentId} item={control.item} visibility="local" />
+          )}
+        </div>
+      ) : (
+        <p
+          className={cn(
+            "whitespace-pre-wrap",
+            props.texting ? "text-sm leading-relaxed" : "text-base leading-relaxed",
+          )}
+        >
+          {text}
+        </p>
+      )}
       {status ? (
         <div
           role="status"
@@ -367,7 +385,12 @@ function HomeAsk(props: {
     </div>
   );
   return props.texting ? (
-    <HomeBubble target={props.target} wide={!!acceptsText || (showAnswer && !choiceAnswer)}>
+    <HomeBubble
+      target={props.target}
+      // A quoted reply would invite the secret into Main's chat.
+      canReply={control?.kind !== "card"}
+      wide={control?.kind === "card" || !!acceptsText || (showAnswer && !choiceAnswer)}
+    >
       {content}
     </HomeBubble>
   ) : (

@@ -8,6 +8,7 @@ import {
   homePlainAnswerTarget,
   homeRequestResult,
   homeNoticeText,
+  mainRequestAskAt,
   mainSentAt,
 } from "@t3tools/client-runtime/state/home";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
@@ -15,6 +16,10 @@ import { MessageId, type EnvironmentId, type ThreadId } from "@t3tools/contracts
 import { type HomeNoticeNotificationSource } from "@t3tools/contracts/homeNotice.fork";
 import { type ProviderApprovalDecision } from "@t3tools/contracts/providerPolicy";
 import { type ScopedThreadRef } from "@t3tools/contracts/environment";
+import {
+  type OrchestrationV2ProjectedTurnItem,
+  type OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 import * as Haptics from "expo-haptics";
 import { useGT } from "gt-react-native";
 import { Pressable, View } from "react-native";
@@ -35,7 +40,10 @@ import {
   SelectableMarkdownText,
   type MarkdownImageRenderer,
 } from "../../native/SelectableMarkdownText";
+import { LinkRequestCard } from "../threads/LinkRequestCard";
+import { SecretRequestCard } from "../threads/SecretRequestCard";
 import { ThreadMarkdownImage } from "../threads/ThreadMarkdownImage";
+import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { useQuietThreadShell } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
@@ -128,6 +136,14 @@ export function HomeNoticeCard(props: {
   );
 }
 
+const projected = (item: OrchestrationV2TurnItem): OrchestrationV2ProjectedTurnItem => ({
+  position: 0,
+  visibility: "local",
+  sourceThreadId: item.threadId,
+  sourceItemId: item.id,
+  item,
+});
+
 // Through Main's environment, so a linked thread opens even when the phone isn't paired with its machine.
 function ThreadName(props: {
   source: HomeNoticeNotificationSource;
@@ -179,6 +195,7 @@ function HomeAsk(props: {
   const questions = useAtomValue(homeQuestionsAtom(routeThreadKey));
   const number = questions.findIndex((q) => q.itemId === id) + 1;
   const gt = useGT();
+  const iconColor = useAppearancePreferences().themeVariables["--color-icon-subtle"];
   const canOperate = useEnvironmentScope(source.environmentId, AuthOrchestrationOperateScope);
   const shell = useQuietThreadShell(scopeThreadRef(source.environmentId, source.threadId));
   const main = useQuietThreadStructure(
@@ -225,6 +242,7 @@ function HomeAsk(props: {
             latestUserAuthoredMessageAt: shell.latestUserAuthoredMessageAt,
           },
     mainSentAt: mainSentAt(main, source),
+    requestAskAt: mainRequestAskAt(main, source),
     requestCardStatus: result?.status ?? null,
   });
   const answerText = result?.approvalDecision
@@ -256,7 +274,7 @@ function HomeAsk(props: {
   })();
   const control =
     submitting || (!sending && !closed && number > 0 && state === "open" && canOperate)
-      ? homeAnswerControl(source)
+      ? homeAnswerControl(source, card.data?.item)
       : null;
   const { environmentId, threadId } = source;
   const send = async (label: string, respond: () => Promise<{ _tag: string }>) => {
@@ -357,11 +375,30 @@ function HomeAsk(props: {
         "mb-2 max-w-[92%] self-start gap-1 rounded-[20px] rounded-bl-md border px-3.5 py-3",
         closed ? "border-transparent bg-subtle" : "bg-card-alt",
         !closed && (props.texting && !source.approval ? "border-border" : "border-warning-border"),
-        props.texting && (acceptsText || (showAnswer && !choiceAnswer)) && "w-[92%]",
+        (control?.kind === "card" ||
+          (props.texting && (acceptsText || (showAnswer && !choiceAnswer)))) &&
+          "w-[92%]",
       )}
     >
       <ThreadName source={source} mainEnvironmentId={props.mainEnvironmentId} number={number} />
-      {props.texting && onReply ? (
+      {control?.kind === "card" ? (
+        // Outside the reply gesture, whose long press would take the field's paste menu.
+        <View className="mt-1">
+          {control.item.type === "secret_request" ? (
+            <SecretRequestCard
+              environmentId={environmentId}
+              projectedItem={projected(control.item)}
+              iconColor={iconColor}
+            />
+          ) : (
+            <LinkRequestCard
+              environmentId={environmentId}
+              projectedItem={projected(control.item)}
+              iconColor={iconColor}
+            />
+          )}
+        </View>
+      ) : props.texting && onReply ? (
         <HomeReplyGesture target={props.target} onReply={onReply}>
           {prompt}
         </HomeReplyGesture>
