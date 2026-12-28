@@ -30,6 +30,7 @@ import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { compactDynamicToolOutput } from "@t3tools/shared/toolOutput";
 import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -636,6 +637,39 @@ export function createHomeChildAtoms<E>(input: {
     );
     return { home, launched, orchestrator };
   };
+  // A shell tick names a new revision, so its read starts empty; the item last read keeps an
+  // open card's form mounted, with what the user typed, until the new read lands.
+  const turnItemFamily = Atom.family((key: string) => {
+    const [environmentId, threadId, itemId] = JSON.parse(key) as [
+      EnvironmentId,
+      ThreadId,
+      TurnItemId,
+    ];
+    return Atom.make((get): AsyncResult.AsyncResult<OrchestrationV2GetTurnItemResult, unknown> => {
+      if (!input.turnItem) return AsyncResult.initial();
+      const shell = get(input.threadShellsAtom).find(
+        (thread) => thread.environmentId === environmentId && thread.id === threadId,
+      );
+      const next = get(
+        input.turnItem({
+          environmentId,
+          input: { threadId, itemId, revision: shell?.updatedAt ?? "unloaded" },
+        }),
+      );
+      const previous = Option.getOrUndefined(
+        get.self<AsyncResult.AsyncResult<OrchestrationV2GetTurnItemResult, unknown>>(),
+      );
+      return AsyncResult.isInitial(next) && previous && AsyncResult.isSuccess(previous)
+        ? AsyncResult.success(previous.value, { waiting: true })
+        : next;
+    }).pipe(Atom.withLabel(`${input.label}:turn-item:${key}`));
+  });
+  /** An ask's item in its thread, read under the thread's latest shell revision. */
+  const homeTurnItemAtom = (target: {
+    readonly environmentId: EnvironmentId;
+    readonly threadId: ThreadId;
+    readonly itemId: TurnItemId;
+  }) => turnItemFamily(JSON.stringify([target.environmentId, target.threadId, target.itemId]));
   const mainAsksAtom = Atom.family((key: string) =>
     Atom.make((get) => {
       const ref = parseScopedThreadKey(key);
@@ -672,13 +706,8 @@ export function createHomeChildAtoms<E>(input: {
         const pendingRequestId = shell.source.pendingRuntimeRequest?.id ?? null;
         const itemId = ask.source.requestItemId;
         const detail =
-          itemId && pendingRequestId && pendingRequestId !== ask.requestId && input.turnItem
-            ? get(
-                input.turnItem({
-                  environmentId: ask.ref.environmentId,
-                  input: { threadId: ask.ref.threadId, itemId, revision: shell.updatedAt },
-                }),
-              )
+          itemId && pendingRequestId && pendingRequestId !== ask.requestId
+            ? get(homeTurnItemAtom({ ...ask.ref, itemId }))
             : null;
         return (
           homeAskState({
@@ -706,16 +735,7 @@ export function createHomeChildAtoms<E>(input: {
       );
       const itemId = homeAnswerItemId(source, plainTarget, shell);
       if (!itemId) return reply;
-      const detail = get(
-        input.turnItem({
-          environmentId: source.environmentId,
-          input: {
-            threadId: source.threadId,
-            itemId,
-            revision: shell?.updatedAt ?? "unloaded",
-          },
-        }),
-      );
+      const detail = get(homeTurnItemAtom({ ...source, itemId }));
       const answer =
         AsyncResult.isSuccess(detail) &&
         homeRequestResult(source, detail.value.item, plainTarget)?.answer;
@@ -767,6 +787,7 @@ export function createHomeChildAtoms<E>(input: {
     homeStatusAtom: childrenFamily(false),
     homeQuestionsAtom,
     homeComposerReplyAtom,
+    homeTurnItemAtom,
     legacyHomeRepliesAtom,
   };
 }

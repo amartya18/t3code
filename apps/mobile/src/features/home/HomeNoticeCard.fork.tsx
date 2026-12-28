@@ -30,7 +30,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { uuidv4 } from "../../lib/uuid";
-import { homeQuestionsAtom } from "../../state/home";
+import { homeQuestionsAtom, homeTurnItemAtom } from "../../state/home";
 import type { HomeReply } from "@t3tools/client-runtime/state/home";
 import { homeAssistantBubble, HomeReplyGesture } from "./HomeReply.fork";
 import { cn } from "../../lib/cn";
@@ -45,7 +45,6 @@ import { SecretRequestCard } from "../threads/SecretRequestCard";
 import { ThreadMarkdownImage } from "../threads/ThreadMarkdownImage";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { useQuietThreadShell } from "../../state/entities";
-import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
@@ -217,16 +216,7 @@ function HomeAsk(props: {
   const plainTarget = props.texting ? homePlainAnswerTarget(routeThreadKey, props.target) : null;
   const detailId = homeAnswerItemId(source, plainTarget, shell, props.createdAt);
   const card = useEnvironmentQuery(
-    !detailId
-      ? null
-      : orchestrationEnvironment.turnItem({
-          environmentId: source.environmentId,
-          input: {
-            threadId: source.threadId,
-            itemId: detailId,
-            revision: shell?.updatedAt ?? "unloaded",
-          },
-        }),
+    detailId ? homeTurnItemAtom({ ...source, itemId: detailId }) : null,
   );
   const result = homeRequestResult(source, card.data?.item, plainTarget);
   const state = homeAskState({

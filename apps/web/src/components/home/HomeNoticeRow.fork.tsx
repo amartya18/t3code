@@ -17,7 +17,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { ArrowUpIcon, ChevronRightIcon } from "lucide-react";
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { homeQuestionsAtom } from "~/state/home";
+import { homeQuestionsAtom, homeTurnItemAtom } from "~/state/home";
 import { useHomeTexting } from "./homeTexting.fork";
 import { HomeBubble } from "./HomeReply.fork";
 import { use, type ChangeEvent } from "react";
@@ -30,7 +30,7 @@ import { useEnvironmentScope } from "~/state/session";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import { useQuietThreadProjection, useQuietThreadShell } from "~/state/entities";
-import { useTurnItemDetail } from "~/state/queries";
+import { useEnvironmentQuery } from "~/state/query";
 import { threadEnvironment } from "~/state/threads";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import ChatMarkdown from "../ChatMarkdown";
@@ -150,15 +150,8 @@ function HomeAsk(props: {
   const pendingRequestId = shell?.source.pendingRuntimeRequest?.id ?? null;
   const plainTarget = props.texting ? homePlainAnswerTarget(routeThreadKey, props.target) : null;
   const detailId = homeAnswerItemId(source, plainTarget, shell, props.createdAt);
-  const card = useTurnItemDetail(
-    !detailId
-      ? null
-      : {
-          environmentId: source.environmentId,
-          threadId: source.threadId,
-          itemId: detailId,
-          revision: shell?.updatedAt ?? "unloaded",
-        },
+  const card = useEnvironmentQuery(
+    detailId ? homeTurnItemAtom({ ...source, itemId: detailId }) : null,
   );
   const result = homeRequestResult(source, card.data?.item, plainTarget);
   const state = homeAskState({

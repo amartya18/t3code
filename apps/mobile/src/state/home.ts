@@ -24,6 +24,7 @@ export const {
   homeStatusAtom,
   homeQuestionsAtom,
   homeComposerReplyAtom,
+  homeTurnItemAtom,
   legacyHomeRepliesAtom,
 } = createHomeChildAtoms({
   label: "mobile-home",

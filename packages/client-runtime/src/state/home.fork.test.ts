@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { type OrchestrationV2GetTurnItemResult } from "@t3tools/contracts/orchestrationV2";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
@@ -994,5 +995,72 @@ describe("a text ask Main later shows as a request", () => {
         .needsYou.map((child) => child.title)
         .sort(),
     ).toEqual(["ink", "late"]);
+  });
+
+  it("keeps a waiting card's form while its thread's next shell revision loads", () => {
+    const later = "2026-12-14T11:30:00.000Z";
+    const card = (itemId: string, threadId: ThreadId, done: boolean) => ({
+      ...cardBase(itemId, threadId),
+      type: "secret_request" as const,
+      status: done ? ("completed" as const) : ("waiting" as const),
+      secretStatus: done ? ("saved" as const) : ("pending" as const),
+      label: "DEPLOY_TOKEN",
+      reason: "Needed to deploy.",
+    });
+    const landing = Atom.make<AsyncResult.AsyncResult<OrchestrationV2GetTurnItemResult, unknown>>(
+      AsyncResult.initial(true),
+    );
+    const shells = Atom.make([
+      shell("home:main", null),
+      shell("deploy", "token-b"),
+      shell("ink", null),
+      shell("late", null),
+    ]);
+    const { homeQuestionsAtom, homeTurnItemAtom } = createHomeChildAtoms({
+      label: "test",
+      homesAtom: Atom.make([main]),
+      threadShellsAtom: shells,
+      turnItem: ({ input }) =>
+        input.revision === later
+          ? landing
+          : Atom.make(AsyncResult.success({ item: card(input.itemId, input.threadId, false) })),
+      threadStructureAtom: () => Atom.make(structure),
+      configValueAtom: () => Atom.make(null),
+      linkNamesAtom: () => Atom.make(AsyncResult.success({ links: [] })),
+    });
+    const registry = AtomRegistry.make();
+    const key = homeKey(main);
+    const deploy = { environmentId: laptop, threadId: ThreadId.make("deploy") };
+    const tokenB = homeTurnItemAtom({ ...deploy, itemId: TurnItemId.make("token-b") });
+    registry.mount(homeQuestionsAtom(key));
+    registry.mount(tokenB);
+    const control = () =>
+      homeAnswerControl(
+        {
+          kind: "home",
+          notice: "ask",
+          ...deploy,
+          title: "deploy",
+          requestId: RuntimeRequestId.make("token-b"),
+          requestItemId: TurnItemId.make("token-b"),
+        },
+        AsyncResult.getOrElse(registry.get(tokenB), () => null)?.item,
+      )?.kind;
+    const open = () => registry.get(homeQuestionsAtom(key)).map((q) => q.itemId);
+    expect(control()).toBe("card");
+    expect(open()).toContain("item:deploy:token-a");
+
+    registry.set(shells, [
+      shell("home:main", null),
+      shell("deploy", "token-b", later),
+      shell("ink", null),
+      shell("late", null),
+    ]);
+    expect(control()).toBe("card");
+    expect(open()).toEqual(expect.arrayContaining(["item:deploy:token-a", "item:deploy:token-b"]));
+
+    registry.set(landing, AsyncResult.success({ item: card("token-a", deploy.threadId, true) }));
+    expect(open()).not.toContain("item:deploy:token-a");
+    expect(open()).toContain("item:deploy:token-b");
   });
 });
