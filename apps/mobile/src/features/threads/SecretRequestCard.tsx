@@ -20,6 +20,7 @@ import {
 import { hasFeatureFlag } from "@t3tools/client-runtime/state/server";
 import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import type { SecretProviderId } from "@t3tools/contracts/secretReference";
 import type { ServerSettings } from "@t3tools/contracts/settings";
@@ -68,6 +69,8 @@ export function SecretRequestCard(props: {
   readonly environmentId: EnvironmentId;
   readonly projectedItem: OrchestrationV2ProjectedTurnItem;
   readonly iconColor: ColorValue;
+  /** The thread whose composer paste fills this card, when it shows outside its own thread. */
+  readonly pasteThread?: ScopedThreadRef | undefined;
   readonly onFocus?: () => void;
   readonly onBlur?: () => void;
 }) {
@@ -81,6 +84,7 @@ export function SecretRequestCard(props: {
         environmentId={props.environmentId}
         item={item}
         iconColor={props.iconColor}
+        pasteThread={props.pasteThread}
         onFocus={props.onFocus}
         onBlur={props.onBlur}
       />
@@ -106,6 +110,7 @@ function PendingSecretRequestForm(props: {
   readonly environmentId: EnvironmentId;
   readonly item: SecretRequestItem;
   readonly iconColor: ColorValue;
+  readonly pasteThread?: ScopedThreadRef | undefined;
   readonly onFocus?: () => void;
   readonly onBlur?: () => void;
 }) {
@@ -156,7 +161,11 @@ function PendingSecretRequestForm(props: {
     setValues((current) => ({ ...current, [input.key]: value }));
     return true;
   });
-  const requestKey = `${props.environmentId}\u0000${item.threadId}`;
+  const pasteThread = props.pasteThread ?? {
+    environmentId: props.environmentId,
+    threadId: item.threadId,
+  };
+  const requestKey = `${pasteThread.environmentId}\u0000${pasteThread.threadId}`;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- register the mounted request as a paste target for this thread
   useEffect(() => {
     const requests = pendingRequests.get(requestKey) ?? new Set<FillSecret>();

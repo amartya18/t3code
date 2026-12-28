@@ -379,6 +379,7 @@ function HomeAsk(props: {
               environmentId={environmentId}
               projectedItem={projected(control.item)}
               iconColor={iconColor}
+              pasteThread={scopeThreadRef(props.mainEnvironmentId, props.mainThreadId)}
               onFocus={props.texting ? answerRow.onFocus : undefined}
               onBlur={props.texting ? answerRow.onBlur : undefined}
             />

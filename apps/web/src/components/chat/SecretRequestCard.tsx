@@ -21,6 +21,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import type { SecretProviderId } from "@t3tools/contracts/secretReference";
 import type { ServerSettings } from "@t3tools/contracts/settings";
@@ -55,6 +56,8 @@ export function SecretRequestCard(props: {
   readonly environmentId: EnvironmentId;
   readonly item: SecretRequestItem;
   readonly visibility: OrchestrationV2ProjectedTurnItem["visibility"];
+  /** The thread whose composer paste fills this card, when it shows outside its own thread. */
+  readonly pasteThread?: ScopedThreadRef | undefined;
 }) {
   const { item } = props;
   const messages = useMessages();
@@ -79,7 +82,13 @@ export function SecretRequestCard(props: {
       />
     );
   }
-  return <PendingSecretRequestForm environmentId={props.environmentId} item={item} />;
+  return (
+    <PendingSecretRequestForm
+      environmentId={props.environmentId}
+      item={item}
+      pasteThread={props.pasteThread}
+    />
+  );
 }
 
 type FillSecret = (value: string) => boolean;
@@ -146,6 +155,7 @@ function useSecretRequestSources(environmentId: EnvironmentId) {
 function PendingSecretRequestForm(props: {
   readonly environmentId: EnvironmentId;
   readonly item: SecretRequestItem;
+  readonly pasteThread: ScopedThreadRef | undefined;
 }) {
   const { item } = props;
   const messages = useMessages();
@@ -193,7 +203,11 @@ function PendingSecretRequestForm(props: {
     formRef.current?.ownerDocument.getElementById(inputId(index))?.focus();
     return true;
   });
-  const requestKey = `${props.environmentId}\u0000${item.threadId}`;
+  const pasteThread = props.pasteThread ?? {
+    environmentId: props.environmentId,
+    threadId: item.threadId,
+  };
+  const requestKey = `${pasteThread.environmentId}\u0000${pasteThread.threadId}`;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- register the mounted request as a paste target for this thread
   useEffect(() => {
     const requests = pendingRequests.get(requestKey) ?? new Set<FillSecret>();

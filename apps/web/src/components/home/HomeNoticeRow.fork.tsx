@@ -302,6 +302,7 @@ function HomeAsk(props: {
               environmentId={environmentId}
               item={control.item}
               visibility="local"
+              pasteThread={threadRef ?? undefined}
             />
           ) : (
             <LinkRequestCard environmentId={environmentId} item={control.item} visibility="local" />
