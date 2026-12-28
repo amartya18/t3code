@@ -50,7 +50,10 @@ import { Chip } from "../../components/ui/Chip";
 const LOCK_SYMBOL: AppSymbolName = { ios: "lock", android: "lock" };
 const PRIVATE_SYMBOL: AppSymbolName = { ios: "checkmark.shield", android: "lock" };
 type FillSecret = (value: string) => boolean;
-const pendingRequests = new Map<string, Set<FillSecret>>();
+const pendingRequests = new Map<
+  string,
+  Set<{ readonly thread: string; readonly fill: FillSecret }>
+>();
 
 /** Web's paste fill: the newest pending card in the thread with an empty secret field takes the key. */
 export function fillPendingSecretRequest(
@@ -58,8 +61,10 @@ export function fillPendingSecretRequest(
   threadId: string,
   value: string,
 ) {
-  const requests = pendingRequests.get(`${environmentId}\u0000${threadId}`);
-  return requests ? [...requests].reverse().some((fill) => fill(value)) : false;
+  const requests = [...(pendingRequests.get(`${environmentId}\u0000${threadId}`) ?? [])];
+  // Main shows cards from several threads, and no one of them is plainly the key's target.
+  if (new Set(requests.map((request) => request.thread)).size > 1) return false;
+  return requests.reverse().some((request) => request.fill(value));
 }
 
 const NO_SOURCES: ReadonlyArray<SecretRequestSource> = [];
@@ -166,16 +171,17 @@ function PendingSecretRequestForm(props: {
     threadId: item.threadId,
   };
   const requestKey = `${pasteThread.environmentId}\u0000${pasteThread.threadId}`;
+  const thread = `${props.environmentId}\u0000${item.threadId}`;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- register the mounted request as a paste target for this thread
   useEffect(() => {
-    const requests = pendingRequests.get(requestKey) ?? new Set<FillSecret>();
-    const take = (value: string) => fill(value);
+    const requests = pendingRequests.get(requestKey) ?? new Set();
+    const take = { thread, fill: (value: string) => fill(value) };
     pendingRequests.set(requestKey, requests.add(take));
     return () => {
       requests.delete(take);
       if (!requests.size) pendingRequests.delete(requestKey);
     };
-  }, [requestKey]);
+  }, [requestKey, thread]);
 
   const send = async (reply: SecretRequestReply) => {
     const input = secretRequestAnswerInput(item, reply);

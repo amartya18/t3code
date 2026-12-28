@@ -3345,4 +3345,28 @@ it("fills a thread's card shown in Main from Main's composer paste, not the thre
   );
   expect(filled).toBe(true);
   expect(input.value).toBe("dummy-secret-123");
+
+  // With a second thread's card in Main, a paste can't tell which one it's for.
+  await using _other = await render(
+    <SecretRequestCard
+      environmentId={ENVIRONMENT_ID}
+      item={{
+        ...item,
+        id: TurnItemId.make("secret-in-main-2"),
+        threadId: ThreadId.make("thread-secret-in-main-2"),
+      }}
+      visibility="local"
+      pasteThread={main}
+    />,
+    { router: false },
+  );
+  await userEvent.clear(input);
+  expect(fillPendingSecretRequest(main.environmentId, main.threadId, "dummy-secret-456")).toBe(
+    false,
+  );
+  expect(
+    [...document.querySelectorAll<HTMLInputElement>('input[type="password"]')].map(
+      (field) => field.value,
+    ),
+  ).toEqual(["", ""]);
 });
