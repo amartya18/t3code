@@ -506,6 +506,13 @@ export function mainSentAt(main: EnvironmentThreadStructure | null, target: Scop
   return sends.get(scopedThreadKey(target));
 }
 
+const SETTLED_ITEM_STATUSES: ReadonlySet<OrchestrationV2TurnItemStatus | undefined> = new Set([
+  "completed",
+  "failed",
+  "cancelled",
+  "interrupted",
+]);
+
 const requestAsksByMain = new WeakMap<EnvironmentThreadStructure, ReadonlyMap<string, string>>();
 
 export function mainRequestAskAt(main: EnvironmentThreadStructure | null, target: ScopedThreadRef) {
@@ -637,8 +644,18 @@ export function createHomeChildAtoms<E>(input: {
     );
     return { home, launched, orchestrator };
   };
-  // A shell tick names a new revision, so its read starts empty; the item last read keeps an
-  // open card's form mounted, with what the user typed, until the new read lands.
+  const shellRevisionAtom = Atom.family((key: string) => {
+    const [environmentId, threadId] = JSON.parse(key) as [EnvironmentId, ThreadId];
+    return Atom.make(
+      (get) =>
+        get(input.threadShellsAtom).find(
+          (thread) => thread.environmentId === environmentId && thread.id === threadId,
+        )?.updatedAt ?? "unloaded",
+    ).pipe(Atom.withLabel(`${input.label}:shell-revision:${key}`));
+  });
+  // A shell tick names a new revision, so its read starts empty or may fail; the item last read
+  // keeps an open card's form mounted, with what the user typed, until a new read lands. A
+  // settled item never changes, so it stops following ticks.
   const turnItemFamily = Atom.family((key: string) => {
     const [environmentId, threadId, itemId] = JSON.parse(key) as [
       EnvironmentId,
@@ -647,21 +664,15 @@ export function createHomeChildAtoms<E>(input: {
     ];
     return Atom.make((get): AsyncResult.AsyncResult<OrchestrationV2GetTurnItemResult, unknown> => {
       if (!input.turnItem) return AsyncResult.initial();
-      const shell = get(input.threadShellsAtom).find(
-        (thread) => thread.environmentId === environmentId && thread.id === threadId,
-      );
-      const next = get(
-        input.turnItem({
-          environmentId,
-          input: { threadId, itemId, revision: shell?.updatedAt ?? "unloaded" },
-        }),
-      );
       const previous = Option.getOrUndefined(
         get.self<AsyncResult.AsyncResult<OrchestrationV2GetTurnItemResult, unknown>>(),
       );
-      return AsyncResult.isInitial(next) && previous && AsyncResult.isSuccess(previous)
-        ? AsyncResult.success(previous.value, { waiting: true })
-        : next;
+      const held = previous && AsyncResult.isSuccess(previous) ? previous : undefined;
+      if (held && !held.waiting && SETTLED_ITEM_STATUSES.has(held.value.item?.status)) return held;
+      const revision = get(shellRevisionAtom(JSON.stringify([environmentId, threadId])));
+      const next = get(input.turnItem({ environmentId, input: { threadId, itemId, revision } }));
+      if (!held || AsyncResult.isSuccess(next)) return next;
+      return AsyncResult.success(held.value, { waiting: AsyncResult.isInitial(next) });
     }).pipe(Atom.withLabel(`${input.label}:turn-item:${key}`));
   });
   /** An ask's item in its thread, read under the thread's latest shell revision. */

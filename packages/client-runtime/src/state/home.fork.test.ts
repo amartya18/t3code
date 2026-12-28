@@ -1002,9 +1002,16 @@ describe("a text ask Main later shows as a request", () => {
       label: "DEPLOY_TOKEN",
       reason: "Needed to deploy.",
     });
-    const landing = Atom.make<AsyncResult.AsyncResult<OrchestrationV2GetTurnItemResult, unknown>>(
-      AsyncResult.initial(true),
+    const offline = "2026-12-14T11:45:00.000Z";
+    const landing = new Map(
+      ["token-a", "token-b"].map((itemId) => [
+        itemId,
+        Atom.make<AsyncResult.AsyncResult<OrchestrationV2GetTurnItemResult, unknown>>(
+          AsyncResult.initial(true),
+        ),
+      ]),
     );
+    const reads: Array<string> = [];
     const shells = Atom.make([
       shell("home:main", null),
       shell("deploy", "token-b"),
@@ -1015,10 +1022,13 @@ describe("a text ask Main later shows as a request", () => {
       label: "test",
       homesAtom: Atom.make([main]),
       threadShellsAtom: shells,
-      turnItem: ({ input }) =>
-        input.revision === later
-          ? landing
-          : Atom.make(AsyncResult.success({ item: card(input.itemId, input.threadId, false) })),
+      turnItem: ({ input }) => {
+        reads.push(`${input.itemId}@${input.revision}`);
+        if (input.revision === later) return landing.get(input.itemId)!;
+        return input.revision === offline
+          ? Atom.make(AsyncResult.fail("offline"))
+          : Atom.make(AsyncResult.success({ item: card(input.itemId, input.threadId, false) }));
+      },
       threadStructureAtom: () => Atom.make(structure),
       configValueAtom: () => Atom.make(null),
       linkNamesAtom: () => Atom.make(AsyncResult.success({ links: [] })),
@@ -1054,8 +1064,25 @@ describe("a text ask Main later shows as a request", () => {
     expect(control()).toBe("card");
     expect(open()).toEqual(expect.arrayContaining(["item:deploy:token-a", "item:deploy:token-b"]));
 
-    registry.set(landing, AsyncResult.success({ item: card("token-a", deploy.threadId, true) }));
+    registry.set(
+      landing.get("token-a")!,
+      AsyncResult.success({ item: card("token-a", deploy.threadId, true) }),
+    );
+    registry.set(
+      landing.get("token-b")!,
+      AsyncResult.success({ item: card("token-b", deploy.threadId, false) }),
+    );
     expect(open()).not.toContain("item:deploy:token-a");
     expect(open()).toContain("item:deploy:token-b");
+
+    registry.set(shells, [
+      shell("home:main", null),
+      shell("deploy", "token-b", offline),
+      shell("ink", null),
+      shell("late", null),
+    ]);
+    expect(control()).toBe("card");
+    expect(reads).toContain(`token-b@${offline}`);
+    expect(reads).not.toContain(`token-a@${offline}`);
   });
 });
