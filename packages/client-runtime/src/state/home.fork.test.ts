@@ -834,12 +834,7 @@ describe("a thread's own card on Main", () => {
     });
 
   it("answers the thread's own secret or link card in place, once its card is read", () => {
-    expect(homeAnswerControl(source, secret)).toEqual({
-      kind: "card",
-      requestId,
-      requestItemId: row.id,
-      item: secret,
-    });
+    expect(homeAnswerControl(source, secret)).toEqual({ kind: "card", item: secret });
     expect(homeAnswerControl(source, link)).toMatchObject({ kind: "card", item: link });
     expect(homeAnswerControl(source)).toBeNull();
     expect(homeAnswerControl(source, { ...secret, threadId: ThreadId.make("other") })).toBeNull();

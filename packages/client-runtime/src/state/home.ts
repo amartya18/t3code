@@ -304,7 +304,7 @@ export function homeAnswerControl(
     return (card?.type === "secret_request" || card?.type === "link_request") &&
       card.id === source.requestItemId &&
       card.threadId === source.threadId
-      ? { kind: "card" as const, requestId, requestItemId: card.id, item: card }
+      ? { kind: "card" as const, item: card }
       : null;
   }
   const question = questions?.length === 1 ? questions[0] : undefined;
