@@ -383,12 +383,14 @@ function HomeAsk(props: {
       <ThreadName source={source} mainEnvironmentId={props.mainEnvironmentId} number={number} />
       {control?.kind === "card" ? (
         // Outside the reply gesture, whose long press would take the field's paste menu.
-        <View className="mt-1">
+        <View className="mt-1" ref={props.texting ? answerRow.ref : undefined}>
           {control.item.type === "secret_request" ? (
             <SecretRequestCard
               environmentId={environmentId}
               projectedItem={projected(control.item)}
               iconColor={iconColor}
+              onFocus={props.texting ? answerRow.onFocus : undefined}
+              onBlur={props.texting ? answerRow.onBlur : undefined}
             />
           ) : (
             <LinkRequestCard

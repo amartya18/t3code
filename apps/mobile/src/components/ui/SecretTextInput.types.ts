@@ -19,4 +19,7 @@ export interface SecretTextInputProps {
   /** "next" keeps the keyboard open for the following field. */
   readonly returnKeyType?: "next" | "done";
   readonly onMount?: (handle: SecretTextInputHandle | null) => void;
+  /** iOS only: Android's native field reports no focus changes. */
+  readonly onFocus?: () => void;
+  readonly onBlur?: () => void;
 }

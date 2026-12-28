@@ -68,6 +68,8 @@ export function SecretRequestCard(props: {
   readonly environmentId: EnvironmentId;
   readonly projectedItem: OrchestrationV2ProjectedTurnItem;
   readonly iconColor: ColorValue;
+  readonly onFocus?: () => void;
+  readonly onBlur?: () => void;
 }) {
   const m = useMessages();
   const { item, visibility } = props.projectedItem;
@@ -79,6 +81,8 @@ export function SecretRequestCard(props: {
         environmentId={props.environmentId}
         item={item}
         iconColor={props.iconColor}
+        onFocus={props.onFocus}
+        onBlur={props.onBlur}
       />
     );
   }
@@ -102,6 +106,8 @@ function PendingSecretRequestForm(props: {
   readonly environmentId: EnvironmentId;
   readonly item: SecretRequestItem;
   readonly iconColor: ColorValue;
+  readonly onFocus?: () => void;
+  readonly onBlur?: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -279,6 +285,8 @@ function PendingSecretRequestForm(props: {
               value={secretRequestValue(values, input.key)}
               onChangeText={(value) => setValues((current) => ({ ...current, [input.key]: value }))}
               editable={!submitting}
+              onFocus={props.onFocus}
+              onBlur={props.onBlur}
               returnKeyType={last ? "done" : "next"}
               onSubmitEditing={(value) =>
                 last
