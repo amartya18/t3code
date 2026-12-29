@@ -61,14 +61,15 @@ function buildHomeFormatters(timeZone: string, locale: string | undefined) {
   };
 }
 
-let homeFormatters: ReturnType<typeof buildHomeFormatters> | null = null;
+// Keyed by locale, so the locale-free day key read on every render doesn't evict the marks' set.
+const homeFormatters = new Map<string | undefined, ReturnType<typeof buildHomeFormatters>>();
 
 /** Home's always-24-hour clock and its day labels, in the viewer's zone. */
 export function homeTimeFormat(locale?: string) {
   const { timeZone } = currentFormatters();
-  if (homeFormatters?.timeZone !== timeZone || homeFormatters.locale !== locale)
-    homeFormatters = buildHomeFormatters(timeZone, locale);
-  const f = homeFormatters;
+  const cached = homeFormatters.get(locale);
+  const f = cached?.timeZone === timeZone ? cached : buildHomeFormatters(timeZone, locale);
+  homeFormatters.set(locale, f);
   const dayParts = (timestamp: number) => {
     const parts = f.day.formatToParts(timestamp);
     const part = (type: Intl.DateTimeFormatPartTypes) =>

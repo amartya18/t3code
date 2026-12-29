@@ -67,6 +67,24 @@
     }
   }
 
+  /* Inline images set the last line box, so a float would sit beside the image's top. */
+  &
+    :is(
+      [data-user-message-collapsible="false"] > div > .chat-markdown:last-child,
+      [data-thread-find-text]:last-child
+        > [data-assistant-citation-source]
+        > .chat-markdown:last-child,
+      [data-home-time-text] > .chat-markdown:last-child
+    )
+    > p:last-child:has(img, video)::after {
+    float: none;
+    display: block;
+    top: 0;
+    margin: 2px 0 0;
+    line-height: 14px;
+    text-align: end;
+  }
+
   &:has(
     :is(
         [data-user-message-collapsible="false"] > div > .chat-markdown:last-child,

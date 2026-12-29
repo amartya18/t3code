@@ -168,7 +168,11 @@ const HomeTrailingTime = createContext<HomeTrail | null | undefined>(undefined);
 
 export function HomeTrailOff({ when, children }: { when: boolean; children: ReactNode }) {
   const trail = use(HomeTrailingTime);
-  return <HomeTrailingTime value={when ? null : trail}>{children}</HomeTrailingTime>;
+  return (
+    <HomeTrailingTime value={when && trail !== undefined ? null : trail}>
+      {children}
+    </HomeTrailingTime>
+  );
 }
 
 /**
@@ -198,6 +202,9 @@ export function HomeTimeHost(props: {
 }
 
 const BLANK = /[\s\u200B-\u200D\u2060\uFEFF]/;
+// Native boxes a whole grapheme or nothing, so the highlight must start where the last one does.
+const EXTENDS = /^[\p{M}\u200D\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}]$/u;
+const FLAG = /^[\u{1F1E6}-\u{1F1FF}]$/u;
 // Images, display math and fences the native view doesn't draw as text never report a text
 // block, so a view ending in one can't say where its last line is.
 const ENDS_IN_SLOT = /(?:^|\n)[ \t]*(?:`{3,}|~{3,}|\$\$)[ \t]*$|!\[[^\]]*\]\([^)]*\)$/;
@@ -208,11 +215,16 @@ function lastGlyph(shown: RenderedTextChangeEvent | null) {
   let end = block.end;
   while (end > block.start && BLANK.test(shown.text.charAt(end - 1))) end -= 1;
   if (end <= block.start) return null;
-  const low = shown.text.charCodeAt(end - 1);
-  return {
-    start: low >= 0xdc00 && low <= 0xdfff && end - 2 >= block.start ? end - 2 : end - 1,
-    end,
-  };
+  const tail = Array.from(shown.text.slice(Math.max(block.start, end - 32), end));
+  let first = tail.length - 1;
+  while (first > 0) {
+    const glyph = tail[first] ?? "";
+    const before = tail[first - 1] ?? "";
+    const pairedFlag = first === tail.length - 1 && FLAG.test(glyph) && FLAG.test(before);
+    if (!EXTENDS.test(glyph) && before !== "\u200D" && !pairedFlag) break;
+    first -= 1;
+  }
+  return { start: end - tail.slice(first).join("").length, end };
 }
 
 /**
