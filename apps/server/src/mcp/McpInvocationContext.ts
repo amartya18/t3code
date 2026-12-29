@@ -273,6 +273,13 @@ export const homeOrchestratorOnly = (): boolean => {
   return scope === undefined || scope.homeOrchestrator === true;
 };
 
+/** `hiddenFromOutsideClients`, and hidden from the Orchestrator's own thread. */
+export const hiddenFromHomeOrchestrator = (): boolean => {
+  const fiber = Fiber.getCurrent();
+  const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
+  return scope === undefined || (scope.thread !== undefined && scope.homeOrchestrator !== true);
+};
+
 /** `McpSchema.EnabledWhen` for tools only a client outside a thread drives, such as the CLI. */
 export const hiddenFromThreads = (): boolean => {
   const fiber = Fiber.getCurrent();

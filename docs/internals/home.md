@@ -158,7 +158,12 @@ turns from notifying.
   a later run completes). An approval gets tap choices only when its provider
   takes a plain accept and decline. A tap answers the whole request, so an
   approval or question whose own words don't fit Main's card uncut gets none.
-  Without tap choices the user answers in the thread.
+  A secret or link card on Home's machine shows in Main's card itself, so the
+  user answers it there; the value goes straight to the thread's server and
+  never into Main. Anything else without tap choices is answered in the
+  thread. A text ask closes once Main shows a later request of any kind from
+  the same thread: a thread that has moved on to a new request is no longer
+  waiting on its earlier text ask.
 - The Orchestrator cannot report its own failure or ask anyone but Main, so
   when its run fails, or it waits on a question, approval or card itself, T3
   Code tells Main at once, once per run or request.

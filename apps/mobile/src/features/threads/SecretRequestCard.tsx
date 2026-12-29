@@ -20,6 +20,7 @@ import {
 import { hasFeatureFlag } from "@t3tools/client-runtime/state/server";
 import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import type { SecretProviderId } from "@t3tools/contracts/secretReference";
 import type { ServerSettings } from "@t3tools/contracts/settings";
@@ -49,7 +50,10 @@ import { Chip } from "../../components/ui/Chip";
 const LOCK_SYMBOL: AppSymbolName = { ios: "lock", android: "lock" };
 const PRIVATE_SYMBOL: AppSymbolName = { ios: "checkmark.shield", android: "lock" };
 type FillSecret = (value: string) => boolean;
-const pendingRequests = new Map<string, Set<FillSecret>>();
+const pendingRequests = new Map<
+  string,
+  Set<{ readonly thread: string; readonly fill: FillSecret }>
+>();
 
 /** Web's paste fill: the newest pending card in the thread with an empty secret field takes the key. */
 export function fillPendingSecretRequest(
@@ -57,8 +61,10 @@ export function fillPendingSecretRequest(
   threadId: string,
   value: string,
 ) {
-  const requests = pendingRequests.get(`${environmentId}\u0000${threadId}`);
-  return requests ? [...requests].reverse().some((fill) => fill(value)) : false;
+  const requests = [...(pendingRequests.get(`${environmentId}\u0000${threadId}`) ?? [])];
+  // Main shows cards from several threads, and no one of them is plainly the key's target.
+  if (new Set(requests.map((request) => request.thread)).size > 1) return false;
+  return requests.reverse().some((request) => request.fill(value));
 }
 
 const NO_SOURCES: ReadonlyArray<SecretRequestSource> = [];
@@ -68,6 +74,10 @@ export function SecretRequestCard(props: {
   readonly environmentId: EnvironmentId;
   readonly projectedItem: OrchestrationV2ProjectedTurnItem;
   readonly iconColor: ColorValue;
+  /** The thread whose composer paste fills this card, when it shows outside its own thread. */
+  readonly pasteThread?: ScopedThreadRef | undefined;
+  readonly onFocus?: () => void;
+  readonly onBlur?: () => void;
 }) {
   const m = useMessages();
   const { item, visibility } = props.projectedItem;
@@ -79,6 +89,9 @@ export function SecretRequestCard(props: {
         environmentId={props.environmentId}
         item={item}
         iconColor={props.iconColor}
+        pasteThread={props.pasteThread}
+        onFocus={props.onFocus}
+        onBlur={props.onBlur}
       />
     );
   }
@@ -102,6 +115,9 @@ function PendingSecretRequestForm(props: {
   readonly environmentId: EnvironmentId;
   readonly item: SecretRequestItem;
   readonly iconColor: ColorValue;
+  readonly pasteThread?: ScopedThreadRef | undefined;
+  readonly onFocus?: () => void;
+  readonly onBlur?: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -150,17 +166,22 @@ function PendingSecretRequestForm(props: {
     setValues((current) => ({ ...current, [input.key]: value }));
     return true;
   });
-  const requestKey = `${props.environmentId}\u0000${item.threadId}`;
+  const pasteThread = props.pasteThread ?? {
+    environmentId: props.environmentId,
+    threadId: item.threadId,
+  };
+  const requestKey = `${pasteThread.environmentId}\u0000${pasteThread.threadId}`;
+  const thread = `${props.environmentId}\u0000${item.threadId}`;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- register the mounted request as a paste target for this thread
   useEffect(() => {
-    const requests = pendingRequests.get(requestKey) ?? new Set<FillSecret>();
-    const take = (value: string) => fill(value);
+    const requests = pendingRequests.get(requestKey) ?? new Set();
+    const take = { thread, fill: (value: string) => fill(value) };
     pendingRequests.set(requestKey, requests.add(take));
     return () => {
       requests.delete(take);
       if (!requests.size) pendingRequests.delete(requestKey);
     };
-  }, [requestKey]);
+  }, [requestKey, thread]);
 
   const send = async (reply: SecretRequestReply) => {
     const input = secretRequestAnswerInput(item, reply);
@@ -279,6 +300,8 @@ function PendingSecretRequestForm(props: {
               value={secretRequestValue(values, input.key)}
               onChangeText={(value) => setValues((current) => ({ ...current, [input.key]: value }))}
               editable={!submitting}
+              onFocus={props.onFocus}
+              onBlur={props.onBlur}
               returnKeyType={last ? "done" : "next"}
               onSubmitEditing={(value) =>
                 last
@@ -312,6 +335,8 @@ function PendingSecretRequestForm(props: {
             setError(null);
           }}
           editable={!submitting}
+          onFocus={props.onFocus}
+          onBlur={props.onBlur}
           autoCorrect={false}
           autoCapitalize="none"
           autoComplete="off"

@@ -497,6 +497,7 @@ const THREAD_ONLY = new Set<unknown>([
   McpInvocationContext.hiddenWithoutBackgroundWait,
   McpInvocationContext.mainOfOrchestratorOnly,
   McpInvocationContext.homeOrchestratorOnly,
+  McpInvocationContext.hiddenFromHomeOrchestrator,
 ]);
 
 /**

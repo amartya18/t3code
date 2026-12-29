@@ -26,6 +26,8 @@ export function SecretTextInput({
         value={props.saving && secret ? "" : props.value}
         onChangeText={props.onChangeText}
         editable={props.editable}
+        onFocus={props.onFocus}
+        onBlur={props.onBlur}
         secureTextEntry={secret && !revealed}
         autoCorrect={false}
         autoCapitalize="none"

@@ -3301,3 +3301,72 @@ it("fills a secret request field that holds only whitespace from a composer past
   expect(filled).toBe(true);
   expect(input.value).toBe("sk-test-dummy-value");
 });
+
+it("fills a thread's card shown in Main from Main's composer paste, not the thread's", async () => {
+  const at = DateTime.makeUnsafe(CREATED_AT);
+  const threadId = ThreadId.make("thread-secret-in-main");
+  const main = { environmentId: ENVIRONMENT_ID, threadId: ThreadId.make("home:main") };
+  const item = {
+    id: TurnItemId.make("secret-in-main-1"),
+    threadId,
+    runId: RunId.make("run-1"),
+    nodeId: null,
+    providerThreadId: null,
+    providerTurnId: null,
+    nativeItemRef: null,
+    parentItemId: null,
+    ordinal: 0,
+    status: "running" as const,
+    title: null,
+    startedAt: at,
+    completedAt: null,
+    updatedAt: at,
+    type: "secret_request" as const,
+    label: "DEPLOY_TOKEN",
+    reason: "Needed to deploy.",
+    secretStatus: "pending" as const,
+  };
+
+  await using _screen = await render(
+    <SecretRequestCard
+      environmentId={ENVIRONMENT_ID}
+      item={item}
+      visibility="local"
+      pasteThread={main}
+    />,
+    { router: false },
+  );
+
+  const input = document.querySelector<HTMLInputElement>('input[type="password"]');
+  if (!input) throw new Error("expected secret input");
+  expect(fillPendingSecretRequest(ENVIRONMENT_ID, threadId, "dummy-secret-123")).toBe(false);
+  const filled = await act(() =>
+    fillPendingSecretRequest(main.environmentId, main.threadId, "dummy-secret-123"),
+  );
+  expect(filled).toBe(true);
+  expect(input.value).toBe("dummy-secret-123");
+
+  // With a second thread's card in Main, a paste can't tell which one it's for.
+  await using _other = await render(
+    <SecretRequestCard
+      environmentId={ENVIRONMENT_ID}
+      item={{
+        ...item,
+        id: TurnItemId.make("secret-in-main-2"),
+        threadId: ThreadId.make("thread-secret-in-main-2"),
+      }}
+      visibility="local"
+      pasteThread={main}
+    />,
+    { router: false },
+  );
+  await userEvent.clear(input);
+  expect(fillPendingSecretRequest(main.environmentId, main.threadId, "dummy-secret-456")).toBe(
+    false,
+  );
+  expect(
+    [...document.querySelectorAll<HTMLInputElement>('input[type="password"]')].map(
+      (field) => field.value,
+    ),
+  ).toEqual(["", ""]);
+});

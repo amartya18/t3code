@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { type OrchestrationV2GetTurnItemResult } from "@t3tools/contracts/orchestrationV2";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
@@ -22,6 +23,7 @@ import {
   createHomeChildAtoms,
   createHomesAtom,
   formatHomeReply,
+  homeAnswerItemId,
   homeAskState,
   homePlainAnswerTarget,
   homeRequestResult,
@@ -33,6 +35,7 @@ import {
   homeSetupInput,
   launchingHome,
   legacyHomeReplies,
+  mainRequestAskAt,
   mainSentAt,
   sentHomeReply,
   withHomeReply,
@@ -773,5 +776,313 @@ describe("homeAskState", () => {
         requestCardStatus: null,
       }),
     ).toBe("unknown");
+  });
+});
+
+const cardBase = (id: string, threadId: ThreadId) => ({
+  id: TurnItemId.make(id),
+  threadId,
+  runId: RunId.make("run"),
+  nodeId: null,
+  providerThreadId: null,
+  providerTurnId: null,
+  nativeItemRef: null,
+  parentItemId: null,
+  ordinal: 1,
+  title: null,
+  startedAt: DateTime.makeUnsafe("2026-12-14T10:00:00.000Z"),
+  completedAt: null,
+  updatedAt: DateTime.makeUnsafe("2026-12-14T10:00:00.000Z"),
+});
+
+describe("a thread's own card on Main", () => {
+  const row = cardBase("turn-item:token", ThreadId.make("deploy"));
+  const requestId = RuntimeRequestId.make(row.id);
+  const secret = {
+    ...row,
+    type: "secret_request" as const,
+    status: "waiting" as const,
+    secretStatus: "pending" as const,
+    label: "DEPLOY_TOKEN",
+    reason: "Needed to deploy.",
+  };
+  const link = {
+    ...row,
+    type: "link_request" as const,
+    status: "waiting" as const,
+    reason: "Needs the build machine.",
+    linkStatus: "pending" as const,
+  };
+  const source = {
+    kind: "home",
+    notice: "ask",
+    environmentId: laptop,
+    threadId: row.threadId,
+    title: "Deploy",
+    requestId,
+    requestItemId: row.id,
+  } as const;
+  const waitingOn = (id: RuntimeRequestId) =>
+    presentThreadShell(laptop, {
+      ...v2ThreadShell,
+      id: row.threadId,
+      pendingRuntimeRequest: {
+        id,
+        kind: "user_input",
+        createdAt: DateTime.makeUnsafe("2026-12-14T10:00:00.000Z"),
+      },
+    });
+
+  it("answers the thread's own secret or link card in place, once its card is read", () => {
+    expect(homeAnswerControl(source, secret)).toEqual({ kind: "card", item: secret });
+    expect(homeAnswerControl(source, link)).toMatchObject({ kind: "card", item: link });
+    expect(homeAnswerControl(source)).toBeNull();
+    expect(homeAnswerControl(source, { ...secret, threadId: ThreadId.make("other") })).toBeNull();
+    expect(homeAnswerControl(source, { ...secret, id: TurnItemId.make("another") })).toBeNull();
+    const question = { ...source, requestId: RuntimeRequestId.make("question") };
+    expect(homeAnswerControl(question, secret)).toBeNull();
+  });
+
+  it("reads the card while its thread still waits on it, which a question skips", () => {
+    expect(homeAnswerItemId(source, null, waitingOn(requestId))).toBe(row.id);
+    const question = { ...source, requestId: RuntimeRequestId.make("question") };
+    expect(homeAnswerItemId(question, null, waitingOn(question.requestId))).toBeNull();
+    const linkedSource = { ...source, requestItemId: undefined };
+    expect(homeAnswerItemId(linkedSource, null, null)).toBeUndefined();
+  });
+});
+
+describe("a text ask Main later shows as a request", () => {
+  const main: HomeHost = {
+    environmentId: laptop,
+    threadId: ThreadId.make("home:main"),
+    orchestratorThreadId: ThreadId.make("home-orchestrator:main"),
+  };
+  const at = (time: string) => DateTime.makeUnsafe(`2026-12-14T${time}:00.000Z`);
+  const ask = (ordinal: number, threadId: string, time: string, requestId?: string) => ({
+    id: `item:${threadId}:${requestId ?? "text"}`,
+    type: "notification",
+    ordinal,
+    startedAt: at(time),
+    updatedAt: at(time),
+    source: {
+      kind: "home",
+      notice: "ask",
+      environmentId: laptop,
+      threadId: ThreadId.make(threadId),
+      title: threadId,
+      text: "Paste the deploy token.",
+      ...(requestId === undefined
+        ? {}
+        : {
+            requestId: RuntimeRequestId.make(requestId),
+            requestItemId: TurnItemId.make(requestId),
+          }),
+    },
+  });
+  const structure = {
+    environmentId: laptop,
+    projection: {
+      turnItems: [
+        ask(1, "deploy", "10:00"),
+        ask(2, "ink", "10:00"),
+        ask(3, "late", "10:00", "late-card"),
+        ask(4, "late", "10:05"),
+        ask(5, "deploy", "10:02", "token-a"),
+        ask(6, "deploy", "10:02", "token-b"),
+      ],
+    },
+  } as unknown as EnvironmentThreadStructure;
+  const shell = (id: string, pending: string | null, updatedAt = "2026-12-14T11:00:00.000Z") =>
+    presentThreadShell(laptop, {
+      ...v2ThreadShell,
+      id: ThreadId.make(id),
+      title: id,
+      pendingRuntimeRequest:
+        pending === null
+          ? null
+          : { id: RuntimeRequestId.make(pending), kind: "user_input", createdAt: at("10:02") },
+      updatedAt: DateTime.makeUnsafe(updatedAt),
+    });
+
+  it("closes the text ask from before the request, not a later one or another thread's", () => {
+    expect(
+      mainRequestAskAt(structure, { environmentId: laptop, threadId: ThreadId.make("deploy") }),
+    ).toBe("2026-12-14T10:02:00.000Z");
+    expect(
+      mainRequestAskAt(structure, { environmentId: laptop, threadId: ThreadId.make("ink") }),
+    ).toBeUndefined();
+    const state = (noticeAt: string, requestAskAt: string | undefined) =>
+      homeAskState({
+        requestId: undefined,
+        noticeAt,
+        shell: { pendingRequestId: null, settledOverride: null, latestUserMessageAt: null },
+        requestAskAt,
+        requestCardStatus: null,
+      });
+    expect(state("2026-12-14T10:00:00.000Z", "2026-12-14T10:02:00.000Z")).toBe("closed");
+    expect(state("2026-12-14T10:05:00.000Z", "2026-12-14T10:02:00.000Z")).toBe("open");
+    expect(state("2026-12-14T10:00:00.000Z", undefined)).toBe("open");
+  });
+
+  it("keeps two requests on one thread as two cards, and one Needs-you per thread", () => {
+    const cardStatus = new Map<string, "waiting" | "completed">([
+      ["token-a", "waiting"],
+      ["token-b", "waiting"],
+    ]);
+    const shells = Atom.make([
+      shell("home:main", null),
+      shell("deploy", "token-b"),
+      shell("ink", null),
+      shell("late", null),
+    ]);
+    const { homeStatusAtom, homeQuestionsAtom } = createHomeChildAtoms({
+      label: "test",
+      homesAtom: Atom.make([main]),
+      threadShellsAtom: shells,
+      turnItem: ({ input }) =>
+        Atom.make(
+          AsyncResult.success({
+            item: {
+              ...cardBase(input.itemId, input.threadId),
+              type: "secret_request" as const,
+              status: cardStatus.get(input.itemId) ?? "waiting",
+              secretStatus: "pending" as const,
+              label: "DEPLOY_TOKEN",
+              reason: "Needed to deploy.",
+            },
+          }),
+        ),
+      threadStructureAtom: () => Atom.make(structure),
+      configValueAtom: () => Atom.make(null),
+      linkNamesAtom: () => Atom.make(AsyncResult.success({ links: [] })),
+    });
+    const registry = AtomRegistry.make();
+    const key = homeKey(main);
+    expect(registry.get(homeQuestionsAtom(key)).map((q) => q.itemId)).toEqual([
+      "item:ink:text",
+      "item:late:text",
+      "item:deploy:token-a",
+      "item:deploy:token-b",
+    ]);
+    expect(
+      registry
+        .get(homeStatusAtom(key))
+        .needsYou.map((child) => child.title)
+        .sort(),
+    ).toEqual(["deploy", "ink", "late"]);
+
+    cardStatus.set("token-a", "completed");
+    cardStatus.set("token-b", "completed");
+    registry.set(shells, [
+      shell("home:main", null),
+      shell("deploy", null, "2026-12-14T12:00:00.000Z"),
+      shell("ink", null),
+      shell("late", null),
+    ]);
+    expect(registry.get(homeQuestionsAtom(key)).map((q) => q.itemId)).toEqual([
+      "item:ink:text",
+      "item:late:text",
+    ]);
+    expect(
+      registry
+        .get(homeStatusAtom(key))
+        .needsYou.map((child) => child.title)
+        .sort(),
+    ).toEqual(["ink", "late"]);
+  });
+
+  it("keeps a waiting card's form while its thread's next shell revision loads", () => {
+    const later = "2026-12-14T11:30:00.000Z";
+    const card = (itemId: string, threadId: ThreadId, done: boolean) => ({
+      ...cardBase(itemId, threadId),
+      type: "secret_request" as const,
+      status: done ? ("completed" as const) : ("waiting" as const),
+      secretStatus: done ? ("saved" as const) : ("pending" as const),
+      label: "DEPLOY_TOKEN",
+      reason: "Needed to deploy.",
+    });
+    const offline = "2026-12-14T11:45:00.000Z";
+    const landing = new Map(
+      ["token-a", "token-b"].map((itemId) => [
+        itemId,
+        Atom.make<AsyncResult.AsyncResult<OrchestrationV2GetTurnItemResult, unknown>>(
+          AsyncResult.initial(true),
+        ),
+      ]),
+    );
+    const reads: Array<string> = [];
+    const shells = Atom.make([
+      shell("home:main", null),
+      shell("deploy", "token-b"),
+      shell("ink", null),
+      shell("late", null),
+    ]);
+    const { homeQuestionsAtom, homeTurnItemAtom } = createHomeChildAtoms({
+      label: "test",
+      homesAtom: Atom.make([main]),
+      threadShellsAtom: shells,
+      turnItem: ({ input }) => {
+        reads.push(`${input.itemId}@${input.revision}`);
+        if (input.revision === later) return landing.get(input.itemId)!;
+        return input.revision === offline
+          ? Atom.make(AsyncResult.fail("offline"))
+          : Atom.make(AsyncResult.success({ item: card(input.itemId, input.threadId, false) }));
+      },
+      threadStructureAtom: () => Atom.make(structure),
+      configValueAtom: () => Atom.make(null),
+      linkNamesAtom: () => Atom.make(AsyncResult.success({ links: [] })),
+    });
+    const registry = AtomRegistry.make();
+    const key = homeKey(main);
+    const deploy = { environmentId: laptop, threadId: ThreadId.make("deploy") };
+    const tokenB = homeTurnItemAtom({ ...deploy, itemId: TurnItemId.make("token-b") });
+    registry.mount(homeQuestionsAtom(key));
+    registry.mount(tokenB);
+    const control = () =>
+      homeAnswerControl(
+        {
+          kind: "home",
+          notice: "ask",
+          ...deploy,
+          title: "deploy",
+          requestId: RuntimeRequestId.make("token-b"),
+          requestItemId: TurnItemId.make("token-b"),
+        },
+        AsyncResult.getOrElse(registry.get(tokenB), () => null)?.item,
+      )?.kind;
+    const open = () => registry.get(homeQuestionsAtom(key)).map((q) => q.itemId);
+    expect(control()).toBe("card");
+    expect(open()).toContain("item:deploy:token-a");
+
+    registry.set(shells, [
+      shell("home:main", null),
+      shell("deploy", "token-b", later),
+      shell("ink", null),
+      shell("late", null),
+    ]);
+    expect(control()).toBe("card");
+    expect(open()).toEqual(expect.arrayContaining(["item:deploy:token-a", "item:deploy:token-b"]));
+
+    registry.set(
+      landing.get("token-a")!,
+      AsyncResult.success({ item: card("token-a", deploy.threadId, true) }),
+    );
+    registry.set(
+      landing.get("token-b")!,
+      AsyncResult.success({ item: card("token-b", deploy.threadId, false) }),
+    );
+    expect(open()).not.toContain("item:deploy:token-a");
+    expect(open()).toContain("item:deploy:token-b");
+
+    registry.set(shells, [
+      shell("home:main", null),
+      shell("deploy", "token-b", offline),
+      shell("ink", null),
+      shell("late", null),
+    ]);
+    expect(control()).toBe("card");
+    expect(reads).toContain(`token-b@${offline}`);
+    expect(reads).not.toContain(`token-a@${offline}`);
   });
 });

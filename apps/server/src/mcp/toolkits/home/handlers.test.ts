@@ -233,7 +233,7 @@ it.effect.each([
   }).pipe(Effect.provide(layer));
 });
 
-it.effect("only the Orchestrator notifies Main, and only Main messages the Orchestrator", () => {
+it.effect("only Main messages the Orchestrator, which notifies Main and asks no secrets", () => {
   const { layer, sent } = setup({
     home: "on",
     voiceRun: { activeRunId: RunId.make("run:voice"), stopAsked: false },
@@ -262,6 +262,13 @@ it.effect("only the Orchestrator notifies Main, and only Main messages the Orche
     expect(
       declaredFailure(yield* call("t3_orchestrator_send", { message: "Go." }, asMain)),
     ).toMatchObject({ code: "thread_not_found", message: "The Orchestrator is off." });
+    const secret = { label: "Verification code", reason: "Sign gcloud in." };
+    expect(Exit.isFailure(yield* Effect.exit(call("request_secret", secret, asOrchestrator)))).toBe(
+      true,
+    );
+    expect(declaredFailure(yield* call("request_secret", secret, asMain))).toMatchObject({
+      code: "parent_not_active",
+    });
     expect(sent.size).toBe(0);
   }).pipe(Effect.provide(layer));
 });
