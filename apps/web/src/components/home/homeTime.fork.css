@@ -1,5 +1,5 @@
-/* Home bubble times. The clock is generated content with empty alt text, so copying and
-   screen readers skip it; the bubble's sr-only label carries the full date instead. */
+/* Empty alt text (`/ ""`) hides the clock from screen readers; the bubble's sr-only label reads
+   the full date. */
 
 @property --home-time-em {
   syntax: "<length>";
@@ -41,8 +41,8 @@
     color: var(--home-time-color);
   }
 
-  /* The final text paragraph. At the paragraph's line height, the float shares its last line's
-     baseline once nudged by the half-leading difference between the two font sizes. */
+  /* Floats can't baseline-align, so the clock takes the paragraph's line height and shifts by
+     (1em − 11px) × 0.36 to share the last line's baseline. */
   &
     :is(
       [data-user-message-collapsible="false"] > div > .chat-markdown:last-child,
@@ -103,7 +103,6 @@
     }
   }
 
-  /* Without a final paragraph or a card slot, the time takes a short row under the last block. */
   &:not(:has([data-user-message-bubble]))::after,
   & [data-user-message-bubble]::after {
     display: block;

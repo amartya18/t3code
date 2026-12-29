@@ -247,7 +247,6 @@ function HomeDayDivider({ day }: { day: HomeDay }) {
   );
 }
 
-/** Where a card's status or action row shows the bubble's time. */
 export function HomeTimeSlot({ className }: { className?: string }) {
   return <span data-home-time-slot aria-hidden className={className} />;
 }
@@ -359,7 +358,7 @@ export function HomeBubble({
           }}
         >
           {mine && onJump ? <HomeMessageJump value={onJump}>{children}</HomeMessageJump> : children}
-          {mark ? <span className="sr-only select-none">{mark.label}</span> : null}
+          {mark ? <span className="sr-only select-none">{mark.accessibilityLabel}</span> : null}
           {canReply && canOperateThread && target.text.trim() ? (
             <div
               className={cn(

@@ -52,30 +52,18 @@ function buildHomeFormatters(timeZone: string, locale: string | undefined) {
     date: new Intl.DateTimeFormat(locale, shortDate),
     dateWithYear: new Intl.DateTimeFormat(locale, { ...shortDate, year: "numeric" }),
     fullDate: new Intl.DateTimeFormat(locale, { ...longDateOptions, timeZone }),
-    day: new Intl.DateTimeFormat("en-US", {
-      year: "numeric",
-      month: "numeric",
-      day: "numeric",
-      timeZone,
-    }),
   };
 }
 
-// Keyed by locale, so the locale-free day key read on every render doesn't evict the marks' set.
-const homeFormatters = new Map<string | undefined, ReturnType<typeof buildHomeFormatters>>();
+let homeFormatters: ReturnType<typeof buildHomeFormatters> | null = null;
 
-/** Home's always-24-hour clock and its day labels, in the viewer's zone. */
 export function homeTimeFormat(locale?: string) {
   const { timeZone } = currentFormatters();
-  const cached = homeFormatters.get(locale);
-  const f = cached?.timeZone === timeZone ? cached : buildHomeFormatters(timeZone, locale);
-  homeFormatters.set(locale, f);
-  const dayParts = (timestamp: number) => {
-    const parts = f.day.formatToParts(timestamp);
-    const part = (type: Intl.DateTimeFormatPartTypes) =>
-      Number(parts.find((candidate) => candidate.type === type)?.value);
-    return { year: part("year"), month: part("month"), day: part("day") };
-  };
+  const f =
+    homeFormatters?.timeZone === timeZone && homeFormatters.locale === locale
+      ? homeFormatters
+      : buildHomeFormatters(timeZone, locale);
+  homeFormatters = f;
   return {
     /** Always `HH:mm`; some locales, such as id-ID, would print `21.42`. */
     clock: (timestamp: number) => {
@@ -88,12 +76,21 @@ export function homeTimeFormat(locale?: string) {
     fullDate: (timestamp: number) => f.fullDate.format(timestamp),
     date: (timestamp: number, withYear: boolean) =>
       (withYear ? f.dateWithYear : f.date).format(timestamp),
-    /** `YYYY-MM-DD` of the local day. */
-    dayKey: (timestamp: number) => {
-      const { year, month, day } = dayParts(timestamp);
-      return isoDay(Date.UTC(year, month - 1, day));
-    },
   };
+}
+
+let dayFormatter: { readonly timeZone: string; readonly format: Intl.DateTimeFormat } | null = null;
+
+export function homeDayKey(timestamp: number): string {
+  const { timeZone } = currentFormatters();
+  if (dayFormatter?.timeZone !== timeZone) {
+    const options = { year: "numeric", month: "2-digit", day: "2-digit", timeZone } as const;
+    dayFormatter = { timeZone, format: new Intl.DateTimeFormat("en-US", options) };
+  }
+  const parts = dayFormatter.format.formatToParts(timestamp);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((candidate) => candidate.type === type)?.value;
+  return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
 export function previousDayKey(dayKey: string): string {

@@ -144,7 +144,7 @@ export function HomeTimeText(props: {
   const { time, className } = props;
   return (
     <Text
-      accessibilityLabel={time.mark.label}
+      accessibilityLabel={time.mark.accessibilityLabel}
       className={className}
       style={{
         fontSize: 11,
@@ -158,45 +158,40 @@ export function HomeTimeText(props: {
   );
 }
 
+type TrailClaim = "trail" | "row" | "measuring" | "none";
+
 interface HomeTrail {
   readonly time: HomeBubbleTime;
   readonly maxWidth: number;
-  /** `true` trails, `false` takes the row, `null` is still measuring, `undefined` has no text. */
-  readonly claim: (inline: boolean | null | undefined) => void;
+  readonly claim: (claim: TrailClaim) => void;
 }
 
-// `undefined` outside a Home bubble; `null` inside one whose last text can't carry the time.
-const HomeTrailingTime = createContext<HomeTrail | null | undefined>(undefined);
+const HomeTrailingTime = createContext<HomeTrail | "off" | "outside">("outside");
 
 export function HomeTrailOff({ when, children }: { when: boolean; children: ReactNode }) {
   const trail = use(HomeTrailingTime);
   return (
-    <HomeTrailingTime value={when && trail !== undefined ? null : trail}>
+    <HomeTrailingTime value={when && trail !== "outside" ? "off" : trail}>
       {children}
     </HomeTrailingTime>
   );
 }
 
-/**
- * Hosts a bubble's time: the markdown view drawing the last text line trails it when it fits,
- * and otherwise it takes a short row under the content.
- */
 export function HomeTimeHost(props: {
   time: HomeBubbleTime | null;
   maxWidth: number;
-  /** False when something follows the markdown, so the time takes the short row. */
-  trail?: boolean;
+  endsWithMarkdown?: boolean;
   children: ReactNode;
 }) {
-  const [inline, setInline] = useState<boolean | null | undefined>(undefined);
-  const { time, maxWidth, trail = true } = props;
+  const [claim, setClaim] = useState<TrailClaim>("none");
+  const { time, maxWidth, endsWithMarkdown = true } = props;
   if (!time) return props.children;
   return (
     <View>
-      <HomeTrailingTime value={trail ? { time, maxWidth, claim: setInline } : null}>
+      <HomeTrailingTime value={endsWithMarkdown ? { time, maxWidth, claim: setClaim } : "off"}>
         {props.children}
       </HomeTrailingTime>
-      {trail && (inline || inline === null) ? null : (
+      {endsWithMarkdown && (claim === "trail" || claim === "measuring") ? null : (
         <HomeTimeText time={time} className="mt-0.5 self-end" />
       )}
     </View>
@@ -229,57 +224,57 @@ function lastGlyph(shown: RenderedTextChangeEvent | null) {
   return { start: end - tail.slice(first).join("").length, end };
 }
 
-/**
- * For a markdown view in a Home bubble: a transparent highlight on its last glyph says where the
- * last line ends, and the time trails that line when it fits the bubble's width.
- */
+/** A transparent highlight on the last glyph reports where the last line ends. */
 export function useHomeTrail(markdown: string) {
   const hosted = use(HomeTrailingTime);
   const shape = markdown.trimEnd();
-  const trail = hosted && (!shape || ENDS_IN_SLOT.test(shape)) ? null : hosted;
+  const trail = typeof hosted === "object" && shape && !ENDS_IN_SLOT.test(shape) ? hosted : null;
   const [shown, setShown] = useState<RenderedTextChangeEvent | null>(null);
   const [line, setLine] = useState<{ readonly right: number; readonly top: number } | null>();
   const [width, setWidth] = useState(0);
   const [silent, setSilent] = useState(false);
   const glyph = trail ? lastGlyph(shown) : null;
-  const measured = !trail
-    ? undefined
+  const measured: TrailClaim = !trail
+    ? "none"
     : shown === null
-      ? null
+      ? "measuring"
       : !glyph || line === null
-        ? false
+        ? "row"
         : line === undefined || width === 0
-          ? null
-          : line.right + TRAIL_GAP + width <= trail.maxWidth;
-  const fits = measured === null && silent ? false : measured;
+          ? "measuring"
+          : line.right + TRAIL_GAP + width <= trail.maxWidth
+            ? "trail"
+            : "row";
+  const fits = measured === "measuring" && silent ? "row" : measured;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- native skips events for content it can't box, so a silent view falls back to the short row
   useEffect(() => {
-    if (measured !== null) return;
+    if (measured !== "measuring") return;
     const timer = setTimeout(() => setSilent(true), MEASURE_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [measured]);
-  const inline = fits === true ? line : null;
+  const inline = fits === "trail" ? line : null;
   const claim = trail?.claim;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the host must not draw its short row before this view has measured its last line
   useLayoutEffect(() => {
     claim?.(fits);
-    return () => claim?.(undefined);
+    return () => claim?.("none");
   }, [claim, fits]);
   const highlight: TextHighlight | null = glyph ? { ...glyph, color: "transparent" } : null;
   const style: StyleProp<ViewStyle> = inline
     ? { minWidth: inline.right + TRAIL_GAP + width }
     : undefined;
   return {
-    hosted: hosted !== undefined,
+    hosted: hosted !== "outside",
     highlight,
     style,
     onRenderedTextChange: (event: RenderedTextChangeEvent) => {
       if (trail) setShown(event);
     },
-    /** Takes the rect at `index`, the highlight's place in the view's `highlights`. */
-    onHighlightLayout: (event: HighlightLayoutEvent, index: number) => {
+    onHighlightLayout: (event: HighlightLayoutEvent, highlightIndex: number) => {
       if (!trail) return;
-      const rect = highlight ? event.highlights.find((item) => item.index === index) : undefined;
+      const rect = highlight
+        ? event.highlights.find((item) => item.index === highlightIndex)
+        : undefined;
       setLine(rect ? { right: rect.x + rect.width, top: rect.y } : null);
     },
     time: trail ? (
@@ -292,7 +287,7 @@ export function useHomeTrail(markdown: string) {
       >
         {/* A zero-width space in the bubble's own font sets the line box, so both baselines match. */}
         <Text
-          accessibilityLabel={trail.time.mark.label}
+          accessibilityLabel={trail.time.mark.accessibilityLabel}
           style={{
             fontFamily: trail.time.textStyle.fontFamily,
             fontSize: trail.time.textStyle.fontSize,

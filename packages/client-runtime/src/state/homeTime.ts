@@ -1,4 +1,4 @@
-import { homeTimeFormat, previousDayKey } from "@t3tools/shared/messageTimestamp";
+import { homeDayKey, homeTimeFormat, previousDayKey } from "@t3tools/shared/messageTimestamp";
 
 export type HomeSpacing = "turn" | "pause" | "long-pause";
 
@@ -11,11 +11,8 @@ export interface HomeDay {
 
 export interface HomeTimeMark {
   readonly clock: string;
-  /** Full date and time, for screen readers. */
-  readonly label: string;
-  /** `turn` for the first item and right after a day divider. */
+  readonly accessibilityLabel: string;
   readonly spacing: HomeSpacing;
-  /** Set where a new local day starts, the first item included. */
   readonly day: HomeDay | null;
 }
 
@@ -27,13 +24,11 @@ export interface HomeTimedItem {
 const PAUSE_MS = 15 * 60_000;
 const LONG_PAUSE_MS = 3 * 60 * 60_000;
 
-/** The viewer's local day as `YYYY-MM-DD`; a `useSyncExternalStore` snapshot over `minuteTick`. */
 // oxlint-disable-next-line effecttsgo/global-date -- React reads it as a store snapshot, outside an Effect runtime.
-export const homeToday = () => homeTimeFormat().dayKey(Date.now());
+export const homeToday = () => homeDayKey(Date.now());
 
-/** One mark per Home bubble or card, keyed by item id, from items in feed order. */
 export function homeTimeMarks(
-  items: ReadonlyArray<HomeTimedItem>,
+  itemsInFeedOrder: ReadonlyArray<HomeTimedItem>,
   today: string,
   locale?: string,
 ): ReadonlyMap<string, HomeTimeMark> {
@@ -41,16 +36,16 @@ export function homeTimeMarks(
   const yesterday = previousDayKey(today);
   const marks = new Map<string, HomeTimeMark>();
   let previous: { readonly at: number; readonly day: string } | null = null;
-  for (const item of items) {
+  for (const item of itemsInFeedOrder) {
     const at = Date.parse(item.createdAt);
     if (!Number.isFinite(at)) continue;
-    const key = format.dayKey(at);
+    const key = homeDayKey(at);
     const newDay = previous?.day !== key;
     const gap = previous === null ? 0 : at - previous.at;
     previous = { at, day: key };
     marks.set(item.id, {
       clock: format.clock(at),
-      label: format.label(at),
+      accessibilityLabel: format.label(at),
       spacing: newDay || gap <= PAUSE_MS ? "turn" : gap >= LONG_PAUSE_MS ? "long-pause" : "pause",
       day: newDay
         ? {
@@ -67,16 +62,12 @@ export function homeTimeMarks(
 
 const sameMark = (a: HomeTimeMark, b: HomeTimeMark) =>
   a.clock === b.clock &&
-  a.label === b.label &&
+  a.accessibilityLabel === b.accessibilityLabel &&
   a.spacing === b.spacing &&
   a.day?.key === b.day?.key &&
   a.day?.relative === b.day?.relative &&
   a.day?.date === b.day?.date;
 
-/**
- * Keeps its map while no item, time or local day changes, so streaming text re-renders no bubble,
- * and keeps each unchanged mark when one does, so a new message re-renders only its neighbours.
- */
 export function createHomeTimeMarksCache() {
   let key: string | null = null;
   let marks: ReadonlyMap<string, HomeTimeMark> = new Map();

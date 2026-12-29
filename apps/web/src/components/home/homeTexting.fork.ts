@@ -95,7 +95,6 @@ function homeTextingRows(
   });
 }
 
-/** Main's own replies and the user's messages; other messages keep the regular row. */
 export const isHomeBubbleRow = (
   row: MessagesTimelineRow,
 ): row is Extract<MessagesTimelineRow, { kind: "message" }> =>

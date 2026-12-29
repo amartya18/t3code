@@ -2366,7 +2366,7 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
           props.markdownStyles.nativeTextStyle,
         )}
         maxWidth={props.markdownContentWidth}
-        trail={attachments.length === 0}
+        endsWithMarkdown={attachments.length === 0}
       >
         {renderedText.trim().length > 0 ? (
           <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
