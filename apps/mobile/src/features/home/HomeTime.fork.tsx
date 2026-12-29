@@ -11,6 +11,7 @@ import { useGT } from "gt-react-native";
 import {
   createContext,
   use,
+  useEffect,
   useLayoutEffect,
   useState,
   useSyncExternalStore,
@@ -47,6 +48,7 @@ export interface HomeBubbleTime {
 }
 
 const TRAIL_GAP = 8;
+const MEASURE_TIMEOUT_MS = 400;
 
 const homeTimedItems = (rows: ReadonlyArray<ThreadFeedRow>) =>
   rows.flatMap((row): HomeTimedItem[] => {
@@ -238,8 +240,9 @@ export function useHomeTrail(markdown: string) {
   const [shown, setShown] = useState<RenderedTextChangeEvent | null>(null);
   const [line, setLine] = useState<{ readonly right: number; readonly top: number } | null>();
   const [width, setWidth] = useState(0);
+  const [silent, setSilent] = useState(false);
   const glyph = trail ? lastGlyph(shown) : null;
-  const fits = !trail
+  const measured = !trail
     ? undefined
     : shown === null
       ? null
@@ -248,6 +251,13 @@ export function useHomeTrail(markdown: string) {
         : line === undefined || width === 0
           ? null
           : line.right + TRAIL_GAP + width <= trail.maxWidth;
+  const fits = measured === null && silent ? false : measured;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- native skips events for content it can't box, so a silent view falls back to the short row
+  useEffect(() => {
+    if (measured !== null) return;
+    const timer = setTimeout(() => setSilent(true), MEASURE_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [measured]);
   const inline = fits === true ? line : null;
   const claim = trail?.claim;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the host must not draw its short row before this view has measured its last line

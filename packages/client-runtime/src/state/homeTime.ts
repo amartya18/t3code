@@ -43,6 +43,7 @@ export function homeTimeMarks(
   let previous: { readonly at: number; readonly day: string } | null = null;
   for (const item of items) {
     const at = Date.parse(item.createdAt);
+    if (!Number.isFinite(at)) continue;
     const key = format.dayKey(at);
     const newDay = previous?.day !== key;
     const gap = previous === null ? 0 : at - previous.at;
