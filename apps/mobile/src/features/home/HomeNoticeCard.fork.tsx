@@ -33,13 +33,17 @@ import { uuidv4 } from "../../lib/uuid";
 import { homeQuestionsAtom, homeTurnItemAtom } from "../../state/home";
 import type { HomeReply } from "@t3tools/client-runtime/state/home";
 import { homeAssistantBubble, HomeReplyGesture } from "./HomeReply.fork";
+import {
+  HomeTimeHost,
+  HomeTimeText,
+  HomeTrailMarkdownText,
+  useHomeTimeColor,
+} from "./HomeTime.fork";
+import type { HomeTimeMark } from "@t3tools/client-runtime/state/home-time";
 import { cn } from "../../lib/cn";
 import type { FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { resolveMarkdownMediaPreview } from "../../lib/markdownMedia";
-import {
-  SelectableMarkdownText,
-  type MarkdownImageRenderer,
-} from "../../native/SelectableMarkdownText";
+import type { MarkdownImageRenderer } from "../../native/SelectableMarkdownText";
 import { LinkRequestCard } from "../threads/LinkRequestCard";
 import { SecretRequestCard } from "../threads/SecretRequestCard";
 import { ThreadMarkdownImage } from "../threads/ThreadMarkdownImage";
@@ -92,6 +96,8 @@ export function HomeNoticeCard(props: {
   setAnswerEditor?: HomeAnswerViewport["setEditor"];
   onReply?: (target: HomeReply) => void;
   createdAt: string;
+  mark?: HomeTimeMark | undefined;
+  maxWidth: number;
   mainEnvironmentId: EnvironmentId;
   onPressPreview: (source: FilePreviewSource) => void;
 }) {
@@ -100,18 +106,25 @@ export function HomeNoticeCard(props: {
   const text = homeNoticeText(source, props.item.summary);
   const target = { id: props.item.id, title: source.title, text, source };
   const markdownStyles = useMarkdownPreviewStyles();
+  const timeColor = useHomeTimeColor("notice");
   const renderImage = threadImageRenderer(source, props.onPressPreview);
   if (source.notice !== "ask") {
+    const time =
+      main && props.mark
+        ? { mark: props.mark, color: timeColor, textStyle: markdownStyles.nativeTextStyle }
+        : null;
     const content = (
       <View className={main ? homeAssistantBubble : "mb-3 px-1"}>
         {source.notice === "failure" ? (
           <ThreadName source={source} mainEnvironmentId={props.mainEnvironmentId} />
         ) : null}
-        <SelectableMarkdownText
-          markdown={text}
-          textStyle={markdownStyles.nativeTextStyle}
-          renderImage={renderImage}
-        />
+        <HomeTimeHost time={time} maxWidth={props.maxWidth}>
+          <HomeTrailMarkdownText
+            markdown={text}
+            textStyle={markdownStyles.nativeTextStyle}
+            renderImage={renderImage}
+          />
+        </HomeTimeHost>
       </View>
     );
     return props.onReply ? (
@@ -129,6 +142,7 @@ export function HomeNoticeCard(props: {
       setAnswerEditor={props.setAnswerEditor}
       onReply={props.onReply}
       createdAt={props.createdAt}
+      mark={main ? props.mark : undefined}
       mainEnvironmentId={props.mainEnvironmentId}
       mainThreadId={props.item.threadId}
     />
@@ -185,6 +199,7 @@ function HomeAsk(props: {
   texting: boolean;
   onReply?: (target: HomeReply) => void;
   createdAt: string;
+  mark?: HomeTimeMark | undefined;
   mainEnvironmentId: EnvironmentId;
   mainThreadId: ThreadId;
 }) {
@@ -241,6 +256,7 @@ function HomeAsk(props: {
       ? (result?.answer ?? sent)
       : sent;
   const closed = state === "answered" || state === "closed" || shell?.archivedAt != null || !!sent;
+  const timeColor = useHomeTimeColor(closed ? "closedAsk" : "ask");
   const submitting = props.texting && sending;
   const showAnswer = props.texting && state !== "closed" && !submitting && !!answerText;
   const choiceAnswer =
@@ -347,6 +363,8 @@ function HomeAsk(props: {
     );
   };
   const { onReply } = props;
+  const time = props.mark ? { mark: props.mark, color: timeColor } : null;
+  const timeAt = !time ? null : status ? "status" : choices.length > 0 ? "choices" : "end";
   const prompt = (
     <Text
       selectable
@@ -398,11 +416,30 @@ function HomeAsk(props: {
       ) : (
         prompt
       )}
+      {time && timeAt === "end" ? <HomeTimeText time={time} className="self-end" /> : null}
       {status ? (
-        <View className={choiceAnswer ? "flex-row flex-wrap items-baseline gap-x-2" : "gap-0.5"}>
+        <View
+          className={
+            choiceAnswer || timeAt === "status"
+              ? "flex-row flex-wrap items-baseline gap-x-2"
+              : "gap-0.5"
+          }
+        >
           <Text className="font-sans text-xs text-foreground-muted">{status}</Text>
-          {showAnswer ? (
+          {showAnswer && choiceAnswer ? (
             <Text selectable className="font-sans text-base text-foreground">
+              {answerText}
+            </Text>
+          ) : null}
+          {time && timeAt === "status" ? <HomeTimeText time={time} className="ml-auto" /> : null}
+          {showAnswer && !choiceAnswer ? (
+            <Text
+              selectable
+              className={cn(
+                "font-sans text-base text-foreground",
+                timeAt === "status" && "mt-0.5 w-full",
+              )}
+            >
               {answerText}
             </Text>
           ) : null}
@@ -423,6 +460,9 @@ function HomeAsk(props: {
               <Text className="font-t3-medium text-[15px] text-foreground">{choice.label}</Text>
             </Pressable>
           ))}
+          {time && timeAt === "choices" ? (
+            <HomeTimeText time={time} className="ml-auto self-center" />
+          ) : null}
         </View>
       ) : null}
       {acceptsText ? (

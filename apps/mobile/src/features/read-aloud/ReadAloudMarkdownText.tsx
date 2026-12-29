@@ -15,6 +15,7 @@ import { useReadAloudSettings } from "./useReadAloudSettings";
 import { followReadAloud } from "./readAloudFollow";
 import { readAloudSelectionSource, readAloudTapSource } from "./readAloudTap";
 import { readAloudController } from "./playback";
+import { useHomeTrail } from "../home/HomeTime.fork";
 
 /** The web's `--read-aloud-block` and `--read-aloud-word`: its info blue at these strengths. */
 const READ_ALOUD_TINT = {
@@ -74,7 +75,8 @@ export function ReadAloudMarkdownText(
       ranges.word.end > block.start,
   );
   const tint = READ_ALOUD_TINT[themeAppearance === "dark" ? "dark" : "light"];
-  const highlights = ranges
+  const trail = useHomeTrail();
+  const readHighlights = ranges
     ? [
         ...(ranges.block ? [{ ...ranges.block, color: tint.block, borderRadius: 4 }] : []),
         ...(ranges.word && !opaque
@@ -82,15 +84,17 @@ export function ReadAloudMarkdownText(
           : []),
       ]
     : NO_HIGHLIGHTS;
-  const onHighlightLayout = ({ highlights: rects }: HighlightLayoutEvent) => {
-    const target = rects.at(-1);
+  const highlights = trail.highlight ? [...readHighlights, trail.highlight] : readHighlights;
+  const onHighlightLayout = (event: HighlightLayoutEvent) => {
+    trail.onHighlightLayout(event, readHighlights.length);
+    const target = event.highlights.filter((rect) => rect.index < readHighlights.length).at(-1);
     if (!target) return;
     container.current?.measureInWindow((_x, y) =>
       followReadAloud(readAloud.id, { top: y + target.y, height: target.height }),
     );
   };
   return (
-    <View ref={container} collapsable={false} style={{ flexShrink: 1, minWidth: 0 }}>
+    <View ref={container} collapsable={false} style={[{ flexShrink: 1, minWidth: 0 }, trail.style]}>
       <SelectableMarkdownText
         {...markdownProps}
         highlights={highlights}
@@ -128,9 +132,13 @@ export function ReadAloudMarkdownText(
               }
             : undefined
         }
-        onRenderedTextChange={setShown}
+        onRenderedTextChange={(event) => {
+          setShown(event);
+          trail.onRenderedTextChange(event);
+        }}
         onHighlightLayout={onHighlightLayout}
       />
+      {trail.time}
     </View>
   );
 }
