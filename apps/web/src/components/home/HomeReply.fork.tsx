@@ -8,6 +8,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent,
   type ReactNode,
   type RefObject,
@@ -34,6 +35,8 @@ import {
   type HomeReply,
   type SentHomeReply,
 } from "@t3tools/client-runtime/state/home";
+import type { HomeDay, HomeTimeMark } from "@t3tools/client-runtime/state/home-time";
+import "./homeTime.fork.css";
 
 export function useHomeComposer(
   environmentId: EnvironmentId,
@@ -223,6 +226,31 @@ export function HomeSentQuote({
   );
 }
 
+export const HomeTimeMarks = createContext<ReadonlyMap<string, HomeTimeMark> | null>(null);
+
+function HomeDayDivider({ day }: { day: HomeDay }) {
+  const gt = useGT();
+  const { date, fullDate } = day;
+  const [text, label] =
+    day.relative === "today"
+      ? [gt`Today · ${{ date }}`, gt`Today, ${{ fullDate }}`]
+      : day.relative === "yesterday"
+        ? [gt`Yesterday · ${{ date }}`, gt`Yesterday, ${{ fullDate }}`]
+        : [date, fullDate];
+  return (
+    <h2
+      aria-label={label}
+      className="pt-3.5 pb-2.5 text-center font-semibold text-muted-foreground text-xs select-none"
+    >
+      {text}
+    </h2>
+  );
+}
+
+export function HomeTimeSlot({ className }: { className?: string }) {
+  return <span data-home-time-slot aria-hidden className={className} />;
+}
+
 export function HomeBubble({
   target,
   mine,
@@ -245,6 +273,7 @@ export function HomeBubble({
   const composer = useComposerHandleContext();
   const start = useRef<{ x: number; y: number } | null>(null);
   const [actions, setActions] = useState(false);
+  const mark = use(HomeTimeMarks)?.get(target.id);
   const speakerChanged =
     previousRow?.kind === "message" &&
     (mine
@@ -256,89 +285,103 @@ export function HomeBubble({
     setActions(false);
     composer?.current?.focusAtEnd();
   };
+  const ask = target.source?.notice === "ask";
   return (
-    <div
-      className={cn(
-        "flex min-w-0",
-        mine && "justify-end",
-        !target.source && "pb-2",
-        speakerChanged && "pt-1",
-      )}
-    >
+    <>
+      {mark?.day ? <HomeDayDivider day={mark.day} /> : null}
       <div
-        data-home-item={target.id}
-        tabIndex={-1}
         className={cn(
-          "group/talk relative min-w-0 max-w-[calc(100%-2.5rem)] rounded-2xl outline-2 -outline-offset-2 outline-transparent focus-visible:outline-ring/60 data-[home-jump]:outline-ring/60 sm:max-w-[80%]",
-          wide ? "w-[38rem]" : "w-fit",
-          !mine && "rounded-bl-md",
-          target.source && "border border-border",
-          !mine &&
-            (target.source?.notice === "ask"
-              ? "my-1 bg-card px-3.5 py-3"
-              : "bg-foreground/8 px-3 py-2 dark:bg-foreground/10"),
-          canReply && target.source?.approval && "border-warning/40",
+          "flex min-w-0",
+          mine && "justify-end",
+          !target.source && "pb-2",
+          mark?.spacing === "pause"
+            ? "pt-4"
+            : mark?.spacing === "long-pause"
+              ? "pt-7"
+              : speakerChanged && !mark?.day && "pt-1",
         )}
-        onTouchStart={(event) => {
-          const point = event.touches[0];
-          start.current =
-            !isEditableFocused(event.target) && event.touches.length === 1 && point
-              ? { x: point.clientX, y: point.clientY }
-              : null;
-        }}
-        onTouchCancel={() => {
-          start.current = null;
-        }}
-        onTouchEnd={(event) => {
-          const point = event.changedTouches[0];
-          const from = start.current;
-          start.current = null;
-          if (
-            point &&
-            from &&
-            point.clientX - from.x >= 55 &&
-            Math.abs(point.clientY - from.y) < 30
-          )
-            reply();
-        }}
-        onContextMenu={(event) => {
-          if (
-            isEditableFocused(event.target) ||
-            !canOperateThread ||
-            !event.currentTarget.ownerDocument.defaultView?.matchMedia("(pointer: coarse)").matches
-          )
-            return;
-          event.preventDefault();
-          event.currentTarget.focus({ preventScroll: true });
-          setActions(true);
-        }}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setActions(false);
-        }}
       >
-        {mine && onJump ? <HomeMessageJump value={onJump}>{children}</HomeMessageJump> : children}
-        {canReply && canOperateThread && target.text.trim() ? (
-          <div
-            className={cn(
-              "absolute top-1/2 -translate-y-1/2 px-1 group-hover/talk:opacity-100 focus-within:opacity-100",
-              mine ? "right-full" : "left-full",
-              !actions &&
-                "pointer-events-none opacity-0 group-hover/talk:pointer-events-auto focus-within:pointer-events-auto",
-            )}
-          >
-            <Button
-              size="icon-sm"
-              variant="ghost-muted"
-              onClick={reply}
-              aria-label={gt`Reply to ${{ message: target.text }}`}
-              title={gt`Reply`}
+        <div
+          data-home-item={target.id}
+          data-home-time={mark ? "" : undefined}
+          style={
+            mark ? ({ "--home-time": JSON.stringify(mark.clock) } as CSSProperties) : undefined
+          }
+          tabIndex={-1}
+          className={cn(
+            "group/talk relative min-w-0 max-w-[calc(100%-2.5rem)] rounded-2xl outline-2 -outline-offset-2 outline-transparent focus-visible:outline-ring/60 data-[home-jump]:outline-ring/60 sm:max-w-[80%]",
+            wide ? "w-[38rem]" : "w-fit",
+            !mine && "rounded-bl-md",
+            target.source && "border border-border",
+            !mine &&
+              (ask
+                ? cn(mark && mark.spacing !== "turn" ? "mb-1" : "my-1", "bg-card px-3.5 py-3")
+                : "bg-foreground/8 px-3 py-2 dark:bg-foreground/10"),
+            canReply && target.source?.approval && "border-warning/40",
+          )}
+          onTouchStart={(event) => {
+            const point = event.touches[0];
+            start.current =
+              !isEditableFocused(event.target) && event.touches.length === 1 && point
+                ? { x: point.clientX, y: point.clientY }
+                : null;
+          }}
+          onTouchCancel={() => {
+            start.current = null;
+          }}
+          onTouchEnd={(event) => {
+            const point = event.changedTouches[0];
+            const from = start.current;
+            start.current = null;
+            if (
+              point &&
+              from &&
+              point.clientX - from.x >= 55 &&
+              Math.abs(point.clientY - from.y) < 30
+            )
+              reply();
+          }}
+          onContextMenu={(event) => {
+            if (
+              isEditableFocused(event.target) ||
+              !canOperateThread ||
+              !event.currentTarget.ownerDocument.defaultView?.matchMedia("(pointer: coarse)")
+                .matches
+            )
+              return;
+            event.preventDefault();
+            event.currentTarget.focus({ preventScroll: true });
+            setActions(true);
+          }}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setActions(false);
+          }}
+        >
+          {mine && onJump ? <HomeMessageJump value={onJump}>{children}</HomeMessageJump> : children}
+          {mark ? <span className="sr-only select-none">{mark.accessibilityLabel}</span> : null}
+          {canReply && canOperateThread && target.text.trim() ? (
+            <div
+              className={cn(
+                "absolute top-1/2 -translate-y-1/2 px-1 group-hover/talk:opacity-100 focus-within:opacity-100",
+                mine ? "right-full" : "left-full",
+                !actions &&
+                  "pointer-events-none opacity-0 group-hover/talk:pointer-events-auto focus-within:pointer-events-auto",
+              )}
             >
-              <ReplyIcon aria-hidden />
-            </Button>
-          </div>
-        ) : null}
+              <Button
+                size="icon-sm"
+                variant="ghost-muted"
+                onClick={reply}
+                aria-label={gt`Reply to ${{ message: target.text }}`}
+                title={gt`Reply`}
+              >
+                <ReplyIcon aria-hidden />
+              </Button>
+            </div>
+          ) : null}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 

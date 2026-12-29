@@ -4,11 +4,19 @@ import {
   isHomeMain,
   isHomeMainAssistantVisible,
 } from "@t3tools/client-runtime/state/home";
+import { minuteTick } from "@t3tools/client-runtime/clock";
+import {
+  createHomeTimeMarksCache,
+  homeToday,
+  type HomeTimedItem,
+} from "@t3tools/client-runtime/state/home-time";
 import { isHomeThreadId } from "@t3tools/contracts/home";
 import { type EnvironmentId, type RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import { type ScopedThreadRef } from "@t3tools/contracts/environment";
+import { useState, useSyncExternalStore } from "react";
 
 import { useEnvironmentSettings } from "~/hooks/useSettings";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 import type { WorkLogEntry } from "../../session-logic";
 import type { MessagesTimelineRow, TimelineLatestRun } from "../chat/MessagesTimeline.logic";
 
@@ -87,6 +95,26 @@ function homeTextingRows(
   });
 }
 
+export const isHomeBubbleRow = (
+  row: MessagesTimelineRow,
+): row is Extract<MessagesTimelineRow, { kind: "message" }> =>
+  row.kind === "message" &&
+  (row.message.role === "assistant" ||
+    (row.message.role === "user" && row.message.createdBy === "user"));
+
+const homeTimedItems = (rows: ReadonlyArray<MessagesTimelineRow>) =>
+  rows.flatMap((row): HomeTimedItem[] => {
+    if (row.kind === "message")
+      return isHomeBubbleRow(row) ? [{ id: row.message.id, createdAt: row.message.createdAt }] : [];
+    if (row.kind !== "work") return [];
+    return row.groupedEntries.flatMap((entry) => {
+      const item = entry.projectedItem?.item;
+      return item?.type === "notification" && item.source.kind === "home"
+        ? [{ id: item.id, createdAt: entry.createdAt }]
+        : [];
+    });
+  });
+
 /** A hook so React Compiler memoizes the filter, which its caller's component cannot. */
 export function useHomeTextingRows(
   environmentId: EnvironmentId,
@@ -95,8 +123,14 @@ export function useHomeTextingRows(
   latestRun: TimelineLatestRun | null,
 ) {
   const texting = useHomeTexting(environmentId, threadId);
-  if (texting) return { texting, shownRows: homeTextingRows(rows, latestRun) };
-  if (!threadId || !isHomeThreadId(threadId)) return { texting, shownRows: rows };
+  const [timeMarks] = useState(createHomeTimeMarksCache);
+  const today = useSyncExternalStore(minuteTick.subscribe, homeToday, homeToday);
+  const locale = useFormattingLocale();
+  if (texting) {
+    const shownRows = homeTextingRows(rows, latestRun);
+    return { texting, shownRows, marks: timeMarks(homeTimedItems(shownRows), today, locale) };
+  }
+  if (!threadId || !isHomeThreadId(threadId)) return { texting, shownRows: rows, marks: null };
   const notices = new Set<string>();
   const shownRows = rows.filter((row) => {
     if (row.kind === "work") {
@@ -117,5 +151,5 @@ export function useHomeTextingRows(
       !message.attachments?.length
     );
   });
-  return { texting, shownRows };
+  return { texting, shownRows, marks: null };
 }

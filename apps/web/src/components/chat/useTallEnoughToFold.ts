@@ -21,7 +21,10 @@ export function useTallEnoughToFold(enabled = true) {
     return observeResize(content, (entries) => {
       const height = entries.at(-1)?.borderBoxSize[0]?.blockSize ?? content.offsetHeight;
       const remPx = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      setTallEnough(height >= FOLDED_HEIGHT_REM * 2 * remPx);
+      const threshold = FOLDED_HEIGHT_REM * 2 * remPx;
+      // Folding moves a Home bubble's time row out of the measured box; the margin stops that
+      // height change from unfolding it again.
+      setTallEnough((was) => height >= (was ? threshold - Math.max(remPx, 16) : threshold));
     });
   }, [enabled]);
   return { ref, tallEnough: enabled && tallEnough };

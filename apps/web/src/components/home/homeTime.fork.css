@@ -1,0 +1,112 @@
+/* Empty alt text (`/ ""`) hides the clock from screen readers; the bubble's sr-only label reads
+   the full date. */
+
+@property --home-time-em {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --home-time-lh {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+[data-home-time] {
+  --home-time-color: color-mix(in srgb, var(--color-foreground) 68%, transparent);
+
+  & [data-user-message-bubble] {
+    --home-time-color: color-mix(in srgb, var(--color-message-foreground) 68%, transparent);
+  }
+
+  & [data-home-time-slot]::before,
+  &
+    :is(
+      [data-user-message-collapsible="false"] > div > .chat-markdown:last-child,
+      [data-thread-find-text]:last-child
+        > [data-assistant-citation-source]
+        > .chat-markdown:last-child,
+      [data-home-time-text] > .chat-markdown:last-child
+    )
+    > p:last-child::after,
+  & [data-home-time-host]::after,
+  &:not(:has([data-user-message-bubble]))::after,
+  & [data-user-message-bubble]::after {
+    content: var(--home-time) / "";
+    font-size: 11px;
+    line-height: 14px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--home-time-color);
+  }
+
+  /* Floats can't baseline-align, so the clock takes the paragraph's line height and shifts by
+     (1em − 11px) × 0.36 to share the last line's baseline. */
+  &
+    :is(
+      [data-user-message-collapsible="false"] > div > .chat-markdown:last-child,
+      [data-thread-find-text]:last-child
+        > [data-assistant-citation-source]
+        > .chat-markdown:last-child,
+      [data-home-time-text] > .chat-markdown:last-child
+    )
+    > p:last-child,
+  & [data-home-time-host] {
+    display: flow-root;
+    --home-time-em: 1em;
+    --home-time-lh: 1lh;
+
+    &::after {
+      float: inline-end;
+      position: relative;
+      top: calc((var(--home-time-em) - 11px) * 0.36);
+      margin-inline-start: 8px;
+      margin-bottom: calc(14px - var(--home-time-lh));
+      line-height: var(--home-time-lh);
+    }
+  }
+
+  /* Inline images set the last line box, so a float would sit beside the image's top. */
+  &
+    :is(
+      [data-user-message-collapsible="false"] > div > .chat-markdown:last-child,
+      [data-thread-find-text]:last-child
+        > [data-assistant-citation-source]
+        > .chat-markdown:last-child,
+      [data-home-time-text] > .chat-markdown:last-child
+    )
+    > p:last-child:has(img, video)::after {
+    float: none;
+    display: block;
+    top: 0;
+    margin: 2px 0 0;
+    line-height: 14px;
+    text-align: end;
+  }
+
+  &:has(
+    :is(
+        [data-user-message-collapsible="false"] > div > .chat-markdown:last-child,
+        [data-thread-find-text]:last-child
+          > [data-assistant-citation-source]
+          > .chat-markdown:last-child,
+        [data-home-time-text] > .chat-markdown:last-child
+      )
+      > p:last-child,
+    [data-home-time-host],
+    [data-home-time-slot]
+  ) {
+    &::after,
+    & [data-user-message-bubble]::after {
+      content: none;
+    }
+  }
+
+  &:not(:has([data-user-message-bubble]))::after,
+  & [data-user-message-bubble]::after {
+    display: block;
+    margin-top: 2px;
+    text-align: end;
+  }
+}

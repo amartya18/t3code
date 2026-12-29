@@ -184,8 +184,8 @@ import {
 import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
-import { HomeBubble, useHomeMessageJump } from "../home/HomeReply.fork";
-import { useHomeTextingRows } from "../home/homeTexting.fork";
+import { HomeBubble, HomeTimeMarks, useHomeMessageJump } from "../home/HomeReply.fork";
+import { isHomeBubbleRow, useHomeTextingRows } from "../home/homeTexting.fork";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useAtomValue } from "@effect/atom-react";
 import { serverEnvironment } from "../../state/server";
@@ -783,7 +783,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     toolCallVisibility,
     revealedMessageId,
   });
-  const { texting, shownRows } = useHomeTextingRows(
+  const { texting, shownRows, marks } = useHomeTextingRows(
     activeThreadEnvironmentId,
     citationThreadRef?.threadId,
     rawRows,
@@ -1835,26 +1835,25 @@ const ConversationTimeline = memo(function ConversationTimeline({
           data-timeline-root="true"
         >
           <AudioPreviewUnmountContext value={onAudioUnmount}>
-            {texting &&
-            item.kind === "message" &&
-            (item.message.role === "assistant" ||
-              (item.message.role === "user" && item.message.createdBy === "user")) ? (
-              <HomeBubble
-                previousRow={data[index - 1]}
-                onJump={jumpToHomeSource}
-                canReply={!item.message.streaming}
-                mine={item.message.role === "user"}
-                target={{
-                  id: item.message.id,
-                  text: item.message.text,
-                  title: item.message.role === "user" ? gt`You` : gt`Main`,
-                }}
-              >
-                <TimelineRowContent row={item} main />
-              </HomeBubble>
-            ) : (
-              <TimelineRowContent row={item} />
-            )}
+            <HomeTimeMarks value={marks}>
+              {texting && isHomeBubbleRow(item) ? (
+                <HomeBubble
+                  previousRow={data[index - 1]}
+                  onJump={jumpToHomeSource}
+                  canReply={!item.message.streaming}
+                  mine={item.message.role === "user"}
+                  target={{
+                    id: item.message.id,
+                    text: item.message.text,
+                    title: item.message.role === "user" ? gt`You` : gt`Main`,
+                  }}
+                >
+                  <TimelineRowContent row={item} main />
+                </HomeBubble>
+              ) : (
+                <TimelineRowContent row={item} />
+              )}
+            </HomeTimeMarks>
           </AudioPreviewUnmountContext>
         </div>
       </div>
@@ -1862,6 +1861,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   );
   const listExtraData = {
     texting,
+    marks,
     identity: listIdentityKey,
     rowCount: rows.length,
     sharedState,

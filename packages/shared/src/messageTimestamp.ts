@@ -34,6 +34,72 @@ function currentFormatters() {
   return formatters;
 }
 
+const clockOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
+const longDateOptions = {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+} as const;
+
+function buildHomeFormatters(timeZone: string, locale: string | undefined) {
+  const shortDate = { weekday: "short", day: "numeric", month: "short", timeZone } as const;
+  return {
+    timeZone,
+    locale,
+    clock: new Intl.DateTimeFormat(locale, { ...clockOptions, timeZone }),
+    label: new Intl.DateTimeFormat(locale, { ...longDateOptions, ...clockOptions, timeZone }),
+    date: new Intl.DateTimeFormat(locale, shortDate),
+    dateWithYear: new Intl.DateTimeFormat(locale, { ...shortDate, year: "numeric" }),
+    fullDate: new Intl.DateTimeFormat(locale, { ...longDateOptions, timeZone }),
+  };
+}
+
+let homeFormatters: ReturnType<typeof buildHomeFormatters> | null = null;
+
+export function homeTimeFormat(locale?: string) {
+  const { timeZone } = currentFormatters();
+  const f =
+    homeFormatters?.timeZone === timeZone && homeFormatters.locale === locale
+      ? homeFormatters
+      : buildHomeFormatters(timeZone, locale);
+  homeFormatters = f;
+  return {
+    /** Always `HH:mm`; some locales, such as id-ID, would print `21.42`. */
+    clock: (timestamp: number) => {
+      const parts = f.clock.formatToParts(timestamp);
+      const part = (type: Intl.DateTimeFormatPartTypes) =>
+        parts.find((candidate) => candidate.type === type)?.value;
+      return `${part("hour")}:${part("minute")}`;
+    },
+    label: (timestamp: number) => f.label.format(timestamp),
+    fullDate: (timestamp: number) => f.fullDate.format(timestamp),
+    date: (timestamp: number, withYear: boolean) =>
+      (withYear ? f.dateWithYear : f.date).format(timestamp),
+  };
+}
+
+let dayFormatter: { readonly timeZone: string; readonly format: Intl.DateTimeFormat } | null = null;
+
+export function homeDayKey(timestamp: number): string {
+  const { timeZone } = currentFormatters();
+  if (dayFormatter?.timeZone !== timeZone) {
+    const options = { year: "numeric", month: "2-digit", day: "2-digit", timeZone } as const;
+    dayFormatter = { timeZone, format: new Intl.DateTimeFormat("en-US", options) };
+  }
+  const parts = dayFormatter.format.formatToParts(timestamp);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((candidate) => candidate.type === type)?.value;
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+export function previousDayKey(dayKey: string): string {
+  const [year = 0, month = 1, day = 1] = dayKey.split("-").map(Number);
+  return isoDay(Date.UTC(year, month - 1, day - 1));
+}
+
+const isoDay = (utcMs: number) => new Date(utcMs).toISOString().slice(0, 10);
+
 /** Time only for today's messages; older ones lead with the day and month. */
 export function formatMessageTimestamp(
   input: string,

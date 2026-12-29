@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { AppText as Text } from "../../components/ui/AppText";
+import { HomeTrailOff } from "../home/HomeTime.fork";
 
 const FOLDED_HEIGHT = 176;
 const MAX_CACHED_FOLD_DECISIONS = 500;
@@ -102,7 +103,7 @@ export function CollapsibleUserMessageBody(props: {
             recordFoldHeight(cacheKey, widthBucket, width, height, setMeasurement);
           }}
         >
-          {props.children}
+          <HomeTrailOff when={canCollapse}>{props.children}</HomeTrailOff>
         </View>
         {collapsed ? (
           <View pointerEvents="none" className="absolute inset-x-0 bottom-0 h-7">

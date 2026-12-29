@@ -307,6 +307,7 @@
     "./composer-editor/attachment-insertion": "./src/composerEditor/attachmentInsertion.ts",
     "./composer-editor/markdown-math": "./src/composerEditor/markdownMath.ts",
     "./state/home": "./src/state/home.ts",
+    "./state/home-time": "./src/state/homeTime.ts",
     "./state/home-row": "./src/state/homeRow.fork.ts",
     "./state/home-children": "./src/state/homeChildren.ts"
   },

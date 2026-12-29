@@ -383,6 +383,16 @@ import { legacyHomeRepliesAtom } from "../../state/home";
 import { sentHomeReply, type HomeReply } from "@t3tools/client-runtime/state/home";
 import { homeAssistantBubble, HomeReplyGesture, HomeSentQuote } from "../home/HomeReply.fork";
 import { HomeNoticeCard, threadImageRenderer } from "../home/HomeNoticeCard.fork";
+import {
+  homeBubbleTime,
+  HomeTimeHost,
+  HomeTimeSpacing,
+  HomeTimeText,
+  HomeTrailMarkdownText,
+  HomeTrailOff,
+  useHomeTimeMarks,
+} from "../home/HomeTime.fork";
+import type { HomeTimeMark } from "@t3tools/client-runtime/state/home-time";
 import type { HomeAnswerViewport } from "../home/homeAnswerViewport.fork";
 import { isHomeNotice, useHomeTextingFeed } from "../home/homeTexting.fork";
 import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
@@ -1692,12 +1702,14 @@ function AssistantMarkdownBlocks(props: {
           summary={block.summary}
           initiallyOpen={block.open}
         >
-          <AssistantMarkdownBlocks
-            {...props}
-            markdown={block.body}
-            definitions={definitions}
-            citationPath={`${props.citationPath ?? ""}${blockIndex}/`}
-          />
+          <HomeTrailOff when>
+            <AssistantMarkdownBlocks
+              {...props}
+              markdown={block.body}
+              definitions={definitions}
+              citationPath={`${props.citationPath ?? ""}${blockIndex}/`}
+            />
+          </HomeTrailOff>
         </MarkdownDetailsFold>
       );
     }
@@ -1728,14 +1740,15 @@ function AssistantMarkdownBlocks(props: {
         ...props.linkHandlers,
         renderImage: props.renderImage,
       };
-      return props.readAloud ? (
-        <ReadAloudMarkdownText
-          key={`markdown:${offset}`}
-          {...markdownProps}
-          readAloud={props.readAloud}
-        />
-      ) : (
-        <SelectableMarkdownText key={`markdown:${offset}`} {...markdownProps} />
+      const last = blockIndex === blocks.length - 1 && segmentIndex === block.segments.length - 1;
+      return (
+        <HomeTrailOff key={`markdown:${offset}`} when={!last}>
+          {props.readAloud ? (
+            <ReadAloudMarkdownText {...markdownProps} readAloud={props.readAloud} />
+          ) : (
+            <SelectableMarkdownText {...markdownProps} />
+          )}
+        </HomeTrailOff>
       );
     });
   });
@@ -2288,6 +2301,7 @@ type AssistantMessageRowProps = {
   readonly showAssistantMeta: boolean;
   readonly homeMain?: boolean;
   readonly homeBubbleColor?: string;
+  readonly homeTimeMark?: HomeTimeMark | undefined;
   readonly speakerChanged?: boolean;
   readonly failedRun: boolean;
   readonly markdownContentWidth: number;
@@ -2345,38 +2359,48 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
       style={props.homeBubbleColor ? { backgroundColor: props.homeBubbleColor } : undefined}
       {...(enterAnimated ? { entering: FadeIn.duration(220) } : {})}
     >
-      {renderedText.trim().length > 0 ? (
-        <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
-          <AssistantMarkdownContent
-            markdown={shownMarkdown}
-            environmentId={props.environmentId}
-            citationSource={{ threadId: props.threadId, messageId: message.id }}
-            onCiteAssistantText={props.onCiteAssistantText}
-            markdownStyles={props.markdownStyles}
-            linkHandlers={props.markdownLinkHandlers}
-            reply={message.projectedItem}
-            onUseArtifactTemplate={props.onUseArtifactTemplate}
-            renderImage={
-              props.mediaThread
-                ? threadImageRenderer(
-                    props.mediaThread,
-                    props.onPressPreview,
-                    props.renderMarkdownImage,
-                  )
-                : props.renderMarkdownImage
-            }
-            skills={props.skills}
-            readAloudId={readAloudId}
-            readAloudReadable={showAssistantMeta}
-          />
-        </MarkdownImageAvailableWidthContext>
-      ) : null}
-      <MessageAttachmentList
-        attachments={attachments}
-        environmentId={props.environmentId}
-        onPressPreview={props.onPressPreview}
-        onPlaybackStart={props.onPlaybackStart}
-      />
+      <HomeTimeHost
+        time={homeBubbleTime(
+          props.homeTimeMark,
+          props.homeBubbleColor,
+          props.markdownStyles.nativeTextStyle,
+        )}
+        maxWidth={props.markdownContentWidth}
+        endsWithMarkdown={attachments.length === 0}
+      >
+        {renderedText.trim().length > 0 ? (
+          <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
+            <AssistantMarkdownContent
+              markdown={shownMarkdown}
+              environmentId={props.environmentId}
+              citationSource={{ threadId: props.threadId, messageId: message.id }}
+              onCiteAssistantText={props.onCiteAssistantText}
+              markdownStyles={props.markdownStyles}
+              linkHandlers={props.markdownLinkHandlers}
+              reply={message.projectedItem}
+              onUseArtifactTemplate={props.onUseArtifactTemplate}
+              renderImage={
+                props.mediaThread
+                  ? threadImageRenderer(
+                      props.mediaThread,
+                      props.onPressPreview,
+                      props.renderMarkdownImage,
+                    )
+                  : props.renderMarkdownImage
+              }
+              skills={props.skills}
+              readAloudId={readAloudId}
+              readAloudReadable={showAssistantMeta}
+            />
+          </MarkdownImageAvailableWidthContext>
+        ) : null}
+        <MessageAttachmentList
+          attachments={attachments}
+          environmentId={props.environmentId}
+          onPressPreview={props.onPressPreview}
+          onPlaybackStart={props.onPlaybackStart}
+        />
+      </HomeTimeHost>
       {showAssistantMeta && !props.homeMain ? (
         <View className="mt-1 flex-row items-center gap-1">
           <CopyTextButton
@@ -2495,6 +2519,7 @@ function renderFeedEntry(
     readonly userBubbleMaxWidth: number;
     readonly markdownContentWidth: number;
     readonly contentWidth: number;
+    readonly homeTimeMarks: ReadonlyMap<string, HomeTimeMark> | null;
     readonly threadTitle: string;
     readonly workflowOpening: WorkflowOpening | null;
     readonly m: ReturnType<typeof useMessages>;
@@ -2747,17 +2772,21 @@ function renderFeedEntry(
 
   const homeNotice = entry.type === "activity-group" ? entry.activities[0] : undefined;
   if (homeNotice !== undefined && isHomeNotice(homeNotice.projectedItem.item)) {
-    return (
+    const mark = props.homeTimeMarks?.get(homeNotice.projectedItem.item.id);
+    const card = (
       <HomeNoticeCard
         key={homeNotice.projectedItem.item.id}
         onReply={props.onHomeReply}
         setAnswerEditor={props.homeAnswer?.setEditor}
         item={homeNotice.projectedItem.item}
         createdAt={homeNotice.createdAt}
+        mark={mark}
+        maxWidth={props.userBubbleMaxWidth - USER_BUBBLE_HORIZONTAL_PADDING * 2}
         mainEnvironmentId={props.environmentId}
         onPressPreview={props.onPressPreview}
       />
     );
+    return mark ? <HomeTimeSpacing mark={mark}>{card}</HomeTimeSpacing> : card;
   }
 
   if (entry.type === "activity-group" && isSecretRequestActivityGroup(entry)) {
@@ -2981,8 +3010,12 @@ function renderFeedEntry(
       );
     }
     const previous = props.homeMain ? info.data[info.index - 1] : undefined;
-    const speakerChanged = previous?.type === "message" && previous.message.role !== message.role;
-    const bubble = (content: ReactNode) =>
+    const mark = props.homeTimeMarks?.get(message.id);
+    const speakerChanged =
+      previous?.type === "message" &&
+      previous.message.role !== message.role &&
+      (!mark || (mark.spacing === "turn" && !mark.day));
+    const gestured = (content: ReactNode) =>
       props.onHomeReply && renderedText.trim() && !message.streaming && !entry.pendingMessage ? (
         <HomeReplyGesture
           target={{
@@ -2997,9 +3030,16 @@ function renderFeedEntry(
       ) : (
         content
       );
+    const bubble = (content: ReactNode) =>
+      mark ? <HomeTimeSpacing mark={mark}>{gestured(content)}</HomeTimeSpacing> : gestured(content);
     if (isUser) {
       const homeUser = presentation.attribution === null ? markdownStyles.homeUser : undefined;
       const bubbleColor = homeUser?.bubbleColor ?? userBubbleColor;
+      const userTime = homeBubbleTime(
+        mark,
+        homeUser?.bubbleColor,
+        (homeUser ?? styles).nativeTextStyle,
+      );
       const reply = props.homeMain
         ? sentHomeReply(message, props.threadId, renderedText, props.legacyReplies?.get(message.id))
         : null;
@@ -3265,26 +3305,30 @@ function renderFeedEntry(
                           {userContent}
                         </HomeSentQuote>
                       ) : null}
-                      <CollapsibleUserMessageBody
-                        foldKey={
-                          // Linked titles can change the line count without updating the message.
-                          hasThreadLinks(renderedText)
-                            ? null
-                            : `${props.environmentId}\0${message.id}\0${message.updatedAt}\0${renderedText.length}\0${message.context?.records.length ?? 0}`
-                        }
-                        availableWidth={bubbleContentMaxWidth}
-                        typographyKey={`${props.workRowSizing.textSizeKey}:${styles.nativeTextStyle.fontFamily ?? ""}:${styles.nativeTextStyle.monoFontFamily}`}
-                        collapsible={foldRowId === null}
-                        expanded={props.expandedWorkRows[`message:${message.id}`] ?? false}
-                        onToggle={() =>
-                          props.onToggleUserMessage(`message:${message.id}`, entry.id)
-                        }
-                        bubbleColor={bubbleColor}
-                        toggleLabelColor={homeUser?.nativeTextStyle.inlineCodeColor}
-                      >
-                        {userContent(reply?.body ?? renderedText)}
-                      </CollapsibleUserMessageBody>
+                      <HomeTimeHost time={userTime} maxWidth={bubbleContentMaxWidth}>
+                        <CollapsibleUserMessageBody
+                          foldKey={
+                            // Linked titles can change the line count without updating the message.
+                            hasThreadLinks(renderedText)
+                              ? null
+                              : `${props.environmentId}\0${message.id}\0${message.updatedAt}\0${renderedText.length}\0${message.context?.records.length ?? 0}`
+                          }
+                          availableWidth={bubbleContentMaxWidth}
+                          typographyKey={`${props.workRowSizing.textSizeKey}:${styles.nativeTextStyle.fontFamily ?? ""}:${styles.nativeTextStyle.monoFontFamily}`}
+                          collapsible={foldRowId === null}
+                          expanded={props.expandedWorkRows[`message:${message.id}`] ?? false}
+                          onToggle={() =>
+                            props.onToggleUserMessage(`message:${message.id}`, entry.id)
+                          }
+                          bubbleColor={bubbleColor}
+                          toggleLabelColor={homeUser?.nativeTextStyle.inlineCodeColor}
+                        >
+                          {userContent(reply?.body ?? renderedText)}
+                        </CollapsibleUserMessageBody>
+                      </HomeTimeHost>
                     </MarkdownImageAvailableWidthContext>
+                  ) : userTime ? (
+                    <HomeTimeText time={userTime} className="self-end" />
                   ) : null}
                 </View>
               ) : null}
@@ -3375,6 +3419,7 @@ function renderFeedEntry(
         showAssistantMeta={showAssistantMeta}
         homeMain={props.homeMain}
         homeBubbleColor={homeAssistant?.bubbleColor}
+        homeTimeMark={mark}
         mediaThread={entry.mediaThread}
         speakerChanged={speakerChanged}
         failedRun={entry.failedRun}
@@ -3552,7 +3597,7 @@ function UserMessageContent(props: UserMessageContentProps) {
     });
   };
   return (
-    <>
+    <HomeTrailOff when={body.quotes.length > 0}>
       <UserMessageMarkdownContent
         {...props}
         text={text}
@@ -3644,7 +3689,7 @@ function UserMessageContent(props: UserMessageContentProps) {
           onClose={() => setSelected(null)}
         />
       ) : null}
-    </>
+    </HomeTrailOff>
   );
 }
 
@@ -3664,7 +3709,7 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
   if (!text) return null;
   if (!hasReviewComment) {
     return (
-      <SelectableMarkdownText
+      <HomeTrailMarkdownText
         markdown={text}
         userMessage
         contextClipboardFragment={contextClipboardFragment}
@@ -4917,6 +4962,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       ),
     [turns, props.homeMain, guestShare, m],
   );
+  const homeTimeMarks = useHomeTimeMarks(presentedFeed, props.homeMain === true);
   const pendingFoldMessageId =
     presentedFeed.findLast((entry) => entry.type === "pending-fold")?.messageId ?? null;
   const jumpRunId =
@@ -4987,6 +5033,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const historyLoading = props.historyControls?.loading ?? false;
   const listExtraData = {
     appearance: listAppearanceData,
+    homeTimeMarks,
     pendingFoldMessageId,
     setupAnchorId: presentedFeed[setupAnchorIndex]?.id,
     setupFoldRowId,
@@ -5740,6 +5787,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             themeAppearance,
             duoColumns,
             userBubbleMaxWidth,
+            homeTimeMarks,
             markdownContentWidth,
             contentWidth,
             threadTitle: props.threadTitle,
