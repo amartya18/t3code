@@ -79,11 +79,8 @@ export function homeTimeFormat(locale?: string) {
     clock: (timestamp: number) => f.clock.format(timestamp),
     label: (timestamp: number) => f.label.format(timestamp),
     fullDate: (timestamp: number) => f.fullDate.format(timestamp),
-    /** The year shows only when it isn't `nowMs`'s. */
-    date: (timestamp: number, nowMs: number) =>
-      dayParts(timestamp).year === dayParts(nowMs).year
-        ? f.date.format(timestamp)
-        : f.dateWithYear.format(timestamp),
+    date: (timestamp: number, withYear: boolean) =>
+      (withYear ? f.dateWithYear : f.date).format(timestamp),
     /** `YYYY-MM-DD` of the local day. */
     dayKey: (timestamp: number) => {
       const { year, month, day } = dayParts(timestamp);

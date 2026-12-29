@@ -19,26 +19,35 @@ export interface HomeTimeMark {
   readonly day: HomeDay | null;
 }
 
+export interface HomeTimedItem {
+  readonly id: string;
+  readonly createdAt: string;
+}
+
 const PAUSE_MS = 15 * 60_000;
 const LONG_PAUSE_MS = 3 * 60 * 60_000;
 
-/** One mark per Home bubble or card, in feed order, from each item's `createdAt`. */
+/** The viewer's local day as `YYYY-MM-DD`; a `useSyncExternalStore` snapshot over `minuteTick`. */
+// oxlint-disable-next-line effecttsgo/global-date -- React reads it as a store snapshot, outside an Effect runtime.
+export const homeToday = () => homeTimeFormat().dayKey(Date.now());
+
+/** One mark per Home bubble or card, keyed by item id, from items in feed order. */
 export function homeTimeMarks(
-  createdAts: ReadonlyArray<string>,
-  nowMs: number,
+  items: ReadonlyArray<HomeTimedItem>,
+  today: string,
   locale?: string,
-): ReadonlyArray<HomeTimeMark> {
+): ReadonlyMap<string, HomeTimeMark> {
   const format = homeTimeFormat(locale);
-  const today = format.dayKey(nowMs);
   const yesterday = previousDayKey(today);
+  const marks = new Map<string, HomeTimeMark>();
   let previous: { readonly at: number; readonly day: string } | null = null;
-  return createdAts.map((createdAt) => {
-    const at = Date.parse(createdAt);
+  for (const item of items) {
+    const at = Date.parse(item.createdAt);
     const key = format.dayKey(at);
     const newDay = previous?.day !== key;
     const gap = previous === null ? 0 : at - previous.at;
     previous = { at, day: key };
-    return {
+    marks.set(item.id, {
       clock: format.clock(at),
       label: format.label(at),
       spacing: newDay || gap <= PAUSE_MS ? "turn" : gap >= LONG_PAUSE_MS ? "long-pause" : "pause",
@@ -46,10 +55,25 @@ export function homeTimeMarks(
         ? {
             key,
             relative: key === today ? "today" : key === yesterday ? "yesterday" : null,
-            date: format.date(at, nowMs),
+            date: format.date(at, key.slice(0, 4) !== today.slice(0, 4)),
             fullDate: format.fullDate(at),
           }
         : null,
-    };
-  });
+    });
+  }
+  return marks;
+}
+
+/** Keeps its map while no item, time or local day changes, so streaming text re-renders no bubble. */
+export function createHomeTimeMarksCache() {
+  let key: string | null = null;
+  let marks: ReadonlyMap<string, HomeTimeMark> = new Map();
+  return (items: ReadonlyArray<HomeTimedItem>, today: string, locale?: string) => {
+    const next = [today, locale, ...items.map((item) => `${item.id}@${item.createdAt}`)].join("\n");
+    if (next !== key) {
+      key = next;
+      marks = homeTimeMarks(items, today, locale);
+    }
+    return marks;
+  };
 }
