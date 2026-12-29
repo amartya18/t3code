@@ -19,7 +19,7 @@ import { ArrowUpIcon, ChevronRightIcon } from "lucide-react";
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { homeQuestionsAtom, homeTurnItemAtom } from "~/state/home";
 import { useHomeTexting } from "./homeTexting.fork";
-import { HomeBubble } from "./HomeReply.fork";
+import { HomeBubble, HomeTimeSlot } from "./HomeReply.fork";
 import { use, type ChangeEvent } from "react";
 
 import { openLinkedThreadRead } from "~/lib/sideChatPane";
@@ -57,7 +57,7 @@ export function HomeNoticeRow({ item, createdAt }: { item: HomeNotice; createdAt
     return <HomeAsk key={item.id} target={target} createdAt={createdAt} texting={texting} />;
   }
   const content = (
-    <div className="py-1">
+    <div className="py-1" data-home-time-text>
       {source.notice === "failure" ? <ThreadName source={source} /> : null}
       <ChatMarkdown
         text={text}
@@ -280,6 +280,15 @@ function HomeAsk(props: {
       }),
     );
   };
+  const timeAt = !props.texting
+    ? null
+    : status
+      ? "status"
+      : choices.length > 0
+        ? "choices"
+        : control?.kind === "card"
+          ? null
+          : "prompt";
   const field = {
     value: draft,
     readOnly: sending,
@@ -310,6 +319,7 @@ function HomeAsk(props: {
         </div>
       ) : (
         <p
+          data-home-time-host={timeAt === "prompt" ? "" : undefined}
           className={cn(
             "whitespace-pre-wrap",
             props.texting ? "text-sm leading-relaxed" : "text-base leading-relaxed",
@@ -321,7 +331,10 @@ function HomeAsk(props: {
       {status ? (
         <div
           role="status"
-          className={cn("mt-1", choiceAnswer && "flex flex-wrap items-baseline gap-x-2")}
+          className={cn(
+            "mt-1",
+            (choiceAnswer || timeAt === "status") && "flex flex-wrap items-baseline gap-x-2",
+          )}
         >
           <span
             className={cn(
@@ -331,7 +344,13 @@ function HomeAsk(props: {
           >
             {status}
           </span>
-          {showAnswer ? <AnswerText text={answerText} /> : null}
+          {showAnswer && choiceAnswer ? <AnswerText text={answerText} /> : null}
+          {timeAt === "status" ? <HomeTimeSlot className="ms-auto" /> : null}
+          {showAnswer && !choiceAnswer ? (
+            <div className="basis-full">
+              <AnswerText text={answerText} />
+            </div>
+          ) : null}
         </div>
       ) : null}
       {choices.length > 0 ? (
@@ -349,6 +368,7 @@ function HomeAsk(props: {
               {choice.label}
             </Button>
           ))}
+          {timeAt === "choices" ? <HomeTimeSlot className="ms-auto self-center" /> : null}
         </div>
       ) : null}
       {acceptsText ? (

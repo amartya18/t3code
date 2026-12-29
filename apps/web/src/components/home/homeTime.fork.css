@@ -1,0 +1,95 @@
+/* Home bubble times. The clock is generated content with empty alt text, so copying and
+   screen readers skip it; the bubble's sr-only label carries the full date instead. */
+
+@property --home-time-em {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --home-time-lh {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+[data-home-time] {
+  --home-time-color: color-mix(in srgb, var(--color-foreground) 68%, transparent);
+
+  & [data-user-message-bubble] {
+    --home-time-color: color-mix(in srgb, var(--color-message-foreground) 68%, transparent);
+  }
+
+  & [data-home-time-slot]::before,
+  &
+    :is(
+      [data-user-message-collapsible="false"] > div > .chat-markdown:last-child,
+      [data-thread-find-text]:last-child
+        > [data-assistant-citation-source]
+        > .chat-markdown:last-child,
+      [data-home-time-text] > .chat-markdown:last-child
+    )
+    > p:last-child::after,
+  & [data-home-time-host]::after,
+  &:not(:has([data-user-message-bubble]))::after,
+  & [data-user-message-bubble]::after {
+    content: var(--home-time) / "";
+    font-size: 11px;
+    line-height: 14px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--home-time-color);
+  }
+
+  /* The final text paragraph. At the paragraph's line height, the float shares its last line's
+     baseline once nudged by the half-leading difference between the two font sizes. */
+  &
+    :is(
+      [data-user-message-collapsible="false"] > div > .chat-markdown:last-child,
+      [data-thread-find-text]:last-child
+        > [data-assistant-citation-source]
+        > .chat-markdown:last-child,
+      [data-home-time-text] > .chat-markdown:last-child
+    )
+    > p:last-child,
+  & [data-home-time-host] {
+    display: flow-root;
+    --home-time-em: 1em;
+    --home-time-lh: 1lh;
+
+    &::after {
+      float: inline-end;
+      position: relative;
+      top: calc((var(--home-time-em) - 11px) * 0.36);
+      margin-inline-start: 8px;
+      margin-bottom: calc(14px - var(--home-time-lh));
+      line-height: var(--home-time-lh);
+    }
+  }
+
+  &:has(
+    :is(
+        [data-user-message-collapsible="false"] > div > .chat-markdown:last-child,
+        [data-thread-find-text]:last-child
+          > [data-assistant-citation-source]
+          > .chat-markdown:last-child,
+        [data-home-time-text] > .chat-markdown:last-child
+      )
+      > p:last-child,
+    [data-home-time-host],
+    [data-home-time-slot]
+  ) {
+    &::after,
+    & [data-user-message-bubble]::after {
+      content: none;
+    }
+  }
+
+  /* Without a final paragraph or a card slot, the time takes a short row under the last block. */
+  &:not(:has([data-user-message-bubble]))::after,
+  & [data-user-message-bubble]::after {
+    display: block;
+    margin-top: 2px;
+    text-align: end;
+  }
+}
