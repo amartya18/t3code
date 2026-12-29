@@ -197,11 +197,16 @@ export function HomeTimeHost(props: {
   );
 }
 
+const BLANK = /[\s\u200B-\u200D\u2060\uFEFF]/;
+// Images, display math and fences the native view doesn't draw as text never report a text
+// block, so a view ending in one can't say where its last line is.
+const ENDS_IN_SLOT = /(?:^|\n)[ \t]*(?:`{3,}|~{3,}|\$\$)[ \t]*$|!\[[^\]]*\]\([^)]*\)$/;
+
 function lastGlyph(shown: RenderedTextChangeEvent | null) {
   const block = shown?.blocks.at(-1);
   if (!shown || block?.kind !== "text" || shown.text.slice(block.end).trim()) return null;
   let end = block.end;
-  while (end > block.start && /\s/.test(shown.text.charAt(end - 1))) end -= 1;
+  while (end > block.start && BLANK.test(shown.text.charAt(end - 1))) end -= 1;
   if (end <= block.start) return null;
   const low = shown.text.charCodeAt(end - 1);
   return {
@@ -214,8 +219,10 @@ function lastGlyph(shown: RenderedTextChangeEvent | null) {
  * For a markdown view in a Home bubble: a transparent highlight on its last glyph says where the
  * last line ends, and the time trails that line when it fits the bubble's width.
  */
-export function useHomeTrail() {
-  const trail = use(HomeTrailingTime);
+export function useHomeTrail(markdown: string) {
+  const hosted = use(HomeTrailingTime);
+  const shape = markdown.trimEnd();
+  const trail = hosted && (!shape || ENDS_IN_SLOT.test(shape)) ? null : hosted;
   const [shown, setShown] = useState<RenderedTextChangeEvent | null>(null);
   const [line, setLine] = useState<{ readonly right: number; readonly top: number } | null>();
   const [width, setWidth] = useState(0);
@@ -241,7 +248,7 @@ export function useHomeTrail() {
     ? { minWidth: inline.right + TRAIL_GAP + width }
     : undefined;
   return {
-    hosted: trail !== undefined,
+    hosted: hosted !== undefined,
     highlight,
     style,
     onRenderedTextChange: (event: RenderedTextChangeEvent) => {
@@ -281,7 +288,7 @@ export function useHomeTrail() {
 }
 
 export function HomeTrailMarkdownText(props: SelectableMarkdownTextProps) {
-  const trail = useHomeTrail();
+  const trail = useHomeTrail(props.markdown);
   if (!trail.hosted) return <SelectableMarkdownText {...props} />;
   return (
     <View style={trail.style}>

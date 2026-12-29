@@ -76,7 +76,13 @@ export function homeTimeFormat(locale?: string) {
     return { year: part("year"), month: part("month"), day: part("day") };
   };
   return {
-    clock: (timestamp: number) => f.clock.format(timestamp),
+    /** Always `HH:mm`; some locales, such as id-ID, would print `21.42`. */
+    clock: (timestamp: number) => {
+      const parts = f.clock.formatToParts(timestamp);
+      const part = (type: Intl.DateTimeFormatPartTypes) =>
+        parts.find((candidate) => candidate.type === type)?.value;
+      return `${part("hour")}:${part("minute")}`;
+    },
     label: (timestamp: number) => f.label.format(timestamp),
     fullDate: (timestamp: number) => f.fullDate.format(timestamp),
     date: (timestamp: number, withYear: boolean) =>

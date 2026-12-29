@@ -35,6 +35,9 @@ describe("homeTimeMarks", () => {
       ["07:11", "long-pause", undefined],
     ]);
     expect(marks.get("item-4")?.day?.key).toBe("2026-12-29");
+    expect(homeTimeMarks(items([at(28, 21, 42)]), TODAY, "id-ID").get("item-0")?.clock).toBe(
+      "21:42",
+    );
   });
 
   it("names neither today nor yesterday for older days, and shows a past year", () => {

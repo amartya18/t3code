@@ -75,7 +75,7 @@ export function ReadAloudMarkdownText(
       ranges.word.end > block.start,
   );
   const tint = READ_ALOUD_TINT[themeAppearance === "dark" ? "dark" : "light"];
-  const trail = useHomeTrail();
+  const trail = useHomeTrail(markdownProps.markdown);
   const readHighlights = ranges
     ? [
         ...(ranges.block ? [{ ...ranges.block, color: tint.block, borderRadius: 4 }] : []),
