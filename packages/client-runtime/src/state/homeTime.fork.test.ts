@@ -1,7 +1,7 @@
 // oxlint-disable effecttsgo/global-date -- Local wall-clock instants keep the day boundaries in the test's zone.
 import { describe, expect, it } from "vite-plus/test";
 
-import { homeTimeMarks } from "./homeTime.ts";
+import { createHomeTimeMarksCache, homeTimeMarks } from "./homeTime.ts";
 
 const at = (day: number, hour: number, minute: number, second = 0) =>
   new Date(2026, 11, day, hour, minute, second).toISOString();
@@ -48,5 +48,15 @@ describe("homeTimeMarks", () => {
     expect(older?.date).not.toContain("2026");
     expect(lastYear?.relative).toBeNull();
     expect(lastYear?.date).toContain("2025");
+  });
+
+  it("keeps unchanged marks when a message arrives, so only changed rows re-render", () => {
+    const marks = createHomeTimeMarksCache();
+    const first = marks(items([at(29, 9, 0), at(29, 9, 5)]), TODAY);
+    expect(marks(items([at(29, 9, 0), at(29, 9, 5)]), TODAY)).toBe(first);
+    const next = marks(items([at(29, 9, 0), at(29, 9, 5), at(29, 11, 0)]), TODAY);
+    expect(next.get("item-0")).toBe(first.get("item-0"));
+    expect(next.get("item-1")).toBe(first.get("item-1"));
+    expect(next.get("item-2")?.spacing).toBe("pause");
   });
 });

@@ -64,7 +64,18 @@ export function homeTimeMarks(
   return marks;
 }
 
-/** Keeps its map while no item, time or local day changes, so streaming text re-renders no bubble. */
+const sameMark = (a: HomeTimeMark, b: HomeTimeMark) =>
+  a.clock === b.clock &&
+  a.label === b.label &&
+  a.spacing === b.spacing &&
+  a.day?.key === b.day?.key &&
+  a.day?.relative === b.day?.relative &&
+  a.day?.date === b.day?.date;
+
+/**
+ * Keeps its map while no item, time or local day changes, so streaming text re-renders no bubble,
+ * and keeps each unchanged mark when one does, so a new message re-renders only its neighbours.
+ */
 export function createHomeTimeMarksCache() {
   let key: string | null = null;
   let marks: ReadonlyMap<string, HomeTimeMark> = new Map();
@@ -72,7 +83,13 @@ export function createHomeTimeMarksCache() {
     const next = [today, locale, ...items.map((item) => `${item.id}@${item.createdAt}`)].join("\n");
     if (next !== key) {
       key = next;
-      marks = homeTimeMarks(items, today, locale);
+      const previous = marks;
+      marks = new Map(
+        Array.from(homeTimeMarks(items, today, locale), ([id, mark]) => {
+          const kept = previous.get(id);
+          return [id, kept && sameMark(kept, mark) ? kept : mark];
+        }),
+      );
     }
     return marks;
   };
