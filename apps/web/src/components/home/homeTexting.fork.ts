@@ -16,6 +16,7 @@ import { type ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useState, useSyncExternalStore } from "react";
 
 import { useEnvironmentSettings } from "~/hooks/useSettings";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 import type { WorkLogEntry } from "../../session-logic";
 import type { MessagesTimelineRow, TimelineLatestRun } from "../chat/MessagesTimeline.logic";
 
@@ -125,9 +126,10 @@ export function useHomeTextingRows(
   const texting = useHomeTexting(environmentId, threadId);
   const [timeMarks] = useState(createHomeTimeMarksCache);
   const today = useSyncExternalStore(minuteTick.subscribe, homeToday, homeToday);
+  const locale = useFormattingLocale();
   if (texting) {
     const shownRows = homeTextingRows(rows, latestRun);
-    return { texting, shownRows, marks: timeMarks(homeTimedItems(shownRows), today) };
+    return { texting, shownRows, marks: timeMarks(homeTimedItems(shownRows), today, locale) };
   }
   if (!threadId || !isHomeThreadId(threadId)) return { texting, shownRows: rows, marks: null };
   const notices = new Set<string>();

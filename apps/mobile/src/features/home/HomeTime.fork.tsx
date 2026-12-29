@@ -159,7 +159,8 @@ export function HomeTimeText(props: {
 interface HomeTrail {
   readonly time: HomeBubbleTime;
   readonly maxWidth: number;
-  readonly claim: (inline: boolean) => void;
+  /** `true` trails, `false` takes the row, `null` is still measuring, `undefined` has no text. */
+  readonly claim: (inline: boolean | null | undefined) => void;
 }
 
 // `undefined` outside a Home bubble; `null` inside one whose last text can't carry the time.
@@ -181,7 +182,7 @@ export function HomeTimeHost(props: {
   trail?: boolean;
   children: ReactNode;
 }) {
-  const [inline, setInline] = useState(false);
+  const [inline, setInline] = useState<boolean | null | undefined>(undefined);
   const { time, maxWidth, trail = true } = props;
   if (!time) return props.children;
   return (
@@ -189,7 +190,9 @@ export function HomeTimeHost(props: {
       <HomeTrailingTime value={trail ? { time, maxWidth, claim: setInline } : null}>
         {props.children}
       </HomeTrailingTime>
-      {inline && trail ? null : <HomeTimeText time={time} className="mt-0.5 self-end" />}
+      {trail && (inline || inline === null) ? null : (
+        <HomeTimeText time={time} className="mt-0.5 self-end" />
+      )}
     </View>
   );
 }
@@ -214,20 +217,25 @@ function lastGlyph(shown: RenderedTextChangeEvent | null) {
 export function useHomeTrail() {
   const trail = use(HomeTrailingTime);
   const [shown, setShown] = useState<RenderedTextChangeEvent | null>(null);
-  const [line, setLine] = useState<{ readonly right: number; readonly top: number } | null>(null);
+  const [line, setLine] = useState<{ readonly right: number; readonly top: number } | null>();
   const [width, setWidth] = useState(0);
   const glyph = trail ? lastGlyph(shown) : null;
-  const inline =
-    trail && glyph && line && width > 0 && line.right + TRAIL_GAP + width <= trail.maxWidth
-      ? line
-      : null;
+  const fits = !trail
+    ? undefined
+    : shown === null
+      ? null
+      : !glyph || line === null
+        ? false
+        : line === undefined || width === 0
+          ? null
+          : line.right + TRAIL_GAP + width <= trail.maxWidth;
+  const inline = fits === true ? line : null;
   const claim = trail?.claim;
-  const claimed = inline !== null;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the host's short row hides before paint once this line carries the time
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the host must not draw its short row before this view has measured its last line
   useLayoutEffect(() => {
-    claim?.(claimed);
-    return () => claim?.(false);
-  }, [claim, claimed]);
+    claim?.(fits);
+    return () => claim?.(undefined);
+  }, [claim, fits]);
   const highlight: TextHighlight | null = glyph ? { ...glyph, color: "transparent" } : null;
   const style: StyleProp<ViewStyle> = inline
     ? { minWidth: inline.right + TRAIL_GAP + width }
